@@ -425,6 +425,14 @@ export class Resources {
     return `A page's new window didn't open as a page: ${Resources.kindOf(error)}.`;
   }
 
+  public static formatLinkNotAllowed(error: unknown): string {
+    return `The site of a link the person opened in a new tab didn't join the workspace: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatPressNotFollowed(error: unknown): string {
+    return `The person's click on a link to another site wasn't followed: ${Resources.kindOf(error)}.`;
+  }
+
   public static formatViewNotOpened(error: unknown): string {
     return `A page's view didn't open, so its tab shows no page: ${Resources.kindOf(error)}.`;
   }

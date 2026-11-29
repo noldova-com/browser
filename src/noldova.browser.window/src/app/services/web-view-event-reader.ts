@@ -42,9 +42,9 @@ export class WebViewEventReader {
         return Object.isString(address) && Object.isNumber(code) && Object.isString(description) ? new ViewLoadFailureEvent(address, code, description) : null;
       }
       case WebViewEventKind.NavigationRefused: {
-        const { address, origin, isRedirect } = event.details;
-        return Object.isString(address) && Object.isString(origin) && Object.isBoolean(isRedirect)
-          ? new ViewRefusalEvent(address, origin, isRedirect)
+        const { address, origin, isRedirect, fromPress } = event.details;
+        return Object.isString(address) && Object.isString(origin) && Object.isBoolean(isRedirect) && (Object.isBoolean(fromPress) || Object.isUndefined(fromPress))
+          ? new ViewRefusalEvent(address, origin, isRedirect, fromPress === true)
           : null;
       }
       case WebViewEventKind.ProfileCleared: {
@@ -57,10 +57,11 @@ export class WebViewEventReader {
         return !Object.isNull(refused) && Object.isString(origin) ? new ViewRequestRefusalEvent(refused, origin) : null;
       }
       case WebViewEventKind.NewWindowRequested: {
-        const { address, hadRecentInput, origin, disposition, fromPress } = event.details;
+        const { address, hadRecentInput, origin, disposition, fromPress, fromLink } = event.details;
         return Object.isString(address) && Object.isBoolean(hadRecentInput) && (Object.isString(origin) || Object.isNull(origin))
           && (Object.isString(disposition) || Object.isUndefined(disposition)) && (Object.isBoolean(fromPress) || Object.isUndefined(fromPress))
-          ? new ViewNewWindowEvent(address, hadRecentInput, origin, disposition === Resources.backgroundTabDisposition, fromPress === true)
+          && (Object.isBoolean(fromLink) || Object.isUndefined(fromLink))
+          ? new ViewNewWindowEvent(address, hadRecentInput, origin, disposition === Resources.backgroundTabDisposition, fromPress === true, fromLink === true)
           : null;
       }
       case WebViewEventKind.Key: {

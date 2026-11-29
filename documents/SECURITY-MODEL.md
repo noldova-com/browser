@@ -133,7 +133,7 @@ Every navigation also passes the navigation checks, whatever starts it:
 
 A refused navigation becomes an event to the module, which may ask the person to allow the origin ([Risk and permission](#risk-and-permission)) and then navigates again.
 A refused subresource fails in the page, and nobody is asked.
-The allowed origins change only by the person's answer to a request, an address the person types in a page's address field, or the app's settings, never by a tool's arguments, the page's content or the agent's output.
+The allowed origins change only by the person's answer to a request, an address the person types in a page's address field, the person's own click on a link, or the app's settings, never by a tool's arguments, the page's content or the agent's output.
 
 ### Typed addresses
 
@@ -150,6 +150,8 @@ An address the person types in a page's address field and enters is the person's
   It follows ten such redirects at most, none after the load ends, and none once a teammate's call starts on the page during the load, even after that call ended; the page it lands on then joins nothing.
   An agent's call on the page first takes the view's redirect origins away, and the runtime part refuses that view's later redirects, whether or not one passed before the call, until the window ends the load or an address the person types in that page again is kept, so a redirect a click sets off never joins, and an agent's navigation and its redirects stay refused outside the allowed origins.
 - The never-allowed endpoints of [Address checks](#address-checks), such as the app's tool server, are loopback addresses, so a typed address never adds them, and the base refuses them even when the settings name their host.
+- The person's own click on a link in the page chose its address as typing does, so the window part takes it as a typed address: when the view's origin check refuses the link's navigation and Noldova Desktop marks the refusal `fromPress`, the window part sends the link's address to `browser.allowTypedAddress` and goes there through every check of this list.
+  Noldova Desktop gives `fromPress` only to a navigation the person's own pointer or key on a link started in the view, never to a navigation a page's script starts, even in the handler of the person's click, a redirect, or input an agent relayed; so an agent's click and a page's own navigation stay refused outside the allowed origins, and a page can't choose a site that joins.
 
 ### Links
 
@@ -182,8 +184,8 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - Any other request is blocked: the address bar's Pop-up blocked offers its address, and nothing opens until the person chooses Open the pop-up or Always allow.
   A second request from the same press, such as a page's handler calling `window.open` twice, and input an agent relayed, which never gives `fromPress`, are blocked so.
 - A middle or Ctrl click on a link, or Cmd click on macOS, opens its page each time: Noldova Desktop gives such a request the disposition `background-tab`, and `fromPress` as any press's.
-- Such a tab's site joins no allowed origins: the engine gives a page's own `window.open`, run in the handler of the person's middle or Ctrl click, the same disposition and `fromPress`, so neither says the person chose the address, and the page would choose the site that joins.
-  The tab shows the refusal as it loads for a site outside the allowed origins, until Noldova Desktop says which request is a link's own activation ([desktop#195](https://github.com/noldova-com/desktop/issues/195), [#49](https://github.com/noldova-com/browser/issues/49)).
+- Such a tab's site joins the allowed origins, as a typed address's does, only when Noldova Desktop also marks the request `fromLink`, the link's own activation by the person's press: the window part sends its address to `browser.allowTypedAddress` before it opens the page.
+  The engine gives a page's own `window.open`, run in the handler of the person's middle or Ctrl click, the same disposition and `fromPress` but never `fromLink`, so such a window opens its tab and joins nothing, and its tab shows the refusal as it loads for a site outside the allowed origins; the page never chooses a site that joins.
 - Only the person changes `browser.popupSites`, in Settings or with Always allow, the person's own click in the toolbar; no tool, page or agent output writes it, and it keys on the asking page's own host, never the referrer's origin, which a page can leave out.
 - The new page's view is the module's own, with the page's isolation and defaults; the opener keeps no reference to it, so neither page can script the other.
 

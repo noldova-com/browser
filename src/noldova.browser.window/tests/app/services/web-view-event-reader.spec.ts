@@ -92,6 +92,28 @@ describe("WebViewEventReader", () => {
     ]);
   });
 
+  it("reads whether a new window is a link's own activation by the person's press, and takes an event without it as one that isn't", () => {
+    const read = (fromLink: boolean | undefined): ViewEvent | null => WebViewEventReader.read(event(WebViewEventKind.NewWindowRequested,
+      { address: "https://two.example/", hadRecentInput: true, origin: null, disposition: "background-tab", fromPress: true, ...(Object.isUndefined(fromLink) ? {} : { fromLink }) }));
+
+    expect([true, false, undefined].map(read)).toStrictEqual([
+      new ViewNewWindowEvent("https://two.example/", true, null, true, true, true),
+      new ViewNewWindowEvent("https://two.example/", true, null, true, true, false),
+      new ViewNewWindowEvent("https://two.example/", true, null, true, true, false)
+    ]);
+  });
+
+  it("reads whether the person's click on a link started a refused navigation, and takes an event without it as one that didn't", () => {
+    const read = (fromPress: boolean | undefined): ViewEvent | null => WebViewEventReader.read(event(WebViewEventKind.NavigationRefused,
+      { address: "https://refused.example/", origin: "https://refused.example", isRedirect: false, ...(Object.isUndefined(fromPress) ? {} : { fromPress }) }));
+
+    expect([true, false, undefined].map(read)).toStrictEqual([
+      new ViewRefusalEvent("https://refused.example/", "https://refused.example", false, true),
+      new ViewRefusalEvent("https://refused.example/", "https://refused.example", false, false),
+      new ViewRefusalEvent("https://refused.example/", "https://refused.example", false, false)
+    ]);
+  });
+
   it("reads the name of the pane's key the person pressed in the page", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.Key, { name: "reload" }))).toStrictEqual(new ViewKeyEvent("reload"));
   });
@@ -130,6 +152,7 @@ describe("WebViewEventReader", () => {
       malformed(WebViewEventKind.State, { address: "https://one.example/", title: 1, isLoading: false, canGoBack: false, canGoForward: false }),
       malformed(WebViewEventKind.LoadFailed, { address: "https://gone.example/", code: "-105", description: "ERR_FAILED" }),
       malformed(WebViewEventKind.NavigationRefused, { address: "https://refused.example/", origin: "https://refused.example" }),
+      malformed(WebViewEventKind.NavigationRefused, { address: "https://refused.example/", origin: "https://refused.example", isRedirect: false, fromPress: "yes" }),
       malformed(WebViewEventKind.ProfileCleared, { profileKey: null }),
       malformed(WebViewEventKind.RequestRefused, { request: "camera", origin: "https://one.example" }),
       malformed(WebViewEventKind.RequestRefused, { request: "Download", origin: "https://one.example" }),
@@ -141,8 +164,9 @@ describe("WebViewEventReader", () => {
       malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: 1 }),
       malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, disposition: 1 }),
       malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, fromPress: "yes" }),
+      malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, fromLink: 1 }),
       malformed(WebViewEventKind.Key, { name: 1 }),
       malformed(WebViewEventKind.Zoom, { factor: "125%" })
-    ].map(t => WebViewEventReader.read(t))).toEqual([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]);
+    ].map(t => WebViewEventReader.read(t))).toEqual([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]);
   });
 });

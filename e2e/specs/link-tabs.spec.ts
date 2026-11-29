@@ -246,3 +246,62 @@ test.describe("tabs from the person's link clicks", () => {
     expect(other.requests, "The public site's server received a request.").toEqual([]);
   });
 });
+
+test.describe("the person's own clicks on a link to a site the workspace doesn't allow", () => {
+  test("the person's click on the link goes to the site, which joins the workspace, so its page's own navigation loads too", async ({ app, servers }) => {
+    const { docs, other } = await PublicSite.startAsync(servers);
+    other.serve("/next", TARGET("Next"));
+    const box = await openAsync(app, docs, "/public");
+
+    await app.window.mouse.click(box.x + 50, box.y + 20);
+
+    await expect.poll(() => app.viewPages.listAsync(), { message: "The person's click didn't go to the public site." }).toEqual([new ViewPage(other.url("/"), "Public")]);
+    await app.viewPages.runAtAsync(other.url("/"), `location.href = ${JSON.stringify(other.url("/next"))};`);
+    await expect.poll(() => app.viewPages.listAsync(), { message: "The site's own navigation was refused, so the site didn't join." }).toEqual([new ViewPage(other.url("/next"), "Next")]);
+    await expect(app.window.locator(PAGE_STATE_HEADING), "The pane showed a refusal.").toHaveCount(0);
+  });
+
+  for (const press of PRESSES)
+    test(`the person's ${press.name} on the link opens its tab behind the page, which loads the site once shown`, async ({ app, servers }) => {
+      const { docs, other } = await PublicSite.startAsync(servers);
+      const box = await openAsync(app, docs, "/public");
+      const tabs = app.window.locator(TAB_GROUP, { has: app.window.locator(NEW_PAGE) }).getByRole("tab");
+
+      await press.clickAsync(app, box);
+
+      await expect(tabs, `The ${press.name} didn't open a tab.`).toHaveCount(2);
+      await expect(tabs.first(), `The ${press.name}'s tab came to the front.`).toHaveAttribute("aria-selected", "true");
+      await tabs.nth(1).click();
+      await expect.poll(() => titlesAsync(app), { message: `The ${press.name}'s tab didn't load the public site once shown.` }).toEqual([TITLE, "Public"]);
+      await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The tab showed a refusal.").toHaveCount(0);
+      expect(other.requests.length, "The public site's server received no request.").toBeGreaterThan(0);
+    });
+
+  test("an agent's click on the link is refused, and the site doesn't join the workspace", async ({ app, servers }) => {
+    const { docs, other } = await PublicSite.startAsync(servers);
+    await app.allowLocalSitesAsync([docs.origin]);
+    const bindings = { page: await app.openPageAsync(docs.url("/public")), profileKey: TestApp.PROFILE_KEY };
+    await expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url("/public"), TITLE)]);
+    const snapshot = ToolReply.textOf(await app.requestAsync("agent-double.callTool", { name: "browser_snapshot", input: {}, bindings }));
+    const reference = /- link "Public"[^[]*\[(e\d+)\]/u.exec(snapshot)?.[1] ?? "";
+    expect(reference, `The snapshot has no link Public: ${snapshot}`).not.toBe("");
+    await app.requestAsync("agent-double.planAnswer", { action: "browser.click", answer: "allowOnce" });
+
+    await app.requestAsync("agent-double.callTool", { name: "browser_click", input: { reference }, bindings });
+
+    await expect(app.window.locator(PAGE_STATE_HEADING), "The agent's click on the link wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
+    expect(other.requests, "The public site's server received a request.").toEqual([]);
+  });
+
+  test("the page's own navigation to the site on the person's click, from its click handler, is refused", async ({ app, servers }) => {
+    const { docs, other } = await PublicSite.startAsync(servers);
+    docs.serve("/public-script", `<!doctype html><title>${TITLE}</title><body style="margin:0"><div id="d" style="width:100px;height:40px">D</div><script>`
+      + `document.getElementById("d").addEventListener("click", () => { location.href = ${JSON.stringify(other.url("/"))}; });</script>`);
+    const box = await openAsync(app, docs, "/public-script");
+
+    await app.window.mouse.click(box.x + 50, box.y + 20);
+
+    await expect(app.window.locator(PAGE_STATE_HEADING), "The page's own navigation wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
+    expect(other.requests, "The public site's server received a request.").toEqual([]);
+  });
+});

@@ -610,6 +610,13 @@ export declare class ViewNewWindowEvent extends ViewEvent {
   public readonly isFromPress: boolean;
 
   /**
+   * Whether the request is a link's own activation by the person's press in the view, Noldova Desktop's `fromLink`, such as their middle
+   * or Ctrl click on a link: so the person chose the address. False for a page's handler's `window.open`, even in that press, for input an
+   * agent relayed and for an event without it.
+   */
+  public readonly isFromLink: boolean;
+
+  /**
    * Makes the event.
    *
    * @param address The address the page asked for.
@@ -617,6 +624,7 @@ export declare class ViewNewWindowEvent extends ViewEvent {
    * @param origin The origin of the referrer, or `null`.
    * @param isBackgroundTab Whether the engine asked for a background tab; false when left out.
    * @param isFromPress Whether the request used the person's press; false when left out.
+   * @param isFromLink Whether the request is a link's own activation by the person's press; false when left out.
    * @example
    * ```ts
    * import { ViewNewWindowEvent } from "@noldova/browser.window";
@@ -624,7 +632,7 @@ export declare class ViewNewWindowEvent extends ViewEvent {
    * const asked: ViewNewWindowEvent = new ViewNewWindowEvent("https://www.example.com/", true, "https://docs.example.com");
    * ```
    */
-  public constructor(address: string, hadRecentInput: boolean, origin: string | null, isBackgroundTab?: boolean, isFromPress?: boolean);
+  public constructor(address: string, hadRecentInput: boolean, origin: string | null, isBackgroundTab?: boolean, isFromPress?: boolean, isFromLink?: boolean);
 
   /**
    * Gives the status unchanged: the pane offers a new window only through {@link PaneController.offerPopup}.
@@ -742,11 +750,18 @@ export declare class ViewRefusalEvent extends ViewEvent {
   public readonly isRedirect: boolean;
 
   /**
+   * Whether the person's own click on a link in the view started the navigation, Noldova Desktop's `fromPress`; false for a page's script,
+   * a redirect, input an agent relayed and an event without it.
+   */
+  public readonly isFromPress: boolean;
+
+  /**
    * Makes the event.
    *
    * @param address The address the check refused.
    * @param origin The address's origin, as the URL standard writes it.
    * @param isRedirect Whether a redirect led to the address.
+   * @param isFromPress Whether the person's own click on a link started the navigation; false when left out.
    * @example
    * ```ts
    * import { ViewRefusalEvent } from "@noldova/browser.window";
@@ -754,7 +769,7 @@ export declare class ViewRefusalEvent extends ViewEvent {
    * const refused: ViewRefusalEvent = new ViewRefusalEvent("https://www.example.com/", "https://www.example.com", false);
    * ```
    */
-  public constructor(address: string, origin: string, isRedirect: boolean);
+  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress?: boolean);
 
   /**
    * Gives the status with this origin refused, as {@link PaneStatus.refuse} does; when the pane isn't loading, the refusal holds the page's load.
@@ -771,7 +786,8 @@ export declare class ViewRefusalEvent extends ViewEvent {
   public applyTo(status: PaneStatus): PaneStatus;
 
   /**
-   * Tells the hearing of the refusal, as {@link PaneHearing.refuse} does: a refused redirect asks the redirect listeners first.
+   * Tells the hearing of the refusal, as {@link PaneHearing.refuse} does: a refused redirect asks the redirect listeners first, and a
+   * navigation the person's click started asks the press listeners first.
    *
    * @param hearing The pane's hearing.
    * @example
@@ -1523,6 +1539,24 @@ export declare class PaneController {
   public onRefusedRedirect(listener: (event: ViewRefusalEvent) => boolean): () => void;
 
   /**
+   * Asks the listener first about each navigation that the person's own click on a link started and the origin check refused, until it
+   * stops listening or the controller closes; a listener that takes it on, such as one that goes there as the person's typed address,
+   * answers true, and the status then shows no refusal for it.
+   *
+   * @param listener Called with each refused navigation the person's click started; it answers whether it took the navigation on.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneController, ViewRefusalEvent } from "@noldova/browser.window";
+   *
+   * function follow(controller: PaneController): () => void {
+   *   return controller.onRefusedPress((event: ViewRefusalEvent) => event.origin === "https://www.example.com");
+   * }
+   * ```
+   */
+  public onRefusedPress(listener: (event: ViewRefusalEvent) => boolean): () => void;
+
+  /**
    * Tells the controller that a navigation it didn't start, such as an agent's, began on the page, which is new too, so a refusal holds
    * none of its loads; listeners hear of a change. It does nothing once the controller closed or the tab is unavailable.
    *
@@ -1976,6 +2010,22 @@ export declare class PaneHearing {
   public onRefusedRedirect(listener: (event: ViewRefusalEvent) => boolean): () => void;
 
   /**
+   * Asks the listener first about each refused navigation that the person's own click on a link started, until it stops listening or the hearing is cleared; one that takes it on answers true.
+   *
+   * @param listener Called with each event.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneHearing, ViewRefusalEvent } from "@noldova/browser.window";
+   *
+   * function follow(hearing: PaneHearing): () => void {
+   *   return hearing.onRefusedPress((event: ViewRefusalEvent) => event.origin === "https://www.example.com");
+   * }
+   * ```
+   */
+  public onRefusedPress(listener: (event: ViewRefusalEvent) => boolean): () => void;
+
+  /**
    * Changes the pane's status by the event.
    *
    * @param event The event, which the status applies.
@@ -2048,7 +2098,7 @@ export declare class PaneHearing {
 
   /**
    * Keeps the refused origin, whose failed load the pane then doesn't show, and changes the status by the refusal, unless it is a redirect
-   * that a redirect listener takes on.
+   * that a redirect listener takes on, or a navigation the person's click started that a press listener takes on.
    *
    * @param event The refusal.
    * @example

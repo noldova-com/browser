@@ -1577,6 +1577,61 @@ describe("Pages", () => {
         .toEqual([["https://example.com/", "https://example.com/"], [], "navigate https://example.com/", "https://www.example.com"]);
     });
 
+    it("goes to the address of a refused navigation the person's own click on a link started as a typed one, so its site joins, and shows a script's refusal", async () => {
+      const tab = await openAsync();
+
+      viewOf(tab).emit(new ViewRefusalEvent("https://other.example/docs", "https://other.example", false, true));
+      await vi.waitFor(() => expect([viewOf(tab).calls, tab.controller.status.url]).toEqual([["navigate https://other.example/docs"], "https://other.example/docs"]));
+      viewOf(tab).emit(new ViewRefusalEvent("https://ads.example/", "https://ads.example", false));
+
+      expect([typedAddresses(), viewOf(tab).calls.length, tab.controller.status.state, tab.controller.status.refusedOrigin])
+        .toEqual([[{ profileKey: "workspace-1", url: "https://other.example/docs", instance: tab.id }], 1, PaneState.Refused, "https://ads.example"]);
+    });
+
+    it("logs the failure's kind when the person's click on a link to a site not allowed can't be followed, and goes nowhere", async () => {
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? Promise.reject("The database is closed.") : declared(method, parameters);
+      const tab = await openAsync();
+
+      viewOf(tab).emit(new ViewRefusalEvent("https://other.example/docs", "https://other.example", false, true));
+
+      await vi.waitFor(() => expect(context.logs).toEqual(["The person's click on a link to another site wasn't followed: string."]));
+      expect(viewOf(tab).calls).toEqual([]);
+    });
+
+    it("allows the address of each of the person's middle or Ctrl clicks on a link in the page's workspace, then opens its tab behind the page, in the order of the clicks", async () => {
+      let release: () => void = () => undefined;
+      const held: Promise<void> = new Promise<void>(resolve => {
+        release = resolve;
+      });
+      context.answerRequest = async (method, parameters) => {
+        if (method !== BrowserMethods.allowTypedAddress)
+          return declared(method, parameters);
+        if (typedUrlOf(parameters) === "https://one.example/")
+          await held;
+        return answer;
+      };
+      const tab = await openAsync(null, "workspace-2");
+
+      viewOf(tab).emit(new ViewNewWindowEvent("https://one.example/", true, null, true, true, true));
+      viewOf(tab).emit(new ViewNewWindowEvent("https://two.example/", true, null, true, true, true));
+      await vi.waitFor(() => expect(typedAddresses().map(typedUrlOf)).toEqual(["https://one.example/"]));
+      const before: number = context.opened.length;
+      release();
+
+      await vi.waitFor(() => expect(context.opened.slice(1).map(t => [t.title, t.activate])).toEqual([["https://one.example/", false], ["https://two.example/", false]]));
+      expect([before, typedAddresses().map(t => TypedAddressRequest.fromJson(t).profileKey)]).toEqual([1, ["workspace-2", "workspace-2"]]);
+    });
+
+    it("logs the failure's kind when the site of a link the person opened in a new tab can't join, and opens its tab all the same", async () => {
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? Promise.reject("The database is closed.") : declared(method, parameters);
+      const tab = await openAsync();
+
+      viewOf(tab).emit(new ViewNewWindowEvent("https://one.example/", true, null, false, true, true));
+
+      await vi.waitFor(() => expect(context.opened.slice(1).map(t => t.title)).toEqual(["https://one.example/"]));
+      expect(context.logs).toEqual(["The site of a link the person opened in a new tab didn't join the workspace: string."]);
+    });
+
     it("joins no page a teammate acts on by the time the typed load lands, and ends the redirects its view followed", async () => {
       surface().script("https://example.com/", { kind: "redirect", to: "https://www.example.com/", title: "", isRefused: true });
       surface().script("https://www.example.com/", { kind: "pending" });

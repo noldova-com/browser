@@ -187,6 +187,19 @@ describe("PaneController", () => {
     expect([controller.status.state, controller.status.failureReason]).toEqual([PaneState.Failed, "ERR_NAME_NOT_RESOLVED"]);
   });
 
+  it("asks its listeners about a refused navigation the person's click started first, and shows no refusal for one a listener takes on", () => {
+    const { view, controller } = open();
+    const asked: string[] = [];
+    const stop = controller.onRefusedPress(t => asked.push(t.address) > 0);
+
+    view.emit(new ViewRefusalEvent("https://new.example/", "https://new.example", false, true));
+    const taken: string | null = controller.status.refusedOrigin;
+    stop();
+    view.emit(new ViewRefusalEvent("https://new.example/", "https://new.example", false, true));
+
+    expect([asked, taken, controller.status.state, controller.status.refusedOrigin]).toEqual([["https://new.example/"], null, PaneState.Refused, "https://new.example"]);
+  });
+
   it("shows the not-allowed page for an origin it is told was refused, and nothing once closed or without a view", async () => {
     const { controller } = open();
     await controller.navigateAsync("https://one.example/");

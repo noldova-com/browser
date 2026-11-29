@@ -17,6 +17,7 @@ export class PaneHearing {
   private readonly changeStatus: (event: ViewEvent) => void;
   private readonly newWindowListeners: Set<(event: ViewNewWindowEvent) => void> = new Set<(event: ViewNewWindowEvent) => void>();
   private readonly redirectListeners: Set<(event: ViewRefusalEvent) => boolean> = new Set<(event: ViewRefusalEvent) => boolean>();
+  private readonly pressListeners: Set<(event: ViewRefusalEvent) => boolean> = new Set<(event: ViewRefusalEvent) => boolean>();
   private readonly keyListeners: Set<(event: ViewKeyEvent) => void> = new Set<(event: ViewKeyEvent) => void>();
   private readonly zoomListeners: Set<(factor: number) => void> = new Set<(factor: number) => void>();
   private readonly faviconListeners: Set<(image: string | null) => void> = new Set<(image: string | null) => void>();
@@ -61,6 +62,11 @@ export class PaneHearing {
     return () => this.redirectListeners.delete(listener);
   }
 
+  public onRefusedPress(listener: (event: ViewRefusalEvent) => boolean): () => void {
+    this.pressListeners.add(listener);
+    return () => this.pressListeners.delete(listener);
+  }
+
   public change(event: ViewEvent): void {
     this.changeStatus(event);
   }
@@ -94,7 +100,8 @@ export class PaneHearing {
 
   public refuse(event: ViewRefusalEvent): void {
     this.cancelled = event.origin;
-    if (!event.isRedirect || ![...this.redirectListeners].some(t => t(event)))
+    const listeners: readonly ((event: ViewRefusalEvent) => boolean)[] = event.isRedirect ? [...this.redirectListeners] : event.isFromPress ? [...this.pressListeners] : [];
+    if (!listeners.some(t => t(event)))
       this.changeStatus(event);
   }
 
@@ -114,6 +121,7 @@ export class PaneHearing {
   public clear(): void {
     this.newWindowListeners.clear();
     this.redirectListeners.clear();
+    this.pressListeners.clear();
     this.keyListeners.clear();
     this.zoomListeners.clear();
     this.faviconListeners.clear();

@@ -158,7 +158,9 @@ export class FakeWebView implements IWebViewHandle {
       return { ...details, request: Resources.refusedRequestNames[event.request] ?? null };
     if (event instanceof ViewNewWindowEvent)
       return { address: event.address, hadRecentInput: event.hadRecentInput, origin: event.origin,
-        disposition: event.isBackgroundTab ? Resources.backgroundTabDisposition : FakeWebView.FOREGROUND_TAB, fromPress: event.isFromPress };
+        disposition: event.isBackgroundTab ? Resources.backgroundTabDisposition : FakeWebView.FOREGROUND_TAB, fromPress: event.isFromPress, fromLink: event.isFromLink };
+    if (event instanceof ViewRefusalEvent)
+      return { address: event.address, origin: event.origin, isRedirect: event.isRedirect, fromPress: event.isFromPress };
     return details;
   }
 
