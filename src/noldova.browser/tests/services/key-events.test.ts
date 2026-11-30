@@ -28,6 +28,14 @@ describe("KeyEvents", () => {
     expect(["\r", "\n", "\t", "\b", "\u{7f}", "\u{85}"].map(t => KeyEvents.find(t))).toEqual([null, null, null, null, null, null]);
   });
 
+  it("refuses a line or paragraph separator and a bidirectional control as a key, which a permission request's title may not hold, and finds the characters beside them", () => {
+    const refused: readonly string[] = ["\u2028", "\u2029", "\u202A", "\u202E", "\u2066", "\u2069", "\u200E", "\u200F", "\u061C"];
+    const found: readonly string[] = ["\u2027", "\u2030", "\u2065", "\u206A", "\u200D", "\u061B"];
+
+    expect(refused.map(t => KeyEvents.find(t))).toEqual(refused.map(() => null));
+    expect(found.map(t => KeyEvents.find(t))).toStrictEqual(found.map(t => new KeyDefinition(t, "", 0, t)));
+  });
+
   it("adds the modifiers' bits, and none for a name it doesn't know", () => {
     expect([KeyEvents.readBits([]), KeyEvents.readBits(["Alt", "Control", "Meta", "Shift"]), KeyEvents.readBits(["Hyper"])]).toEqual([0, 15, 0]);
   });

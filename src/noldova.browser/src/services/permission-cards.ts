@@ -100,7 +100,7 @@ export class PermissionCards {
   }
 
   private static fromPage(text: string, maximum: number): string {
-    return PermissionCards.cut(text.replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim(), maximum);
+    return PermissionCards.cut(text.replace(/[\p{Cf}[\p{Cc}--\s]]/gv, "").replace(/\s+/g, " ").trim(), maximum);
   }
 
   private static cut(text: string, maximum: number): string {

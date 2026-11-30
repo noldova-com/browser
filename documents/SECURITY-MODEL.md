@@ -388,7 +388,7 @@ A request's subject is the page's origin, which Noldova Desktop keeps an answer 
 - **From and To:** for a navigation, the page's URL and the URL it goes to.
 
 The names, the page's title, the form's name and the fields' names are the page's own and may say anything, while the roles, the host and the URLs are what the browser reads.
-So each piece of page text is cut on its own, with an ellipsis, after the parts the browser reads, and loses its Unicode format characters (`Cf`), such as the bidirectional overrides and isolates and zero-width spaces a page could use to reorder or hide what the card says; a long or crafted name or title can't push the host or the URL out of view.
+So each piece of page text is cut on its own, with an ellipsis, after the parts the browser reads, and loses its Unicode format characters (`Cf`), such as the bidirectional overrides and isolates and zero-width spaces a page could use to reorder or hide what the card says, and its control characters (`Cc`), such as a backspace or an escape, which Noldova Desktop refuses in a request's title, though a tab or a line break among them becomes a space; a long or crafted name or title can't push the host or the URL out of view.
 Each item over 2,000 characters is cut with an ellipsis.
 
 Each tool that may change the page classifies its action before it acts, and every call of it raises exactly one request with that risk level.

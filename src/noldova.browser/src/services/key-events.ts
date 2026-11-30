@@ -25,6 +25,7 @@ export class KeyEvents {
     if (!Object.isUndefined(named))
       return named;
     // A control character, such as a carriage return, would reach the page as the key it stands for under another name; a named key presses it.
+    // A line or paragraph separator or a bidirectional control can't stand in a permission request's title, so it is no key either.
     if ([...key].length !== 1 || Resources.controlKeyPattern.test(key))
       return null;
     const upper: string = key.toUpperCase();
