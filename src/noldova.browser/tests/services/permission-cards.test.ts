@@ -159,6 +159,32 @@ describe("PermissionCards", () => {
     ]).toEqual(["Click \"Paymoc.liame\" on docs.example.com", "\"Paymoc.liame\", button", "https://docs.example.com/, \"Cart\"", "coupon"]);
   });
 
+  it("takes out the control characters page text may hold from names, titles and field names, and keeps a tab or line break as a space", () => {
+    const name: string = "Pay\u0008\u001B[2J\u007F\u0000\u0085 now\tor\nlater";
+    const form: readonly NodeFacts[] = [FORM, node("INPUT", [["type", "text"], ["name", "co\u001Bupon"]])];
+    const shown: ShownElement = new ShownElement("button", name, false);
+    const submit: NodeFacts = node("BUTTON", [["type", "submit"]]);
+
+    const texts: readonly (string | undefined)[] = [
+      PermissionCards.clickTitle(facts([node("BUTTON")]), shown, "https://docs.example.com"),
+      PermissionCards.clickTitle(facts([FORM, submit], [FORM, submit], "Sign\u007F up"), shown, "https://docs.example.com"),
+      PermissionCards.typeTitle(facts([node("INPUT")]), new ShownElement("textbox", name, false), false, "https://docs.example.com"),
+      PermissionCards.element(facts([node("BUTTON")]), shown)[0]?.value,
+      PermissionCards.page("https://docs.example.com/", "\u001BCart\u0008").value,
+      PermissionCards.sends(facts(null, form))[0]?.value
+    ];
+
+    expect(texts).toEqual([
+      "Click \"Pay[2J now or later\" on docs.example.com",
+      "Submit the form \"Sign up\" on docs.example.com",
+      "Type into the Pay[2J now or later field on docs.example.com",
+      "\"Pay[2J now or later\", button",
+      "https://docs.example.com/, \"Cart\"",
+      "coupon"
+    ]);
+    expect(texts.filter(t => /\p{Cc}/v.test(t ?? "")), "A title or detail still holds a control character.").toEqual([]);
+  });
+
   it("cuts a detail over its limit with an ellipsis, so it ends at the limit", () => {
     const from: string | undefined = PermissionCards.move(`https://docs.example.com/${"a".repeat(3000)}`, "https://docs.example.com/")[0]?.value;
 
