@@ -228,7 +228,7 @@ const BRIDGE_ASKED: INavigationStart = {
 // sent it, so the tool reports the outcome as uncertain at once, naming the refusal, rather than saying at its deadline that the page is loading.
 const BRIDGE_REDIRECT: INavigationStart = {
   name: "the bridge's navigate to a redirect",
-  isTopLevel: true,
+  isTopLevel: false,
   startAsync: async (app, allowed, target, page) => {
     const url = await goAsync(app, allowed, "/bridge-before-redirect");
     allowed.redirect("/bridge-go", target);
@@ -242,6 +242,8 @@ const BRIDGE_REDIRECT: INavigationStart = {
     }));
     expect(await questionsAsync(app), `The bridge's navigate to a redirect to ${target} didn't ask the person once, at low risk.`)
       .toEqual([expect.objectContaining({ action: "browser.navigate", subject: allowed.origin, risk: "Low" })]);
+    await expect(app.window.locator(PAGE_STATE_HEADING), `The pane didn't show the refusal of the bridge's navigate to a redirect to ${target}.`)
+      .toHaveText(AppBrowser.saying(`doesn't open ${new URL(target).origin}`));
     return url;
   }
 };
