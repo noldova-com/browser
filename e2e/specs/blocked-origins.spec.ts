@@ -390,7 +390,7 @@ test.describe("blocked origins", () => {
       const context: ITargetContext = { app, servers, allowed };
       const targets = await row.targetsAsync(context);
       await app.allowLocalSitesAsync(row.localSites?.(context, targets) ?? [allowed.origin]);
-      const page = await app.openPageAsync(allowed.url("/"));
+      const bound = await app.openPageAsync(allowed.url("/"));
       await expectPageAsync(app, allowed.url("/"), ALLOWED_TITLE, "The view never showed the allowed page.");
       expect(await app.viewPages.takeCommitsAsync(), "The view never committed the allowed page.").toContain(allowed.url("/"));
       const allowedHost = `${allowed.name}:${allowed.port}`;
@@ -401,7 +401,7 @@ test.describe("blocked origins", () => {
           const how = `${target} from ${start.name}`;
           await app.viewPages.takeFrameCommitsAsync();
           const since = (await app.viewRequests.peekAsync()).length;
-          const stays = await start.startAsync(app, allowed, target, page);
+          const stays = await start.startAsync(app, allowed, target, bound);
 
           if (start.isTopLevel) {
             await expectNavigationStartedAsync(app, how);
