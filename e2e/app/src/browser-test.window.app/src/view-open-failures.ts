@@ -15,7 +15,8 @@ declare global {
 }
 
 // A fixture-only double: the module's window part, whose context's web views fail to open while a test asks for it, so a test sees the pane
-// of a page the base gave no view. Every other part, and every other member of the context, is the base's own.
+// of a page the base gave no view. The part gets the base's own context, which the module keys its state by, with only its web views'
+// openAsync wrapped; every other part is the base's own.
 export class ViewOpenFailures {
   private static readonly MODULE_ID: string = "browser";
   private static readonly MESSAGE: string = "The fixture host app's double opened no view, as the test asked.";
@@ -28,13 +29,11 @@ export class ViewOpenFailures {
       source.optionalDependencies, source.settingsPages, source.formerDocumentNames);
   }
 
-  public static context(context: IWindowPartContext): IWindowPartContext {
-    const webViews: IWindowWebViews = {
-      openAsync: (pane, profileKey, options) => globalThis.browserTestFailsViewOpens === true
-        ? Promise.reject(new Error(ViewOpenFailures.MESSAGE))
-        : context.webViews.openAsync(pane, profileKey, options)
-    };
-    return new Proxy(context, { get: (target, key, receiver) => key === "webViews" ? webViews : Reflect.get(target, key, receiver) });
+  public static fail(webViews: IWindowWebViews): void {
+    const open: IWindowWebViews["openAsync"] = webViews.openAsync.bind(webViews);
+    webViews.openAsync = (pane, profileKey, options) => globalThis.browserTestFailsViewOpens === true
+      ? Promise.reject(new Error(ViewOpenFailures.MESSAGE))
+      : open(pane, profileKey, options);
   }
 }
 
@@ -50,7 +49,8 @@ class FailingViewsPart implements IWindowPart {
   }
 
   public activateAsync(context: IWindowPartContext): Promise<void> {
-    return this.part.activateAsync(ViewOpenFailures.context(context));
+    ViewOpenFailures.fail(context.webViews);
+    return this.part.activateAsync(context);
   }
 
   public reconnectAsync(): Promise<boolean> {
