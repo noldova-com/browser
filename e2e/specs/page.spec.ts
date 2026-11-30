@@ -291,14 +291,13 @@ test.describe("the pane", () => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE("One"), "/two": PAGE("Two") });
     await app.allowLocalSitesAsync([docs.origin]);
     await app.window.evaluate(() => {
-      globalThis.browserTestFailsViewOpens = true;
+      globalThis.browserTestViewOpenFailures = 1;
     });
 
     const instance = await app.openPageAsync(docs.url("/"));
+    // The pane shows the page's tab before it asks the base for a view, so the count, back at 0, is what says the open has failed.
+    await expect.poll(() => app.window.evaluate(() => globalThis.browserTestViewOpenFailures), { message: "The page never asked for its view." }).toBe(0);
     await expect(tabOf(app, instance)).toBeVisible();
-    await app.window.evaluate(() => {
-      globalThis.browserTestFailsViewOpens = false;
-    });
     await openAsync(app, docs, "/two", "Two");
     await tabOf(app, instance).click();
 
