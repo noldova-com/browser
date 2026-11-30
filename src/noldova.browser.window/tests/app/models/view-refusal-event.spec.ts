@@ -16,11 +16,12 @@ import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { PaneHearing } from "../../../src/app/services/pane-hearing.ts";
 
 describe("ViewRefusalEvent", () => {
-  it("keeps the refused address, its origin and whether a redirect led there, as a view event of its kind", () => {
+  it("keeps the refused address, its origin and whether a redirect led there, as a view event of its kind, not started by the person's click unless told", () => {
     const event: ViewRefusalEvent = new ViewRefusalEvent("https://refused.example/", "https://refused.example", true);
 
     expect(event).toBeInstanceOf(ViewEvent);
-    expect([event.kind, event.address, event.origin, event.isRedirect]).toEqual([ViewEventKind.NavigationRefused, "https://refused.example/", "https://refused.example", true]);
+    expect([event.kind, event.address, event.origin, event.isRedirect, event.isFromPress]).toEqual([ViewEventKind.NavigationRefused, "https://refused.example/", "https://refused.example", true, false]);
+    expect(new ViewRefusalEvent("https://refused.example/", "https://refused.example", false, true).isFromPress).toBe(true);
   });
 
   it("refuses its origin as the page's own navigation, holding the page's load unless the pane is loading, and has the hearing change the status by it", () => {

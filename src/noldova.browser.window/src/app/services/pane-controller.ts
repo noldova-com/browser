@@ -74,6 +74,10 @@ export class PaneController {
     return this.hearing.onRefusedRedirect(listener);
   }
 
+  public onRefusedPress(listener: (event: ViewRefusalEvent) => boolean): () => void {
+    return this.hearing.onRefusedPress(listener);
+  }
+
   public followNavigation(): void {
     if (!this.isClosed && this.current !== PaneStatus.unavailable)
       this.update(this.current.navigate());

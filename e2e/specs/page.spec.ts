@@ -19,6 +19,7 @@ const VIEW = ".nol-browser-page-view";
 const PAGE_AREA = ".nol-browser-page-area";
 const STATE_HEADING = ".nol-browser-page-state-heading";
 const STATE_ACTION = ".nol-browser-page-state-action";
+const NOTICE_MESSAGE = ".nol-browser-request-notice-message";
 const TAB_MENU = ".cdk-overlay-container nol-menu[data-place='desktop.tab']";
 const SIZES: readonly WindowSize[] = [new WindowSize(960, 640), new WindowSize(720, 540)];
 
@@ -262,30 +263,30 @@ test.describe("the pane", () => {
     expect([await shownViewsAsync(app.window), other.requests], "The refused page's view is shown, or its site got a request.").toEqual([[], []]);
   });
 
-  for (const site of [{ name: "local", isLocal: true }, { name: "public", isLocal: false }])
-    test(`shows a person's link click to a ${site.name} site outside the workspace's list as refused, naming its origin, and no view`, async ({ app, servers }) => {
-      const other = await servers.startAsync("other.localhost", { "/": PAGE("Other") });
-      const target = site.isLocal ? other.url("/") : "https://www.example.com/";
-      const docs = await servers.startAsync("docs.localhost", { "/": LINK_PAGE(target) });
-      await app.allowLocalSitesAsync([docs.origin]);
-      await openAsync(app, docs, "/", "One");
-      const [view] = await expectFollowedAsync(app, [docs.url("/")], "before the click");
+  test("says in the tab's notice that a person's link click to a local site Settings doesn't name opens only once Settings names it, and the site gets no request", async ({ app, servers }) => {
+    const other = await servers.startAsync("other.localhost", { "/": PAGE("Other") });
+    const target = other.url("/");
+    const docs = await servers.startAsync("docs.localhost", { "/": LINK_PAGE(target) });
+    await app.allowLocalSitesAsync([docs.origin]);
+    await openAsync(app, docs, "/", "One");
+    const [view] = await expectFollowedAsync(app, [docs.url("/")], "before the click");
+    const notice = app.window.locator(NOTICE_MESSAGE).filter({ visible: true });
 
-      // A click right after a page opens at times never reaches it (desktop#305), so the click comes again only while the page has had none.
-      await expect.poll(async () => {
-        const shown = await app.window.locator(STATE_HEADING).allTextContents();
-        if (shown.length === 0 && await app.viewPages.runAtAsync(docs.url("/"), "String(downs)") === "0")
-          await app.window.mouse.click((view?.host[0] ?? 0) + 20, (view?.host[1] ?? 0) + 20);
-        return shown;
-      }, { message: "The pane never showed the refusal." })
-        .toEqual([site.isLocal ? expect.stringMatching(AppBrowser.saying(`doesn't open ${other.origin}`)) : "This workspace doesn't allow https://www.example.com"]);
-      // The record holds only ended requests, so it is read once none is in flight.
-      await expect.poll(() => app.viewRequests.inFlightAsync(), { message: "A request of the view never ended." }).toEqual([]);
-      const records = await app.viewRequests.peekAsync();
-      expect(records, "The main process's record doesn't show the page loaded, so it can't show the refused site's absence.").toContainEqual(new ViewRequest(docs.url("/"), null));
-      const requests = records.filter(t => t.url === target && t.error !== "net::ERR_BLOCKED_BY_CLIENT");
-      expect([await shownViewsAsync(app.window), other.requests, requests], "The refused page's view is shown, or its site got a request.").toEqual([[], [], []]);
-    });
+    // A click right after a page opens at times never reaches it (desktop#305), so the click comes again only while the page has had none.
+    await expect.poll(async () => {
+      const shown = await notice.allTextContents();
+      if (shown.length === 0 && await app.viewPages.runAtAsync(docs.url("/"), "String(downs)") === "0")
+        await app.window.mouse.click((view?.host[0] ?? 0) + 20, (view?.host[1] ?? 0) + 20);
+      return shown;
+    }, { message: "The tab's notice never said the local site needs Settings." })
+      .toEqual([expect.stringContaining("opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.")]);
+    // The record holds only ended requests, so it is read once none is in flight.
+    await expect.poll(() => app.viewRequests.inFlightAsync(), { message: "A request of the view never ended." }).toEqual([]);
+    const records = await app.viewRequests.peekAsync();
+    expect(records, "The main process's record doesn't show the page loaded, so it can't show the refused site's absence.").toContainEqual(new ViewRequest(docs.url("/"), null));
+    const requests = records.filter(t => t.url === target && t.error !== "net::ERR_BLOCKED_BY_CLIENT");
+    expect([await app.viewPages.listAsync(), other.requests, requests], "The page left, or the local site got a request.").toEqual([[new ViewPage(docs.url("/"), "One")], [], []]);
+  });
 
   test("shows a page the base gave no view as unavailable, with no way to load it, and the next page, given its view, loads", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE("One"), "/two": PAGE("Two") });

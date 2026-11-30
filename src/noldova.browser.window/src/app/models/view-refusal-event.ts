@@ -19,13 +19,15 @@ export class ViewRefusalEvent extends ViewEvent {
   public readonly address: string;
   public readonly origin: string;
   public readonly isRedirect: boolean;
+  public readonly isFromPress: boolean;
 
-  public constructor(address: string, origin: string, isRedirect: boolean) {
+  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress: boolean = false) {
     super();
     this.kind = ViewEventKind.NavigationRefused;
     this.address = address;
     this.origin = origin;
     this.isRedirect = isRedirect;
+    this.isFromPress = isFromPress;
   }
 
   public applyTo(status: PaneStatus): PaneStatus {

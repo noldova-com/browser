@@ -21,6 +21,7 @@ import { PaneHearing } from "../../../src/app/services/pane-hearing.ts";
 describe("PaneHearing", () => {
   const REFUSED: ViewRefusalEvent = new ViewRefusalEvent("https://refused.example/", "https://refused.example", false);
   const REFUSED_REDIRECT: ViewRefusalEvent = new ViewRefusalEvent("https://refused.example/", "https://refused.example", true);
+  const REFUSED_PRESS: ViewRefusalEvent = new ViewRefusalEvent("https://refused.example/", "https://refused.example", false, true);
   const FAILED_REFUSED: ViewLoadFailureEvent = new ViewLoadFailureEvent("https://refused.example/a", -3, "ERR_ABORTED");
   const FAILED_OTHER: ViewLoadFailureEvent = new ViewLoadFailureEvent("https://other.example/", -105, "ERR_NAME_NOT_RESOLVED");
 
@@ -83,6 +84,23 @@ describe("PaneHearing", () => {
     expect([asked, changes]).toStrictEqual([[REFUSED_REDIRECT, REFUSED_REDIRECT], [REFUSED_REDIRECT, REFUSED]]);
   });
 
+  it("asks the press listeners first about a refused navigation the person's click started, never about one it didn't, and changes the status only when none takes it on", () => {
+    const asked: ViewRefusalEvent[] = [];
+    let takesOn: boolean = true;
+    hearing.onRefusedPress(t => {
+      asked.push(t);
+      return takesOn;
+    });
+
+    hearing.refuse(REFUSED_PRESS);
+    hearing.refuse(REFUSED);
+    hearing.refuse(REFUSED_REDIRECT);
+    takesOn = false;
+    hearing.refuse(REFUSED_PRESS);
+
+    expect([asked, changes]).toStrictEqual([[REFUSED_PRESS, REFUSED_PRESS], [REFUSED, REFUSED_REDIRECT, REFUSED_PRESS]]);
+  });
+
   it("doesn't show the failed load of the origin it last heard refused, once, and shows any other failed load", () => {
     const unreadable: ViewLoadFailureEvent = new ViewLoadFailureEvent("not an address", -300, "ERR_INVALID_URL");
 
@@ -134,6 +152,10 @@ describe("PaneHearing", () => {
       heard.push("redirect");
       return true;
     });
+    hearing.onRefusedPress(() => {
+      heard.push("press");
+      return true;
+    });
 
     hearing.clear();
     hearing.openWindow(new ViewNewWindowEvent("https://two.example/", true, null));
@@ -141,6 +163,7 @@ describe("PaneHearing", () => {
     hearing.zoomTo(2);
     hearing.showFavicon("data:image/png;base64,iVBORw0KGgo=");
     hearing.refuse(REFUSED_REDIRECT);
+    hearing.refuse(REFUSED_PRESS);
 
     expect(heard).toStrictEqual([]);
   });

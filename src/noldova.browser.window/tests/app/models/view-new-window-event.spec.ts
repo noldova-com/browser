@@ -19,14 +19,14 @@ describe("ViewNewWindowEvent", () => {
     const event: ViewNewWindowEvent = new ViewNewWindowEvent("https://two.example/", true, "https://one.example");
 
     expect(event).toBeInstanceOf(ViewEvent);
-    expect([event.kind, event.address, event.hadRecentInput, event.origin, event.isBackgroundTab, event.isFromPress])
-      .toEqual([ViewEventKind.NewWindowRequested, "https://two.example/", true, "https://one.example", false, false]);
+    expect([event.kind, event.address, event.hadRecentInput, event.origin, event.isBackgroundTab, event.isFromPress, event.isFromLink])
+      .toEqual([ViewEventKind.NewWindowRequested, "https://two.example/", true, "https://one.example", false, false, false]);
   });
 
-  it("keeps whether the engine asked for a background tab, as for a middle or Ctrl click on a link, and whether it used the person's press", () => {
-    const event: ViewNewWindowEvent = new ViewNewWindowEvent("https://two.example/", true, null, true, true);
+  it("keeps whether the engine asked for a background tab, as for a middle or Ctrl click on a link, whether it used the person's press and whether it is the link's own activation", () => {
+    const event: ViewNewWindowEvent = new ViewNewWindowEvent("https://two.example/", true, null, true, true, true);
 
-    expect([event.isBackgroundTab, event.isFromPress]).toEqual([true, true]);
+    expect([event.isBackgroundTab, event.isFromPress, event.isFromLink]).toEqual([true, true, true]);
   });
 
   it("changes nothing shown, and tells the hearing's new-window listeners of the request", () => {

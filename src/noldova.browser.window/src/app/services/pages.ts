@@ -73,6 +73,7 @@ export class Pages {
   private isClosed: boolean = false;
   private arriving: PageActivity[] | null = null;
   private starting: PaneTab | null = null;
+  private linkTabs: Promise<void> = Promise.resolve();
 
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
@@ -718,19 +719,15 @@ export class Pages {
       }
     });
     const stopWindows: () => void = tab.controller.onNewWindow((event: ViewNewWindowEvent) => {
-      if (event.isFromPress || this.popupSites.allows(tab.controller.status.url)) {
-        try {
-          this.open(place.profileKey, event.address, null, tab, event.isBackgroundTab);
-        }
-        catch (error) {
-          this.context.log(Resources.formatNewWindowNotOpened(error));
-          tab.controller.refuseRequest(RefusedRequest.NewWindow, event.address);
-        }
-      }
+      if (event.isFromLink)
+        this.openLinkTab(tab, place, event);
+      else if (event.isFromPress || this.popupSites.allows(tab.controller.status.url))
+        this.openWindow(tab, place, event);
       else
         tab.controller.offerPopup(event.address, event.origin);
     });
     const stopRedirects: () => void = tab.controller.onRefusedRedirect(event => this.followRedirect(tab, place, event));
+    const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, event));
     // A new view starts without an icon and Desktop names none until the page has one, so the tab drops the image an earlier view gave it.
     const showImage = (image: string | null): void => this.context.updateDocument(Resources.pageDocument, tab.id, { image });
     showImage(tab.controller.favicon);
@@ -744,10 +741,35 @@ export class Pages {
       stopStatus();
       stopWindows();
       stopRedirects();
+      stopPresses();
       stopImage();
       stopStarts();
       clearWorking?.();
     };
+  }
+
+  private openWindow(tab: PaneTab, place: PagePlace, event: ViewNewWindowEvent): void {
+    try {
+      this.open(place.profileKey, event.address, null, tab, event.isBackgroundTab);
+    }
+    catch (error) {
+      this.context.log(Resources.formatNewWindowNotOpened(error));
+      tab.controller.refuseRequest(RefusedRequest.NewWindow, event.address);
+    }
+  }
+
+  // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order of the presses.
+  private openLinkTab(tab: PaneTab, place: PagePlace, event: ViewNewWindowEvent): void {
+    this.linkTabs = this.linkTabs
+      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address).toJson()))
+      .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
+      .then(() => this.openWindow(tab, place, event));
+  }
+
+  // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.
+  private followPress(tab: PaneTab, event: ViewRefusalEvent): boolean {
+    this.goToAsync(tab, event.address).catch((error: unknown) => this.context.log(Resources.formatPressNotFollowed(error)));
+    return true;
   }
 
   private request(method: string, parameters: JsonValue, formatFailure: (error: unknown) => string): void {
