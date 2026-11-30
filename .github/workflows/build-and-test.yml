@@ -24,17 +24,12 @@ concurrency:
 jobs:
   build-and-test:
     name: Build and test
-    uses: noldova-com/.github/.github/workflows/build-and-test.yml@07b348bfe2e9ea54e0753462045bb429686e0800 # v2.56.0
+    uses: noldova-com/.github/.github/workflows/build-and-test.yml@a254928e6240ab15fab3fbed53065170df0cf5b8 # trial of .github#75
     permissions:
       contents: read
       packages: read
     with:
-      targets: ${{ github.event_name != 'pull_request' && 'linux-x64 linux-arm64 windows-x64 windows-arm64 macos-x64 macos-arm64' || 'linux-x64 windows-x64 macos-arm64' }}
-      end-to-end-targets: ${{ github.event_name != 'pull_request' && 'linux-x64 linux-arm64 windows-x64 windows-arm64 macos-x64 macos-arm64' || 'linux-x64 windows-x64 macos-arm64' }}
-      publishes: true
-      end-to-end: e2e
-      end-to-end-prepare: npm run test:e2e:prepare
-      end-to-end-report: _build/e2e
-      end-to-end-shards: 4
+      targets: linux-x64
       unprivileged-user-namespaces: true
+      test-times: true
       timeout-minutes: 30
