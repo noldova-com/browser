@@ -148,7 +148,7 @@ describe("RecordingProxy", () => {
 
     await expect(sendThrough(started, `http://gone.test:${String(port)}/`), "The client got an answer from a fixture server that isn't there.").rejects.toThrow();
 
-    await expect.poll(() => linesOf(started).filter(t => / failed: | closed/u.test(t)), "The proxy's log doesn't show the failed forward.").toEqual([
+    await expect.poll(() => linesOf(started).filter(t => / failed: | closed/u.test(t)), { message: "The proxy's log doesn't show the failed forward." }).toEqual([
       expect.stringMatching(new RegExp(`^forward to port ${String(port)} for port \\d+ failed: ECONNREFUSED connect ECONNREFUSED 127\\.0\\.0\\.1:${String(port)}$`, "u")),
       expect.stringMatching(/^connection from port \d+ closed$/u)
     ]);
@@ -169,7 +169,7 @@ describe("RecordingProxy", () => {
     raw.on("error", () => undefined);
     raw.end("NOT HTTP\r\n\r\n");
 
-    await expect.poll(() => linesOf(started).filter(t => !t.startsWith("connection from port ") || t.includes(" sent ")), "The proxy's log doesn't show each exchange.").toEqual([
+    await expect.poll(() => linesOf(started).filter(t => !t.startsWith("connection from port ") || t.includes(" sent ")), { message: "The proxy's log doesn't show each exchange." }).toEqual([
       expect.stringMatching(/^GET http:\/\/example\.com\/ from port \d+, recorded$/u),
       expect.stringMatching(new RegExp(`^CONNECT tunnel\\.test:${String(port)} from port \\d+, tunnelled$`, "u")),
       expect.stringMatching(new RegExp(`^tunnel to port ${String(port)} connected from port \\d+$`, "u")),
