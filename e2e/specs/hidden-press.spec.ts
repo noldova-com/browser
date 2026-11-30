@@ -84,6 +84,15 @@ test.describe("a press on a hidden page", () => {
       const target = docs.url(navigation.path);
       await callToolAsync(app, { page: instance, profileKey: TestApp.PROFILE_KEY }, "browser_snapshot", {});
 
+      await app.window.evaluate(() => {
+        const host = window as unknown as { seenHost: string[] };
+        host.seenHost = [];
+        for (const type of ["pointerdown", "mousedown", "mouseup", "click"])
+          addEventListener(type, event => {
+            const target = event.target as Element | null;
+            host.seenHost.push(`${type}@${Math.round(performance.now())} ${target?.tagName ?? "?"}.${target?.className ?? ""}`);
+          }, true);
+      });
       await app.window.getByRole("tab", { name: navigation.title, exact: true }).click();
       const view = app.window.locator(".nol-browser-page-view").filter({ visible: true });
       await expect(view).toHaveCount(1);
@@ -92,10 +101,35 @@ test.describe("a press on a hidden page", () => {
       const box = await view.boundingBox();
       if (Object.isNull(box))
         throw new Error("The shown page's view has no box.");
+      const read = ({ x, y }: { x: number; y: number }): string => {
+        const under = document.elementFromPoint(x, y);
+        const frames = [...document.querySelectorAll<HTMLElement>(".nol-web-view")].map(t => {
+          const guest = t.querySelector<HTMLElement>("webview");
+          const rect = t.getBoundingClientRect();
+          return `frame[${t.getAttribute("style") ?? ""}] vis=${getComputedStyle(t).visibility} z=${getComputedStyle(t).zIndex} rect=${Math.round(rect.x)},${Math.round(rect.y)},${Math.round(rect.width)}x${Math.round(rect.height)} guest[${guest?.getAttribute("style") ?? ""}] pe=${guest === null ? "?" : getComputedStyle(guest).pointerEvents} id=${guest === null ? "?" : String((guest as unknown as { getWebContentsId(): number }).getWebContentsId())}`;
+        });
+        return `t=${Math.round(performance.now())} under=${under?.tagName ?? "?"}.${under?.className ?? ""} ${frames.join(" | ")}`;
+      };
+      const point = { x: box.x + 50, y: box.y + 50 };
+      const before = await app.window.evaluate(read, point).catch((error: unknown) => String(error));
       await app.window.mouse.click(box.x + 50, box.y + 50);
+      const after = await app.window.evaluate(read, point).catch((error: unknown) => String(error));
 
-      await expect.poll(() => app.viewPages.runAtAsync(target, "seen.join()"), { message: "The person's press never reached the page shown again." })
-        .toBe("mousedown,mouseup,click");
+      try {
+        await expect.poll(() => app.viewPages.runAtAsync(target, "seen.join()"), { message: "The person's press never reached the page shown again.", timeout: 15_000 })
+          .toBe("mousedown,mouseup,click");
+      }
+      catch (error) {
+        const host = await app.window.evaluate(() => (window as unknown as { seenHost: string[] }).seenHost.join(" ; ")).catch((failure: unknown) => String(failure));
+        const guest = await app.viewPages.runAtAsync(target, "JSON.stringify({ vis: document.visibilityState, focus: document.hasFocus(), fcp: performance.getEntriesByName(\"first-contentful-paint\").length, seen: seen.join() })").catch((failure: unknown) => String(failure));
+        await app.window.mouse.click(box.x + 50, box.y + 50);
+        const second = await expect.poll(() => app.viewPages.runAtAsync(target, "seen.join()"), { timeout: 5_000 }).toBe("mousedown,mouseup,click").then(() => "second press reached", () => "second press missed too");
+        throw new Error(`SIGHTING79 before: ${before}
+after: ${after}
+host: ${host}
+guest: ${guest}
+${second}`, { cause: error });
+      }
     });
   }
 });
