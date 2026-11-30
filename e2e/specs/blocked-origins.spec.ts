@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -47,6 +49,8 @@ const SRCDOC_ROW = "`srcdoc` subframe";
 const LOCAL_FRAME_ROW = "`data:` or `blob:` subframe";
 const SECURITY_MODEL = new URL("../../documents/SECURITY-MODEL.md", import.meta.url);
 const TESTING = new URL("../../documents/TESTING.md", import.meta.url);
+const PLAYWRIGHT = new URL("../../node_modules/playwright/cli.js", import.meta.url);
+const CONFIG = new URL("../playwright.config.ts", import.meta.url);
 const CONTROL_FRAME = "/control";
 const REFUSED = "net::ERR_BLOCKED_BY_CLIENT";
 const TOOL_REFUSED = { isFailure: true, code: "Refused" };
@@ -55,6 +59,17 @@ const REGISTERED_ROWS: string[] = [];
 const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 
 const NAVIGATION_MARK = "<script>window.navigationStarted = false; navigation.addEventListener(\"navigate\", () => { window.navigationStarted = true; });</script>";
+
+// What `playwright test --list` prints for a spec: a line for each test it registers, with its groups' and its own titles. Playwright reads
+// the argument as a pattern, which a Windows path's backslashes break, so it gets the spec's name, and a spec whose name ends with it, also
+// listed, is left out by the name each line carries.
+function listTests(spec: string): string {
+  const listing = spawnSync(process.execPath, [fileURLToPath(PLAYWRIGHT), "test", "--config", fileURLToPath(CONFIG), "--list", "--reporter", "list", spec],
+    { encoding: "utf8" });
+  if (listing.status !== 0)
+    throw new Error(`Playwright didn't list ${spec}: ${listing.stderr}`);
+  return listing.stdout;
+}
 
 // A row's test or group title, its case name, registered for the check that every row has its test and every test names a row.
 function rowTitle(row: string): string {
@@ -377,7 +392,7 @@ test.describe("blocked origins", () => {
     const rows = BlockedOriginRows.read(readFileSync(SECURITY_MODEL, "utf8"));
     const titlesOf = (spec: string): readonly string[] | null => {
       const file = new URL(spec, import.meta.url);
-      return existsSync(file) ? BlockedOriginRows.titles(readFileSync(file, "utf8")) : null;
+      return existsSync(file) ? BlockedOriginRows.titles(listTests(spec), spec) : null;
     };
 
     expect(rows, "The security model's blocked-origin table has no rows.").not.toEqual([]);

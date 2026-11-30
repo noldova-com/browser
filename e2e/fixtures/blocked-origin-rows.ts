@@ -12,8 +12,9 @@ export class BlockedOriginRows {
   private static readonly SECTION: string = "### Blocked origins";
   private static readonly HEADER: string = "| Case |";
   private static readonly SPEC_NAME: RegExp = /`([a-z][a-z-]*\.spec\.ts)`/g;
-  private static readonly TITLE: RegExp = /\btest(?:\.describe)?\(\s*"((?:[^"\\]|\\.)*)"/g;
-  private static readonly ESCAPE: RegExp = /\\(.)/g;
+  private static readonly TITLE_SEPARATOR: string = " › ";
+  private static readonly LOCATION: RegExp = /\.spec\.ts:\d+:\d+$/;
+  private static readonly LINE_BREAK: RegExp = /\r?\n/;
 
   // The case names of the security model's blocked-origin table, in its order.
   public static read(securityModel: string): readonly string[] {
@@ -27,14 +28,18 @@ export class BlockedOriginRows {
       .map(t => t.slice(2, t.indexOf(" |", 2)));
   }
 
-  // The titles a spec's source gives its tests and groups as double-quoted literals, unescaped, which is how a row's test in another spec
-  // carries its row's case name; a title built from data, as a loop's, is not among them.
-  public static titles(source: string): readonly string[] {
-    return [...source.matchAll(BlockedOriginRows.TITLE)].map(t => (t[1] ?? "").replace(BlockedOriginRows.ESCAPE, "$1"));
+  // Every group and test title of the tests `playwright test --list` lists for a spec, each line naming the spec's file, line and column, then
+  // the titles of its groups and test, so a title a loop builds from data counts as the test registers it.
+  public static titles(listing: string, spec: string): readonly string[] {
+    return [...new Set(listing.split(BlockedOriginRows.LINE_BREAK).flatMap(t => {
+      const parts = t.split(BlockedOriginRows.TITLE_SEPARATOR);
+      const at = parts.findIndex(p => BlockedOriginRows.LOCATION.test(p) && p.replaceAll("\\", "/").split("/").at(-1)?.startsWith(`${spec}:`) === true);
+      return at < 0 ? [] : parts.slice(at + 1).map(p => p.trim());
+    }))];
   }
 
   // What breaks the rule that each row has a test titled with its case name: in blocked-origins.spec.ts, or in another spec that TESTING.md
-  // names on the same line as the row's quoted name, whose source titles a test or group with it; and that each blocked-origins.spec.ts test
+  // names on the same line as the row's quoted name, with a test or group there titled with it; and that each blocked-origins.spec.ts test
   // names a row. titlesOf gives a spec's titles, or null when no such spec exists.
   public static problems(rows: readonly string[], tested: readonly string[], testing: string, titlesOf: (spec: string) => readonly string[] | null): readonly string[] {
     const problems: string[] = [];

@@ -56,16 +56,22 @@ describe("BlockedOriginRows", () => {
     expect(BlockedOriginRows.read("## Isolation\n\n| Case | Example | Result |\n| Origin not allowed | a | b |\n")).toEqual([]);
   });
 
-  it("reads the double-quoted titles of a spec's tests and groups, unescaped, and not a title built from data", () => {
-    const source = [
-      "test.describe(\"The app's window URL\", () => testRefusedScheme(WINDOW_URL_SCHEME));",
-      "test(\"`about:srcdoc` at the top\", async ({ app }) => {",
-      "  test( \"A \\\"quoted\\\" row\", async () => {});",
-      "test(`refuses a navigation to ${scheme.name}`, async () => {});",
-      "contest(\"Not a test\");"
-    ].join("\n");
+  it("reads every group and test title Playwright lists for the spec, a title a loop built from data too, and none of another spec's", () => {
+    const listing = [
+      "Listing tests:",
+      "  [others] › schemes.spec.ts:56:3 › schemes › The app's window URL › refuses a navigation to file:",
+      "  [others] › schemes.spec.ts:56:3 › schemes › Other schemes › refuses a navigation to data:",
+      "  [others] › e2e\\specs\\schemes.spec.ts:88:3 › schemes › `about:srcdoc` at the top",
+      "  [others] › old-schemes.spec.ts:9:3 › Not this spec's",
+      "Total: 4 tests in 2 files"
+    ].join("\r\n");
 
-    expect(BlockedOriginRows.titles(source)).toEqual(["The app's window URL", "`about:srcdoc` at the top", "A \"quoted\" row"]);
+    expect(BlockedOriginRows.titles(listing, "schemes.spec.ts"))
+      .toEqual(["schemes", "The app's window URL", "refuses a navigation to file:", "Other schemes", "refuses a navigation to data:", "`about:srcdoc` at the top"]);
+  });
+
+  it("reads no titles from a listing with no test of the spec", () => {
+    expect(BlockedOriginRows.titles("Listing tests:\nTotal: 0 tests in 0 files\n", "schemes.spec.ts")).toEqual([]);
   });
 
   it("finds nothing wrong when each row has its test here or in the spec the testing document names for it", () => {
