@@ -1,0 +1,158 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+
+import { describe, expect, it } from "vitest";
+
+import { TestParts } from "../fixtures/test-parts.ts";
+
+interface IListedTest {
+  readonly projectName: string;
+}
+
+interface IListedSpec {
+  readonly title: string;
+  readonly tests: readonly IListedTest[];
+}
+
+class TestListings {
+  public static readonly NOT_SELECTED: string = "Playwright's test list for the part doesn't select exactly its dealt tests:";
+
+  public static readonly LISTING: string = JSON.stringify({
+    config: { rootDir: "/repo/e2e/specs" },
+    suites: [
+      {
+        title: "agent-bar.spec.ts",
+        file: "agent-bar.spec.ts",
+        specs: [TestListings.spec("the bar shows")]
+      },
+      {
+        title: "blocked-origins.spec.ts",
+        file: "blocked-origins.spec.ts",
+        specs: [],
+        suites: [
+          {
+            title: "blocked origins",
+            specs: [TestListings.spec("Loopback"), TestListings.spec("Loopback, another port"), TestListings.spec("Private range")],
+            suites: [{ title: "History entry no longer allowed", specs: [TestListings.spec("back by the page's history.back()")] }]
+          }
+        ]
+      },
+      {
+        title: "focus.spec.ts",
+        file: "focus.spec.ts",
+        specs: [TestListings.spec("keeps the focus", "foreground focus")]
+      }
+    ]
+  });
+
+  public static spec(title: string, project: string = "others"): IListedSpec {
+    return { title, tests: [{ projectName: project }] };
+  }
+
+  public static part(shard: string): TestParts {
+    const found = TestParts.fromArguments(["--headed", shard]);
+    if (found === null)
+      throw new Error(`${shard} named no part.`);
+    return found;
+  }
+
+  public static selection(problems: readonly string[]): string {
+    return [TestListings.NOT_SELECTED, ...problems].join("\n");
+  }
+}
+
+describe("TestParts", () => {
+  it("reads the part and the number of parts from --shard among the arguments", () => {
+    const found = TestListings.part("--shard=3/4");
+
+    expect([found.part, found.parts]).toEqual([3, 4]);
+  });
+
+  it("reads no part from arguments without --shard, or with --shard in another form", () => {
+    expect([TestParts.fromArguments([]), TestParts.fromArguments(["blocked-origins.spec.ts"]), TestParts.fromArguments(["--shard", "1/4"])]).toEqual([null, null, null]);
+  });
+
+  it("refuses a part outside 1 to the number of parts, and no parts", () => {
+    for (const shard of ["--shard=0/4", "--shard=5/4", "--shard=1/0"])
+      expect(() => TestParts.fromArguments([shard])).toThrow(`${shard} names no part: a part is from 1 to the number of parts, which is 1 or more.`);
+  });
+
+  it("drops --shard from the arguments and keeps the rest in their order", () => {
+    expect(TestParts.withoutShard(["--headed", "--shard=2/4", "page.spec.ts"])).toEqual(["--headed", "page.spec.ts"]);
+  });
+
+  it("lists each test as its project, its file and its titles, in the listing's order", () => {
+    expect(TestParts.listed(TestListings.LISTING)).toEqual([
+      "[others] › agent-bar.spec.ts › the bar shows",
+      "[others] › blocked-origins.spec.ts › blocked origins › Loopback",
+      "[others] › blocked-origins.spec.ts › blocked origins › Loopback, another port",
+      "[others] › blocked-origins.spec.ts › blocked origins › Private range",
+      "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()",
+      "[foreground focus] › focus.spec.ts › keeps the focus"
+    ]);
+  });
+
+  it("deals the listed tests to the parts in turn, so a file's tests spread over every part", () => {
+    expect([1, 2, 3, 4].map(t => TestListings.part(`--shard=${t}/4`).deal(TestListings.LISTING))).toEqual([
+      ["[others] › agent-bar.spec.ts › the bar shows", "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()"],
+      ["[others] › blocked-origins.spec.ts › blocked origins › Loopback", "[foreground focus] › focus.spec.ts › keeps the focus"],
+      ["[others] › blocked-origins.spec.ts › blocked origins › Loopback, another port"],
+      ["[others] › blocked-origins.spec.ts › blocked origins › Private range"]
+    ]);
+    expect(TestListings.part("--shard=1/2").deal(TestListings.LISTING)).toEqual([
+      "[others] › agent-bar.spec.ts › the bar shows",
+      "[others] › blocked-origins.spec.ts › blocked origins › Loopback, another port",
+      "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()"
+    ]);
+  });
+
+  it("gives each test to one part alone, and every test to some part", () => {
+    const dealt = [1, 2, 3].flatMap(t => TestListings.part(`--shard=${t}/3`).deal(TestListings.LISTING));
+
+    expect([dealt.length, new Set(dealt).size, TestListings.part("--shard=1/1").deal(TestListings.LISTING).toSorted()]).toEqual([6, 6, dealt.toSorted()]);
+  });
+
+  it("deals nothing to a part beyond the number of tests", () => {
+    expect(TestListings.part("--shard=7/7").deal(TestListings.LISTING)).toEqual([]);
+  });
+
+  it("refuses a title a test list can't hold, one with the list's separator or with spaces at an end", () => {
+    for (const title of ["one › two", " padded"]) {
+      const listing = JSON.stringify({ suites: [{ title: "page.spec.ts", file: "page.spec.ts", specs: [TestListings.spec(title)] }] });
+
+      expect(() => TestListings.part("--shard=1/1").deal(listing))
+        .toThrow(`The test title "${title}" in page.spec.ts can't go in a test list, which splits titles at "›" and trims them.`);
+    }
+  });
+
+  it("accepts a part whose test list selects exactly its dealt tests, in any order", () => {
+    const dealt = TestListings.part("--shard=1/2").deal(TestListings.LISTING);
+
+    expect(() => TestParts.expectSelected(dealt, dealt.toReversed())).not.toThrow();
+  });
+
+  it("refuses a part whose test also selects a group's tests whose titles start with its own", () => {
+    const listing = JSON.stringify({
+      suites: [{ title: "rows.spec.ts", file: "rows.spec.ts", specs: [TestListings.spec("Loopback")], suites: [{ title: "Loopback", specs: [TestListings.spec("by a link")] }] }]
+    });
+    const dealt = TestListings.part("--shard=1/2").deal(listing);
+    const selected = TestParts.listed(listing);
+
+    expect(() => TestParts.expectSelected(dealt, selected)).toThrow(TestListings.selection(["selected but not dealt: [others] › rows.spec.ts › Loopback › by a link"]));
+  });
+
+  it("refuses a part whose dealt test the list selects nothing for, or selects more than once", () => {
+    const dealt = ["[others] › page.spec.ts › one", "[others] › page.spec.ts › two"];
+
+    expect(() => TestParts.expectSelected(dealt, ["[others] › page.spec.ts › one"])).toThrow(TestListings.selection(["dealt but not selected: [others] › page.spec.ts › two"]));
+    expect(() => TestParts.expectSelected(dealt, [...dealt, "[others] › page.spec.ts › one"]))
+      .toThrow(TestListings.selection(["selected more than once: [others] › page.spec.ts › one"]));
+  });
+});
