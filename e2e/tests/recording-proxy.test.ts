@@ -10,6 +10,7 @@ import "@noldova/context.core";
 
 import { once } from "node:events";
 import { createServer, type IncomingMessage, request, type Server, type ServerResponse } from "node:http";
+import { connect, type Socket } from "node:net";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -91,5 +92,91 @@ describe("RecordingProxy", () => {
 
     expect(answer.statusCode, "The proxy didn't pass on the held answer's headers.").toBe(200);
     expect(proxy.peek(), "The proxy recorded a request for a fixture server's .test name.").toEqual([]);
+  });
+
+  // A port nothing listens on, from a server that listened there and closed.
+  async function freePortAsync(): Promise<number> {
+    const probe = createServer();
+    probe.listen(0, "127.0.0.1");
+    await once(probe, "listening");
+    const address = probe.address();
+    if (Object.isNull(address) || Object.isString(address))
+      throw new Error("The probe server isn't listening on a port.");
+    probe.close();
+    await once(probe, "close");
+    return address.port;
+  }
+
+  function connectThrough(started: RecordingProxy, target: string): Promise<Socket> {
+    const address = new URL(started.address);
+    return new Promise<Socket>((resolve, reject) => {
+      const sent = request({ host: address.hostname, port: address.port, method: "CONNECT", path: target });
+      sent.on("connect", (_answer, socket) => resolve(socket));
+      sent.on("error", reject);
+      sent.end();
+    });
+  }
+
+  // The log's lines without their times, after checking each starts with one.
+  function linesOf(started: RecordingProxy): string[] {
+    const times = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z /u;
+    expect(started.log.filter(t => !times.test(t)), "A line of the proxy's log has no time.").toEqual([]);
+    return started.log.map(t => t.replace(times, ""));
+  }
+
+  it("logs the connection a client opens, its request, the forward's own port and the answer, in order", async () => {
+    const port = await startFixtureAsync((_, response) => response.end("ok"));
+    proxy = await RecordingProxy.startAsync();
+
+    const answer = await sendThrough(proxy, `http://logged.test:${String(port)}/a`);
+    answer.resume();
+    await once(answer, "end");
+    const client = String(answer.socket.localPort);
+
+    expect(linesOf(proxy).filter(t => !t.includes(" closed")), "The proxy's log doesn't follow the passed request.").toEqual([
+      `connection from port ${client}`,
+      `GET http://logged.test:${String(port)}/a from port ${client}, passed`,
+      expect.stringMatching(new RegExp(`^forward to port ${String(port)} for port ${client} connected from port \\d+$`, "u")),
+      `forward to port ${String(port)} for port ${client} answered 200`
+    ]);
+  });
+
+  it("logs a forward that fails with its error's code, and the client's connection it then closes", async () => {
+    const port = await freePortAsync();
+    proxy = await RecordingProxy.startAsync();
+    const started = proxy;
+
+    await expect(sendThrough(started, `http://gone.test:${String(port)}/`), "The client got an answer from a fixture server that isn't there.").rejects.toThrow();
+
+    await expect.poll(() => linesOf(started).filter(t => / failed: | closed/u.test(t)), "The proxy's log doesn't show the failed forward.").toEqual([
+      expect.stringMatching(new RegExp(`^forward to port ${String(port)} for port \\d+ failed: ECONNREFUSED connect ECONNREFUSED 127\\.0\\.0\\.1:${String(port)}$`, "u")),
+      expect.stringMatching(/^connection from port \d+ closed$/u)
+    ]);
+  });
+
+  it("logs a recorded request, a tunnel it opens with its own port, a tunnel that fails and a client that doesn't speak HTTP", async () => {
+    const port = await startFixtureAsync((_, response) => response.end("ok"));
+    const gone = await freePortAsync();
+    proxy = await RecordingProxy.startAsync();
+    const started = proxy;
+    const address = new URL(started.address);
+
+    await expect(sendThrough(started, "http://example.com/"), "The proxy answered a request it records.").rejects.toThrow();
+    const tunnel = await connectThrough(started, `tunnel.test:${String(port)}`);
+    tunnel.destroy();
+    await expect(connectThrough(started, `gone.test:${String(gone)}`), "The proxy opened a tunnel to a fixture server that isn't there.").rejects.toThrow();
+    const raw = connect(Number(address.port), address.hostname);
+    raw.on("error", () => undefined);
+    raw.end("NOT HTTP\r\n\r\n");
+
+    await expect.poll(() => linesOf(started).filter(t => !t.startsWith("connection from port ") || t.includes(" sent ")), "The proxy's log doesn't show each exchange.").toEqual([
+      expect.stringMatching(/^GET http:\/\/example\.com\/ from port \d+, recorded$/u),
+      expect.stringMatching(new RegExp(`^CONNECT tunnel\\.test:${String(port)} from port \\d+, tunnelled$`, "u")),
+      expect.stringMatching(new RegExp(`^tunnel to port ${String(port)} connected from port \\d+$`, "u")),
+      expect.stringMatching(new RegExp(`^CONNECT gone\\.test:${String(gone)} from port \\d+, tunnelled$`, "u")),
+      expect.stringMatching(new RegExp(`^tunnel to port ${String(gone)} failed: ECONNREFUSED connect ECONNREFUSED 127\\.0\\.0\\.1:${String(gone)}$`, "u")),
+      expect.stringMatching(/^connection from port \d+ sent what isn't HTTP: HPE_\w+ /u)
+    ]);
+    expect(started.take(), "The proxy didn't record the request for a public name.").toEqual(["GET http://example.com/"]);
   });
 });

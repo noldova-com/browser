@@ -10,12 +10,14 @@ import "@noldova/context.core";
 
 import { once } from "node:events";
 import { createServer, request as forward, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { type AddressInfo, connect, type Socket } from "node:net";
+import { type AddressInfo, connect, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
 // Records every request it gets and answers none, except a request for a fixture server's `.test` name, which stands for a public origin:
 // that one it passes to the fixture server on loopback, as a proxy passes a request to a public site, so the base judges the name, not the
 // proxy's loopback address.
+// It logs each connection it takes, each request, each connection it opens to a fixture server and every error, with the ports at both ends and
+// the error's code, for a failed test's attachment.
 export class RecordingProxy {
   private static readonly LOOPBACK: string = "127.0.0.1";
   private static readonly FIXTURE_SUFFIX: string = ".test";
@@ -24,27 +26,47 @@ export class RecordingProxy {
   private readonly server: Server;
   private readonly recorded: string[] = [];
   private readonly tunnels: Set<Socket> = new Set();
+  private readonly logLines: string[] = [];
 
   private constructor() {
     this.server = createServer((request, response) => {
       const target = URL.parse(request.url ?? "");
-      if (!Object.isNull(target) && RecordingProxy.isFixture(target.hostname))
-        RecordingProxy.pass(request, response, target);
+      const asked = `${request.method ?? ""} ${request.url ?? ""} from port ${String(request.socket.remotePort)}`;
+      if (!Object.isNull(target) && RecordingProxy.isFixture(target.hostname)) {
+        this.note(`${asked}, passed`);
+        this.pass(request, response, target);
+      }
       else {
+        this.note(`${asked}, recorded`);
         this.recorded.push(`${request.method ?? ""} ${request.url ?? ""}`);
         request.socket.destroy();
       }
     });
+    this.server.on("connection", (socket: Socket) => {
+      const port = String(socket.remotePort);
+      this.note(`connection from port ${port}`);
+      socket.on("error", error => this.note(`connection from port ${port} failed: ${RecordingProxy.describe(error)}`));
+      socket.on("close", hadError => this.note(`connection from port ${port} closed${hadError ? " on an error" : ""}`));
+    });
+    this.server.on("clientError", (error, socket) => {
+      this.note(`connection from port ${socket instanceof Socket ? String(socket.remotePort) : "unknown"} sent what isn't HTTP: ${RecordingProxy.describe(error)}`);
+      socket.destroy();
+    });
     this.server.on("connect", (request, socket) => {
       const target = URL.parse(`http://${request.url ?? ""}`);
-      if (!Object.isNull(target) && RecordingProxy.isFixture(target.hostname))
+      const asked = `CONNECT ${request.url ?? ""} from port ${String(request.socket.remotePort)}`;
+      if (!Object.isNull(target) && RecordingProxy.isFixture(target.hostname)) {
+        this.note(`${asked}, tunnelled`);
         this.tunnel(socket, Number(target.port));
+      }
       else {
+        this.note(`${asked}, recorded`);
         this.recorded.push(`CONNECT ${request.url ?? ""}`);
         socket.destroy();
       }
     });
     this.server.on("upgrade", (request, socket) => {
+      this.note(`UPGRADE ${request.url ?? ""} from port ${String(request.socket.remotePort)}, recorded`);
       this.recorded.push(`UPGRADE ${request.url ?? ""}`);
       socket.destroy();
     });
@@ -62,6 +84,11 @@ export class RecordingProxy {
     if (Object.isNull(address) || Object.isString(address))
       throw new Error("The recording proxy isn't listening on a port.");
     return `http://${RecordingProxy.LOOPBACK}:${address.port}`;
+  }
+
+  // Each line with its time, in the order it happened.
+  public get log(): readonly string[] {
+    return [...this.logLines];
   }
 
   public peek(): readonly string[] {
@@ -85,20 +112,40 @@ export class RecordingProxy {
     return hostname.endsWith(RecordingProxy.FIXTURE_SUFFIX);
   }
 
-  private static pass(request: IncomingMessage, response: ServerResponse, target: URL): void {
+  private static describe(error: Error): string {
+    return `${"code" in error ? String(error.code) : error.name} ${error.message}`;
+  }
+
+  private note(text: string): void {
+    this.logLines.push(`${new Date().toISOString()} ${text}`);
+  }
+
+  private pass(request: IncomingMessage, response: ServerResponse, target: URL): void {
+    const forwarded = `forward to port ${target.port} for port ${String(request.socket.remotePort)}`;
     const passed = forward({ host: RecordingProxy.LOOPBACK, port: Number(target.port), path: `${target.pathname}${target.search}`, method: request.method, headers: request.headers },
       answer => {
+        this.note(`${forwarded} answered ${String(answer.statusCode)}`);
         response.writeHead(answer.statusCode ?? 502, answer.headers);
         answer.on("error", () => response.destroy());
         answer.pipe(response);
       });
-    passed.on("error", () => request.socket.destroy());
+    passed.on("socket", socket => {
+      if (socket.connecting)
+        socket.on("connect", () => this.note(`${forwarded} connected from port ${String(socket.localPort)}`));
+      else
+        this.note(`${forwarded} reused the connection from port ${String(socket.localPort)}`);
+    });
+    passed.on("error", error => {
+      this.note(`${forwarded} failed: ${RecordingProxy.describe(error)}`);
+      request.socket.destroy();
+    });
     response.on("close", () => passed.destroy());
     request.pipe(passed);
   }
 
   private tunnel(client: Duplex, port: number): void {
     const server = connect(port, RecordingProxy.LOOPBACK, () => {
+      this.note(`tunnel to port ${String(port)} connected from port ${String(server.localPort)}`);
       client.write(RecordingProxy.ESTABLISHED);
       server.pipe(client);
       client.pipe(server);
@@ -108,7 +155,10 @@ export class RecordingProxy {
       this.tunnels.delete(server);
       client.destroy();
     });
-    server.on("error", () => client.destroy());
+    server.on("error", error => {
+      this.note(`tunnel to port ${String(port)} failed: ${RecordingProxy.describe(error)}`);
+      client.destroy();
+    });
     client.on("error", () => server.destroy());
     client.on("close", () => server.destroy());
   }
