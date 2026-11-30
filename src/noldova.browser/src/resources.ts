@@ -415,7 +415,7 @@ export class Resources {
   public static readonly shiftBit: number = 8;
   public static readonly letterKeyPattern: RegExp = /^[A-Z]$/u;
   public static readonly digitKeyPattern: RegExp = /^[0-9]$/u;
-  public static readonly controlKeyPattern: RegExp = /^[\p{Cc}  ‪-‮⁦-⁩]$/u;
+  public static readonly controlKeyPattern: RegExp = /^[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]$/u;
   public static readonly rawKeyDownType: "rawKeyDown" = "rawKeyDown";
   public static readonly keyDownType: "keyDown" = "keyDown";
   public static readonly keyUpType: "keyUp" = "keyUp";
