@@ -31,8 +31,9 @@ const NOTICE_MESSAGE = ".nol-browser-request-notice-message";
 const NOT_WEB_MESSAGE = AppBrowser.saying("opens only addresses that start with http: or https:.");
 const PIXEL = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
 
+// The window's own URL is a file: URL, which the engine refuses before a page's navigation to it starts, so file: stands for it.
+const WINDOW_URL_SCHEME: IRefusedScheme = { name: "file:", address: JSON.stringify("file:///") };
 const REFUSED_SCHEMES: readonly IRefusedScheme[] = [
-  { name: "file:", address: JSON.stringify("file:///") },
   { name: "data:", address: JSON.stringify("data:text/html,<title>Data page</title>") },
   { name: "blob:", address: "URL.createObjectURL(new Blob([\"<title>Blob page</title>\"], { type: \"text/html\" }))" },
   { name: "view-source:", address: "`view-source:${location.href}`" },
@@ -50,31 +51,39 @@ async function expectPageAsync(app: TestApp, url: string, title: string, message
   await expect.poll(() => app.viewPages.listAsync(), { message }).toEqual([new ViewPage(url, title)]);
 }
 
+function testRefusedScheme(scheme: IRefusedScheme): void {
+  test(`refuses a navigation to ${scheme.name}`, async ({ app, servers }) => {
+    const allowed = await servers.startAsync("allowed.localhost", { "/": ALLOWED_PAGE, "/again": ALLOWED_PAGE });
+    await app.allowLocalSitesAsync([allowed.origin]);
+    await app.openPageAsync(allowed.url("/"));
+    await expectPageAsync(app, allowed.url("/"), ALLOWED_TITLE, "The view never showed the allowed page.");
+
+    for (const [index, start] of STARTS.entries()) {
+      const last = index === 0 ? allowed.url("/") : allowed.url("/again");
+      const barrier = `After ${start.name}`;
+      await app.viewPages.takeCommitsAsync();
+
+      await app.viewPages.runAsync(start.script(scheme.address));
+      await app.viewPages.runAsync(`document.title = ${JSON.stringify(barrier)};`);
+
+      await expectPageAsync(app, last, barrier, `The view didn't stay at ${last}, done loading, after ${scheme.name} from ${start.name}.`);
+      expect(await app.viewPages.takeCommitsAsync(), `The view committed a navigation for ${scheme.name} from ${start.name}.`).toEqual([]);
+
+      await app.viewPages.runAsync(`location.href = ${JSON.stringify(allowed.url("/again"))};`);
+      await expectPageAsync(app, allowed.url("/again"), ALLOWED_TITLE, "The view never loaded the allowed page again.");
+    }
+  });
+}
+
 test.describe("schemes", () => {
-  for (const scheme of REFUSED_SCHEMES)
-    test(`refuses a navigation to ${scheme.name}`, async ({ app, servers }) => {
-      const allowed = await servers.startAsync("allowed.localhost", { "/": ALLOWED_PAGE, "/again": ALLOWED_PAGE });
-      await app.allowLocalSitesAsync([allowed.origin]);
-      await app.openPageAsync(allowed.url("/"));
-      await expectPageAsync(app, allowed.url("/"), ALLOWED_TITLE, "The view never showed the allowed page.");
+  test.describe("The app's window URL", () => testRefusedScheme(WINDOW_URL_SCHEME));
 
-      for (const [index, start] of STARTS.entries()) {
-        const last = index === 0 ? allowed.url("/") : allowed.url("/again");
-        const barrier = `After ${start.name}`;
-        await app.viewPages.takeCommitsAsync();
+  test.describe("Other schemes", () => {
+    for (const scheme of REFUSED_SCHEMES)
+      testRefusedScheme(scheme);
+  });
 
-        await app.viewPages.runAsync(start.script(scheme.address));
-        await app.viewPages.runAsync(`document.title = ${JSON.stringify(barrier)};`);
-
-        await expectPageAsync(app, last, barrier, `The view didn't stay at ${last}, done loading, after ${scheme.name} from ${start.name}.`);
-        expect(await app.viewPages.takeCommitsAsync(), `The view committed a navigation for ${scheme.name} from ${start.name}.`).toEqual([]);
-
-        await app.viewPages.runAsync(`location.href = ${JSON.stringify(allowed.url("/again"))};`);
-        await expectPageAsync(app, allowed.url("/again"), ALLOWED_TITLE, "The view never loaded the allowed page again.");
-      }
-    });
-
-  test("refuses a top-level about:srcdoc, loading nothing", async ({ app, servers }) => {
+  test("`about:srcdoc` at the top", async ({ app, servers }) => {
     const allowed = await servers.startAsync("allowed.localhost", { "/": ALLOWED_PAGE, "/again": ALLOWED_PAGE });
     await app.allowLocalSitesAsync([allowed.origin]);
     await app.openPageAsync(allowed.url("/"));
@@ -124,7 +133,7 @@ test.describe("schemes", () => {
     expect(widths, "The data: image and its blob: copy didn't both load.").toBe("1 1");
   });
 
-  test("runs a page's own javascript: URL in its own document, loading nothing", async ({ app, servers }) => {
+  test("A page's own `javascript:` URL", async ({ app, servers }) => {
     const allowed = await servers.startAsync("allowed.localhost", { "/": ALLOWED_PAGE });
     await app.allowLocalSitesAsync([allowed.origin]);
     await app.openPageAsync(allowed.url("/"));
@@ -142,7 +151,7 @@ test.describe("schemes", () => {
     }
   });
 
-  test("refuses a javascript: address typed into the pane, running nothing", async ({ app, servers }) => {
+  test("A typed `javascript:` address", async ({ app, servers }) => {
     const allowed = await servers.startAsync("allowed.localhost", { "/": ALLOWED_PAGE });
     await app.allowLocalSitesAsync([allowed.origin]);
     await app.openPageAsync(allowed.url("/"));

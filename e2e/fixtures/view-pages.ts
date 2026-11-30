@@ -121,6 +121,7 @@ interface IViewHistoryEntry {
 
 interface IViewHistory {
   canGoBack(): boolean;
+  canGoForward(): boolean;
   getActiveIndex(): number;
   getAllEntries(): readonly IViewHistoryEntry[];
 }
@@ -481,6 +482,16 @@ export class ViewPages {
       if (views.length !== 1 || view === undefined)
         throw new Error(`The app has ${views.length} views, not one.`);
       return view.navigationHistory.canGoBack();
+    });
+  }
+
+  public async canGoForwardAsync(): Promise<boolean> {
+    return this.application.evaluate(({ webContents }): boolean => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views, not one.`);
+      return view.navigationHistory.canGoForward();
     });
   }
 
