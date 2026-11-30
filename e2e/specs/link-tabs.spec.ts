@@ -323,6 +323,8 @@ test.describe("the person's own clicks on a link to a site the workspace doesn't
     await expect.poll(() => app.viewPages.listAsync(), { message: "The page didn't load the allowed page after the key." }).toEqual([new ViewPage(docs.url("/a"), "A")]);
     const started = (await app.viewPages.readLogAsync()).slice(logged).map(t => / starts (\S+)$/u.exec(t)?.[1]).filter(t => !Object.isUndefined(t));
     expect(started, "The page's own navigation on the person's key didn't start before the typed address.").toEqual([other.url("/"), docs.url("/a")]);
+    await app.viewPages.runAtAsync(docs.url("/a"), `location.href = ${JSON.stringify(other.url("/"))}`);
+    await expect(app.window.locator(PAGE_STATE_HEADING), "The site joined the workspace, so the page's own navigation there with no press wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
     expect(other.requests, "The public site's server received a request.").toEqual([]);
   });
 
