@@ -513,6 +513,10 @@ export class Resources {
     return `The action ended (${code}) after its input may have been sent; take a new snapshot to see the page.`;
   }
 
+  public static formatOutcomeUncertainSaying(code: string, ended: string): string {
+    return `The action ended (${code}) after its input may have been sent: ${ended} Take a new snapshot to see the page.`;
+  }
+
   public static formatScreenshotLaidOut(drawMilliseconds: number, width: number, height: number): string {
     return `The page didn't draw within ${Resources.formatSeconds(drawMilliseconds)}, as when its tab is hidden, so it was laid out at ${width} by ${height} for this capture; its own size may differ.`;
   }

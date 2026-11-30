@@ -204,7 +204,7 @@ const BRIDGE: INavigationStart = {
 };
 
 // A target whose origin the list holds is asked once, at low risk, and the person's one-time answer keeps nothing; the base then refuses the load
-// after the tool sent it, so the tool reports the outcome as uncertain, naming the refusal.
+// after the tool sent it, so the tool reports the outcome as uncertain, naming the refused origin.
 const BRIDGE_ASKED: INavigationStart = {
   name: "the bridge's navigate, asked",
   isTopLevel: false,
@@ -215,7 +215,7 @@ const BRIDGE_ASKED: INavigationStart = {
     expect(result, `The bridge's navigate to ${target} didn't fail as refused after its one-time answer: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({
       isFailure: true,
       code: "OutcomeUncertain",
-      message: expect.stringContaining("(Refused)"),
+      message: `The action ended (Refused) after its input may have been sent: Navigation to ${new URL(target).origin} was refused. Take a new snapshot to see the page.`,
       requests: [expect.objectContaining({ decision: "AllowedOnce", isRemembered: false, risk: "Low" })]
     }));
     expect(await questionsAsync(app), `The bridge's navigate to ${target} didn't ask the person once, at low risk.`)
@@ -225,7 +225,7 @@ const BRIDGE_ASKED: INavigationStart = {
 };
 
 // An allowed address whose server redirects off the list is asked once, at low risk; the base refuses the load at its redirect, after the tool
-// sent it, so the tool reports the outcome as uncertain at once, naming the refusal, rather than saying at its deadline that the page is loading.
+// sent it, so the tool reports the outcome as uncertain at once, naming the refused origin, rather than saying at its deadline that the page is loading.
 const BRIDGE_REDIRECT: INavigationStart = {
   name: "the bridge's navigate to a redirect",
   isTopLevel: false,
@@ -237,7 +237,7 @@ const BRIDGE_REDIRECT: INavigationStart = {
     expect(result, `The bridge's navigate to a redirect to ${target} didn't fail as refused: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({
       isFailure: true,
       code: "OutcomeUncertain",
-      message: expect.stringContaining("(Refused)"),
+      message: `The action ended (Refused) after its input may have been sent: Navigation to ${new URL(target).origin} was refused. Take a new snapshot to see the page.`,
       requests: [expect.objectContaining({ decision: "AllowedOnce", isRemembered: false, risk: "Low" })]
     }));
     expect(await questionsAsync(app), `The bridge's navigate to a redirect to ${target} didn't ask the person once, at low risk.`)

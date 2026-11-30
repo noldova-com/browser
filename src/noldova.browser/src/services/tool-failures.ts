@@ -139,7 +139,7 @@ export class ToolFailures {
   public static forCall(cause: unknown, progress: ActionProgress, isNonResumable: boolean): ToolFailure {
     const plain: CallFailureException = ToolFailures.toException(cause, false);
     if (isNonResumable && progress.isInputSent && !ToolFailures.isNothingSent(cause, progress))
-      return new OutcomeUncertainException(plain.moduleCode ?? plain.reason, cause).toFailure();
+      return new OutcomeUncertainException(plain.moduleCode ?? plain.reason, cause, plain instanceof NavigationRefusedException ? plain.message : null).toFailure();
     if (progress.isGranted && plain instanceof StaleReferenceException)
       return new PageChangedAfterGrantException(cause).toFailure();
     return plain.toFailure();

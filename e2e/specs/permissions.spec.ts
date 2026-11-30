@@ -133,7 +133,7 @@ test.describe("permissions", () => {
 
     expect(result, "The agent's load wasn't refused as the connected-address check refuses it.").toEqual(expect.objectContaining({
       isFailure: true, code: "OutcomeUncertain", moduleCode: null,
-      message: "The action ended (Refused) after its input may have been sent; take a new snapshot to see the page."
+      message: `The action ended (Refused) after its input may have been sent: Navigation to ${origins.public.origin} was refused. Take a new snapshot to see the page.`
     }));
     expect(await questionsAsync(app), "The navigation didn't ask to open the origin, once.").toEqual([expect.objectContaining(leaving(origins, "AllowedAlways"))]);
     await expect.poll(() => app.viewPages.listAsync(), { message: "The view didn't stay at the start page, done loading." }).toEqual([new ViewPage(origins.start.url("/"), START_TITLE)]);
