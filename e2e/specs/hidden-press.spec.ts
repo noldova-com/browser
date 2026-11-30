@@ -111,7 +111,7 @@ test.describe("a press on a hidden page", () => {
         return `t=${Math.round(performance.now())} under=${under?.tagName ?? "?"}.${under?.className ?? ""} ${frames.join(" | ")}`;
       };
       const point = { x: box.x + 50, y: box.y + 50 };
-      const before = await app.window.evaluate(read, point).catch((error: unknown) => String(error));
+      const before = "not read, so the press keeps its timing";
       await app.window.mouse.click(box.x + 50, box.y + 50);
       const after = await app.window.evaluate(read, point).catch((error: unknown) => String(error));
 
