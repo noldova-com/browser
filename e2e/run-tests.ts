@@ -15,7 +15,8 @@ import { TestAppLayout } from "./fixtures/test-app-layout.ts";
 import { TestParts } from "./fixtures/test-parts.ts";
 
 // Runs the end-to-end test with Playwright, passing its arguments on; given `--shard=<part>/<parts>`, it lists the tests, deals them to the
-// parts in turn as TestParts does, and runs this part's from a test list kept beside the report.
+// parts in turn as TestParts does, and runs this part's from a test list kept beside the report, once Playwright lists exactly those
+// tests from it.
 class EndToEndRun {
   private static readonly PLAYWRIGHT: string = fileURLToPath(new URL("../node_modules/playwright/cli.js", import.meta.url));
   private static readonly CONFIG: string = fileURLToPath(new URL("playwright.config.ts", import.meta.url));
@@ -26,16 +27,21 @@ class EndToEndRun {
     if (parts === null)
       return EndToEndRun.test(args);
     const rest = TestParts.withoutShard(args);
-    const listing = spawnSync(process.execPath, [EndToEndRun.PLAYWRIGHT, "test", "--config", EndToEndRun.CONFIG, "--list", "--reporter", "json", ...rest],
+    const list = path.join(TestAppLayout.REPORT_FOLDER, `part-${parts.part}-of-${parts.parts}.txt`);
+    const lines = parts.deal(EndToEndRun.list(rest));
+    await mkdir(TestAppLayout.REPORT_FOLDER, { recursive: true });
+    await writeFile(list, `${lines.join("\n")}\n`);
+    TestParts.expectSelected(lines, TestParts.listed(EndToEndRun.list(["--test-list", list, ...rest])));
+    console.log(`Part ${parts.part} of ${parts.parts} runs ${lines.length} tests, one in ${parts.parts} of the listing, as ${list} lists them.`);
+    return EndToEndRun.test(["--test-list", list, ...rest]);
+  }
+
+  private static list(args: readonly string[]): string {
+    const listing = spawnSync(process.execPath, [EndToEndRun.PLAYWRIGHT, "test", "--config", EndToEndRun.CONFIG, "--list", "--reporter", "json", ...args],
       { encoding: "utf8", maxBuffer: EndToEndRun.LISTING_BYTES });
     if (listing.status !== 0)
       throw new Error(`Playwright didn't list the tests: ${listing.stderr}`);
-    const list = path.join(TestAppLayout.REPORT_FOLDER, `part-${parts.part}-of-${parts.parts}.txt`);
-    const lines = parts.deal(listing.stdout);
-    await mkdir(TestAppLayout.REPORT_FOLDER, { recursive: true });
-    await writeFile(list, `${lines.join("\n")}\n`);
-    console.log(`Part ${parts.part} of ${parts.parts} runs ${lines.length} tests, one in ${parts.parts} of the listing, as ${list} lists them.`);
-    return EndToEndRun.test(["--test-list", list, ...rest]);
+    return listing.stdout;
   }
 
   private static test(args: readonly string[]): number {

@@ -16,6 +16,8 @@ export class TestParts {
   private static readonly SHARD_OPTION: RegExp = /^--shard=(\d+)\/(\d+)$/;
   private static readonly SEPARATOR: string = " › ";
   private static readonly SEPARATOR_MARK: string = "›";
+  private static readonly LINE_BREAK: string = "\n";
+  private static readonly NOT_SELECTED: string = "Playwright's test list for the part doesn't select exactly its dealt tests:";
 
   public readonly part: number;
   public readonly parts: number;
@@ -42,11 +44,30 @@ export class TestParts {
     return args.filter(t => !TestParts.SHARD_OPTION.test(t));
   }
 
-  // This part's lines of a test list, for Playwright's --test-list, from the JSON report `playwright test --list --reporter json` prints:
-  // each test as its project, its file from the run's root and its titles, every parts-th test in the listing's order, from this part's.
+  // Each test of the JSON report `playwright test --list --reporter json` prints, as a line of a test list for Playwright's --test-list:
+  // its project, its file from the run's root and its titles, in the listing's order.
+  public static listed(listing: string): readonly string[] {
+    return JsonReader.parse(listing).readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, t.readString("file"), []));
+  }
+
+  // Throws unless the tests Playwright selects from a part's test list are the part's dealt tests, each once. Playwright matches a line to
+  // every test whose titles start with the line's, so a test sharing its title with a group would also select the group's tests, and a
+  // line it reads differently from how it was written selects nothing.
+  public static expectSelected(dealt: readonly string[], selected: readonly string[]): void {
+    const wanted = new Set(dealt);
+    const chosen = new Set(selected);
+    const problems = [
+      ...[...chosen].filter(t => selected.indexOf(t) !== selected.lastIndexOf(t)).map(t => `selected more than once: ${t}`),
+      ...[...chosen].filter(t => !wanted.has(t)).map(t => `selected but not dealt: ${t}`),
+      ...dealt.filter(t => !chosen.has(t)).map(t => `dealt but not selected: ${t}`)
+    ];
+    if (problems.length > 0)
+      throw new Error([TestParts.NOT_SELECTED, ...problems].join(TestParts.LINE_BREAK));
+  }
+
+  // This part's lines of a test list: every parts-th test the listing lists, in its order, from this part's.
   public deal(listing: string): readonly string[] {
-    const tests = JsonReader.parse(listing).readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, t.readString("file"), []));
-    return tests.filter((_, index) => index % this.parts === this.part - 1);
+    return TestParts.listed(listing).filter((_, index) => index % this.parts === this.part - 1);
   }
 
   private static suiteTests(suite: JsonReader, file: string, titles: readonly string[]): readonly string[] {
