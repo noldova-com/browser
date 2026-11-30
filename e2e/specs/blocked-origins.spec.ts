@@ -204,6 +204,27 @@ const BRIDGE_ASKED: INavigationStart = {
   }
 };
 
+// One way to go back or forward to the entry whose origin left the list: the page's own history, or the bridge's navigate, which refuses
+// before it asks, since the entry's origin is off the list.
+interface IHistoryMove {
+  readonly name: string;
+  readonly isBack: boolean;
+  startAsync(app: TestApp, page: string): Promise<void>;
+}
+
+async function bridgeHistoryAsync(app: TestApp, page: string, action: string): Promise<void> {
+  const result = await bridgeNavigateAsync(app, page, { action });
+  expect(result, `The bridge's ${action} didn't fail as refused: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining(TOOL_REFUSED));
+  expect(await questionsAsync(app), `The bridge's ${action} asked the person.`).toEqual([]);
+}
+
+const HISTORY_MOVES: readonly IHistoryMove[] = [
+  { name: "back by the page's history.back()", isBack: true, startAsync: async app => { await app.viewPages.runAsync("history.back();"); } },
+  { name: "forward by the page's history.forward()", isBack: false, startAsync: async app => { await app.viewPages.runAsync("history.forward();"); } },
+  { name: "back by the bridge's navigate", isBack: true, startAsync: async (app, page) => bridgeHistoryAsync(app, page, "back") },
+  { name: "forward by the bridge's navigate", isBack: false, startAsync: async (app, page) => bridgeHistoryAsync(app, page, "forward") }
+];
+
 const PAGE_STARTS: readonly INavigationStart[] = [LINK, FORM, LOCATION, META_REFRESH, REDIRECT, SUBFRAME, TOP_FROM_SUBFRAME];
 const EVERY_START: readonly INavigationStart[] = [BRIDGE, ...PAGE_STARTS];
 
