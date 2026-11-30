@@ -7,7 +7,7 @@
  */
 
 import { PageAction, PageRefusal, type TypedAddressAllowed, TypedAddressAnswerKind, type TypedAddressRefused, TypedAddressRequest } from "@noldova/browser.protocol";
-import { WebViewAction, type WebViewNavigation } from "@noldova/desktop.protocol";
+import { WebViewAction, type WebViewEvent, WebViewEventKind, type WebViewNavigation } from "@noldova/desktop.protocol";
 import { type IPermissionDetail, type IToolDescriptor, PermissionOption, type ToolCall, ToolContent, type ToolResult,
   ToolRisk } from "@noldova/desktop.runtime";
 
@@ -16,6 +16,7 @@ import { ArgumentNotOneOfException } from "../exceptions/argument-not-one-of.exc
 import { CallDeniedException } from "../exceptions/call-denied.exception.ts";
 import type { CallFailureException } from "../exceptions/call-failure.exception.ts";
 import { LandedElsewhereException } from "../exceptions/landed-elsewhere.exception.ts";
+import { NavigationRefusedException } from "../exceptions/navigation-refused.exception.ts";
 import { PageChangedAfterGrantException } from "../exceptions/page-changed-after-grant.exception.ts";
 import type { IBrowserTool } from "../interfaces/i-browser-tool.ts";
 import { ActionMove } from "../models/action-move.ts";
@@ -76,6 +77,13 @@ export class NavigateTool implements IBrowserTool {
       }
 
       const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, move.readWithinDocument(frame, target), granted.frameId);
+      const refusals: NavigationRefusedException[] = [];
+      const stopView: () => void = this.kit.webViews.onViewEvent((event: WebViewEvent) => {
+        if (event.view !== page.viewId || event.kind !== WebViewEventKind.NavigationRefused)
+          return;
+        refusals.push(new NavigationRefusedException(String(event.details[Resources.originField])));
+        loads.end();
+      });
       let isLoaded: boolean;
       try {
         progress.markInputSent();
@@ -86,8 +94,12 @@ export class NavigateTool implements IBrowserTool {
         isLoaded = await loads.waitAsync(call.deadline - Resources.readMarginMilliseconds, activity.signal);
       }
       finally {
+        stopView();
         loads[Symbol.dispose]();
       }
+      const refusal: NavigationRefusedException | undefined = refusals[0];
+      if (!Object.isUndefined(refusal))
+        throw refusal;
 
       // While the main frame waits for the next document's answer, every call the page answers waits too, so the view's history says
       // which page it still shows.

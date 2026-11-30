@@ -362,6 +362,7 @@ export class Resources {
   public static readonly dropStarredOrigins: string = "DELETE FROM allowed_origins WHERE instr(origin, '*') > 0 OR instr(origin, '%') > 0";
   public static readonly readOriginsStatement: string = "SELECT origin FROM allowed_origins WHERE profile_key = ? ORDER BY position";
   public static readonly originColumn: string = "origin";
+  public static readonly originField: string = "origin";
   public static readonly deleteOriginsStatement: string = "DELETE FROM allowed_origins WHERE profile_key = ?";
   public static readonly insertOriginStatement: string = "INSERT INTO allowed_origins (profile_key, origin, position) VALUES (?, ?, ?)";
   public static readonly pagesMigrationId: string = "create-pages";
@@ -510,6 +511,10 @@ export class Resources {
 
   public static formatOutcomeUncertain(code: string): string {
     return `The action ended (${code}) after its input may have been sent; take a new snapshot to see the page.`;
+  }
+
+  public static formatOutcomeUncertainSaying(code: string, ended: string): string {
+    return `The action ended (${code}) after its input may have been sent: ${ended} Take a new snapshot to see the page.`;
   }
 
   public static formatScreenshotLaidOut(drawMilliseconds: number, width: number, height: number): string {

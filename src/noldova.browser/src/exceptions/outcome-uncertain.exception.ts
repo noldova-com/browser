@@ -17,8 +17,8 @@ export class OutcomeUncertainException extends CallFailureException {
   public override readonly moduleCode: string | null = null;
   public readonly endedCode: string;
 
-  public constructor(endedCode: string, cause: unknown) {
-    super(Resources.formatOutcomeUncertain(endedCode), new ExceptionOptions(cause));
+  public constructor(endedCode: string, cause: unknown, endedMessage: string | null = null) {
+    super(Object.isNull(endedMessage) ? Resources.formatOutcomeUncertain(endedCode) : Resources.formatOutcomeUncertainSaying(endedCode, endedMessage), new ExceptionOptions(cause));
 
     this.endedCode = endedCode;
   }
