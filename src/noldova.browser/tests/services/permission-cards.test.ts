@@ -9,51 +9,39 @@
 import { PermissionDetailKind } from "@noldova/desktop.runtime";
 import { describe, expect, it } from "vitest";
 
-import { ElementFacts } from "../../src/models/element-facts.ts";
-import { NodeFacts } from "../../src/models/node-facts.ts";
-import { PageFacts } from "../../src/models/page-facts.ts";
+import type { NodeFacts } from "../../src/models/node-facts.ts";
 import { ShownElement } from "../../src/models/shown-element.ts";
 import { PermissionCards } from "../../src/services/permission-cards.ts";
-
-const PAGE: PageFacts = new PageFacts("https://docs.example.com/cart/", "Cart");
-const FORM: NodeFacts = new NodeFacts("FORM", new Map());
-
-function node(name: string, attributes: readonly [string, string][] = []): NodeFacts {
-  return new NodeFacts(name, new Map(attributes));
-}
-
-function facts(path: readonly NodeFacts[] | null, form: readonly NodeFacts[] = [], formName: string = ""): ElementFacts {
-  return new ElementFacts(path, form, formName, PAGE);
-}
+import { ElementFactsFixture } from "../fixtures/element-facts.fixture.ts";
 
 describe("PermissionCards", () => {
   it("titles a click by the element's name on one line and the site's host, and a click that submits by its form", () => {
-    const submit: NodeFacts = node("BUTTON", [["type", "submit"]]);
+    const submit: NodeFacts = ElementFactsFixture.node("BUTTON", { type: "submit" });
 
     expect([
-      PermissionCards.clickTitle(facts([node("BUTTON", [["type", "button"]])]), new ShownElement("button", "Choose\n  Team", false), "https://docs.example.com"),
-      PermissionCards.clickTitle(facts([FORM, submit], [FORM, submit], "Create your\nTeam account"), new ShownElement("button", "Create", false), "https://docs.example.com")
+      PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON", { type: "button" })]), new ShownElement("button", "Choose\n  Team", false), "https://docs.example.com"),
+      PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.FORM, submit], [ElementFactsFixture.FORM, submit], "Create your\nTeam account"), new ShownElement("button", "Create", false), "https://docs.example.com")
     ]).toEqual(["Click \"Choose Team\" on docs.example.com", "Submit the form \"Create your Team account\" on docs.example.com"]);
   });
 
   it("titles typing by the field, and typing that submits its form by the form", () => {
-    const field: NodeFacts = node("INPUT", [["type", "text"]]);
+    const field: NodeFacts = ElementFactsFixture.node("INPUT", { type: "text" });
     const shown: ShownElement = new ShownElement("textbox", "Team name", false);
 
     expect([
-      PermissionCards.typeTitle(facts([FORM, field]), shown, false, "https://docs.example.com"),
-      PermissionCards.typeTitle(facts([field]), shown, true, "https://docs.example.com"),
-      PermissionCards.typeTitle(facts([FORM, field], [FORM, field], "Sign up"), shown, true, "https://docs.example.com")
+      PermissionCards.typeTitle(ElementFactsFixture.facts([ElementFactsFixture.FORM, field]), shown, false, "https://docs.example.com"),
+      PermissionCards.typeTitle(ElementFactsFixture.facts([field]), shown, true, "https://docs.example.com"),
+      PermissionCards.typeTitle(ElementFactsFixture.facts([ElementFactsFixture.FORM, field], [ElementFactsFixture.FORM, field], "Sign up"), shown, true, "https://docs.example.com")
     ]).toEqual(["Type into the Team name field on docs.example.com", "Type into the Team name field on docs.example.com", "Submit the form \"Sign up\" on docs.example.com"]);
   });
 
   it("titles a key by its chord and the site's host, and an Enter that submits its form by the form", () => {
-    const field: NodeFacts = node("INPUT", [["type", "text"]]);
+    const field: NodeFacts = ElementFactsFixture.node("INPUT", { type: "text" });
 
     expect([
       PermissionCards.keyTitle(null, "Enter", "Enter", "https://docs.example.com"),
-      PermissionCards.keyTitle(facts([FORM, field]), "a", "Control+a", "https://docs.example.com"),
-      PermissionCards.keyTitle(facts([FORM, field], [FORM, field], "Search"), "Enter", "Enter", "https://docs.example.com")
+      PermissionCards.keyTitle(ElementFactsFixture.facts([ElementFactsFixture.FORM, field]), "a", "Control+a", "https://docs.example.com"),
+      PermissionCards.keyTitle(ElementFactsFixture.facts([ElementFactsFixture.FORM, field], [ElementFactsFixture.FORM, field], "Search"), "Enter", "Enter", "https://docs.example.com")
     ]).toEqual(["Press Enter on docs.example.com", "Press Control+a on docs.example.com", "Submit the form \"Search\" on docs.example.com"]);
   });
 
@@ -68,12 +56,12 @@ describe("PermissionCards", () => {
 
   it("names a button, a link, a field and any other element by their name and kind, or by their kind alone, and a link's destination against the page's base address", () => {
     expect([
-      PermissionCards.element(facts([node("BUTTON")]), new ShownElement("button", "Choose Team", false)),
-      PermissionCards.element(facts([node("A", [["href", "../checkout?step=1"]])]), new ShownElement("link", "Checkout", false)),
-      PermissionCards.element(facts([node("A", [["href", "https://[broken"]])]), new ShownElement("link", "", false)),
-      PermissionCards.element(facts([node("INPUT", [["type", "password"]])]), new ShownElement("textbox", "Password", true)),
-      PermissionCards.element(facts([node("INPUT", [["type", "checkbox"]])]), new ShownElement("checkbox", "Accept", false)),
-      PermissionCards.element(facts([node("DIV")]), new ShownElement("generic", "", false))
+      PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), new ShownElement("button", "Choose Team", false)),
+      PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("A", { href: "../checkout?step=1" })]), new ShownElement("link", "Checkout", false)),
+      PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("A", { href: "https://[broken" })]), new ShownElement("link", "", false)),
+      PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("INPUT", { type: "password" })]), new ShownElement("textbox", "Password", true)),
+      PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("INPUT", { type: "checkbox" })]), new ShownElement("checkbox", "Accept", false)),
+      PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("DIV")]), new ShownElement("generic", "", false))
     ]).toEqual([
       [{ label: "Button", kind: PermissionDetailKind.Text, value: "\"Choose Team\", button" }],
       [{ label: "Link", kind: PermissionDetailKind.Text, value: "\"Checkout\", link" },
@@ -89,7 +77,7 @@ describe("PermissionCards", () => {
     const unknown: readonly unknown[] = [{ label: "Element", kind: PermissionDetailKind.Text, value: "An element the browser can't read, such as one in another site's frame" }];
     const shown: ShownElement = new ShownElement("button", "Pay", false);
 
-    expect([PermissionCards.element(facts(null), shown), PermissionCards.element(facts([]), shown)]).toEqual([unknown, unknown]);
+    expect([PermissionCards.element(ElementFactsFixture.facts(null), shown), PermissionCards.element(ElementFactsFixture.facts([]), shown)]).toEqual([unknown, unknown]);
   });
 
   it("shows typed text as the agent's words, or only its length in characters when it is hidden", () => {
@@ -100,11 +88,11 @@ describe("PermissionCards", () => {
   });
 
   it("lists the names of the fields a form sends, leaving out its buttons and unnamed fields, or says it sends none", () => {
-    const form: readonly NodeFacts[] = [FORM, node("INPUT", [["type", "email"], ["name", "email"]]), node("INPUT", [["type", "text"]]),
-      node("SELECT", [["name", "plan"]]), node("TEXTAREA", [["name", "note"]]), node("INPUT", [["type", " Submit "], ["name", "go"]]),
-      node("BUTTON", [["name", "send"]]), node("INPUT", [["type", "hidden"], ["name", "token"]])];
+    const form: readonly NodeFacts[] = [ElementFactsFixture.FORM, ElementFactsFixture.node("INPUT", { type: "email", name: "email" }), ElementFactsFixture.node("INPUT", { type: "text" }),
+      ElementFactsFixture.node("SELECT", { name: "plan" }), ElementFactsFixture.node("TEXTAREA", { name: "note" }), ElementFactsFixture.node("INPUT", { type: " Submit ", name: "go" }),
+      ElementFactsFixture.node("BUTTON", { name: "send" }), ElementFactsFixture.node("INPUT", { type: "hidden", name: "token" })];
 
-    expect([PermissionCards.sends(facts(null, form)), PermissionCards.sends(facts(null, [FORM, node("BUTTON")]))]).toEqual([
+    expect([PermissionCards.sends(ElementFactsFixture.facts(null, form)), PermissionCards.sends(ElementFactsFixture.facts(null, [ElementFactsFixture.FORM, ElementFactsFixture.node("BUTTON")]))]).toEqual([
       [{ label: "Sends", kind: PermissionDetailKind.Text, value: "email, plan, note, token" }],
       [{ label: "Sends", kind: PermissionDetailKind.Text, value: "No named fields" }]
     ]);
@@ -119,24 +107,24 @@ describe("PermissionCards", () => {
 
   it("cuts a long element name at 80 characters, so the title still names the host, and a long form name the same way", () => {
     const name: string = "Pay ".repeat(60);
-    const submit: NodeFacts = node("BUTTON", [["type", "submit"]]);
-    const click: string = PermissionCards.clickTitle(facts([node("BUTTON")]), new ShownElement("button", name, false), "https://docs.example.com");
-    const form: string = PermissionCards.clickTitle(facts([FORM, submit], [FORM, submit], name), new ShownElement("button", "Pay", false), "https://docs.example.com");
+    const submit: NodeFacts = ElementFactsFixture.node("BUTTON", { type: "submit" });
+    const click: string = PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), new ShownElement("button", name, false), "https://docs.example.com");
+    const form: string = PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.FORM, submit], [ElementFactsFixture.FORM, submit], name), new ShownElement("button", "Pay", false), "https://docs.example.com");
 
     expect([click, form]).toEqual([`Click "${"Pay ".repeat(19)}Pay…" on docs.example.com`, `Submit the form "${"Pay ".repeat(19)}Pay…" on docs.example.com`]);
-    expect(PermissionCards.element(facts([node("BUTTON")]), new ShownElement("button", name, false))[0]?.value).toBe(`"${"Pay ".repeat(19)}Pay…", button`);
+    expect(PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), new ShownElement("button", name, false))[0]?.value).toBe(`"${"Pay ".repeat(19)}Pay…", button`);
   });
 
   it("cuts a host too long for the title from its start, so its end, the site's own domain, still shows", () => {
     const host: string = `bank.example.com.${"a".repeat(210)}.evil.example`;
-    const title: string = PermissionCards.clickTitle(facts([node("BUTTON")]), new ShownElement("button", "Pay", false), `https://${host}`);
+    const title: string = PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), new ShownElement("button", "Pay", false), `https://${host}`);
 
     expect([host.length, title]).toEqual([240, `Click "Pay" on …${"a".repeat(86)}.evil.example`]);
     expect(title).not.toContain("bank.example.com");
   });
 
   it("cuts a name never inside a character", () => {
-    const title: string = PermissionCards.clickTitle(facts([node("BUTTON")]), new ShownElement("button", "\u{1F600}".repeat(41), false), "https://docs.example.com");
+    const title: string = PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), new ShownElement("button", "\u{1F600}".repeat(41), false), "https://docs.example.com");
 
     expect(title).toBe(`Click "${"\u{1F600}".repeat(39)}…" on docs.example.com`);
   });
@@ -149,29 +137,29 @@ describe("PermissionCards", () => {
 
   it("takes out the format characters page text may hide its direction or words with, from names, titles and field names", () => {
     const name: string = "Pay‮​moc.liame‬";
-    const form: readonly NodeFacts[] = [FORM, node("INPUT", [["type", "text"], ["name", "co­upon"]])];
+    const form: readonly NodeFacts[] = [ElementFactsFixture.FORM, ElementFactsFixture.node("INPUT", { type: "text", name: "co­upon" })];
 
     expect([
-      PermissionCards.clickTitle(facts([node("BUTTON")]), new ShownElement("button", name, false), "https://docs.example.com"),
-      PermissionCards.element(facts([node("BUTTON")]), new ShownElement("button", name, false))[0]?.value,
+      PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), new ShownElement("button", name, false), "https://docs.example.com"),
+      PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), new ShownElement("button", name, false))[0]?.value,
       PermissionCards.page("https://docs.example.com/", "⁧Cart⁩").value,
-      PermissionCards.sends(facts(null, form))[0]?.value
+      PermissionCards.sends(ElementFactsFixture.facts(null, form))[0]?.value
     ]).toEqual(["Click \"Paymoc.liame\" on docs.example.com", "\"Paymoc.liame\", button", "https://docs.example.com/, \"Cart\"", "coupon"]);
   });
 
   it("takes out the control characters page text may hold from names, titles and field names, and keeps a tab or line break as a space", () => {
     const name: string = "Pay\u0008\u001B[2J\u007F\u0000\u0085 now\tor\nlater";
-    const form: readonly NodeFacts[] = [FORM, node("INPUT", [["type", "text"], ["name", "co\u001Bupon"]])];
+    const form: readonly NodeFacts[] = [ElementFactsFixture.FORM, ElementFactsFixture.node("INPUT", { type: "text", name: "co\u001Bupon" })];
     const shown: ShownElement = new ShownElement("button", name, false);
-    const submit: NodeFacts = node("BUTTON", [["type", "submit"]]);
+    const submit: NodeFacts = ElementFactsFixture.node("BUTTON", { type: "submit" });
 
     const texts: readonly (string | undefined)[] = [
-      PermissionCards.clickTitle(facts([node("BUTTON")]), shown, "https://docs.example.com"),
-      PermissionCards.clickTitle(facts([FORM, submit], [FORM, submit], "Sign\u007F up"), shown, "https://docs.example.com"),
-      PermissionCards.typeTitle(facts([node("INPUT")]), new ShownElement("textbox", name, false), false, "https://docs.example.com"),
-      PermissionCards.element(facts([node("BUTTON")]), shown)[0]?.value,
+      PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), shown, "https://docs.example.com"),
+      PermissionCards.clickTitle(ElementFactsFixture.facts([ElementFactsFixture.FORM, submit], [ElementFactsFixture.FORM, submit], "Sign\u007F up"), shown, "https://docs.example.com"),
+      PermissionCards.typeTitle(ElementFactsFixture.facts([ElementFactsFixture.node("INPUT")]), new ShownElement("textbox", name, false), false, "https://docs.example.com"),
+      PermissionCards.element(ElementFactsFixture.facts([ElementFactsFixture.node("BUTTON")]), shown)[0]?.value,
       PermissionCards.page("https://docs.example.com/", "\u001BCart\u0008").value,
-      PermissionCards.sends(facts(null, form))[0]?.value
+      PermissionCards.sends(ElementFactsFixture.facts(null, form))[0]?.value
     ];
 
     expect(texts).toEqual([
