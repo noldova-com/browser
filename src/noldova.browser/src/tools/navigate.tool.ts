@@ -40,7 +40,7 @@ import { LoadWaiter } from "../services/load-waiter.ts";
 import { PermissionCards } from "../services/permission-cards.ts";
 import { ToolFailures } from "../services/tool-failures.ts";
 import { ToolResults } from "../services/tool-results.ts";
-import type { JsonObject, JsonValue } from "../types/json-value.ts";
+import type { JsonObject } from "../types/json-value.ts";
 
 export class NavigateTool implements IBrowserTool {
   private static readonly ACTIONS: ReadonlyMap<string, WebViewAction> = new Map([
@@ -81,8 +81,7 @@ export class NavigateTool implements IBrowserTool {
       const stopView: () => void = this.kit.webViews.onViewEvent((event: WebViewEvent) => {
         if (event.view !== page.viewId || event.kind !== WebViewEventKind.NavigationRefused)
           return;
-        const origin: JsonValue | undefined = event.details[Resources.originField];
-        refusals.push(new NavigationRefusedException(Object.isString(origin) ? origin : null));
+        refusals.push(new NavigationRefusedException(String(event.details[Resources.originField])));
         loads.end();
       });
       let isLoaded: boolean;

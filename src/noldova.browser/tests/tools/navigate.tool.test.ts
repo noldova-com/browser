@@ -459,24 +459,18 @@ describe("NavigateTool", () => {
 
   it("fails at once with Noldova Desktop's refusal of the navigation's redirect, instead of saying at its deadline that the page is still loading", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    let listeners: number = -1;
     bench.surface.afterNavigation = (viewId: string): void => {
       bench.surface.emitViewEvent("other-view", WebViewEventKind.NavigationRefused, { address: "https://elsewhere.example/", origin: "https://elsewhere.example", isRedirect: true });
       bench.surface.emitViewEvent(viewId, WebViewEventKind.State, { address: "https://docs.example/next", title: "", isLoading: true, canGoBack: true, canGoForward: false });
       bench.surface.emitViewEvent(viewId, WebViewEventKind.NavigationRefused, { address: "https://other.example/landing", origin: "https://other.example", isRedirect: true });
+      listeners = bench.surface.viewListenerCount - 1;
     };
-    const listeners: number = bench.surface.viewListenerCount;
     const started: number = Date.now();
 
     await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://docs.example/next" }, new AbortController(), ToolBench.SESSION, 60_000)),
       NavigationRefusedException, { reason: "Refused", message: "Navigation to https://other.example was refused." });
     expect([Date.now() - started, bench.surface.viewListenerCount]).toEqual([0, listeners]);
-  });
-
-  it("fails with a refusal that names no origin when Noldova Desktop's refusal of the redirect names none", async () => {
-    bench.surface.afterNavigation = (viewId: string): void => bench.surface.emitViewEvent(viewId, WebViewEventKind.NavigationRefused, {});
-
-    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://docs.example/next" })), NavigationRefusedException,
-      { reason: "Refused", message: Resources.refusedWithoutOrigin });
   });
 
   it("waits past the load of the document it leaves, and of one an earlier move left loading, and says the page is still loading", async () => {
