@@ -20,6 +20,7 @@ const NOTICE_MESSAGE = ".nol-browser-request-notice-message";
 const TAB_GROUP = "nol-tab-group";
 const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
 const POPUP_SIGN = "button.nol-browser-toolbar-popup";
+const ADDRESS_FIELD = ".nol-browser-toolbar-field";
 const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 const PAGE = `<!doctype html><title>${TITLE}</title><body style="margin:0">`
   + "<a id=\"a\" href=\"/a\" style=\"display:inline-block;width:100px;height:40px\">A</a>"
@@ -120,6 +121,19 @@ async function tabEdgesAsync(app: TestApp): Promise<readonly number[]> {
     const rem: number = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     return tabs.map(t => t.getBoundingClientRect().left / rem);
   });
+}
+
+// Opens the page, and has an agent click its link to the public site, which the workspace refuses.
+async function agentClicksPublicAsync(app: TestApp, docs: FixtureServer, path: string, other: FixtureServer): Promise<void> {
+  await app.allowLocalSitesAsync([docs.origin]);
+  const bindings = { page: await app.openPageAsync(docs.url(path)), profileKey: TestApp.PROFILE_KEY };
+  await expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url(path), TITLE)]);
+  const snapshot = ToolReply.textOf(await app.requestAsync("agent-double.callTool", { name: "browser_snapshot", input: {}, bindings }));
+  const reference = /- link "Public"[^[]*\[(e\d+)\]/u.exec(snapshot)?.[1] ?? "";
+  expect(reference, `The snapshot has no link Public: ${snapshot}`).not.toBe("");
+  await app.requestAsync("agent-double.planAnswer", { action: "browser.click", answer: "allowOnce" });
+  await app.requestAsync("agent-double.callTool", { name: "browser_click", input: { reference }, bindings });
+  await expect(app.window.locator(PAGE_STATE_HEADING), "The agent's click on the link wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
 }
 
 async function titlesAsync(app: TestApp): Promise<readonly string[]> {
@@ -290,6 +304,41 @@ test.describe("the person's own clicks on a link to a site the workspace doesn't
     await app.requestAsync("agent-double.callTool", { name: "browser_click", input: { reference }, bindings });
 
     await expect(app.window.locator(PAGE_STATE_HEADING), "The agent's click on the link wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
+    expect(other.requests, "The public site's server received a request.").toEqual([]);
+  });
+
+  test("after an agent's refused click on the link, the page's own navigation to it on the person's next key is refused", async ({ app, servers }) => {
+    const { docs, other } = await PublicSite.startAsync(servers);
+    docs.serve("/public-keys", `<!doctype html><title>${TITLE}</title><body style="margin:0"><a href="${other.url("/")}" style="display:inline-block;width:100px;height:40px">Public</a><script>`
+      + `addEventListener("keydown", () => { document.title = "Pressed"; location.href = ${JSON.stringify(other.url("/"))}; }, { once: true });</script>`);
+    await agentClicksPublicAsync(app, docs, "/public-keys", other);
+    const field = app.window.locator(ADDRESS_FIELD);
+    const logged = (await app.viewPages.readLogAsync()).length;
+
+    await app.viewPages.pressAtAsync(docs.url("/public-keys"), "K", []);
+
+    await expect.poll(() => app.viewPages.listAsync(), { message: "The person's key didn't reach the page's handler." }).toEqual([new ViewPage(docs.url("/public-keys"), "Pressed")]);
+    await field.fill(docs.url("/a"));
+    await field.press("Enter");
+    await expect.poll(() => app.viewPages.listAsync(), { message: "The page didn't load the allowed page after the key." }).toEqual([new ViewPage(docs.url("/a"), "A")]);
+    const started = (await app.viewPages.readLogAsync()).slice(logged).map(t => / starts (\S+)$/u.exec(t)?.[1]).filter(t => !Object.isUndefined(t));
+    expect(started, "The page's own navigation on the person's key didn't start before the typed address.").toEqual([other.url("/"), docs.url("/a")]);
+    expect(other.requests, "The public site's server received a request.").toEqual([]);
+  });
+
+  test("after an agent's refused click on the link, the page's new window to it on the person's next key opens a tab that refuses it", async ({ app, servers }) => {
+    const { docs, other } = await PublicSite.startAsync(servers);
+    docs.serve("/public-keys", `<!doctype html><title>${TITLE}</title><body style="margin:0"><a href="${other.url("/")}" style="display:inline-block;width:100px;height:40px">Public</a><script>`
+      + `addEventListener("keydown", () => { document.title = "Pressed"; window.open(${JSON.stringify(other.url("/"))}); }, { once: true });</script>`);
+    await agentClicksPublicAsync(app, docs, "/public-keys", other);
+    const tabs = app.window.locator(TAB_GROUP, { has: app.window.locator(NEW_PAGE) }).getByRole("tab");
+    await expect(app.window.locator(POPUP_SIGN)).toHaveCount(0);
+
+    await app.viewPages.pressAtAsync(docs.url("/public-keys"), "K", []);
+
+    await expect.poll(() => app.viewPages.listAsync(), { message: "The person's key didn't reach the page's handler." }).toEqual([new ViewPage(docs.url("/public-keys"), "Pressed")]);
+    await expect(tabs, "The page's new window after the person's key didn't open a tab.").toHaveCount(2);
+    await expect(tabs.nth(1), "The new window's tab didn't refuse the site.").toHaveAccessibleName(`${other.url("/")}, Browser Test's browser doesn't open ${other.origin}, Opened from Pressed`);
     expect(other.requests, "The public site's server received a request.").toEqual([]);
   });
 
