@@ -60,14 +60,11 @@ const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 
 const NAVIGATION_MARK = "<script>window.navigationStarted = false; navigation.addEventListener(\"navigate\", () => { window.navigationStarted = true; });</script>";
 
-// What `playwright test --list` prints for a spec: a line for each test it registers, with its groups' and its own titles. Playwright reads
-// the argument as a pattern, which a Windows path's backslashes break, so it gets the spec's name, and a spec whose name ends with it, also
-// listed, is left out by the name each line carries.
-function listTests(spec: string): string {
-  const listing = spawnSync(process.execPath, [fileURLToPath(PLAYWRIGHT), "test", "--config", fileURLToPath(CONFIG), "--list", "--reporter", "list", spec],
-    { encoding: "utf8" });
+// What `playwright test --list` prints for every spec, in one run: a line for each test, naming its spec, with its groups' and its own titles.
+function listTests(): string {
+  const listing = spawnSync(process.execPath, [fileURLToPath(PLAYWRIGHT), "test", "--config", fileURLToPath(CONFIG), "--list", "--reporter", "list"], { encoding: "utf8" });
   if (listing.status !== 0)
-    throw new Error(`Playwright didn't list ${spec}: ${listing.stderr}`);
+    throw new Error(`Playwright didn't list the specs: ${listing.stderr}`);
   return listing.stdout;
 }
 
@@ -390,10 +387,8 @@ const ROWS: readonly IBlockedRow[] = [
 test.describe("blocked origins", () => {
   test("every row of the security model's blocked-origin table has its test, and each test here names a row", () => {
     const rows = BlockedOriginRows.read(readFileSync(SECURITY_MODEL, "utf8"));
-    const titlesOf = (spec: string): readonly string[] | null => {
-      const file = new URL(spec, import.meta.url);
-      return existsSync(file) ? BlockedOriginRows.titles(listTests(spec), spec) : null;
-    };
+    const listing = listTests();
+    const titlesOf = (spec: string): readonly string[] | null => existsSync(new URL(spec, import.meta.url)) ? BlockedOriginRows.titles(listing, spec) : null;
 
     expect(rows, "The security model's blocked-origin table has no rows.").not.toEqual([]);
     expect(BlockedOriginRows.problems(rows, REGISTERED_ROWS, readFileSync(TESTING, "utf8"), titlesOf)).toEqual([]);

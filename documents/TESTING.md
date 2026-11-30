@@ -333,7 +333,7 @@ It reads each area's CSS size and the device scale from the page, and asserts th
 
 The [blocked-origin table](SECURITY-MODEL.md#blocked-origins) owns the cases, for navigations and for subresources.
 Each row has one test, titled with the row's case name: a navigation row in `blocked-origins.spec.ts` and a subresource row in `subresources.spec.ts`.
-A check fails when a row has no test or a test names no row: `blocked-origins.spec.ts`'s first test reads the table, and each row needs a test of its own there, or a line of this document that names the row, in quotes, with an existing spec in which a test or group is titled with the row's case name, as `playwright test --list` lists that spec's tests, so a title a loop builds counts; each test there registers its row through one helper, `rowTitle`, which the check reads, and must name a row.
+A check fails when a row has no test or a test names no row: `blocked-origins.spec.ts`'s first test reads the table, and each row needs a test of its own there, or a line of this document that names the row, in quotes, with an existing spec in which a test or group is titled with the row's case name, as one run of `playwright test --list` over every spec lists them, so a title a loop builds counts; each test there registers its row through one helper, `rowTitle`, which the check reads, and must name a row.
 
 The table's example hosts show each case's relation to the allowed origin.
 A test builds the same relation from fixture origins, such as the same name on another port, a subdomain, a look-alike name or an address literal, since a fixture server can't listen on the example's host or its default port.
