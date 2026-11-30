@@ -12,6 +12,8 @@ export class BlockedOriginRows {
   private static readonly SECTION: string = "### Blocked origins";
   private static readonly HEADER: string = "| Case |";
   private static readonly SPEC_NAME: RegExp = /`([a-z][a-z-]*\.spec\.ts)`/g;
+  private static readonly TITLE: RegExp = /\btest(?:\.describe)?\(\s*"((?:[^"\\]|\\.)*)"/g;
+  private static readonly ESCAPE: RegExp = /\\(.)/g;
 
   // The case names of the security model's blocked-origin table, in its order.
   public static read(securityModel: string): readonly string[] {
@@ -25,18 +27,27 @@ export class BlockedOriginRows {
       .map(t => t.slice(2, t.indexOf(" |", 2)));
   }
 
-  // What breaks the rule that each row has one test, titled with its case name: in blocked-origins.spec.ts, or in another spec that
-  // TESTING.md names on the same line as the row's quoted name, a spec that must exist; and that each blocked-origins.spec.ts test names a row.
-  public static problems(rows: readonly string[], tested: readonly string[], testing: string, isSpec: (name: string) => boolean): readonly string[] {
+  // The titles a spec's source gives its tests and groups as double-quoted literals, unescaped, which is how a row's test in another spec
+  // carries its row's case name; a title built from data, as a loop's, is not among them.
+  public static titles(source: string): readonly string[] {
+    return [...source.matchAll(BlockedOriginRows.TITLE)].map(t => (t[1] ?? "").replace(BlockedOriginRows.ESCAPE, "$1"));
+  }
+
+  // What breaks the rule that each row has a test titled with its case name: in blocked-origins.spec.ts, or in another spec that TESTING.md
+  // names on the same line as the row's quoted name, whose source titles a test or group with it; and that each blocked-origins.spec.ts test
+  // names a row. titlesOf gives a spec's titles, or null when no such spec exists.
+  public static problems(rows: readonly string[], tested: readonly string[], testing: string, titlesOf: (spec: string) => readonly string[] | null): readonly string[] {
     const problems: string[] = [];
-    for (const row of rows) {
-      if (tested.includes(row))
-        continue;
+    for (const row of rows.filter(t => !tested.includes(t))) {
       const specs = BlockedOriginRows.specsNaming(testing, row);
       if (specs.length === 0)
         problems.push(`"${row}" has no test in ${BlockedOriginRows.SPEC}, and TESTING.md names no other spec for it.`);
-      for (const spec of specs.filter(t => !isSpec(t)))
-        problems.push(`"${row}" is in ${spec}, as TESTING.md says, but no such spec exists.`);
+      if (specs.some(t => titlesOf(t)?.includes(row) === true))
+        continue;
+      for (const spec of specs)
+        problems.push(titlesOf(spec) === null
+          ? `"${row}" is in ${spec}, as TESTING.md says, but no such spec exists.`
+          : `"${row}" is in ${spec}, as TESTING.md says, but no test or group there is titled with it.`);
     }
     for (const title of tested.filter(t => !rows.includes(t)))
       problems.push(`${BlockedOriginRows.SPEC}'s test "${title}" names no row of the table.`);

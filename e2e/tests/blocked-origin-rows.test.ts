@@ -33,10 +33,14 @@ const MODEL = [
 ].join("\n");
 
 const TESTING = "`subresources.spec.ts` has the rows \"Subresource on loopback\" and \"Subresource on a private address\".\n";
-const SPECS: readonly string[] = ["blocked-origins.spec.ts", "subresources.spec.ts"];
+const SPECS: ReadonlyMap<string, readonly string[]> = new Map([
+  ["blocked-origins.spec.ts", ["Origin not allowed"]],
+  ["subresources.spec.ts", ["Subresource on loopback", "Subresource on a private address"]],
+  ["page.spec.ts", ["the pane"]]
+]);
 
 function problems(rows: readonly string[], tested: readonly string[], testing: string = TESTING): readonly string[] {
-  return BlockedOriginRows.problems(rows, tested, testing, t => SPECS.includes(t));
+  return BlockedOriginRows.problems(rows, tested, testing, t => SPECS.get(t) ?? null);
 }
 
 describe("BlockedOriginRows", () => {
@@ -50,6 +54,18 @@ describe("BlockedOriginRows", () => {
 
   it("reads no rows from a document without the section", () => {
     expect(BlockedOriginRows.read("## Isolation\n\n| Case | Example | Result |\n| Origin not allowed | a | b |\n")).toEqual([]);
+  });
+
+  it("reads the double-quoted titles of a spec's tests and groups, unescaped, and not a title built from data", () => {
+    const source = [
+      "test.describe(\"The app's window URL\", () => testRefusedScheme(WINDOW_URL_SCHEME));",
+      "test(\"`about:srcdoc` at the top\", async ({ app }) => {",
+      "  test( \"A \\\"quoted\\\" row\", async () => {});",
+      "test(`refuses a navigation to ${scheme.name}`, async () => {});",
+      "contest(\"Not a test\");"
+    ].join("\n");
+
+    expect(BlockedOriginRows.titles(source)).toEqual(["The app's window URL", "`about:srcdoc` at the top", "A \"quoted\" row"]);
   });
 
   it("finds nothing wrong when each row has its test here or in the spec the testing document names for it", () => {
@@ -69,6 +85,15 @@ describe("BlockedOriginRows", () => {
   it("names a row the testing document places in a spec that doesn't exist", () => {
     expect(problems(["Subresource on loopback"], [], "`subresource.spec.ts` has the row \"Subresource on loopback\".\n"))
       .toEqual(["\"Subresource on loopback\" is in subresource.spec.ts, as TESTING.md says, but no such spec exists."]);
+  });
+
+  it("names a row the testing document places beside a spec that has no test or group titled with it", () => {
+    expect(problems(["Origin not allowed"], [], "[#124](x) brings the row \"Origin not allowed\". `page.spec.ts`'s moves come later.\n"))
+      .toEqual(["\"Origin not allowed\" is in page.spec.ts, as TESTING.md says, but no test or group there is titled with it."]);
+  });
+
+  it("takes a row one of the specs its line names titles a test with, though another spec on the line doesn't", () => {
+    expect(problems(["Subresource on loopback"], [], "`page.spec.ts` and `subresources.spec.ts` have \"Subresource on loopback\".\n")).toEqual([]);
   });
 
   it("takes neither a line that names the row unquoted nor one that names only blocked-origins.spec.ts as the row's other spec", () => {

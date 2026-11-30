@@ -50,9 +50,17 @@ const TESTING = new URL("../../documents/TESTING.md", import.meta.url);
 const CONTROL_FRAME = "/control";
 const REFUSED = "net::ERR_BLOCKED_BY_CLIENT";
 const TOOL_REFUSED = { isFailure: true, code: "Refused" };
+// Each row this spec registers a test or group for, by rowTitle, which the first test reads once the whole file has registered its tests.
+const REGISTERED_ROWS: string[] = [];
 const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 
 const NAVIGATION_MARK = "<script>window.navigationStarted = false; navigation.addEventListener(\"navigate\", () => { window.navigationStarted = true; });</script>";
+
+// A row's test or group title, its case name, registered for the check that every row has its test and every test names a row.
+function rowTitle(row: string): string {
+  REGISTERED_ROWS.push(row);
+  return row;
+}
 
 function page(body: string): string {
   return `<!doctype html><title>${ALLOWED_TITLE}</title>${NAVIGATION_MARK}${body}`;
@@ -367,14 +375,17 @@ const ROWS: readonly IBlockedRow[] = [
 test.describe("blocked origins", () => {
   test("every row of the security model's blocked-origin table has its test, and each test here names a row", () => {
     const rows = BlockedOriginRows.read(readFileSync(SECURITY_MODEL, "utf8"));
-    const tested = [...ROWS.map(t => t.name), HISTORY_ROW, SRCDOC_ROW, LOCAL_FRAME_ROW];
+    const titlesOf = (spec: string): readonly string[] | null => {
+      const file = new URL(spec, import.meta.url);
+      return existsSync(file) ? BlockedOriginRows.titles(readFileSync(file, "utf8")) : null;
+    };
 
     expect(rows, "The security model's blocked-origin table has no rows.").not.toEqual([]);
-    expect(BlockedOriginRows.problems(rows, tested, readFileSync(TESTING, "utf8"), t => existsSync(new URL(t, import.meta.url)))).toEqual([]);
+    expect(BlockedOriginRows.problems(rows, REGISTERED_ROWS, readFileSync(TESTING, "utf8"), titlesOf)).toEqual([]);
   });
 
   for (const row of ROWS)
-    test(row.name, async ({ app, servers }) => {
+    test(rowTitle(row.name), async ({ app, servers }) => {
       test.skip(Object.isString(row.skip), row.skip ?? "");
       const allowed = await servers.startAsync("allowed.localhost", { "/": page("") });
       const context: ITargetContext = { app, servers, allowed };
@@ -413,7 +424,7 @@ test.describe("blocked origins", () => {
         }
     });
 
-  test.describe(HISTORY_ROW, () => {
+  test.describe(rowTitle(HISTORY_ROW), () => {
     for (const move of HISTORY_MOVES)
       test(move.name, async ({ app, servers }) => {
         const first = await servers.startAsync("first.localhost", { "/": page("") });
@@ -444,7 +455,7 @@ test.describe("blocked origins", () => {
       });
   });
 
-  test(SRCDOC_ROW, async ({ app, servers }) => {
+  test(rowTitle(SRCDOC_ROW), async ({ app, servers }) => {
     const allowed = await openAllowedAsync(app, servers);
     const url = await goAsync(app, allowed, "/srcdoc", `<iframe id="${INNER_FRAME}" srcdoc="<p>${FRAME_TEXT}</p>"></iframe>`);
 
@@ -454,7 +465,7 @@ test.describe("blocked origins", () => {
     expect(servers.requests.filter(t => t.host !== `${allowed.name}:${allowed.port}`), "A fixture server received a request for the srcdoc subframe.").toEqual([]);
   });
 
-  test(LOCAL_FRAME_ROW, async ({ app, servers }) => {
+  test(rowTitle(LOCAL_FRAME_ROW), async ({ app, servers }) => {
     const allowed = await openAllowedAsync(app, servers);
     const frames: readonly IFrameStart[] = [
       { name: "data:", path: "/data-frame", body: `<iframe id="${INNER_FRAME}" src="data:text/html,<p>${FRAME_TEXT}</p>"></iframe>` },
