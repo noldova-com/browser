@@ -1,0 +1,80 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import "@noldova/context.core";
+
+import { describe, expect, it } from "vitest";
+
+import { BlockedOriginRows } from "../fixtures/blocked-origin-rows.ts";
+
+const MODEL = [
+  "## Isolation",
+  "",
+  "### Blocked origins",
+  "",
+  "Each row is a named test.",
+  "",
+  "| Case | Example | Result |",
+  "|---|---|---|",
+  "| Origin not allowed | `https://example.org/` | Refused |",
+  "| `srcdoc` subframe | `<iframe srcdoc=\"<p>Hello</p>\">` | Loads, with its parent's origin |",
+  "| Subresource on loopback | `fetch(\"http://127.0.0.1:4200/\")` | Refused |",
+  "",
+  "## Calls on the view",
+  "",
+  "| Domain | Allowed | Refused |",
+  "|---|---|---|",
+  "| Page | `captureScreenshot` | `navigate` |"
+].join("\n");
+
+const TESTING = "`subresources.spec.ts` has the rows \"Subresource on loopback\" and \"Subresource on a private address\".\n";
+const SPECS: readonly string[] = ["blocked-origins.spec.ts", "subresources.spec.ts"];
+
+function problems(rows: readonly string[], tested: readonly string[], testing: string = TESTING): readonly string[] {
+  return BlockedOriginRows.problems(rows, tested, testing, t => SPECS.includes(t));
+}
+
+describe("BlockedOriginRows", () => {
+  it("reads the case names of the blocked-origin table alone, not another section's table", () => {
+    expect(BlockedOriginRows.read(MODEL)).toEqual(["Origin not allowed", "`srcdoc` subframe", "Subresource on loopback"]);
+  });
+
+  it("reads the table to the end of the document when no heading follows it", () => {
+    expect(BlockedOriginRows.read(MODEL.slice(0, MODEL.indexOf("\n## Calls")))).toEqual(["Origin not allowed", "`srcdoc` subframe", "Subresource on loopback"]);
+  });
+
+  it("reads no rows from a document without the section", () => {
+    expect(BlockedOriginRows.read("## Isolation\n\n| Case | Example | Result |\n| Origin not allowed | a | b |\n")).toEqual([]);
+  });
+
+  it("finds nothing wrong when each row has its test here or in the spec the testing document names for it", () => {
+    expect(problems(BlockedOriginRows.read(MODEL), ["Origin not allowed", "`srcdoc` subframe"])).toEqual([]);
+  });
+
+  it("names a row with no test, as when its row of the spec's list is removed", () => {
+    expect(problems(BlockedOriginRows.read(MODEL), ["`srcdoc` subframe"]))
+      .toEqual(["\"Origin not allowed\" has no test in blocked-origins.spec.ts, and TESTING.md names no other spec for it."]);
+  });
+
+  it("names a test that names no row, as when the table loses its row", () => {
+    expect(problems(["`srcdoc` subframe", "Subresource on loopback"], ["Origin not allowed", "`srcdoc` subframe"]))
+      .toEqual(["blocked-origins.spec.ts's test \"Origin not allowed\" names no row of the table."]);
+  });
+
+  it("names a row the testing document places in a spec that doesn't exist", () => {
+    expect(problems(["Subresource on loopback"], [], "`subresource.spec.ts` has the row \"Subresource on loopback\".\n"))
+      .toEqual(["\"Subresource on loopback\" is in subresource.spec.ts, as TESTING.md says, but no such spec exists."]);
+  });
+
+  it("takes neither a line that names the row unquoted nor one that names only blocked-origins.spec.ts as the row's other spec", () => {
+    const testing = "`subresources.spec.ts` covers Origin not allowed.\n`blocked-origins.spec.ts` has \"Origin not allowed\".\n";
+
+    expect(problems(["Origin not allowed"], [], testing))
+      .toEqual(["\"Origin not allowed\" has no test in blocked-origins.spec.ts, and TESTING.md names no other spec for it."]);
+  });
+});
