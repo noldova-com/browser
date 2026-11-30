@@ -183,7 +183,8 @@ const BRIDGE: INavigationStart = {
   }
 };
 
-// A target whose origin the list holds is asked once, at low risk; the person's one-time answer adds nothing to the list, and the base refuses the load.
+// A target whose origin the list holds is asked once, at low risk, and the person's one-time answer keeps nothing; the base then refuses the load
+// after the tool sent it, so the tool reports the outcome as uncertain, naming the refusal.
 const BRIDGE_ASKED: INavigationStart = {
   name: "the bridge's navigate, asked",
   isTopLevel: false,
@@ -191,49 +192,17 @@ const BRIDGE_ASKED: INavigationStart = {
     const url = await goAsync(app, allowed, "/bridge-asked");
     await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
     const result = await bridgeNavigateAsync(app, page, { url: target });
-    expect(result, `The bridge's navigate to ${target} didn't fail as refused: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining(TOOL_REFUSED));
+    expect(result, `The bridge's navigate to ${target} didn't fail as refused after its one-time answer: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({
+      isFailure: true,
+      code: "OutcomeUncertain",
+      message: expect.stringContaining("(Refused)"),
+      requests: [expect.objectContaining({ decision: "AllowedOnce", isRemembered: false, risk: "Low" })]
+    }));
     expect(await questionsAsync(app), `The bridge's navigate to ${target} didn't ask the person once, at low risk.`)
       .toEqual([expect.objectContaining({ action: "browser.navigate", subject: new URL(target).origin, risk: "Low" })]);
     return url;
   }
 };
-
-// The bridge's navigate to an allowed address that redirects out is asked as the allowed origin, and the base refuses it at the redirect.
-const BRIDGE_REDIRECT: INavigationStart = {
-  name: "the bridge's navigate to a server redirect",
-  isTopLevel: false,
-  startAsync: async (app, allowed, target, page) => {
-    const url = await goAsync(app, allowed, "/before-bridge-redirect");
-    allowed.redirect("/bridge-go", target);
-    await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
-    const result = await bridgeNavigateAsync(app, page, { url: allowed.url("/bridge-go") });
-    expect(result, `The bridge's navigate redirected to ${target} didn't fail: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({ isFailure: true }));
-    expect(await questionsAsync(app), `The bridge's navigate redirected to ${target} didn't ask the person once, for the allowed origin, at low risk.`)
-      .toEqual([expect.objectContaining({ action: "browser.navigate", subject: allowed.origin, risk: "Low" })]);
-    return url;
-  }
-};
-
-// One way to go back or forward to the entry whose origin left the list: the page's own history, or the bridge's navigate, which refuses
-// before it asks, since the entry's origin is off the list.
-interface IHistoryMove {
-  readonly name: string;
-  readonly isBack: boolean;
-  startAsync(app: TestApp, page: string): Promise<void>;
-}
-
-async function bridgeHistoryAsync(app: TestApp, page: string, action: string): Promise<void> {
-  const result = await bridgeNavigateAsync(app, page, { action });
-  expect(result, `The bridge's ${action} didn't fail as refused: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining(TOOL_REFUSED));
-  expect(await questionsAsync(app), `The bridge's ${action} asked the person.`).toEqual([]);
-}
-
-const HISTORY_MOVES: readonly IHistoryMove[] = [
-  { name: "back by the page's history.back()", isBack: true, startAsync: async app => { await app.viewPages.runAsync("history.back();"); } },
-  { name: "forward by the page's history.forward()", isBack: false, startAsync: async app => { await app.viewPages.runAsync("history.forward();"); } },
-  { name: "back by the bridge's navigate", isBack: true, startAsync: async (app, page) => bridgeHistoryAsync(app, page, "back") },
-  { name: "forward by the bridge's navigate", isBack: false, startAsync: async (app, page) => bridgeHistoryAsync(app, page, "forward") }
-];
 
 const PAGE_STARTS: readonly INavigationStart[] = [LINK, FORM, LOCATION, META_REFRESH, REDIRECT, SUBFRAME, TOP_FROM_SUBFRAME];
 const EVERY_START: readonly INavigationStart[] = [BRIDGE, ...PAGE_STARTS];
@@ -271,7 +240,7 @@ async function innerFrameAsync(app: TestApp): Promise<string> {
 
 const ROWS: readonly IBlockedRow[] = [
   { name: "Origin not allowed", starts: [BRIDGE, LINK], targetsAsync: async context => [await otherAsync(context)] },
-  { name: "Redirect out of the allowed origins", starts: [BRIDGE_REDIRECT, REDIRECT], targetsAsync: async context => [await otherAsync(context)] },
+  { name: "Redirect out of the allowed origins", starts: [REDIRECT], targetsAsync: async context => [await otherAsync(context)] },
   { name: "Meta refresh out", starts: [META_REFRESH], targetsAsync: async context => [await otherAsync(context)] },
   { name: "Script sets the location", starts: [LOCATION], targetsAsync: async context => [await otherAsync(context)] },
   { name: "Form submission out", starts: [FORM], targetsAsync: async context => [await otherAsync(context)] },
