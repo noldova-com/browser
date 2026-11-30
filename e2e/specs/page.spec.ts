@@ -287,6 +287,27 @@ test.describe("the pane", () => {
       expect([await shownViewsAsync(app.window), other.requests, requests], "The refused page's view is shown, or its site got a request.").toEqual([[], [], []]);
     });
 
+  test("shows a page the base gave no view as unavailable, with no way to load it, and the next page, given its view, loads", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": PAGE("One"), "/two": PAGE("Two") });
+    await app.allowLocalSitesAsync([docs.origin]);
+    await app.window.evaluate(() => {
+      globalThis.browserTestFailsViewOpens = true;
+    });
+
+    const instance = await app.openPageAsync(docs.url("/"));
+    await expect(tabOf(app, instance)).toBeVisible();
+    await app.window.evaluate(() => {
+      globalThis.browserTestFailsViewOpens = false;
+    });
+    await openAsync(app, docs, "/two", "Two");
+    await tabOf(app, instance).click();
+
+    await expect(app.window.locator(STATE_HEADING)).toHaveText(AppBrowser.saying("can't show pages here"));
+    await expect(app.window.locator(STATE_ACTION)).toHaveCount(0);
+    expect([await shownViewsAsync(app.window), await app.viewPages.listAsync(), docs.pagePaths], "The page with no view was shown, loaded, or asked its site.")
+      .toEqual([[], [new ViewPage(docs.url("/two"), "Two")], ["/two"]]);
+  });
+
   test("shows a crashed page, with no view, and its Reload opens the page again", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE("One") });
     await app.allowLocalSitesAsync([docs.origin]);
