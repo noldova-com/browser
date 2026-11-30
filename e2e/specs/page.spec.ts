@@ -303,8 +303,9 @@ test.describe("the pane", () => {
 
     await expect(app.window.locator(STATE_HEADING)).toHaveText(AppBrowser.saying("can't show pages here"));
     await expect(app.window.locator(STATE_ACTION)).toHaveCount(0);
-    expect([await shownViewsAsync(app.window), await app.viewPages.listAsync(), docs.pagePaths], "The page with no view was shown, loaded, or asked its site.")
-      .toEqual([[], [new ViewPage(docs.url("/two"), "Two")], ["/two"]]);
+    // The other page's view hides once its tab no longer shows, which can come a moment after the first tab's pane does.
+    await expect.poll(() => shownViewsAsync(app.window), { message: "A view is still shown over the page with no view." }).toEqual([]);
+    expect([await app.viewPages.listAsync(), docs.pagePaths], "The page with no view loaded, or asked its site.").toEqual([[new ViewPage(docs.url("/two"), "Two")], ["/two"]]);
   });
 
   test("shows a crashed page, with no view, and its Reload opens the page again", async ({ app, servers }) => {
