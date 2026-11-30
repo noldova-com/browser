@@ -38,6 +38,10 @@ export class LaunchSettings {
         "Sends every request for an address that isn't loopback to the recording proxy, which records it and answers none, so a request the base fails to refuse never leaves the machine; "
           + "a request for a fixture server's .test name, which stands for a public site, it passes to that server, so the base judges that name as a public one."),
       new LaunchSetting(["--proxy-bypass-list=loopback.example"], "Lets loopback.example reach its fixture server on 127.0.0.1 directly, so the base judges the address the engine connected to."),
+      new LaunchSetting(["--disable-features=TcpPortRandomizationWin"],
+        "Turns off the engine's random local port for each new connection on Windows (TcpPortRandomizationWin in Chromium's net/base/features.cc, used by "
+          + "net/socket/tcp_socket_win.cc), whose connect at times fails with ERR_NO_BUFFER_SPACE (https://crbug.com/572515601); a failed connect to the recording "
+          + "proxy comes back as ERR_PROXY_CONNECTION_FAILED (#130). Playwright 1.65.1 turns it off in the Chromium it launches for the same reason (microsoft/playwright#43605)."),
       ...process.platform === "darwin" ? [new LaunchSetting(["-ApplePersistenceIgnoreState", "YES"], "No restored windows from an earlier run on macOS.")] : [],
       ...Object.isNull(deviceScale) ? [] : [new LaunchSetting([`--force-device-scale-factor=${String(deviceScale)}`],
         "Forces the device scale factor, only in the screenshot scale workflow, so its captures have the scale it names on any display.")]

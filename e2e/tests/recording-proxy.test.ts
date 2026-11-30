@@ -129,9 +129,9 @@ describe("RecordingProxy", () => {
     proxy = await RecordingProxy.startAsync();
 
     const answer = await sendThrough(proxy, `http://logged.test:${String(port)}/a`);
+    const client = String(answer.socket.localPort);
     answer.resume();
     await once(answer, "end");
-    const client = String(answer.socket.localPort);
 
     expect(linesOf(proxy).filter(t => !t.includes(" closed")), "The proxy's log doesn't follow the passed request.").toEqual([
       `connection from port ${client}`,
