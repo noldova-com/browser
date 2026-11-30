@@ -225,7 +225,7 @@ const BRIDGE_ASKED: INavigationStart = {
 };
 
 // An allowed address whose server redirects off the list is asked once, at low risk; the base refuses the load at its redirect, after the tool
-// sent it, so the tool reports the outcome as uncertain at once, naming the refused origin, rather than waiting out its call for a load.
+// sent it, so the tool reports the outcome as uncertain at once, naming the refusal, rather than saying at its deadline that the page is loading.
 const BRIDGE_REDIRECT: INavigationStart = {
   name: "the bridge's navigate to a redirect",
   isTopLevel: true,
@@ -237,7 +237,7 @@ const BRIDGE_REDIRECT: INavigationStart = {
     expect(result, `The bridge's navigate to a redirect to ${target} didn't fail as refused: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({
       isFailure: true,
       code: "OutcomeUncertain",
-      message: expect.stringContaining(`Navigation to ${new URL(target).origin} was refused.`),
+      message: expect.stringContaining("(Refused)"),
       requests: [expect.objectContaining({ decision: "AllowedOnce", isRemembered: false, risk: "Low" })]
     }));
     expect(await questionsAsync(app), `The bridge's navigate to a redirect to ${target} didn't ask the person once, at low risk.`)
