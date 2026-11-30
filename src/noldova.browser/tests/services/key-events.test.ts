@@ -29,8 +29,8 @@ describe("KeyEvents", () => {
   });
 
   it("refuses a line or paragraph separator and a bidirectional control as a key, which a permission request's title may not hold, and finds the characters beside them", () => {
-    const refused: readonly string[] = ["\u2028", "\u2029", "\u202A", "\u202E", "\u2066", "\u2069"];
-    const found: readonly string[] = ["\u2027", "\u2030", "\u2065", "\u206A"];
+    const refused: readonly string[] = ["\u2028", "\u2029", "\u202A", "\u202E", "\u2066", "\u2069", "\u200E", "\u200F", "\u061C"];
+    const found: readonly string[] = ["\u2027", "\u2030", "\u2065", "\u206A", "\u200D", "\u061B"];
 
     expect(refused.map(t => KeyEvents.find(t))).toEqual(refused.map(() => null));
     expect(found.map(t => KeyEvents.find(t))).toStrictEqual(found.map(t => new KeyDefinition(t, "", 0, t)));
