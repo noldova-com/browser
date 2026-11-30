@@ -287,6 +287,27 @@ test.describe("the pane", () => {
       expect([await shownViewsAsync(app.window), other.requests, requests], "The refused page's view is shown, or its site got a request.").toEqual([[], [], []]);
     });
 
+  test("shows a page the base gave no view as unavailable, with no way to load it, and the next page, given its view, loads", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": PAGE("One"), "/two": PAGE("Two") });
+    await app.allowLocalSitesAsync([docs.origin]);
+    await app.window.evaluate(() => {
+      globalThis.browserTestViewOpenFailures = 1;
+    });
+
+    const instance = await app.openPageAsync(docs.url("/"));
+    // The pane shows the page's tab before it asks the base for a view, so the count, back at 0, is what says the open has failed.
+    await expect.poll(() => app.window.evaluate(() => globalThis.browserTestViewOpenFailures), { message: "The page never asked for its view." }).toBe(0);
+    await expect(tabOf(app, instance)).toBeVisible();
+    await openAsync(app, docs, "/two", "Two");
+    await tabOf(app, instance).click();
+
+    await expect(app.window.locator(STATE_HEADING)).toHaveText(AppBrowser.saying("can't show pages here"));
+    await expect(app.window.locator(STATE_ACTION)).toHaveCount(0);
+    // The other page's view hides once its tab no longer shows, which can come a moment after the first tab's pane does.
+    await expect.poll(() => shownViewsAsync(app.window), { message: "A view is still shown over the page with no view." }).toEqual([]);
+    expect([await app.viewPages.listAsync(), docs.pagePaths], "The page with no view loaded, or asked its site.").toEqual([[new ViewPage(docs.url("/two"), "Two")], ["/two"]]);
+  });
+
   test("shows a crashed page, with no view, and its Reload opens the page again", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE("One") });
     await app.allowLocalSitesAsync([docs.origin]);
