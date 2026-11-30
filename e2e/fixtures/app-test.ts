@@ -48,14 +48,20 @@ export const test = base.extend<IAppFixtures>({
       }
     }
   },
-  loopbackProxy: async ({}, use) => {
+  loopbackProxy: async ({}, use, testInfo) => {
     const proxy = await RecordingProxy.startAsync();
     try {
       await use(proxy);
       expect(proxy.take(), "The recording proxy received a request after the guard read it, while the app quit.").toEqual([]);
     }
     finally {
-      await proxy.closeAsync();
+      try {
+        if (testInfo.status !== testInfo.expectedStatus)
+          await testInfo.attach("proxy.log", { body: proxy.log.join("\n"), contentType: "text/plain" });
+      }
+      finally {
+        await proxy.closeAsync();
+      }
     }
   },
   app: async ({ dataFiles, waitsForStart, deviceScale, loopbackProxy }, use, testInfo) => {
