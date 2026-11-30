@@ -257,7 +257,7 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
 
 ## End-to-end workflows
 
-**Not yet:** [#124](https://github.com/noldova-com/browser/issues/124) brings the bridge's start of the row "Redirect out of the allowed origins". `page.spec.ts`'s moves between windows come in [#73](https://github.com/noldova-com/browser/issues/73). Every other workflow in the table below is built.
+**Not yet:** `page.spec.ts`'s moves between windows come in [#73](https://github.com/noldova-com/browser/issues/73). Every other workflow in the table below is built.
 `blocked-origins.spec.ts` starts each navigation row from the page itself: a link, a form, the page's script, a meta refresh, a server redirect, a subframe and an allowed subframe's link to the top. It also starts each row the bridge's navigate reaches through the bridge, before the page's starts, so those show the list kept nothing. The history row goes back and forward, both by the page's history and by the bridge's navigate, once the view has the entry.
 It also has the subframe rows "`srcdoc` subframe" and "`data:` or `blob:` subframe", each on a page of its own.
 `page.spec.ts` leaves out the moves between windows, since Noldova Desktop opens one window today and its window "never opens another window" (Noldova Desktop's `WINDOW.md`; [#73](https://github.com/noldova-com/browser/issues/73)).

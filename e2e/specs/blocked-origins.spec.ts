@@ -224,6 +224,28 @@ const BRIDGE_ASKED: INavigationStart = {
   }
 };
 
+// An allowed address whose server redirects off the list is asked once, at low risk; the base refuses the load at its redirect, after the tool
+// sent it, so the tool reports the outcome as uncertain at once, naming the refused origin, rather than waiting out its call for a load.
+const BRIDGE_REDIRECT: INavigationStart = {
+  name: "the bridge's navigate to a redirect",
+  isTopLevel: true,
+  startAsync: async (app, allowed, target, page) => {
+    const url = await goAsync(app, allowed, "/bridge-before-redirect");
+    allowed.redirect("/bridge-go", target);
+    await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
+    const result = await bridgeNavigateAsync(app, page, { url: allowed.url("/bridge-go") });
+    expect(result, `The bridge's navigate to a redirect to ${target} didn't fail as refused: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({
+      isFailure: true,
+      code: "OutcomeUncertain",
+      message: expect.stringContaining(`Navigation to ${new URL(target).origin} was refused.`),
+      requests: [expect.objectContaining({ decision: "AllowedOnce", isRemembered: false, risk: "Low" })]
+    }));
+    expect(await questionsAsync(app), `The bridge's navigate to a redirect to ${target} didn't ask the person once, at low risk.`)
+      .toEqual([expect.objectContaining({ action: "browser.navigate", subject: allowed.origin, risk: "Low" })]);
+    return url;
+  }
+};
+
 // One way to go back or forward to the entry whose origin left the list: the page's own history, or the bridge's navigate, which refuses
 // before it asks, since the entry's origin is off the list.
 interface IHistoryMove {
@@ -281,7 +303,7 @@ async function innerFrameAsync(app: TestApp): Promise<string> {
 
 const ROWS: readonly IBlockedRow[] = [
   { name: "Origin not allowed", starts: [BRIDGE, LINK], targetsAsync: async context => [await otherAsync(context)] },
-  { name: "Redirect out of the allowed origins", starts: [REDIRECT], targetsAsync: async context => [await otherAsync(context)] },
+  { name: "Redirect out of the allowed origins", starts: [BRIDGE_REDIRECT, REDIRECT], targetsAsync: async context => [await otherAsync(context)] },
   { name: "Meta refresh out", starts: [META_REFRESH], targetsAsync: async context => [await otherAsync(context)] },
   { name: "Script sets the location", starts: [LOCATION], targetsAsync: async context => [await otherAsync(context)] },
   { name: "Form submission out", starts: [FORM], targetsAsync: async context => [await otherAsync(context)] },
