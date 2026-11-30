@@ -41,6 +41,7 @@ import { StaleReferenceException } from "../../src/exceptions/stale-reference.ex
 import { ViewClosedException } from "../../src/exceptions/view-closed.exception.ts";
 import { ViewsUnavailableException } from "../../src/exceptions/views-unavailable.exception.ts";
 import { ActionProgress } from "../../src/models/action-progress.ts";
+import { Resources } from "../../src/resources.ts";
 import { ToolFailures } from "../../src/services/tool-failures.ts";
 
 const KINDS: readonly ToolAbortReason[] = [
@@ -219,6 +220,16 @@ describe("ToolFailures", () => {
     expect(ToolFailures.forCall(new RiskRoseException(), sent, true)).toEqual(uncertain("browser.riskRose"));
     expect(ToolFailures.forCall(new NotSubmittedException(), sent, true)).toEqual(uncertain("browser.notSubmitted"));
     expect(ToolFailures.forCall(new Error("bug"), sent, true)).toEqual(uncertain("browser.internal"));
+  });
+
+  it("names Noldova Desktop's refusal, and the origin it refused, in the uncertain outcome of a navigation refused after it was sent", () => {
+    const sent: ActionProgress = granted();
+    sent.markInputSent();
+
+    expect([ToolFailures.forCall(new NavigationRefusedException("https://other.example"), sent, true), ToolFailures.forCall(new NavigationRefusedException(null), sent, true)]).toEqual([
+      new ToolFailure(ToolFailureCode.OutcomeUncertain, "The action ended (Refused) after its input may have been sent: Navigation to https://other.example was refused. Take a new snapshot to see the page."),
+      new ToolFailure(ToolFailureCode.OutcomeUncertain, `The action ended (Refused) after its input may have been sent: ${Resources.refusedWithoutOrigin} Take a new snapshot to see the page.`)
+    ]);
   });
 
   it("keeps a lost element or a changed page, not an uncertain outcome, when the action sent only the focus, which the page can answer by replacing the element", () => {

@@ -11,3 +11,6 @@ interface IDesktopBridge {
 }
 
 declare var desktop: IDesktopBridge | undefined;
+
+// The fixture host app's count of the next web views the module's window part opens that fail, as when the base gives a page none.
+declare var browserTestViewOpenFailures: number | undefined;

@@ -27,4 +27,11 @@ describe("OutcomeUncertainException", () => {
     expect(exception.cause).toBe(cause);
     expect(exception.toFailure()).toEqual(new ToolFailure(ToolFailureCode.OutcomeUncertain, "The action ended (browser.staleReference) after its input may have been sent; take a new snapshot to see the page.", null));
   });
+
+  it("says what the action ended with when it is given that failure's message", () => {
+    const exception: OutcomeUncertainException = new OutcomeUncertainException("Refused", cause, "Navigation to https://other.example was refused.");
+
+    expect([exception.message, exception.endedCode]).toEqual(
+      ["The action ended (Refused) after its input may have been sent: Navigation to https://other.example was refused. Take a new snapshot to see the page.", "Refused"]);
+  });
 });

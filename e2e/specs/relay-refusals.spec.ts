@@ -43,8 +43,11 @@ const PAGE_STATE = "JSON.stringify([location.href, document.documentElement.oute
 const EVERY_OTHER_METHOD = "every other method";
 const SECURITY_MODEL = new URL("../../documents/SECURITY-MODEL.md", import.meta.url);
 
+// Page.navigate is also the security model's blocked-origin row "Navigation through the relay", so its test sits in a group with that title.
+const NAVIGATE: IRefusedCall = { title: "Page.navigate", method: "Page.navigate" };
 const REFUSED_CALLS: readonly IRefusedCall[] = [
-  ...["setLifecycleEventsEnabled", "handleJavaScriptDialog", "stopLoading", "navigate", "navigateToHistoryEntry", "resetNavigationHistory", "reload", "setDocumentContent",
+  NAVIGATE,
+  ...["setLifecycleEventsEnabled", "handleJavaScriptDialog", "stopLoading", "navigateToHistoryEntry", "resetNavigationHistory", "reload", "setDocumentContent",
     "addScriptToEvaluateOnNewDocument", "setBypassCSP", "setDownloadBehavior", "setInterceptFileChooserDialog", "setRPHRegistrationMode", "setSPCTransactionMode",
     "getResourceContent", "searchInResource", "captureSnapshot", "printToPDF", "startScreencast", "close", "crash", "setWebLifecycleState", "setPrerenderingAllowed", "disable"]
     .map(t => ({ title: `Page.${t}`, method: `Page.${t}` })),
@@ -124,21 +127,27 @@ async function openDoubleAsync(app: TestApp, servers: FixtureServers, body: stri
   return { server, view };
 }
 
+function testRefusedCall(call: IRefusedCall): void {
+  test(call.title, async ({ app, servers }) => {
+    await openDoubleAsync(app, servers, page());
+    const before = await app.viewPages.runAsync(PAGE_STATE);
+
+    expect(await sendAsync(app, call.method, call.params), `The relay didn't refuse ${call.method}.`).toBe(NOT_ALLOWED);
+
+    expect(await app.viewPages.runAsync(PAGE_STATE), `The page changed after the refused ${call.method}.`).toBe(before);
+    expect(await sendAsync(app, CONTROL_METHOD), `The relay stopped answering after the refused ${call.method}.`).toBe(ANSWERED);
+  });
+}
+
 test.describe("relay refusals", () => {
   test("every refused call of the security model's table has a test, and each test names one", () => {
     expect(REFUSED_CALLS.map(t => t.title).sort()).toEqual(documentedTitles());
   });
 
-  for (const call of REFUSED_CALLS)
-    test(call.title, async ({ app, servers }) => {
-      await openDoubleAsync(app, servers, page());
-      const before = await app.viewPages.runAsync(PAGE_STATE);
+  test.describe("Navigation through the relay", () => testRefusedCall(NAVIGATE));
 
-      expect(await sendAsync(app, call.method, call.params), `The relay didn't refuse ${call.method}.`).toBe(NOT_ALLOWED);
-
-      expect(await app.viewPages.runAsync(PAGE_STATE), `The page changed after the refused ${call.method}.`).toBe(before);
-      expect(await sendAsync(app, CONTROL_METHOD), `The relay stopped answering after the refused ${call.method}.`).toBe(ANSWERED);
-    });
+  for (const call of REFUSED_CALLS.filter(t => t !== NAVIGATE))
+    testRefusedCall(call);
 
   test("child target session", async ({ app, servers }) => {
     const child = await servers.startAsync("127.0.0.1", { "/": `<!doctype html><title>Child</title>` });
