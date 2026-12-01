@@ -338,7 +338,9 @@ test.describe("the person's own clicks on a link to a site the workspace doesn't
 
     await app.viewPages.pressAtAsync(docs.url("/public-keys"), "K", []);
 
-    await expect.poll(() => app.viewPages.listAsync(), { message: "The person's key didn't reach the page's handler." }).toEqual([new ViewPage(docs.url("/public-keys"), "Pressed")]);
+    // The new window's tab opens in front, so it gets a view of its own, which stays at about:blank as the tab refuses the site.
+    await expect.poll(async () => (await app.viewPages.listAsync()).filter(t => t.url === docs.url("/public-keys")), { message: "The person's key didn't reach the page's handler." })
+      .toEqual([new ViewPage(docs.url("/public-keys"), "Pressed")]);
     await expect(tabs, "The page's new window after the person's key didn't open a tab.").toHaveCount(2);
     await expect(tabs.nth(1), "The new window's tab didn't refuse the site.").toHaveAccessibleName(`${other.url("/")}, Browser Test's browser doesn't open ${other.origin}, Opened from Pressed`);
     expect(other.requests, "The public site's server received a request.").toEqual([]);
