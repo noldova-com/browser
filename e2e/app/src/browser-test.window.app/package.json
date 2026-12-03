@@ -12,7 +12,7 @@
     "@angular/forms": "22.3.2",
     "@angular/platform-browser": "22.3.2",
     "@noldova/desktop.window": "0.0.30",
-    "@noldova/ui.components.angular": "0.0.55",
+    "@noldova/ui.components.angular": "0.0.56",
     "rxjs": "7.8.2",
     "tslib": "2.8.1"
   },
