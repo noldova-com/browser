@@ -11,6 +11,7 @@ import { ReplyTooLargeException } from "../exceptions/reply-too-large.exception.
 import { BrowserLimits } from "../models/browser-limits.ts";
 import type { CallOptions } from "../models/call-options.ts";
 import { ClosedRoots } from "../models/closed-roots.ts";
+import { SearchTime } from "../models/search-time.ts";
 import { Resources } from "../resources.ts";
 import type { JsonObject, JsonValue } from "../types/json-value.ts";
 import { JsonShapes } from "./json-shapes.ts";
@@ -22,10 +23,6 @@ import type { ViewCalls } from "./view-calls.ts";
 // extra calls. A node whose own one level passes the bound can't be split, so the closed roots under it aren't searched: the page still
 // walks it, and a host there shows only its own line. Listing such a node's children one at a time instead would take a call for each.
 // The search has a time of its own, after which the parts left aren't searched either.
-interface SearchTime {
-  until: number;
-}
-
 export class ClosedRootFinder {
   private readonly calls: ViewCalls;
 
@@ -37,7 +34,7 @@ export class ClosedRootFinder {
     const document: JsonObject = await this.calls.sendAsync(viewId, Resources.getDocumentMethod, { depth: Resources.documentOnlyDepth, pierce: true }, options);
     const root: JsonValue | undefined = document[Resources.rootField];
     const found: ClosedRoots = new ClosedRoots();
-    await this.describeAsync(viewId, ClosedRootFinder.idOf(root), Resources.documentName, found, { until: Number.POSITIVE_INFINITY }, false, options);
+    await this.describeAsync(viewId, ClosedRootFinder.idOf(root), Resources.documentName, found, new SearchTime(), false, options);
     return found;
   }
 
@@ -46,12 +43,12 @@ export class ClosedRootFinder {
   private async describeAsync(viewId: string, backendNodeId: number, name: string, found: ClosedRoots, search: SearchTime, isLone: boolean,
     options: CallOptions): Promise<void> {
     const whole: JsonObject | null = isLone ? null : await this.tryDescribeAsync(viewId, backendNodeId, Resources.wholeSubtreeDepth, options);
-    if (whole !== null) {
+    if (!Object.isNull(whole)) {
       ClosedRootFinder.collect(whole, found);
       return;
     }
     const level: JsonObject | null = await this.tryDescribeAsync(viewId, backendNodeId, Resources.rootLevelDepth, options);
-    if (level === null) {
+    if (Object.isNull(level)) {
       found.unsearched.push(name);
       return;
     }
@@ -65,10 +62,11 @@ export class ClosedRootFinder {
       else if (shadow[Resources.shadowRootTypeField] === Resources.openRootType)
         parts.push(shadow);
     parts.push(...ClosedRootFinder.listOf(level[Resources.childrenField]).filter(t => t[Resources.nodeTypeField] === Resources.elementNodeType));
-    // Past the search's time, the parts left go unsearched, named once by their parent with how many they are.
+    // Past the search's time, the parts left go unsearched, named once by their parent with how many they are. A lone part is searched
+    // even then, so the note names the first node that splits into several, not its parents' one child each.
     const isLoneElement: boolean = parts.length === 1 && parts.every(t => t[Resources.nodeTypeField] === Resources.elementNodeType);
     for (let start: number = 0; start < parts.length; start += Resources.closedRootReads) {
-      if (Date.now() >= search.until) {
+      if (parts.length > 1 && Date.now() >= search.until) {
         found.unsearched.push(Resources.formatUnsearchedChildren(name, parts.length - start, parts.length));
         return;
       }
@@ -83,11 +81,11 @@ export class ClosedRootFinder {
       return Resources.shadowRootName;
     const localName: JsonValue | undefined = node[Resources.localNameField];
     const attributes: JsonValue = node[Resources.attributesField] ?? [];
-    if (typeof localName !== "string" || !JsonShapes.isArray(attributes))
+    if (!Object.isString(localName) || !JsonShapes.isArray(attributes))
       throw new MalformedReplyException();
     const at: number = attributes.findIndex((t, i) => i % 2 === 0 && t === Resources.idAttribute);
-    const id: JsonValue | undefined = at === -1 ? "" : attributes[at + 1];
-    if (typeof id !== "string")
+    const id: JsonValue | undefined = at === -1 ? String.empty : attributes[at + 1];
+    if (!Object.isString(id))
       throw new MalformedReplyException();
     return Resources.formatElementName(localName, id);
   }
@@ -131,7 +129,7 @@ export class ClosedRootFinder {
 
   private static idOf(node: JsonValue | undefined): number {
     const id: JsonValue | undefined = JsonShapes.isObject(node) ? node[Resources.backendNodeIdField] : undefined;
-    if (typeof id !== "number")
+    if (!Object.isNumber(id))
       throw new MalformedReplyException();
     return id;
   }
