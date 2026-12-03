@@ -200,6 +200,33 @@ describe("ClosedRootFinder", () => {
 
       expect([roots.hosts, roots.unsearched, described().length]).toEqual([[89], [], 83]);
     });
+
+    // The body's whole answer, refused for its size, spends the search's time, as on a slow machine; its lone rows element still gets
+    // described, so the note names the rows, which say how much was left, rather than the body's one child.
+    it("searches a lone part even past its time, so a note names the parent that splits into several", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(START);
+      const children: readonly JsonObject[] = Array.from({ length: 80 }, (_value: unknown, index: number) => element(10 + index, "section"));
+      const nodes: Record<string, JsonObject> = {
+        "1@1": { backendNodeId: 1, nodeType: 9, children: [element(2, "html")] },
+        "2@1": element(2, "html", [element(3, "head"), element(4, "body")]),
+        "3@-1": element(3, "head"),
+        "4@1": element(4, "body", [{ ...element(5, "div"), attributes: ["id", "rows"] }]),
+        "5@1": element(5, "div", children)
+      };
+      surface.answerWith("DOM.describeNode", t => {
+        const key: string = `${String(t["backendNodeId"])}@${String(t["depth"])}`;
+        if (key === "4@-1")
+          vi.setSystemTime(START + 2_000);
+        const found: JsonObject | undefined = nodes[key];
+        return found === undefined ? TOO_LARGE : { node: found };
+      });
+
+      const roots: ClosedRoots = await findAsync();
+
+      expect([roots.hosts, roots.unsearched]).toEqual([[], ["<div id=\"rows\">: 80 of 80 children"]]);
+      expect(described()).toEqual([[1, -1], [1, 1], [2, 1], [3, -1], [4, -1], [4, 1], [5, 1]]);
+    });
   });
 
   it("names the document as unsearched when even its own level passes the bound", async () => {

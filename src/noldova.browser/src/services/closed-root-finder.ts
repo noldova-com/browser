@@ -65,10 +65,11 @@ export class ClosedRootFinder {
       else if (shadow[Resources.shadowRootTypeField] === Resources.openRootType)
         parts.push(shadow);
     parts.push(...ClosedRootFinder.listOf(level[Resources.childrenField]).filter(t => t[Resources.nodeTypeField] === Resources.elementNodeType));
-    // Past the search's time, the parts left go unsearched, named once by their parent with how many they are.
+    // Past the search's time, the parts left go unsearched, named once by their parent with how many they are. A lone part is searched
+    // even then, so the note names the first node that splits into several, not its parents' one child each.
     const isLoneElement: boolean = parts.length === 1 && parts.every(t => t[Resources.nodeTypeField] === Resources.elementNodeType);
     for (let start: number = 0; start < parts.length; start += Resources.closedRootReads) {
-      if (Date.now() >= search.until) {
+      if (parts.length > 1 && Date.now() >= search.until) {
         found.unsearched.push(Resources.formatUnsearchedChildren(name, parts.length - start, parts.length));
         return;
       }
