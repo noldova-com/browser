@@ -52,18 +52,19 @@
     "desktop-tools": "noldova-desktop-build desktop-tools"
   },
   "dependencies": {
-    "@noldova/context.collections": "0.0.19",
-    "@noldova/context.core": "0.0.19",
-    "@noldova/context.exceptions": "0.0.19",
-    "@noldova/context.json": "0.0.19",
-    "@noldova/context.text": "0.0.19",
-    "@noldova/desktop.cli": "0.0.32",
-    "@noldova/desktop.electron": "0.0.32",
-    "@noldova/desktop.protocol": "0.0.32",
-    "@noldova/desktop.runtime": "0.0.32"
+    "@noldova/context.collections": "0.0.20",
+    "@noldova/context.core": "0.0.20",
+    "@noldova/context.exceptions": "0.0.20",
+    "@noldova/context.json": "0.0.20",
+    "@noldova/context.processes": "0.0.20",
+    "@noldova/context.text": "0.0.20",
+    "@noldova/desktop.cli": "0.0.36",
+    "@noldova/desktop.electron": "0.0.36",
+    "@noldova/desktop.protocol": "0.0.36",
+    "@noldova/desktop.runtime": "0.0.36"
   },
   "devDependencies": {
-    "@noldova/desktop.build": "0.0.32",
+    "@noldova/desktop.build": "0.0.36",
     "@types/node": "26.6.6",
     "electron": "44.9.1",
     "electron-builder": "26.16.1",

@@ -298,7 +298,7 @@ export class Resources {
   public static readonly fixtureArchivePrefix: string = "noldova-browser";
   public static readonly fixtureArchiveCount: number = 3;
   public static readonly fixturePeers: readonly string[] = ["@noldova/desktop.runtime", "@noldova/desktop.protocol", "@noldova/context.core",
-    "@noldova/context.exceptions", "@noldova/context.json", "@noldova/context.text", "@noldova/context.collections", "@types/node", "undici-types",
+    "@noldova/context.exceptions", "@noldova/context.json", "@noldova/context.text", "@noldova/context.collections", "@noldova/context.processes", "@types/node", "undici-types",
     "@noldova/desktop.window", "@noldova/ui.components.angular", "@angular/core", "@angular/common", "@angular/cdk", "@angular/forms", "@angular/platform-browser",
     "rxjs", "tslib"];
   public static readonly runnerTempVariable: string = "RUNNER_TEMP";
