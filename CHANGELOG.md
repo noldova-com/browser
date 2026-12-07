@@ -4,6 +4,16 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.9
+
+- A person's own click on a link to a site the workspace doesn't allow opens that site, as in any browser, and the site joins the workspace as a typed address's does; a middle, Ctrl or Cmd click opens it in a tab behind the page. An agent's click and a page's own navigation stay limited to the workspace's sites. `@noldova/browser.window`'s API gains `ViewRefusalEvent.isFromPress`, `ViewNewWindowEvent.isFromLink`, `PaneController.onRefusedPress` and `PaneHearing.onRefusedPress` (#123).
+- `browser_navigate` fails at once when Noldova Desktop refuses its navigation at a redirect, as `OutcomeUncertain` with a message that names the refusal and the refused origin, no longer waiting until its deadline and reporting the page as still loading (#127).
+- A permission request's title and details leave out the control characters of the page's text, and `browser_press_key` answers a key that holds a control character, a bidirectional control, U+2028 or U+2029 as an unknown key and sends nothing (#133).
+- When a snapshot's search of closed roots runs out of time, its note names the first node that splits into several parts, no longer a lone parent such as `<body>` (#155).
+- `@noldova/browser` takes Noldova Desktop's protocol and runtime packages as peers at `>=0.0.38 <0.1.0`, as `module.json`'s `noldovaDesktop` does, up from `>=0.0.17` (#109, #122, #129, #140, #149, #153, #162, #164, #178, #183).
+- `@noldova/browser.window` depends on Noldova Desktop's protocol and window packages at 0.0.38, up from 0.0.17 (the same pull requests), on Angular at 22.3.2, up from 22.3.0 (#149, #153), and on the UI kit, `@noldova/ui.components.angular`, at 0.0.68, up from 0.0.33 (#89, #107, #111, #114, #116, #142, #147, #149, #153, #159, #178, #181, #185).
+- The three packages take context's packages as peers at `>=0.0.20 <0.1.0`, up from `>=0.0.12` (#96, #100, #102, #174, #178).
+
 ## 0.0.8
 
 - `@noldova/browser` takes Noldova Desktop's protocol and runtime packages as peers at `>=0.0.17 <0.1.0`, as `module.json`'s `noldovaDesktop` does, up from `>=0.0.14` (#44, #65).
