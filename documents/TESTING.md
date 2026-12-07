@@ -56,7 +56,7 @@ Arguments make a filtered run, as `npm test -- <test file>` does: a window spec,
 It runs the root's test files and the window part's specs three times each, and takes each file's time, and each spec's tests' times, as the median of the three runs, so one run slowed by a busy machine doesn't decide it.
 It fails on a unit test file over 1 second that README.md doesn't accept, or a spec file whose median test is over 100 milliseconds that README.md doesn't accept, each only past its bar plus 20%, for the jitter a quiet machine still has, and it names each component test over 1 second, which README.md lists with its cause.
 
-The shared workflow's own steps run locally after `npm run build`, with the pipelines tool v2.61.0 pins installed from npmjs into a folder outside the copy, such as `npm install --prefix ../pipelines-tool --registry https://registry.npmjs.org/ --no-audit --no-fund @noldova/tools.pipelines.github@0.0.30`, then, from the repository root:
+The shared workflow's own steps run locally after `npm run build`, with the pipelines tool v2.63.3 pins installed from npmjs into a folder outside the copy, such as `npm install --prefix ../pipelines-tool --registry https://registry.npmjs.org/ --no-audit --no-fund @noldova/tools.pipelines.github@0.0.30`, then, from the repository root:
 
 ```bash
 ../pipelines-tool/node_modules/.bin/pipelines toolchain 26.14.0 11.21.3
