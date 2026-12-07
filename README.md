@@ -45,7 +45,7 @@ npm test
 
 Every pull request into `main` must pass "Check / Linked issue" and "Build and test / All targets", which [documents/TESTING.md](documents/TESTING.md#the-pull-request-checks) describes.
 
-`.github/workflows/module-range.yml` calls Noldova Desktop's "Module range" workflow, pinned to Noldova Desktop 0.0.1's commit, with `src/noldova.browser`, on every pull request, every night and by hand.
+`.github/workflows/module-range.yml` calls Noldova Desktop's "Module range" workflow, pinned to Noldova Desktop 0.0.12's commit, with `src/noldova.browser`, on every pull request, every night and by hand.
 It builds and tests the module, with `npm run peers:newest && npm run build` and `npm test`, against the newest published Noldova Desktop inside `module.json`'s `noldovaDesktop` range, which `@noldova/desktop.build`'s range check chooses, at the Noldova Desktop version the root `package.json` pins.
 `npm run peers:newest`, `scripts/move-peers.ts`, installs at the root, without saving it, the newest published version of each `@noldova/context.` package inside the packages' peer ranges, and that same version of each other `@noldova/context.` package the root `package.json` pins, since the context packages are released together at one version; the install names the version `node_modules` holds of each other `@noldova/` package the root pins, so the Noldova Desktop version the run moved to stays, and it checks that `node_modules` holds each moved version, so the newest context inside the range is tested every night too.
 A failing nightly run opens or updates an issue, so the job holds only `contents: read` and `issues: write`.

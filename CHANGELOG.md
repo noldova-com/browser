@@ -11,7 +11,7 @@ Each version's section is written by the pull request that changes the version, 
 - A permission request's title and details leave out the control characters of the page's text, and `browser_press_key` answers a key that holds a control character, a bidirectional control, U+2028 or U+2029 as an unknown key and sends nothing (#133).
 - When a snapshot's search of closed roots runs out of time, its note names the first node that splits into several parts, no longer a lone parent such as `<body>` (#155).
 - `@noldova/browser` takes Noldova Desktop's protocol and runtime packages as peers at `>=0.0.38 <0.1.0`, as `module.json`'s `noldovaDesktop` does, up from `>=0.0.17` (#109, #122, #129, #140, #149, #153, #162, #164, #178, #183).
-- `@noldova/browser.window` depends on Noldova Desktop's protocol and window packages at 0.0.38, up from 0.0.17 (the same pull requests), on Angular at 22.3.2, up from 22.3.0 (#149, #153), and on the UI kit, `@noldova/ui.components.angular`, at 0.0.68, up from 0.0.33 (#89, #107, #111, #114, #116, #142, #147, #153, #159, #178, #181, #185).
+- `@noldova/browser.window` depends on Noldova Desktop's protocol and window packages at 0.0.38, up from 0.0.17 (the same pull requests), on Angular at 22.3.2, up from 22.3.0 (#149, #153), and on the UI kit, `@noldova/ui.components.angular`, at 0.0.68, up from 0.0.33 (#89, #107, #111, #114, #116, #142, #147, #149, #153, #159, #178, #181, #185).
 - The three packages take context's packages as peers at `>=0.0.20 <0.1.0`, up from `>=0.0.12` (#96, #100, #102, #174, #178).
 
 ## 0.0.8
