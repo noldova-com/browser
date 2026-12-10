@@ -7,7 +7,7 @@
  */
 
 import type { ToolResult } from "@noldova/desktop.runtime";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, type MockInstance, vi } from "vitest";
 
 import type { TabShare } from "../../src/models/tab-share.ts";
 import { ToolDescriptors } from "../../src/models/tool-descriptors.ts";
@@ -75,6 +75,21 @@ describe("TabsTool", () => {
     const result: ToolResult = await bench.runAsync(new TabsTool(bench.kit), bench.call({}));
 
     expect(texts(result)).toEqual([["This session has no page: the app bound none and the person shared no tab with it.", null]]);
+  });
+
+  it("passes on a failure to find a page that isn't the session's page being unbound, closed or no longer shared", async () => {
+    using bench: ToolBench = shared();
+    bench.shares.share("page-2", ToolBench.SESSION, "Scout");
+    const own: MockInstance = vi.spyOn(bench.kit.pages, "findOwn").mockImplementation(() => {
+      throw new Error("The pages broke.");
+    });
+
+    await expect(bench.runAsync(new TabsTool(bench.kit), bench.call({}))).rejects.toThrow("The pages broke.");
+    own.mockRestore();
+    vi.spyOn(bench.kit.pages, "findShared").mockImplementation(() => {
+      throw new Error("The shares broke.");
+    });
+    await expect(bench.runAsync(new TabsTool(bench.kit), bench.call({}))).rejects.toThrow("The shares broke.");
   });
 
   it("is declared as reading at Low risk with no input but the tab-free empty object", () => {

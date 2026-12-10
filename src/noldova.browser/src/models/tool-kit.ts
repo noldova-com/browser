@@ -124,7 +124,7 @@ export class ToolKit {
   }
 
   public static handingOver(options: CallOptions): CallOptions {
-    return options.withProgress(new ActionProgress(() => undefined));
+    return options.withProgress(new ActionProgress(ToolKit.sendNothing));
   }
 
   public static request(action: string, title: string, origin: string, details: readonly IPermissionDetail[], risk: ToolRisk,
@@ -194,7 +194,7 @@ export class ToolKit {
         if (!page.isShared)
           return await work(activity);
         // A navigation asks for the site it goes to rather than the one it leaves.
-        const options: CallOptions = ToolKit.optionsFor(activity, call, new ActionProgress(() => undefined), false);
+        const options: CallOptions = ToolKit.optionsFor(activity, call, new ActionProgress(ToolKit.sendNothing), false);
         if (action !== PageAction.Navigating)
           await this.allowShownSiteAsync(activity, call, page, options);
         const result: T = await work(activity);
@@ -250,7 +250,7 @@ export class ToolKit {
       [PermissionCards.page(url, title), PermissionCards.signIns()], ToolRisk.Medium, ToolKit.lowRiskOptions, Resources.alwaysAllowSiteLabel);
     activity.ask();
     try {
-      await this.gate.askAsync(call, request, new ActionProgress(() => undefined));
+      await this.gate.askAsync(call, request, new ActionProgress(ToolKit.sendNothing));
     }
     finally {
       activity.act();
@@ -451,6 +451,11 @@ export class ToolKit {
   }
 
   // The subtree of the element that holds the focus, read from the field's document.
+  // A handed-over action, a shared tab's site card and the reads around it send no input of their own.
+  private static sendNothing(): void {
+    return;
+  }
+
   private async readFocusedAsync(viewId: string, backendNodeId: number, options: CallOptions): Promise<JsonObject> {
     const element: ResolvedElement = await this.changes.resolveElementAsync(viewId, backendNodeId, options);
     try {

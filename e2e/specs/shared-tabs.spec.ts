@@ -16,7 +16,7 @@ const AGENT_BAR = "nol-browser-agent-bar";
 const AGENT = "Scout";
 const PAGE = "<!doctype html><title>Inbox</title><h1>Inbox</h1><p>3 new messages</p><input aria-label=\"Search mail\"><button>Archive</button>";
 const NOT_SHARED = { isFailure: true, code: "Unavailable", moduleCode: "browser.notShared" };
-const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab/mu;
+const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session, (\S+), titled/mu;
 
 function isObject(value: JsonValue): value is JsonObject {
   return Object.isObject(value) && !Array.isArray(value);
@@ -27,14 +27,16 @@ function callAsync(app: TestApp, name: string, input: JsonObject): Promise<JsonV
   return app.requestAsync("agent-double.callTool", { name, input });
 }
 
-// Shares a tab of the person's own workspace with the double's session, and answers its id, which browser_tabs gives.
+// Shares a tab of the person's own workspace with the double's session, and answers its id, which browser_tabs gives, once the tab shows
+// the address: before it, the tab shows an empty page, which holds no sign-ins and asks nothing, so a read then would ask for no site.
 async function shareAsync(app: TestApp, url: string): Promise<string> {
   await app.requestAsync("agent-double.shareTab", { url, agentName: AGENT });
   let tab = "";
   await expect.poll(async () => {
-    tab = TAB_LINE.exec(ToolReply.textOf(await callAsync(app, "browser_tabs", {})))?.[1] ?? "";
-    return tab;
-  }, { message: "browser_tabs never listed the shared tab." }).not.toBe("");
+    const line = TAB_LINE.exec(ToolReply.textOf(await callAsync(app, "browser_tabs", {})));
+    tab = line?.[1] ?? "";
+    return line?.[2] ?? "";
+  }, { message: "browser_tabs never listed the shared tab at its address." }).toBe(url);
   return tab;
 }
 
