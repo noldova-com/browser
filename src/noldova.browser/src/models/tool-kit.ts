@@ -236,8 +236,6 @@ export class ToolKit {
     finally {
       activity.act();
     }
-    if (activity.stopSignal.aborted)
-      throw ToolFailures.fromAbort(activity.stopSignal.reason);
   }
 
   // The site the shared tab shows, which the person lets the session use with their sign-ins once for the share, or always for the chat. A
@@ -255,8 +253,6 @@ export class ToolKit {
     finally {
       activity.act();
     }
-    if (activity.stopSignal.aborted)
-      throw ToolFailures.fromAbort(activity.stopSignal.reason);
     // The person may stop sharing the tab while the card waits.
     if (this.shares.find(page.instance) !== share)
       throw new TabNotSharedException();

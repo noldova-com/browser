@@ -102,6 +102,23 @@ describe("an input that navigates", () => {
       { page: { url: "https://shop.test/cart/", title: "Cart" }, element: { role: "link", name: "Help", isSecret: false } }]);
   });
 
+  it("in a tab the person shared, names a page still loading on a site the person hasn't allowed there by its host alone", async () => {
+    ShopPage.serve(bench, ShopPage.LINK);
+    RequestedNavigation.serve(bench, "Input.dispatchMouseEvent", "mouseReleased", true);
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+    const bank: JsonObject = { currentIndex: 0, entries: [{ url: "https://bank.test/statements", title: "Statement for Ada" }] };
+    bench.surface.answerWith("Page.getNavigationHistory", () => bench.methods.includes("Input.dispatchMouseEvent") ? bank : CART_HISTORY);
+
+    const running: Promise<ToolResult> = bench.runAsync(new ClickTool(bench.kit), bench.call({ reference: reference(ShopPage.LINK), tab: "page-1" }));
+    await vi.advanceTimersByTimeAsync(5_000 - Resources.readMarginMilliseconds);
+    const result: ToolResult = await running;
+
+    expect([lastText(result), result.structured]).toEqual([
+      "Site: bank.test, which the person hasn't allowed in this tab, so its address and title aren't shown",
+      { page: { url: "https://bank.test/", title: "" }, element: { role: "link", name: "Help", isSecret: false } }]);
+  });
+
   it("goes on once the page asked for the navigation, though the call after the input waits for the next document's answer, and reads no frame", async () => {
     ShopPage.serve(bench, ShopPage.LINK);
     RequestedNavigation.serve(bench, "Input.dispatchMouseEvent", "mouseReleased", true);
