@@ -530,6 +530,10 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
   A URL whose navigation replaced the entry it left, as the history's first entry or a navigation to the page's own address does, leaves no entry before it to compare, so it counts as landed when it has none or lands at the address it read.
   When it landed elsewhere, the page moved between that read and Noldova Desktop's act, so the call fails with `browser.landedElsewhere`, past the point of no return, which ends it as `OutcomeUncertain`.
   That window stays open: the bridge acts on whatever page the view shows, so the check only finds the move afterwards, and a move that hasn't loaded by the time to read it isn't checked.
+  A navigation that starts in the main frame and stops loading without committing a document, as for a download or an answer with no content, opened nothing, so the call fails at once with `browser.notOpened`, rather than waiting until its deadline and naming the page it never left ([#199](https://github.com/noldova-com/browser/issues/199)).
+  A move that lands on the engine's error page fails with `browser.loadFailed`, naming the engine's reason from Noldova Desktop's `LoadFailed` event, such as `ERR_CONNECTION_REFUSED`, only when it is the engine's own name for a failure, never a text a page could write.
+  Both come past the point of no return, so the call's result is `OutcomeUncertain` with the failure's own message in its message, as for Noldova Desktop's refusal.
+  A move whose load doesn't come by the time to read it while the view still shows the page it left says that its target is still loading, under that page's address, so the page it left never reads as the one it opened.
 - **Dialogs:** **Not yet:** the tools don't watch for dialogs; this is their design.
   A page's alert, confirmation or prompt is reported by the event `Page.javascriptDialogOpening` and dismissed at once with `Page.handleJavaScriptDialog`, and the next tool result reports it with its text.
   The module only ever dismisses a dialog, since accepting a confirmation or a prompt can be the page's own "yes"; until the tools watch for dialogs, `webViews.json` declares neither, so Noldova Desktop refuses both.
@@ -564,6 +568,8 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.pageNotShowing` | `Refused` | The page has no layout at the point, or none at all, so nothing was pressed; never a stale reference |
 | `browser.notVisible` | `Refused` | The clicked or captured element has no box on the page, a screenshot's area has no size, or the engine doesn't lay out the field `browser_type` types into |
 | `browser.pageLoading` | `Unavailable` | The page still waited for its next document 2 seconds before the call's deadline, so nothing was done; wait for it with `browser_wait_for` |
+| `browser.notOpened` | `Unavailable` | The navigation stopped loading without a new page, as for a download or an answer with no content, so the view still shows the page it left; past the point of no return, the call's result is `OutcomeUncertain` with this code and its message in its message |
+| `browser.loadFailed` | `Unavailable` | The navigation landed on the engine's error page, named with the engine's reason when Noldova Desktop gave it; past the point of no return, the call's result is `OutcomeUncertain` with this code and its message in its message |
 | `browser.pageHidden` | `Refused` | The page has no size even when laid out for a screenshot, as when its tab is hidden, so nothing was captured |
 | `browser.shortcutRefused` | `Refused` | An agent's key matched one of the app's shortcuts, as [SECURITY-MODEL.md](SECURITY-MODEL.md#agent-input-and-the-apps-shortcuts) says |
 | `browser.previewRefused` | `Refused` | The action is refused in the preview: a download, an upload, a new window, a site permission, an authentication prompt or a certificate error |

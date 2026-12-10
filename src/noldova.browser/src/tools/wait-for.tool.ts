@@ -52,7 +52,7 @@ export class WaitForTool implements IBrowserTool {
     const page: SessionPage = this.kit.pages.find(call);
     return this.kit.actAsync(call, page, PageAction.Waiting, async activity => {
       const options: CallOptions = ToolKit.optionsFor(activity, call, progress, choice === Resources.referenceField);
-      const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, null, null);
+      const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, null, null, false);
       try {
         // The page sends its load only once its events are on, as navigate turns them on; a navigation pending in the page says they are,
         // and the call would wait for its next document.
