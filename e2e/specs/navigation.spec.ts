@@ -31,6 +31,21 @@ class NavigationMove {
   }
 }
 
+// What a server answers that a navigation opens no page for.
+class OpenedNothing {
+  public readonly kind: string;
+  public readonly body: string;
+  public readonly headers: Readonly<Record<string, string>>;
+  public readonly status: number;
+
+  public constructor(kind: string, body: string, headers: Readonly<Record<string, string>>, status: number) {
+    this.kind = kind;
+    this.body = body;
+    this.headers = headers;
+    this.status = status;
+  }
+}
+
 async function navigateAsync(app: TestApp, page: string, input: JsonObject): Promise<JsonValue> {
   return app.requestAsync("agent-double.callTool", { name: "browser_navigate", input, bindings: { page, profileKey: TestApp.PROFILE_KEY } });
 }
@@ -100,6 +115,69 @@ test.describe("navigation", () => {
       if (isRequested)
         expect(lands.pagePaths.length, "The reload didn't reach the page's server.").toBe(before + 1);
     }
+  });
+
+  test("the bridge's navigates in a row each load their own address", async ({ app, servers }) => {
+    const first = await servers.startAsync("first.localhost", { "/": PAGE });
+    const second = await servers.startAsync("second.localhost", { "/": PAGE });
+    const third = await servers.startAsync("third.localhost", { "/": PAGE });
+    await app.allowLocalSitesAsync([first.origin, second.origin, third.origin]);
+    const page = await app.openPageAsync(first.url("/"));
+    await expectAtAsync(app, first, "The view never showed the first page.");
+    for (let i = 0; i < 3; i++)
+      await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
+
+    for (const lands of [second, third, first]) {
+      const result = await navigateAsync(app, page, { url: lands.url("/") });
+
+      const text = JSON.stringify(result);
+      expect(result, `The navigate to ${lands.origin} failed: ${text.slice(0, 1_000)}`).toEqual(expect.objectContaining({ isFailure: false }));
+      expect(text, `The navigate to ${lands.origin} didn't name its address.`).toContain(lands.url("/"));
+      expect(text, `The navigate to ${lands.origin} said the page was still loading.`).not.toContain("still loading");
+      await expectAtAsync(app, lands, `The view didn't show ${lands.origin} after its navigate.`);
+    }
+  });
+
+  for (const ending of [new OpenedNothing("an answer with no content", "", {}, 204),
+    new OpenedNothing("a download", "data", { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=data.bin" }, 200)])
+    test(`the bridge's navigate to ${ending.kind} fails as opening nothing at once and the view keeps its page`, async ({ app, servers }) => {
+      const first = await servers.startAsync("first.localhost", { "/": PAGE });
+      const second = await servers.startAsync("second.localhost", { "/": PAGE });
+      second.serve("/nothing", ending.body, ending.headers, ending.status);
+      await app.allowLocalSitesAsync([first.origin, second.origin]);
+      const page = await app.openPageAsync(first.url("/"));
+      await expectAtAsync(app, first, "The view never showed the first page.");
+      await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
+      const started = Date.now();
+
+      const result = await navigateAsync(app, page, { url: second.url("/nothing") });
+
+      expect(result, `The navigate didn't fail as opening nothing: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({
+        isFailure: true,
+        code: "OutcomeUncertain",
+        message: expect.stringContaining("(browser.notOpened) after its input may have been sent: The navigation ended without a new page")
+      }));
+      expect(Date.now() - started, "The navigate waited for a load that never came.").toBeLessThan(5_000);
+      expect(second.pagePaths, "The navigate never reached the second server.").toContain("/nothing");
+      await expectAtAsync(app, first, "The view didn't keep the first page.");
+    });
+
+  test("the bridge's navigate to an address that refuses the connection fails as a failed load, naming the engine's reason", async ({ app, servers }) => {
+    const first = await servers.startAsync("first.localhost", { "/": PAGE });
+    const gone = await servers.startAsync("gone.localhost", { "/": PAGE });
+    await app.allowLocalSitesAsync([first.origin, gone.origin]);
+    const page = await app.openPageAsync(first.url("/"));
+    await expectAtAsync(app, first, "The view never showed the first page.");
+    await gone.closeAsync();
+    await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
+
+    const result = await navigateAsync(app, page, { url: gone.url("/") });
+
+    expect(result, `The navigate didn't fail as a failed load: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({
+      isFailure: true,
+      code: "OutcomeUncertain",
+      message: expect.stringContaining("(browser.loadFailed) after its input may have been sent: The page failed to load with ERR_CONNECTION_REFUSED")
+    }));
   });
 
   test("the bridge's navigate refuses an origin the list doesn't hold before it loads", async ({ app, servers }) => {

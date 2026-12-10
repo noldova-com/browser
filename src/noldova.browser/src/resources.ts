@@ -56,6 +56,11 @@ export class Resources {
   public static readonly innerElementRiskierCode: string = "browser.innerElementRiskier";
   public static readonly landedElsewhere: string = "The page moved between the allow and the navigation, so it may have left or reached a page the request didn't name; check where it is before you act on it.";
   public static readonly landedElsewhereCode: string = "browser.landedElsewhere";
+  public static readonly notOpened: string = "The navigation ended without a new page, as for a download or an answer with no content, "
+    + "so the view still shows the page it left; read it before you act on it.";
+  public static readonly notOpenedCode: string = "browser.notOpened";
+  public static readonly loadFailedCode: string = "browser.loadFailed";
+  public static readonly engineErrorPattern: RegExp = /^ERR_[A-Z0-9_]+$/;
   public static readonly notSubmitted: string = "The text was typed, but the page gave its form a secret field, so it wasn't submitted; call it again with submit to ask at high risk.";
   public static readonly notSubmittedCode: string = "browser.notSubmitted";
   public static readonly changedAfterGrant: string = "The page changed after the action was allowed, so nothing ran; take a new snapshot.";
@@ -575,6 +580,16 @@ export class Resources {
 
   public static formatTooMuch(name: string, limit: number): string {
     return `The argument "${name}" is more than ${limit}.`;
+  }
+
+  public static formatLoadFailed(description: string | null): string {
+    const reason: string = Object.isNull(description) ? "" : ` with ${description}`;
+    return `The page failed to load${reason}, so the view shows the engine's error page; check the address, or try again later.`;
+  }
+
+  public static formatStillOpening(url: string): string {
+    return `The navigation to ${url} is still loading, so the view still shows the page above, the one it left; `
+      + "wait for it with browser_wait_for before you act on it.";
   }
 
   public static formatRefused(origin: string | null): string {

@@ -22,7 +22,7 @@ describe("LoadWaiter", () => {
 
   it("counts a load of its view that came before the wait started", async () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1", "view-2"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null);
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null, false);
     surface.emitProtocolEvent("view-1", "Page.loadEventFired", { timestamp: 1 });
 
     expect(await loads.waitAsync(Date.now() + 5_000, new AbortController().signal)).toBe(true);
@@ -31,7 +31,7 @@ describe("LoadWaiter", () => {
   it("answers false once the time passes with no load of its own view", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const surface: ScriptedViews = new ScriptedViews(["view-1", "view-2"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null);
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null, false);
     surface.emitProtocolEvent("view-2", "Page.loadEventFired", { timestamp: 1 });
     surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: {} });
 
@@ -43,7 +43,7 @@ describe("LoadWaiter", () => {
 
   it("ends the wait by the abort's reason", async () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null);
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null, false);
     const controller: AbortController = new AbortController();
 
     const waiting: Promise<boolean> = loads.waitAsync(Date.now() + 5_000, controller.signal);
@@ -54,7 +54,7 @@ describe("LoadWaiter", () => {
 
   it("ends a wait whose signal aborted before it started at once, by the abort's reason, even after a load", async () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null);
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null, false);
     surface.emitProtocolEvent("view-1", "Page.loadEventFired", { timestamp: 1 });
     const controller: AbortController = new AbortController();
     controller.abort(ToolAbortReason.Stopped);
@@ -65,7 +65,7 @@ describe("LoadWaiter", () => {
   it("answers by a load that comes while it waits, and clears its timer", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null);
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null, false);
 
     const waiting: Promise<boolean> = loads.waitAsync(Date.now() + 1_000, new AbortController().signal);
     surface.emitProtocolEvent("view-1", "Page.loadEventFired", { timestamp: 1 });
@@ -75,7 +75,7 @@ describe("LoadWaiter", () => {
 
   it("ends the wait on its move's navigation within its frame's document to its URL, even after another frame took a new document", async () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", new WithinDocumentMove("F1", "https://docs.example/start"), null);
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", new WithinDocumentMove("F1", "https://docs.example/start"), null, false);
     surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F2", parentId: "F1" } });
     surface.emitProtocolEvent("view-1", "Page.frameNavigated", {});
 
@@ -103,7 +103,7 @@ describe("LoadWaiter", () => {
   ])("doesn't end the wait on %s", async (_case: string, within: WithinDocumentMove | null, events: readonly [string, JsonObject][]) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", within, null);
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", within, null, false);
     events.forEach(([method, params]) => surface.emitProtocolEvent("view-1", method, params));
 
     const waiting: Promise<boolean> = loads.waitAsync(Date.now() + 1_000, new AbortController().signal);
@@ -116,7 +116,7 @@ describe("LoadWaiter", () => {
 
   it("counts a load once its frame committed the document of the navigation that started in it after the wait began", async () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, "F1");
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, "F1", false);
     surface.emitProtocolEvent("view-1", ...STARTED);
     surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", loaderId: "L2" } });
     surface.emitProtocolEvent("view-1", "Page.loadEventFired", { timestamp: 1 });
@@ -146,7 +146,7 @@ describe("LoadWaiter", () => {
   ])("doesn't count %s", async (_case: string, events: readonly (readonly [string, JsonObject])[]) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
-    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, "F1");
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, "F1", false);
     events.forEach(([method, params]) => surface.emitProtocolEvent("view-1", method, params));
 
     const waiting: Promise<boolean> = loads.waitAsync(Date.now() + 1_000, new AbortController().signal);
@@ -155,9 +155,38 @@ describe("LoadWaiter", () => {
     expect(await waiting).toBe(false);
   });
 
+  it("ends the wait as opening nothing when the navigation that started stops loading without a commit, and only when asked to", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const surface: ScriptedViews = new ScriptedViews(["view-1"]);
+    using ending: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, "F1", true);
+    using waiting: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, "F1", false);
+    surface.emitProtocolEvent("view-1", "Page.frameStoppedLoading", { frameId: "F1" });
+    surface.emitProtocolEvent("view-1", ...STARTED);
+    surface.emitProtocolEvent("view-1", "Page.frameStoppedLoading", { frameId: "F2" });
+    expect(ending.isWithoutDocument).toBe(false);
+    surface.emitProtocolEvent("view-1", "Page.frameStoppedLoading", { frameId: "F1" });
+
+    const waited: Promise<boolean> = waiting.waitAsync(Date.now() + 1_000, new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect([await ending.waitAsync(Date.now(), new AbortController().signal), ending.isWithoutDocument, await waited, waiting.isWithoutDocument])
+      .toEqual([true, true, false, false]);
+  });
+
+  it("ends the wait at the load, never as opening nothing, when the frame stops loading once it committed", async () => {
+    const surface: ScriptedViews = new ScriptedViews(["view-1"]);
+    using loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, "F1", true);
+    surface.emitProtocolEvent("view-1", ...STARTED);
+    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", loaderId: "L2" } });
+    surface.emitProtocolEvent("view-1", "Page.frameStoppedLoading", { frameId: "F1" });
+    surface.emitProtocolEvent("view-1", "Page.loadEventFired", { timestamp: 1 });
+
+    expect([await loads.waitAsync(Date.now() + 5_000, new AbortController().signal), loads.isWithoutDocument]).toEqual([true, false]);
+  });
+
   it("stops hearing the view once disposed", () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
-    const loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null);
+    const loads: LoadWaiter = new LoadWaiter(surface.relay, "view-1", null, null, false);
     const listening: number = surface.protocolListenerCount;
 
     loads[Symbol.dispose]();

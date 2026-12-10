@@ -16,6 +16,8 @@ import { ArgumentNotOneOfException } from "../exceptions/argument-not-one-of.exc
 import { CallDeniedException } from "../exceptions/call-denied.exception.ts";
 import type { CallFailureException } from "../exceptions/call-failure.exception.ts";
 import { LandedElsewhereException } from "../exceptions/landed-elsewhere.exception.ts";
+import { LoadFailedException } from "../exceptions/load-failed.exception.ts";
+import { NavigationNotOpenedException } from "../exceptions/navigation-not-opened.exception.ts";
 import { NavigationRefusedException } from "../exceptions/navigation-refused.exception.ts";
 import { PageChangedAfterGrantException } from "../exceptions/page-changed-after-grant.exception.ts";
 import type { IBrowserTool } from "../interfaces/i-browser-tool.ts";
@@ -40,7 +42,7 @@ import { LoadWaiter } from "../services/load-waiter.ts";
 import { PermissionCards } from "../services/permission-cards.ts";
 import { ToolFailures } from "../services/tool-failures.ts";
 import { ToolResults } from "../services/tool-results.ts";
-import type { JsonObject } from "../types/json-value.ts";
+import type { JsonObject, JsonValue } from "../types/json-value.ts";
 
 export class NavigateTool implements IBrowserTool {
   private static readonly ACTIONS: ReadonlyMap<string, WebViewAction> = new Map([
@@ -76,9 +78,12 @@ export class NavigateTool implements IBrowserTool {
           throw new PageChangedAfterGrantException();
       }
 
-      const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, move.readWithinDocument(frame, target), granted.frameId);
+      const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, move.readWithinDocument(frame, target), granted.frameId, true);
       const refusals: NavigationRefusedException[] = [];
+      const failures: LoadFailedException[] = [];
       const stopView: () => void = this.kit.webViews.onViewEvent((event: WebViewEvent) => {
+        if (event.view === page.viewId && event.kind === WebViewEventKind.LoadFailed)
+          failures.push(new LoadFailedException(NavigateTool.readEngineError(event.details[Resources.descriptionField])));
         if (event.view !== page.viewId || event.kind !== WebViewEventKind.NavigationRefused)
           return;
         refusals.push(new NavigationRefusedException(String(event.details[Resources.originField])));
@@ -100,20 +105,31 @@ export class NavigateTool implements IBrowserTool {
       const refusal: NavigationRefusedException | undefined = refusals[0];
       if (!Object.isUndefined(refusal))
         throw refusal;
+      if (loads.isWithoutDocument)
+        throw new NavigationNotOpenedException();
 
       // While the main frame waits for the next document's answer, every call the page answers waits too, so the view's history says
       // which page it still shows.
       if (!isLoaded) {
         const shown: OriginPage = await HistoryPageReader.readAsync(this.kit.calls, page.viewId, options);
+        const isLeft: boolean = shown.page.url === granted.url && target.url !== granted.url;
         return ToolResults.page(shown.origin, [ToolContent.fromText(Resources.formatNavigated(shown.page.url, shown.page.title), shown.origin),
-          ToolContent.fromText(Resources.stillLoading, null)], shown.page);
+          ToolContent.fromText(isLeft ? Resources.formatStillOpening(target.url) : Resources.stillLoading, null)], shown.page);
       }
       const now: FrameFacts = await this.kit.readFrameAsync(page.viewId, options);
       if (!await move.isLandedAsync(this.kit.calls, page.viewId, granted, target, now, options))
         throw new LandedElsewhereException();
+      const failure: LoadFailedException | undefined = failures[0];
+      if (!Object.isNull(now.failedUrl))
+        throw Object.isUndefined(failure) ? new LoadFailedException(null) : failure;
       const title: string = await this.kit.readTitleOfAsync(page.viewId, now.documentId, options);
       return ToolResults.page(now.origin, [ToolContent.fromText(Resources.formatNavigated(now.url, title), now.origin)], new ShownPage(now.url, title));
     });
+  }
+
+  // The engine's own name for the failure, such as ERR_CONNECTION_REFUSED, and nothing a page could have written.
+  private static readEngineError(description: JsonValue | undefined): string | null {
+    return Object.isString(description) && Resources.engineErrorPattern.test(description) ? description : null;
   }
 
   private static readAction(input: JsonObject): WebViewAction {

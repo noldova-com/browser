@@ -18,8 +18,10 @@ import { CallRefusedException } from "../../src/exceptions/call-refused.exceptio
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
 import { HandedOverException } from "../../src/exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../../src/exceptions/internal-failure.exception.ts";
+import { LoadFailedException } from "../../src/exceptions/load-failed.exception.ts";
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
 import { ModuleSwitchedOffException } from "../../src/exceptions/module-switched-off.exception.ts";
+import { NavigationNotOpenedException } from "../../src/exceptions/navigation-not-opened.exception.ts";
 import { NavigationRefusedException } from "../../src/exceptions/navigation-refused.exception.ts";
 import { NoHistoryException } from "../../src/exceptions/no-history.exception.ts";
 import { NotSubmittedException } from "../../src/exceptions/not-submitted.exception.ts";
@@ -229,6 +231,22 @@ describe("ToolFailures", () => {
     expect([ToolFailures.forCall(new NavigationRefusedException("https://other.example"), sent, true), ToolFailures.forCall(new NavigationRefusedException(null), sent, true)]).toEqual([
       new ToolFailure(ToolFailureCode.OutcomeUncertain, "The action ended (Refused) after its input may have been sent: Navigation to https://other.example was refused. Take a new snapshot to see the page."),
       new ToolFailure(ToolFailureCode.OutcomeUncertain, `The action ended (Refused) after its input may have been sent: ${Resources.refusedWithoutOrigin} Take a new snapshot to see the page.`)
+    ]);
+  });
+
+  it("says how a navigation sent ended without its page, as one that opened nothing or failed to load, in the uncertain outcome", () => {
+    const sent: ActionProgress = granted();
+    sent.markInputSent();
+
+    const failures: readonly ToolFailure[] = [
+      ToolFailures.forCall(new NavigationNotOpenedException(), sent, true), ToolFailures.forCall(new LoadFailedException("ERR_CONNECTION_REFUSED"), sent, true)
+    ];
+
+    expect(failures).toEqual([
+      new ToolFailure(ToolFailureCode.OutcomeUncertain,
+        `The action ended (browser.notOpened) after its input may have been sent: ${Resources.notOpened} Take a new snapshot to see the page.`),
+      new ToolFailure(ToolFailureCode.OutcomeUncertain, `The action ended (browser.loadFailed) after its input may have been sent: `
+        + `${Resources.formatLoadFailed("ERR_CONNECTION_REFUSED")} Take a new snapshot to see the page.`)
     ]);
   });
 
