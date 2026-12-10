@@ -581,6 +581,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.noHistory` | `Refused` | Back or forward with no entry to go to |
 | `browser.notShared` | `Unavailable` | The `tab` isn't shared with the session, or the person stopped sharing it, so nothing was done; list the session's pages with `browser_tabs` |
 | `browser.siteNotShared` | `Unavailable` | A read's shared tab went to a site the person didn't let the session use while the call ran, so it gave nothing back |
+| `browser.frameNotShared` | `Unavailable` | A screenshot's shared tab holds a frame from another site the person didn't let the session use there, which the image would show, so none was taken |
 | `browser.secretInSharedTab` | `Refused` | Typing or a key into a secret field of a shared tab, which never takes one, so nothing was typed; the person fills it in |
 | `browser.riskRose` | `Stale` | The page made the element secret, or gave its form a secret field, after the action was allowed, so it wasn't done; the tool fails as `Stale`, and past the point of no return the call's result is `OutcomeUncertain` with this code in its message |
 | `browser.landedElsewhere` | `Stale` | The page moved between the check after the grant and the navigation, so the navigation left or reached a page its request didn't name; past the point of no return, the call's result is `OutcomeUncertain` with this code in its message |

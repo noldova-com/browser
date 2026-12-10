@@ -10,6 +10,7 @@ import { PageAction, type PageBox } from "@noldova/browser.protocol";
 import { type IToolDescriptor, type ToolCall, ToolContent, ToolResult } from "@noldova/desktop.runtime";
 
 import { CallTooLargeException } from "../exceptions/call-too-large.exception.ts";
+import { FrameNotSharedException } from "../exceptions/frame-not-shared.exception.ts";
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
 import { ResultTooLargeException } from "../exceptions/result-too-large.exception.ts";
 import { ScreenshotChangedException } from "../exceptions/screenshot-changed.exception.ts";
@@ -56,13 +57,19 @@ export class ScreenshotTool implements IBrowserTool {
     return this.kit.actAsync(call, page, PageAction.Reading, async activity => {
       const options: CallOptions = ToolKit.optionsFor(activity, call, progress, !Object.isNull(reference));
       const result: ToolResult | null = await this.kit.readSettledAsync(page.viewId, options.deadline - Resources.readMarginMilliseconds, options.signal,
-        () => this.readAsync(call.session, page.viewId, reference, isFullPage, options));
+        () => this.readAsync(call, page, reference, isFullPage, options));
       return result ?? await this.kit.stillLoadingAsync(page.viewId, options);
     });
   }
 
-  private async readAsync(session: string, viewId: string, reference: string | null, isFullPage: boolean, options: CallOptions): Promise<ToolResult> {
+  // A shared tab's page that holds a frame from another site the person hasn't allowed there gives no image, which would show that frame.
+  private async readAsync(call: ToolCall, page: SessionPage, reference: string | null, isFullPage: boolean, options: CallOptions): Promise<ToolResult> {
+    const session: string = call.session;
+    const viewId: string = page.viewId;
     const frame: FrameFacts = await this.kit.readFrameAsync(viewId, options);
+    const frames: readonly string[] = this.kit.unallowedFrameOrigins(call, page, frame);
+    if (frames.length > 0)
+      throw new FrameNotSharedException(frames);
     const element: number | null = Object.isNull(reference) ? null : (await this.kit.findReferencedNodeAsync(session, reference, viewId, frame.documentId, options)).backendNodeId;
     const capture: ScreenshotCapture = await this.hidden.captureAsync(viewId, options, async (metrics: LayoutMetrics, laidOut: boolean) => {
       const box: PageBox | null = Object.isNull(element) ? null : await this.kit.readBoxAsync(viewId, element, options);

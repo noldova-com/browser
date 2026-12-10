@@ -93,6 +93,7 @@ export class Resources {
   public static readonly notSharedCode: string = "browser.notShared";
   public static readonly notShared: string = "That tab isn't shared with this session, or the person stopped sharing it; list the pages this session can use with browser_tabs.";
   public static readonly siteNotSharedCode: string = "browser.siteNotShared";
+  public static readonly frameNotSharedCode: string = "browser.frameNotShared";
   public static readonly secretInSharedTabCode: string = "browser.secretInSharedTab";
   public static readonly secretInSharedTab: string = "A tab the person shared never takes text into a password, one-time code or card field, so nothing was typed; ask the person to fill it in.";
   public static readonly useSignedInSiteAction: string = "browser.useSignedInSite";
@@ -690,6 +691,16 @@ export class Resources {
   // A site the person hasn't allowed in the tab shows only its host, since its address and title may hold what the person's sign-ins show.
   public static formatUnallowedSharedPage(instance: string, origin: string): string {
     return `- tab ${instance}: the person's tab, shared with this session, on ${Resources.formatHost(origin)}; this site asks the person first`;
+  }
+
+  public static formatFrameNotShared(hosts: readonly string[]): string {
+    return `The page holds frames from sites the person hasn't allowed in this tab, ${Resources.formatList(hosts)}, which a screenshot would show, so none was `
+      + "taken; read the page with browser_snapshot.";
+  }
+
+  // "a", "a and b", or "a, b and c".
+  public static formatList(items: readonly string[]): string {
+    return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
   }
 
   public static formatFramesNotShared(origins: readonly string[]): string {
