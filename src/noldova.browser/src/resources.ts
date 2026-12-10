@@ -97,9 +97,9 @@ export class Resources {
   public static readonly secretInSharedTab: string = "A tab the person shared never takes text into a password, one-time code or card field, so nothing was typed; ask the person to fill it in.";
   public static readonly useSignedInSiteAction: string = "browser.useSignedInSite";
   public static readonly sharedTabActionSuffix: string = "InSharedTab";
-  public static readonly alwaysAllowSiteLabel: string = "Always allow this site";
+  public static readonly alwaysAllowSiteLabel: string = "Always allow this site in this chat";
   public static readonly signInsLabel: string = "Uses";
-  public static readonly signInsValue: string = "Your sign-ins on this site, while the tab stays shared";
+  public static readonly signInsValue: string = "Your sign-ins on this site: Allow once covers this share; Always allow covers every teammate in this chat until you revoke it";
   public static readonly someTeammate: string = "a teammate";
   public static readonly pageBinding: string = "page";
   public static readonly profileKeyBinding: string = "profileKey";
@@ -683,9 +683,22 @@ export class Resources {
     return `- tab ${instance}: this session's own page, ${url}, titled "${title}"`;
   }
 
-  public static formatSharedPage(instance: string, url: string, title: string, isAllowed: boolean): string {
-    const site: string = isAllowed ? "the person allowed this site" : "this site asks the person first";
-    return `- tab ${instance}: the person's tab, shared with this session, ${url}, titled "${title}"; ${site}`;
+  public static formatSharedPage(instance: string, url: string, title: string): string {
+    return `- tab ${instance}: the person's tab, shared with this session, ${url}, titled "${title}"; the person allowed this site`;
+  }
+
+  // A site the person hasn't allowed in the tab shows only its host, since its address and title may hold what the person's sign-ins show.
+  public static formatUnallowedSharedPage(instance: string, origin: string): string {
+    return `- tab ${instance}: the person's tab, shared with this session, on ${Resources.formatHost(origin)}; this site asks the person first`;
+  }
+
+  public static formatFramesNotShared(origins: readonly string[]): string {
+    return `Frames from sites the person hasn't allowed in this tab show only as their Iframe lines, and nothing they hold is read: ${
+      origins.map(t => Resources.formatHost(t)).join(", ")}`;
+  }
+
+  public static formatUnallowedSite(origin: string): string {
+    return `Site: ${Resources.formatHost(origin)}, which the person hasn't allowed in this tab, so its address and title aren't shown`;
   }
 
   public static formatHost(origin: string): string {

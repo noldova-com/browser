@@ -51,8 +51,9 @@ export class TabsTool implements IBrowserTool {
         continue;
       const shown: OriginPage = await HistoryPageReader.readAsync(this.kit.calls, page.viewId, options);
       const isAllowed: boolean = shown.origin === Resources.opaquePageOrigin || share.allows(shown.origin);
-      content.push(...ToolResults.untrusted(shown.origin,
-        [ToolContent.fromText(Resources.formatSharedPage(share.instance, shown.page.url, shown.page.title, isAllowed), shown.origin)]));
+      const line: string = isAllowed ? Resources.formatSharedPage(share.instance, shown.page.url, shown.page.title)
+        : Resources.formatUnallowedSharedPage(share.instance, shown.origin);
+      content.push(...ToolResults.untrusted(shown.origin, [ToolContent.fromText(line, shown.origin)]));
     }
     return new ToolResult(content.length === 0 ? [ToolContent.fromText(Resources.noPages, null)] : content);
   }

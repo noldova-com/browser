@@ -89,7 +89,7 @@ export class TypeTool implements IBrowserTool {
         await this.kit.calls.pressAsync(page.viewId, Resources.dispatchKeyEventMethod, deleting.down, deleting.up, ViewCalls.holding(options));
       // Typing doesn't navigate by itself, so a document changed by now went before or under the text, which ends the call as uncertain.
       await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, options);
-      return this.kit.doneAsync(page.viewId, frame.frameId, Resources.typed, shown, options, async () => {
+      return this.kit.doneAsync(call, page, frame.frameId, Resources.typed, shown, options, async () => {
         if (!isSubmitting)
           return;
         await this.kit.confirmRiskAsync(page.viewId, element.backendNodeId, facts, risk, classify, options, () => new NotSubmittedException());

@@ -14,6 +14,8 @@ import { ShownElement } from "../../src/models/shown-element.ts";
 import { PermissionCards } from "../../src/services/permission-cards.ts";
 import { ElementFactsFixture } from "../fixtures/element-facts.fixture.ts";
 
+const SIGN_INS: string = "Your sign-ins on this site: Allow once covers this share; Always allow covers every teammate in this chat until you revoke it";
+
 describe("PermissionCards", () => {
   it("titles a click by the element's name on one line and the site's host, and a click that submits by its form", () => {
     const submit: NodeFacts = ElementFactsFixture.node("BUTTON", { type: "submit" });
@@ -49,7 +51,7 @@ describe("PermissionCards", () => {
     expect([PermissionCards.siteTitle("Scout\nBot", "https://mail.test"), PermissionCards.siteTitle("", "https://mail.test:8443")])
       .toEqual(["Let Scout Bot use mail.test with your sign-ins?", "Let a teammate use mail.test:8443 with your sign-ins?"]);
     expect(PermissionCards.signIns())
-      .toEqual({ label: "Uses", kind: PermissionDetailKind.Text, value: "Your sign-ins on this site, while the tab stays shared" });
+      .toEqual({ label: "Uses", kind: PermissionDetailKind.Text, value: SIGN_INS });
   });
 
   it("says the page by its URL first, then its title on one line, or its URL alone when it has no title or its title wasn't read", () => {

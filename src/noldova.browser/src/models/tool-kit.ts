@@ -221,7 +221,7 @@ export class ToolKit {
     if (asked.isAsking === true)
       activity.ask();
     try {
-      await this.gate.askAsync(call, asked, progress);
+      await this.gate.askAsync(call, asked, progress, activity.stopSignal);
     }
     catch (error) {
       if (!Object.isNull(handOverAsync) && error instanceof HandedOverException) {
@@ -250,7 +250,7 @@ export class ToolKit {
       [PermissionCards.page(url, title), PermissionCards.signIns()], ToolRisk.Medium, ToolKit.lowRiskOptions, Resources.alwaysAllowSiteLabel);
     activity.ask();
     try {
-      await this.gate.askAsync(call, request, new ActionProgress(ToolKit.sendNothing));
+      await this.gate.askAsync(call, request, new ActionProgress(ToolKit.sendNothing), activity.stopSignal);
     }
     finally {
       activity.act();
@@ -286,6 +286,15 @@ export class ToolKit {
         throw notLaidOut();
       return null;
     }
+  }
+
+  // In a shared tab, the origins of the frames inside the page that are another site the person hasn't allowed there, each once; their
+  // content runs with the person's sign-ins on that site, so a read leaves it out. None on the session's own page.
+  public unallowedFrameOrigins(call: ToolCall, page: SessionPage, frame: FrameFacts): readonly string[] {
+    if (!page.isShared)
+      return [];
+    const share: TabShare = this.findShare(call, page);
+    return [...new Set(frame.childOrigins)].filter(t => t !== frame.origin && t !== Resources.opaquePageOrigin && !share.allows(t));
   }
 
   public async readFrameAsync(viewId: string, options: CallOptions): Promise<FrameFacts> {
@@ -425,9 +434,11 @@ export class ToolKit {
   // or a form's Enter does, is reported once that navigation loaded, with the page it loaded, or as still loading when the call's time ends
   // first. The page asks for the navigation while it handles the input, and answers a call only after that, so the call after the input
   // lets its request arrive before the wait is decided. Once the engine started the navigation, a call the page answers waits until the
-  // next document's answer came, so the request ends that call's wait, and a page still loading is read from the view's history.
-  public async doneAsync(viewId: string, frameId: string, message: string, element: ShownElement | null, options: CallOptions,
+  // next document's answer came, so the request ends that call's wait, and a page still loading is read from the view's history. In a
+  // shared tab, a page the input took to a site the person hasn't allowed there is named only by its host, and its title isn't read.
+  public async doneAsync(call: ToolCall, page: SessionPage, frameId: string, message: string, element: ShownElement | null, options: CallOptions,
     send: () => Promise<void>): Promise<ToolResult> {
+    const viewId: string = page.viewId;
     await this.calls.sendAsync(viewId, Resources.enableMethod, {}, options);
     const watch: NavigationWatch = new NavigationWatch(this.webViews, viewId, frameId);
     let isLoaded: boolean;
@@ -444,18 +455,22 @@ export class ToolKit {
     }
     if (!isLoaded) {
       const shown: OriginPage = await HistoryPageReader.readAsync(this.calls, viewId, options);
+      if (this.isUnallowedSite(call, page, shown.origin))
+        return ToolResults.doneOnUnallowedSite(message, shown.origin, element);
       return ToolResults.done(message, shown.origin, shown.page, element, false);
     }
     const frame: FrameFacts = await this.readFrameAsync(viewId, options);
+    if (this.isUnallowedSite(call, page, frame.origin))
+      return ToolResults.doneOnUnallowedSite(message, frame.origin, element);
     return ToolResults.done(message, frame.origin, new ShownPage(frame.url, await this.readTitleOfAsync(viewId, frame.documentId, options)), element, true);
   }
 
-  // The subtree of the element that holds the focus, read from the field's document.
   // A handed-over action, a shared tab's site card and the reads around it send no input of their own.
   private static sendNothing(): void {
     return;
   }
 
+  // The subtree of the element that holds the focus, read from the field's document.
   private async readFocusedAsync(viewId: string, backendNodeId: number, options: CallOptions): Promise<JsonObject> {
     const element: ResolvedElement = await this.changes.resolveElementAsync(viewId, backendNodeId, options);
     try {
@@ -519,8 +534,12 @@ export class ToolKit {
   }
 
   private ensureSite(call: ToolCall, page: SessionPage, origin: string): void {
-    if (origin !== Resources.opaquePageOrigin && !this.findShare(call, page).allows(origin))
+    if (this.isUnallowedSite(call, page, origin))
       throw new SiteNotSharedException(origin);
+  }
+
+  private isUnallowedSite(call: ToolCall, page: SessionPage, origin: string): boolean {
+    return page.isShared && origin !== Resources.opaquePageOrigin && !this.findShare(call, page).allows(origin);
   }
 
   private findShare(call: ToolCall, page: SessionPage): TabShare {

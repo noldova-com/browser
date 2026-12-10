@@ -30,7 +30,7 @@ function shared(): ToolBench {
 }
 
 describe("TabsTool", () => {
-  it("lists the session's own page and each tab shared with it, by the page's own words, saying whether the tab's site is allowed", async () => {
+  it("lists the session's own page and each tab shared with it, with only the host of a site the person hasn't allowed, saying so", async () => {
     using bench: ToolBench = shared();
     bench.shares.share("page-2", ToolBench.SESSION, "Scout");
     bench.shares.share("page-3", "session-2", "Scout");
@@ -45,7 +45,7 @@ describe("TabsTool", () => {
       [UNTRUSTED, null],
       ["- tab page-1: this session's own page, https://mail.test/inbox, titled \"Inbox\"", "https://mail.test"],
       [UNTRUSTED, null],
-      [`${SHARED_PAGE}; this site asks the person first`, "https://mail.test"]
+      ["- tab page-2: the person's tab, shared with this session, on mail.test; this site asks the person first", "https://mail.test"]
     ]);
     expect(texts(after)[3]).toEqual([`${SHARED_PAGE}; the person allowed this site`,
       "https://mail.test"]);

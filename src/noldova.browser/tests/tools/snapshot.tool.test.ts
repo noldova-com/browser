@@ -25,6 +25,7 @@ import { StaleReferenceException } from "../../src/exceptions/stale-reference.ex
 import { UnknownReferenceException } from "../../src/exceptions/unknown-reference.exception.ts";
 import { PageSnapshotScript } from "../../src/models/page-snapshot-script.ts";
 import { SnapshotReference } from "../../src/models/snapshot-reference.ts";
+import type { TabShare } from "../../src/models/tab-share.ts";
 import { SnapshotTool } from "../../src/tools/snapshot.tool.ts";
 import type { JsonObject, JsonValue } from "../../src/types/json-value.ts";
 import { CallFailures } from "../fixtures/call-failures.fixture.ts";
@@ -43,6 +44,12 @@ const CUT: string = "The snapshot was cut at its limit; take another with intera
 
 function frameOf(documentId: string): JsonObject {
   return { frameTree: { frame: { id: "F1", loaderId: documentId, url: `https://a.test/${documentId}`, securityOrigin: "https://a.test" } } };
+}
+
+// The login page holding a frame of each origin.
+function withFrames(origins: readonly string[]): JsonObject {
+  return { frameTree: { frame: { id: "F1", loaderId: "L1", url: "https://shop.test/login", securityOrigin: "https://shop.test" },
+    childFrames: origins.map(t => ({ frame: { id: t, loaderId: "L9", url: `${t}/`, securityOrigin: t } })) } };
 }
 
 function links(count: number): JsonValue[] {
@@ -80,6 +87,30 @@ describe("SnapshotTool", () => {
       ].join("\n"), "https://shop.test"]
     ]);
     expect(result.structured).toEqual({ page: { url: "https://shop.test/login", title: "Sign in" } });
+  });
+
+  it("in a tab the person shared, names the other sites whose frames the page holds and the person hasn't allowed there, once each", async () => {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://shop.test/login", title: "Sign in" }] });
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+    const share: TabShare | null = bench.shares.find("page-1");
+    if (share !== null)
+      bench.shares.allow(share, "https://pay.test");
+    bench.surface.answer("Page.getFrameTree",
+      withFrames(["https://ads.test", "https://shop.test", "https://pay.test", "https://ads.test", "https://mail.test"]));
+
+    const result: ToolResult = await bench.runAsync(tool, bench.call({ tab: "page-1" }));
+
+    expect(result.content.at(-1)).toMatchObject({ origin: "https://shop.test",
+      value: "Frames from sites the person hasn't allowed in this tab show only as their Iframe lines, and nothing they hold is read: ads.test, mail.test" });
+  });
+
+  it("names no frame on the session's own page", async () => {
+    bench.surface.answer("Page.getFrameTree", withFrames(["https://ads.test"]));
+
+    const result: ToolResult = await bench.runAsync(tool, bench.call({}));
+
+    expect(result.content.map(t => t.value).filter(t => String(t).startsWith("Frames from"))).toEqual([]);
   });
 
   it("never passes on a value the page sent for a field it masked", async () => {

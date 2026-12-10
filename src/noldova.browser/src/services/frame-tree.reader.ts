@@ -16,7 +16,9 @@ import { PageOrigin } from "./page-origin.ts";
 export class FrameTreeReader {
   public static read(reply: JsonObject): FrameFacts {
     const tree: JsonValue | undefined = reply[Resources.frameTreeField];
-    const frame: JsonValue | undefined = JsonShapes.isObject(tree) ? tree[Resources.frameField] : undefined;
+    if (!JsonShapes.isObject(tree))
+      throw new MalformedReplyException();
+    const frame: JsonValue | undefined = tree[Resources.frameField];
     if (!JsonShapes.isObject(frame))
       throw new MalformedReplyException();
     const url: JsonValue | undefined = FrameTreeReader.urlOf(frame);
@@ -26,7 +28,17 @@ export class FrameTreeReader {
     const failed: JsonValue | undefined = frame[Resources.unreachableUrlField];
     if (typeof url !== "string" || typeof origin !== "string" || typeof documentId !== "string" || typeof frameId !== "string")
       throw new MalformedReplyException();
-    return new FrameFacts(url, PageOrigin.of(origin), documentId, frameId, typeof failed === "string" ? failed : null);
+    return new FrameFacts(url, PageOrigin.of(origin), documentId, frameId, typeof failed === "string" ? failed : null,
+      FrameTreeReader.readChildOrigins(tree));
+  }
+
+  private static readChildOrigins(tree: JsonObject): readonly string[] {
+    const children: JsonValue | undefined = tree[Resources.childFramesField];
+    return (JsonShapes.isArray(children) ? children : []).filter(JsonShapes.isObject).flatMap(child => {
+      const frame: JsonValue | undefined = child[Resources.frameField];
+      const origin: JsonValue | undefined = JsonShapes.isObject(frame) ? frame[Resources.securityOriginField] : undefined;
+      return typeof origin === "string" ? [PageOrigin.of(origin), ...FrameTreeReader.readChildOrigins(child)] : [];
+    });
   }
 
   // A frame's whole URL: the protocol gives its fragment apart, in `urlFragment`, with its "#".

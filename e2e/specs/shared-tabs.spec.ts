@@ -16,7 +16,7 @@ const AGENT_BAR = "nol-browser-agent-bar";
 const AGENT = "Scout";
 const PAGE = "<!doctype html><title>Inbox</title><h1>Inbox</h1><p>3 new messages</p><input aria-label=\"Search mail\"><button>Archive</button>";
 const NOT_SHARED = { isFailure: true, code: "Unavailable", moduleCode: "browser.notShared" };
-const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session, (\S+), titled/mu;
+const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session, on (\S+); this site asks the person first/mu;
 
 function isObject(value: JsonValue): value is JsonObject {
   return Object.isObject(value) && !Array.isArray(value);
@@ -27,8 +27,9 @@ function callAsync(app: TestApp, name: string, input: JsonObject): Promise<JsonV
   return app.requestAsync("agent-double.callTool", { name, input });
 }
 
-// Shares a tab of the person's own workspace with the double's session, and answers its id, which browser_tabs gives, once the tab shows
-// the address: before it, the tab shows an empty page, which holds no sign-ins and asks nothing, so a read then would ask for no site.
+// Shares a tab of the person's own workspace with the double's session, and answers its id, which browser_tabs gives, once the tab is on
+// the address's site, which it names by its host alone until the person allows it: before it, the tab shows an empty page, which holds
+// no sign-ins and asks nothing, so a read then would ask for no site.
 async function shareAsync(app: TestApp, url: string): Promise<string> {
   await app.requestAsync("agent-double.shareTab", { url, agentName: AGENT });
   let tab = "";
@@ -36,7 +37,7 @@ async function shareAsync(app: TestApp, url: string): Promise<string> {
     const line = TAB_LINE.exec(ToolReply.textOf(await callAsync(app, "browser_tabs", {})));
     tab = line?.[1] ?? "";
     return line?.[2] ?? "";
-  }, { message: "browser_tabs never listed the shared tab at its address." }).toBe(url);
+  }, { message: "browser_tabs never listed the shared tab on its address's site." }).toBe(new URL(url).host);
   return tab;
 }
 
@@ -66,7 +67,7 @@ test.describe("shared tabs", () => {
     ]]);
     await app.requestAsync("agent-double.showCard", { ...asked[0], agentName: AGENT });
     await expect(app.window.locator("nol-permission-card").filter({ visible: true })).toContainText(`Let ${AGENT} use ${host} with your sign-ins?`);
-    await expect(app.window.locator("nol-permission-card").filter({ visible: true })).toContainText("Always allow this site");
+    await expect(app.window.locator("nol-permission-card").filter({ visible: true })).toContainText("Always allow this site in this chat");
     await app.window.screenshot({ path: test.info().outputPath("site-card.png") });
     await app.window.getByRole("tab", { name: "Inbox" }).click();
 
