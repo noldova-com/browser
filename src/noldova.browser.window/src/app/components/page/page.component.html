@@ -13,8 +13,9 @@ LICENSE file in the root directory of this source tree.
     <nol-browser-find-bar [controller]="tab.controller" (closed)="closeFind()" />
   }
 }
-@if (activity(); as activity) {
-  <nol-browser-agent-bar [activity]="activity" (tookOver)="stopAgent(true)" (stopped)="stopAgent(false)" />
+@if (activity() !== null || share() !== null) {
+  <nol-browser-agent-bar [activity]="activity()" [share]="share()" [site]="sharedSite()" (tookOver)="stopAgent(true)" (stopped)="stopAgent(false)"
+    (sharingStopped)="stopSharing()" />
 }
 <div class="nol-browser-page-area" [id]="pageId" [attr.aria-busy]="isLoading() || null">
   @if (tab(); as tab) {

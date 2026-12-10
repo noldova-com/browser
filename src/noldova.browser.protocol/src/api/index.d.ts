@@ -19,7 +19,8 @@ export declare type BrowserToolName =
   | "browser_press_key"
   | "browser_screenshot"
   | "browser_console"
-  | "browser_wait_for";
+  | "browser_wait_for"
+  | "browser_tabs";
 
 /**
  * The browser module's agent tool names.
@@ -64,6 +65,11 @@ export declare class BrowserToolNames {
    * `browser_wait_for`: Waits until text appears in the page or leaves it.
    */
   public static readonly waitFor: BrowserToolName;
+
+  /**
+   * `browser_tabs`: Lists the pages the session can use: its own page and the tabs the person shared with it.
+   */
+  public static readonly tabs: BrowserToolName;
 
   /**
    * Every tool name, each once, in the order the module registers the tools.
@@ -111,6 +117,20 @@ export declare class BrowserEvents {
    * ```
    */
   public static readonly pageActivity: string;
+
+  /**
+   * The event that tells every window which of the person's tabs are shared with an agent session, sent after each change: a share, its end,
+   * and a site the person allows or no longer allows in one. It carries a {@link PageShares} in its wire form, with every share left.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents, PageShare, PageShares } from "@noldova/browser.protocol";
+   *
+   * const shares: PageShares = new PageShares([new PageShare("0f8fad5b-d9cb-469f-a165-70867728950e", "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", "Scout", [])]);
+   * const event: string = BrowserEvents.pageShares;
+   * ```
+   */
+  public static readonly pageShares: string;
 }
 
 /**
@@ -316,6 +336,48 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly letGoPage: string;
+
+  /**
+   * The request that shares one of the person's own tabs, a page document of the `links` workspace open in a window, with an agent session,
+   * ending any earlier share of the tab and giving the tab back to a session the person took it from. It carries a {@link PageShareRequest}
+   * and is answered with null.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods, PageShareRequest } from "@noldova/browser.protocol";
+   *
+   * const request: PageShareRequest = new PageShareRequest("0f8fad5b-d9cb-469f-a165-70867728950e", "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", "Scout");
+   * const method: string = BrowserMethods.sharePage;
+   * ```
+   */
+  public static readonly sharePage: string;
+
+  /**
+   * The request that ends a tab's share: the session's call running in it stops, and its later calls there fail. It carries a
+   * {@link PageRequest} and is answered with null, also for a tab that isn't shared.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods, PageRequest } from "@noldova/browser.protocol";
+   *
+   * const request: PageRequest = new PageRequest("0f8fad5b-d9cb-469f-a165-70867728950e");
+   * const method: string = BrowserMethods.stopSharing;
+   * ```
+   */
+  public static readonly stopSharing: string;
+
+  /**
+   * The request that reads every shared tab, as a window does when it starts or reconnects. It carries null and is answered with a
+   * {@link PageShares} in its wire form.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const method: string = BrowserMethods.readShares;
+   * ```
+   */
+  public static readonly readShares: string;
 }
 
 /**
@@ -629,6 +691,214 @@ export declare class HeldPages {
    * import { HeldPages } from "@noldova/browser.protocol";
    *
    * const json: JsonObject = new HeldPages([], []).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * One of the person's own tabs shared with one agent session: the tab's page document, the session, the agent's name, and the sites the
+ * person let the session use with their sign-ins in that tab, for the share's life.
+ */
+export declare class PageShare {
+  /**
+   * The page document's instance, a UUID in lowercase.
+   */
+  public readonly instance: string;
+
+  /**
+   * The id of the agent session the tab is shared with, as the app's runtime opened it.
+   */
+  public readonly session: string;
+
+  /**
+   * The agent's name as the app gave it with the share, or empty.
+   */
+  public readonly agentName: string;
+
+  /**
+   * The origins the person let the session use in the tab, such as `https://mail.example.com`, in the order they were allowed.
+   */
+  public readonly sites: readonly string[];
+
+  /**
+   * Creates the share.
+   *
+   * @param instance The page document's instance.
+   * @param session The session's id.
+   * @param agentName The agent's name, or empty.
+   * @param sites The origins the person allowed; the share keeps the array it is given.
+   *
+   * @example
+   * ```ts
+   * import { PageShare } from "@noldova/browser.protocol";
+   *
+   * const share: PageShare = new PageShare("0f8fad5b-d9cb-469f-a165-70867728950e", "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", "Scout",
+   *   ["https://mail.example.com"]);
+   * ```
+   */
+  public constructor(instance: string, session: string, agentName: string, sites: readonly string[]);
+
+  /**
+   * Reads the share from its wire form, `{ instance, session, agentName, sites }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The share.
+   * @throws JsonException synchronously when the value isn't an object, a field is missing or of the wrong type, `sites` isn't an array of
+   * strings, or it holds another field, with the path of the field or the item.
+   *
+   * @example
+   * ```ts
+   * import { PageShare } from "@noldova/browser.protocol";
+   *
+   * const share: PageShare = PageShare.fromJson({
+   *   instance: "0f8fad5b-d9cb-469f-a165-70867728950e", session: "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", agentName: "Scout", sites: []
+   * });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PageShare;
+
+  /**
+   * Writes the share in its wire form.
+   *
+   * @returns A new JSON object with `instance`, `session`, `agentName` and a copy of `sites`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { PageShare } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new PageShare("0f8fad5b-d9cb-469f-a165-70867728950e", "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", "Scout", []).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Every tab shared with an agent session, which the runtime part sends with each change and answers when a window asks.
+ */
+export declare class PageShares {
+  /**
+   * The shares, one for each shared tab.
+   */
+  public readonly shares: readonly PageShare[];
+
+  /**
+   * Creates the list.
+   *
+   * @param shares The shares; the list keeps the array it is given.
+   *
+   * @example
+   * ```ts
+   * import { PageShare, PageShares } from "@noldova/browser.protocol";
+   *
+   * const shares: PageShares = new PageShares([new PageShare("0f8fad5b-d9cb-469f-a165-70867728950e", "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", "Scout", [])]);
+   * const none: PageShares = new PageShares([]);
+   * ```
+   */
+  public constructor(shares: readonly PageShare[]);
+
+  /**
+   * Reads the list from its wire form, `{ shares }`, where `shares` is an array of {@link PageShare}'s wire forms.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The list.
+   * @throws JsonException synchronously when the value isn't an object, `shares` is missing or isn't an array of shares, or it holds another
+   * field, with the path of the field or the item, such as `$.shares.0.session`.
+   *
+   * @example
+   * ```ts
+   * import { PageShares } from "@noldova/browser.protocol";
+   *
+   * const shares: PageShares = PageShares.fromJson({ shares: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PageShares;
+
+  /**
+   * Writes the list in its wire form.
+   *
+   * @returns A new JSON object with `shares`, each share in its wire form.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { PageShares } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new PageShares([]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The person's choice to share one of their own tabs with an agent session, which the app's row in the page's share menu names.
+ */
+export declare class PageShareRequest {
+  /**
+   * The page document's instance, a UUID in lowercase.
+   */
+  public readonly instance: string;
+
+  /**
+   * The id of the agent session the tab is shared with.
+   */
+  public readonly session: string;
+
+  /**
+   * The agent's name, which the tab's row and the site's request show, or empty.
+   */
+  public readonly agentName: string;
+
+  /**
+   * Creates the request.
+   *
+   * @param instance The page document's instance.
+   * @param session The session's id.
+   * @param agentName The agent's name, or empty.
+   *
+   * @example
+   * ```ts
+   * import { PageShareRequest } from "@noldova/browser.protocol";
+   *
+   * const request: PageShareRequest = new PageShareRequest("0f8fad5b-d9cb-469f-a165-70867728950e", "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", "Scout");
+   * ```
+   */
+  public constructor(instance: string, session: string, agentName: string);
+
+  /**
+   * Reads the request from its wire form, `{ instance, session, agentName }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The request.
+   * @throws JsonException synchronously when the value isn't an object, a field is missing, isn't a string or isn't one of these three,
+   * with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { PageShareRequest } from "@noldova/browser.protocol";
+   *
+   * const request: PageShareRequest = PageShareRequest.fromJson({
+   *   instance: "0f8fad5b-d9cb-469f-a165-70867728950e", session: "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", agentName: ""
+   * });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PageShareRequest;
+
+  /**
+   * Writes the request in its wire form.
+   *
+   * @returns A new JSON object with `instance`, `session` and `agentName`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { PageShareRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new PageShareRequest("0f8fad5b-d9cb-469f-a165-70867728950e", "8c4e6f1a-2b3d-4c5e-9f60-718293a4b5c6", "Scout").toJson();
    * ```
    */
   public toJson(): JsonObject;

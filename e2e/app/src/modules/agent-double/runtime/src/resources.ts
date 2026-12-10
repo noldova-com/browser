@@ -16,6 +16,12 @@ export class Resources {
   public static readonly listenMethod: string = "agent-double.listen";
   public static readonly openToolEndpointMethod: string = "agent-double.openToolEndpoint";
   public static readonly pageOpeningEvent: string = "agent-double.pageOpening";
+  public static readonly shareTabMethod: string = "agent-double.shareTab";
+  public static readonly tabSharingEvent: string = "agent-double.tabSharing";
+  public static readonly showCardMethod: string = "agent-double.showCard";
+  public static readonly cardShowingEvent: string = "agent-double.cardShowing";
+  public static readonly urlField: string = "url";
+  public static readonly agentNameField: string = "agentName";
   public static readonly sessionScope: string = "agent-double.conversation";
   public static readonly nameField: string = "name";
   public static readonly inputField: string = "input";

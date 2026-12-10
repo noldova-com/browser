@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { PageInstanceInvalidException } from "../../src/exceptions/page-instance-invalid.exception.ts";
 import { PageUrlInvalidException } from "../../src/exceptions/page-url-invalid.exception.ts";
 import { ProfileKeyInvalidException } from "../../src/exceptions/profile-key-invalid.exception.ts";
+import { ShareRequestInvalidException } from "../../src/exceptions/share-request-invalid.exception.ts";
 import type { WindowRequestMalformedException } from "../../src/exceptions/window-request-malformed.exception.ts";
 import { WindowRequestUnreadException } from "../../src/exceptions/window-request-unread.exception.ts";
 import { PageRequests } from "../../src/services/page-requests.ts";
@@ -79,5 +80,17 @@ describe("PageRequests", () => {
     expect(() => PageRequests.readBrowsingData({ profileKey: "-workspace" })).toThrow(ProfileKeyInvalidException);
     expect(() => PageRequests.readStop({ instance: "page", isTakingOver: true })).toThrow(PageInstanceInvalidException);
     expect(() => PageRequests.readOpenPages({ instances: [instance, "page"] })).toThrow(PageInstanceInvalidException);
+  });
+
+  it("reads a share by the page, a session of up to 256 characters and an agent's name of up to 80, and fails any other", () => {
+    const longest: JsonValue = { instance, session: "s".repeat(256), agentName: "a".repeat(80) };
+
+    expect([PageRequests.readShare({ instance, session: "session-1", agentName: "" }), PageRequests.readShare(longest)])
+      .toEqual([{ instance, session: "session-1", agentName: "" }, longest]);
+    for (const params of [{ instance, session: "", agentName: "Scout" }, { instance, session: "s".repeat(257), agentName: "Scout" },
+      { instance, session: "session-1", agentName: "a".repeat(81) }])
+      expect(() => PageRequests.readShare(params), JSON.stringify(params)).toThrow(ShareRequestInvalidException);
+    expect(() => PageRequests.readShare({ instance: "page", session: "session-1", agentName: "Scout" })).toThrow(PageInstanceInvalidException);
+    expect(() => PageRequests.readShare({ instance, session: "session-1" })).toThrow(WindowRequestUnreadException);
   });
 });

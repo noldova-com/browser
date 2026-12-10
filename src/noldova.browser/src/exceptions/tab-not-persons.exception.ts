@@ -1,0 +1,16 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Resources } from "../resources.ts";
+import { BrowserRuntimeException } from "./browser-runtime.exception.ts";
+
+export class TabNotPersonsException extends BrowserRuntimeException {
+  public constructor() {
+    super(Resources.tabNotPersons);
+  }
+}

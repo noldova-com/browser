@@ -14,4 +14,8 @@ describe("BrowserEvents", () => {
   it("names the page activity event under the module's id, as Noldova Desktop routes a part's events", () => {
     expect(BrowserEvents.pageActivity).toBe("browser.pageActivity");
   });
+
+  it("names the shared tabs' event under the module's id", () => {
+    expect(BrowserEvents.pageShares).toBe("browser.pageShares");
+  });
 });

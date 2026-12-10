@@ -41,7 +41,7 @@ function byName(name: string): IToolDescriptor | undefined {
 }
 
 describe("ToolDescriptors", () => {
-  it("describes the eight tools, in the protocol's order", () => {
+  it("describes the nine tools, in the protocol's order", () => {
     expect(ToolDescriptors.all.map(t => t.name)).toEqual([
       "browser_navigate",
       "browser_snapshot",
@@ -50,11 +50,12 @@ describe("ToolDescriptors", () => {
       "browser_press_key",
       "browser_screenshot",
       "browser_console",
-      "browser_wait_for"
+      "browser_wait_for",
+      "browser_tabs"
     ]);
   });
 
-  it("marks the four acting tools non-resumable and the four reading ones read-only", () => {
+  it("marks the four acting tools non-resumable and the five reading ones read-only", () => {
     const acting: readonly string[] = ["browser_navigate", "browser_click", "browser_type", "browser_press_key"];
     for (const descriptor of ToolDescriptors.all) {
       expect(descriptor.isResumable).toBe(!acting.includes(descriptor.name));
@@ -73,9 +74,10 @@ describe("ToolDescriptors", () => {
     }
   });
 
-  it("gives every tool one output schema: the page always, and the element with no field for a value or typed text", () => {
-    for (const descriptor of ToolDescriptors.all)
+  it("gives every tool of a page one output schema: the page always, and the element with no field for a value or typed text", () => {
+    for (const descriptor of ToolDescriptors.all.filter(t => t !== ToolDescriptors.tabs))
       expect(descriptor.outputSchema).toBe(ToolDescriptors.navigate.outputSchema);
+    expect(ToolDescriptors.tabs.outputSchema).toBeUndefined();
     expect(ToolDescriptors.navigate.outputSchema).toEqual({
       type: "object",
       properties: {
@@ -112,10 +114,21 @@ describe("ToolDescriptors", () => {
     for (const descriptor of ToolDescriptors.all)
       for (const level of reached.get(descriptor.name) ?? [])
         expect(LEVELS.indexOf(level), descriptor.name).toBeLessThanOrEqual(LEVELS.indexOf(descriptor.risk.maximum));
-    expect(ToolDescriptors.all.map(t => t.risk.default)).toEqual([ToolRisk.Low, ToolRisk.Low, ToolRisk.Medium, ToolRisk.Medium, ToolRisk.Medium, ToolRisk.Low, ToolRisk.Low, ToolRisk.Low]);
-    expect(ToolDescriptors.all.map(t => t.risk.maximum)).toEqual([ToolRisk.Medium, ToolRisk.Low, ToolRisk.High, ToolRisk.High, ToolRisk.High, ToolRisk.Low, ToolRisk.Low, ToolRisk.Low]);
+    expect(ToolDescriptors.all.map(t => t.risk.default)).toEqual([ToolRisk.Low, ToolRisk.Low, ToolRisk.Medium, ToolRisk.Medium, ToolRisk.Medium, ToolRisk.Low,
+      ToolRisk.Low, ToolRisk.Low, ToolRisk.Low]);
+    // A read asks for the site of a tab the person shared, at medium; listing the pages asks nothing.
+    expect(ToolDescriptors.all.map(t => t.risk.maximum)).toEqual([ToolRisk.Medium, ToolRisk.Medium, ToolRisk.High, ToolRisk.High, ToolRisk.High,
+      ToolRisk.Medium, ToolRisk.Medium, ToolRisk.Medium, ToolRisk.Low]);
     for (const name of reached.keys())
       expect(new Set(reached.get(name)), name).toEqual(new Set([ToolRisk.Medium, ToolRisk.High]));
+  });
+
+  it("lets every tool of a page take the tab it acts on, an id of at most 64 characters, and lets none require it", () => {
+    for (const descriptor of ToolDescriptors.all.filter(t => t !== ToolDescriptors.tabs)) {
+      expect(descriptor.inputSchema["properties"], descriptor.name).toMatchObject({ tab: { type: "string", minLength: 1, maxLength: 64 } });
+      expect(descriptor.inputSchema["required"], descriptor.name).not.toContain("tab");
+    }
+    expect(ToolDescriptors.tabs.inputSchema).toEqual({ type: "object", properties: {}, required: [], additionalProperties: false });
   });
 
   it("bounds the inputs by the module's limits", () => {

@@ -45,6 +45,13 @@ describe("PermissionCards", () => {
     ]).toEqual(["Press Enter on docs.example.com", "Press Control+a on docs.example.com", "Submit the form \"Search\" on docs.example.com"]);
   });
 
+  it("titles a shared tab's site by the agent's name on one line, or by a teammate when it has none, and says what it uses", () => {
+    expect([PermissionCards.siteTitle("Scout\nBot", "https://mail.test"), PermissionCards.siteTitle("", "https://mail.test:8443")])
+      .toEqual(["Let Scout Bot use mail.test with your sign-ins?", "Let a teammate use mail.test:8443 with your sign-ins?"]);
+    expect(PermissionCards.signIns())
+      .toEqual({ label: "Uses", kind: PermissionDetailKind.Text, value: "Your sign-ins on this site, while the tab stays shared" });
+  });
+
   it("says the page by its URL first, then its title on one line, or its URL alone when it has no title or its title wasn't read", () => {
     expect([PermissionCards.page("https://docs.example.com/", "Plans\n and pricing"), PermissionCards.page("https://docs.example.com/", " "),
       PermissionCards.page("https://docs.example.com/", null)]).toEqual([

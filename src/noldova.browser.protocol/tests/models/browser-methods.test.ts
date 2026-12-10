@@ -27,6 +27,11 @@ describe("BrowserMethods", () => {
         "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage"]);
   });
 
+  it("names the shared tabs' requests under the module's id", () => {
+    expect([BrowserMethods.sharePage, BrowserMethods.stopSharing, BrowserMethods.readShares])
+      .toEqual(["browser.sharePage", "browser.stopSharing", "browser.readShares"]);
+  });
+
   it("names the request that draws or takes away a teammate's mark in a page itself under the module's id", () => {
   });
 });

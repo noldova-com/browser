@@ -22,6 +22,8 @@ export class RuntimePart implements IRuntimePart {
   private session: ToolSession | null = null;
   private bindings: string = "";
   private opening: HeldEvent | null = null;
+  private sharing: HeldEvent | null = null;
+  private showing: HeldEvent | null = null;
   private endpoint: IToolEndpoint | null = null;
 
   public async activateAsync(context: IRuntimePartContext): Promise<void> {
@@ -34,7 +36,13 @@ export class RuntimePart implements IRuntimePart {
     const opening = new HeldEvent(context.declareEvent(Resources.pageOpeningEvent));
     this.opening = opening;
     context.registerMethod(Resources.openPageMethod, { handleAsync: async t => RuntimePart.openPage(opening, t) });
-    context.registerMethod(Resources.listenMethod, { handleAsync: async () => RuntimePart.listen(opening) });
+    const sharing = new HeldEvent(context.declareEvent(Resources.tabSharingEvent));
+    this.sharing = sharing;
+    context.registerMethod(Resources.shareTabMethod, { handleAsync: async t => this.shareTab(context.tools, sharing, t) });
+    const showing = new HeldEvent(context.declareEvent(Resources.cardShowingEvent));
+    this.showing = showing;
+    context.registerMethod(Resources.showCardMethod, { handleAsync: async t => RuntimePart.openPage(showing, t) });
+    context.registerMethod(Resources.listenMethod, { handleAsync: async () => RuntimePart.listen(opening, sharing, showing) });
     context.registerMethod(Resources.openToolEndpointMethod, { handleAsync: () => this.openEndpointAsync(context.tools) });
   }
 
@@ -44,6 +52,10 @@ export class RuntimePart implements IRuntimePart {
     this.answerer = null;
     this.opening?.[Symbol.dispose]();
     this.opening = null;
+    this.sharing?.[Symbol.dispose]();
+    this.sharing = null;
+    this.showing?.[Symbol.dispose]();
+    this.showing = null;
     this.endpoint?.[Symbol.dispose]();
     this.endpoint = null;
   }
@@ -72,8 +84,21 @@ export class RuntimePart implements IRuntimePart {
     return null;
   }
 
-  private static listen(opening: HeldEvent): null {
-    opening.listen();
+  private static listen(...events: readonly HeldEvent[]): null {
+    for (const event of events)
+      event.listen();
+    return null;
+  }
+
+  // Opens the address in the person's own workspace and shares that tab with the double's one session, as an app's row in the page's share
+  // menu does with the session it picked; a test finds the tab's id with browser_tabs.
+  private shareTab(tools: IToolsContext, sharing: HeldEvent, request: RequestContext): null {
+    const payload = JsonReader.fromValue(request.payload);
+    sharing.publish({
+      url: payload.readString(Resources.urlField),
+      session: this.openSession(tools, null).id,
+      agentName: payload.readString(Resources.agentNameField)
+    });
     return null;
   }
 

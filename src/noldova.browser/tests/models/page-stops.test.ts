@@ -182,4 +182,19 @@ describe("PageStops", () => {
 
     expect([stops.isTakenOver("page-1", "session-1"), stops.isTakenOver("page-2", "session-1"), stops.isTakenOver("page-3", "session-2")]).toEqual([false, false, true]);
   });
+
+  it("gives a page back to a session the person took it from when they share it with that session again, and to no other session", () => {
+    run("page-1", "session-1");
+    stops.stop("page-1", true);
+    run("page-1", "session-2");
+    stops.stop("page-1", true);
+
+    stops.giveBack("page-1", "session-1");
+
+    expect([stops.isTakenOver("page-1", "session-1"), stops.isTakenOver("page-1", "session-2")]).toEqual([false, true]);
+    stops.giveBack("page-1", "session-2");
+    stops.giveBack("page-1", "session-2");
+    stops.giveBack("page-2", "session-1");
+    expect(stops.isTakenOver("page-1", "session-2")).toBe(false);
+  });
 });

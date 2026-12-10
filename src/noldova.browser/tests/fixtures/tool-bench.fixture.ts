@@ -14,6 +14,7 @@ import { PageChangesContextMissingException } from "../../src/exceptions/page-ch
 import type { IBrowserTool } from "../../src/interfaces/i-browser-tool.ts";
 import { ActionProgress } from "../../src/models/action-progress.ts";
 import { SessionStates } from "../../src/models/session-states.ts";
+import { TabShares } from "../../src/models/tab-shares.ts";
 import { ToolKit } from "../../src/models/tool-kit.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { WorkspaceOrigins } from "../../src/services/workspace-origins.ts";
@@ -38,6 +39,8 @@ export class ToolBench implements Disposable {
   public readonly permissions: PermissionAnswers = new PermissionAnswers();
   public readonly kit: ToolKit;
   public readonly activities: JsonObject[] = [];
+  public readonly shared: JsonObject[] = [];
+  public readonly shares: TabShares = new TabShares(t => this.shared.push(t));
   public readonly agents: (readonly [string, string])[] = [];
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public sendingMarks: number = 0;
@@ -49,7 +52,9 @@ export class ToolBench implements Disposable {
     this.surface.instances.set(ToolBench.VIEW, "page-1");
     this.surface.answer("Accessibility.getFullAXTree", { nodes: [{ nodeId: "1", role: { value: "RootWebArea" }, name: { value: "Cart" } }] });
     this.permissions.automaticDecision = PermissionDecision.AllowedOnce;
-    this.kit = new ToolKit(this.surface.webViews, this.sessions, new WorkspaceOrigins(this.surface.webViews, new DatabaseOriginStore(this.database), []), t => this.activities.push(t),
+    const origins: WorkspaceOrigins = new WorkspaceOrigins(this.surface.webViews, new DatabaseOriginStore(this.database), []);
+    this.kit = new ToolKit(this.surface.webViews, this.sessions, origins, this.shares,
+      t => this.activities.push(t),
       t => this.agents.push([t.instance, t.agentName]), this.log);
   }
 

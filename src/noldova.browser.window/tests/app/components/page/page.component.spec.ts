@@ -564,6 +564,33 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(boundsOf(view.element.getBoundingClientRect())).toEqual(boundsOf(area)));
   });
 
+  it("shows the bar of a tab shared with a teammate, with the site it may use, stops sharing from it, and takes it away once the share ends", async () => {
+    const view: FakeWebView = await placeAsync();
+    await view.navigateAsync("https://two.example/inbox");
+    const instance: string = openedInstance();
+    const share: JsonObject = { instance, session: "session-1", agentName: "Scout", sites: [] };
+
+    context.emit(BrowserEvents.pageShares, { shares: [{ ...share, instance: "4a1c7e2b-9d3f-4e8a-b6c5-0f1e2d3c4b5a" }] });
+    await stableAsync();
+    const other: boolean = Object.isNull(element.querySelector("nol-browser-agent-bar"));
+    context.emit(BrowserEvents.pageShares, { shares: [share] });
+    await stableAsync();
+    const bare: string | undefined = find(".nol-browser-agent-bar-message").textContent?.trim();
+    context.emit(BrowserEvents.pageShares, { shares: [{ ...share, sites: ["https://one.example"] }] });
+    await stableAsync();
+    const elsewhere: string | undefined = find(".nol-browser-agent-bar-message").textContent?.trim();
+    context.emit(BrowserEvents.pageShares, { shares: [{ ...share, sites: ["https://two.example"] }] });
+    await stableAsync();
+
+    expect([other, bare, elsewhere, find(".nol-browser-agent-bar-message").textContent?.trim()])
+      .toEqual([true, "Shared with Scout", "Shared with Scout", "Shared with Scout · two.example"]);
+    find<HTMLButtonElement>(".nol-browser-agent-bar-stop-sharing").click();
+    expect(requestsOf(BrowserMethods.stopSharing)).toEqual([{ instance }]);
+    context.emit(BrowserEvents.pageShares, { shares: [] });
+    await stableAsync();
+    expect(element.querySelector("nol-browser-agent-bar")).toBeNull();
+  });
+
   it("takes the bar away when the call ends, and shows none for another page's call", async () => {
     await placeAsync();
     await actAsync("Asking");

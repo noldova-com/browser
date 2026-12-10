@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowsingDataRequest, OpenPagesRequest, PageRecord, PageRequest, PageStopRequest, type TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
+import { BrowsingDataRequest, OpenPagesRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, type TypedAddressRequest, TypedRedirectRequest }
+  from "@noldova/browser.protocol";
 
 import { PageInstanceInvalidException } from "../exceptions/page-instance-invalid.exception.ts";
 import { PageUrlInvalidException } from "../exceptions/page-url-invalid.exception.ts";
+import { ShareRequestInvalidException } from "../exceptions/share-request-invalid.exception.ts";
 import { BrowserLimits } from "../models/browser-limits.ts";
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
@@ -52,6 +54,14 @@ export class PageRequests {
   public static readStop(params: JsonValue): PageStopRequest {
     const request: PageStopRequest = WindowRequests.read(() => PageStopRequest.fromJson(params));
     PageRequests.checkInstance(request.instance);
+    return request;
+  }
+
+  public static readShare(params: JsonValue): PageShareRequest {
+    const request: PageShareRequest = WindowRequests.read(() => PageShareRequest.fromJson(params));
+    PageRequests.checkInstance(request.instance);
+    if (request.session === "" || request.session.length > Resources.maximumSessionLength || request.agentName.length > Resources.maximumNameLength)
+      throw new ShareRequestInvalidException();
     return request;
   }
 

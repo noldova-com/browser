@@ -8,7 +8,8 @@
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
 import { BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
-  PageRecord, PageRequest, PageStopRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
+  PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
+  TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
   type IWindowPartContext } from "@noldova/desktop.window";
@@ -23,6 +24,7 @@ import { LinkRefusedException } from "../exceptions/link-refused.exception.ts";
 import { PageActivityEventMalformedException } from "../exceptions/page-activity-event-malformed.exception.ts";
 import { PageInAnotherWindowException } from "../exceptions/page-in-another-window.exception.ts";
 import { PageOnOtherWorkspaceException } from "../exceptions/page-on-other-workspace.exception.ts";
+import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import { PagesInactiveException } from "../exceptions/pages-inactive.exception.ts";
 import type { AddressReading } from "../models/address-reading.ts";
 import { OpenedPage } from "../models/opened-page.ts";
@@ -60,6 +62,7 @@ export class Pages {
   private readonly current: WritableSignal<ReadonlyMap<string, PageActivity>> = signal(new Map<string, PageActivity>());
   private readonly refused: WritableSignal<ReadonlyMap<string, RefusedPage>> = signal(new Map<string, RefusedPage>());
   private readonly heldElsewhere: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
+  private readonly sharing: WritableSignal<ReadonlyMap<string, PageShare>> = signal(new Map<string, PageShare>());
   private readonly shownInstances: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   private readonly lastOpened: WritableSignal<OpenedPage | null> = signal(null);
   private readonly opening: Map<string, OpeningPage> = new Map<string, OpeningPage>();
@@ -69,6 +72,7 @@ export class Pages {
   private readonly agentPages: AgentPages;
   private readonly popupSites: PopupSites;
   private readonly stopActivities: () => void;
+  private readonly stopShares: () => void;
   private readonly stopClosing: () => void;
   private isClosed: boolean = false;
   private arriving: PageActivity[] | null = null;
@@ -79,6 +83,8 @@ export class Pages {
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
   public readonly elsewhere: Signal<ReadonlySet<string>> = this.heldElsewhere.asReadonly();
+  // The person's tabs shared with an agent session, by the page's instance.
+  public readonly shares: Signal<ReadonlyMap<string, PageShare>> = this.sharing.asReadonly();
   // A new object each open, so a tab that couldn't open its page notices it opened again; a page another window held shows through elsewhere.
   public readonly opened: Signal<OpenedPage | null> = this.lastOpened.asReadonly();
 
@@ -88,6 +94,7 @@ export class Pages {
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
     this.stopActivities = context.onEvent(BrowserEvents.pageActivity, t => this.receiveActivity(t));
+    this.stopShares = context.onEvent(BrowserEvents.pageShares, t => this.receiveShares(t));
     this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
       this.markElsewhere(t, false);
       this.pending.delete(t);
@@ -100,6 +107,7 @@ export class Pages {
       this.agentPages.closeTab(t);
       this.request(BrowserMethods.forgetPage, new PageRequest(t).toJson(), Resources.formatNotKept);
     });
+    void this.readSharesAsync();
     context.requestAsync(BrowserMethods.readAppName, null).then(t => this.receiveAppName(PageAnswers.readAppName(t)))
       .catch((error: unknown) => context.log(Resources.formatNoAppName(error)));
   }
@@ -348,6 +356,29 @@ export class Pages {
     this.context.requestAsync(BrowserMethods.stopPage, new PageStopRequest(instance, isTakingOver).toJson()).catch((error: unknown) => this.context.log(Resources.formatNotStopped(error)));
   }
 
+  public share(instance: string, session: string, agentName: string): void {
+    this.request(BrowserMethods.sharePage, new PageShareRequest(instance, session, agentName).toJson(), Resources.formatNotShared);
+  }
+
+  public stopSharing(instance: string): void {
+    this.request(BrowserMethods.stopSharing, new PageRequest(instance).toJson(), Resources.formatSharingNotStopped);
+  }
+
+  public canShare(instance: string): boolean {
+    return [...this.shown].some(([tab, page]) => tab.id === instance && page.place.profileKey === Resources.linkProfile);
+  }
+
+  public async readSharesAsync(): Promise<boolean> {
+    try {
+      this.showShares(PageAnswers.readShares(await this.context.requestAsync(BrowserMethods.readShares, null)));
+      return true;
+    }
+    catch (error) {
+      this.context.log(Resources.formatSharesNotRead(error));
+      return false;
+    }
+  }
+
   public release(tab: PaneTab): void {
     const held: ShownPage | undefined = this.shown.get(tab);
     if (Object.isUndefined(held))
@@ -369,8 +400,10 @@ export class Pages {
     this.pending.clear();
     this.closed.clear();
     this.stopActivities();
+    this.stopShares();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
+    this.sharing.set(new Map<string, PageShare>());
     this.refused.set(new Map<string, RefusedPage>());
   }
 
@@ -770,6 +803,36 @@ export class Pages {
   private followPress(tab: PaneTab, event: ViewRefusalEvent): boolean {
     this.goToAsync(tab, event.address).catch((error: unknown) => this.context.log(Resources.formatPressNotFollowed(error)));
     return true;
+  }
+
+  private receiveShares(payload: JsonValue): void {
+    try {
+      this.showShares(PageAnswers.readShares(payload));
+    }
+    catch (error) {
+      if (!(error instanceof PageSharesMalformedException))
+        throw error;
+      this.context.log(Resources.formatShareNotRead(error));
+    }
+  }
+
+  // Each tab here whose share started, ended or passed to another agent shows it with its marker.
+  private showShares(shares: readonly PageShare[]): void {
+    if (this.isClosed)
+      return;
+    const before: ReadonlyMap<string, PageShare> = this.sharing();
+    const after: ReadonlyMap<string, PageShare> = new Map<string, PageShare>(shares.map(t => [t.instance, t]));
+    this.sharing.set(after);
+    for (const tab of this.shown.keys()) {
+      const was: PageShare | undefined = before.get(tab.id);
+      const now: PageShare | undefined = after.get(tab.id);
+      const wasShared: string | null = Object.isUndefined(was) ? null : was.agentName;
+      const isShared: string | null = Object.isUndefined(now) ? null : now.agentName;
+      if (wasShared === isShared)
+        continue;
+      this.context.updateDocument(Resources.pageDocument, tab.id,
+        { marker: Object.isUndefined(now) ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(now.agentName) } });
+    }
   }
 
   private request(method: string, parameters: JsonValue, formatFailure: (error: unknown) => string): void {

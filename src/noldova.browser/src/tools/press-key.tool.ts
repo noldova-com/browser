@@ -13,6 +13,7 @@ import { type IPermissionDetail, type IToolDescriptor, PermissionDetailKind, typ
 import { ArgumentNotOneOfException } from "../exceptions/argument-not-one-of.exception.ts";
 import { PageChangedAfterGrantException } from "../exceptions/page-changed-after-grant.exception.ts";
 import { ReplyTooLargeException } from "../exceptions/reply-too-large.exception.ts";
+import { SecretInSharedTabException } from "../exceptions/secret-in-shared-tab.exception.ts";
 import { UnknownKeyException } from "../exceptions/unknown-key.exception.ts";
 import type { IBrowserTool } from "../interfaces/i-browser-tool.ts";
 import type { AccessibilityNode } from "../models/accessibility-node.ts";
@@ -77,6 +78,8 @@ export class PressKeyTool implements IBrowserTool {
       if (!Object.isNull(facts) && RiskClassifier.submitsKey(key, facts.path))
         details.push(...PermissionCards.sends(facts));
       const canTakeOver: boolean = RiskClassifier.isSecretField(facts?.path ?? null) && !RiskClassifier.isSubmittingKey(key);
+      if (page.isShared && canTakeOver)
+        throw new SecretInSharedTabException();
       await this.kit.askAsync(activity, call, ToolKit.request(Resources.pressKeyAction, PermissionCards.keyTitle(facts, key, chord, frame.origin), frame.origin, details, risk,
         ToolKit.actingOptions(risk, canTakeOver)), progress, Object.isNull(focused) ? null : async () => {
         const handing: CallOptions = ToolKit.handingOver(options);

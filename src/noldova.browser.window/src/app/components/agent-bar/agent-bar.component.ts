@@ -7,7 +7,7 @@
  */
 
 import { Component, type Signal, computed, effect, inject, input, output } from "@angular/core";
-import { type PageActivity, PageActivityState } from "@noldova/browser.protocol";
+import { type PageActivity, PageActivityState, type PageShare } from "@noldova/browser.protocol";
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonSize, ButtonVariant } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -21,20 +21,43 @@ import { Resources } from "../../../resources.ts";
     "class": "nol-browser-agent-bar"
   }
 })
+// The teammate's bar over a page: while an agent acts on it, with Take over and Stop teammate, and while the person shares the tab with one,
+// with Stop sharing, also between its calls.
 export class AgentBarComponent {
   private readonly announcer: Announcer = inject(Announcer);
-  private readonly message: Signal<string> = computed(() => Resources.formatAgentMessage(this.name(), this.phrase()));
+  private readonly message: Signal<string> = computed(() => this.isIdle()
+    ? Resources.formatSharedMessage(this.name(), this.site())
+    : Resources.formatAgentMessage(this.name(), this.phrase()));
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly compact: ButtonSize = ButtonSize.Compact;
-  protected readonly name: Signal<string> = computed(() => Resources.formatAgentName(this.activity().agentName));
-  protected readonly isActing: Signal<boolean> = computed(() => this.activity().state !== PageActivityState.Asking);
+  protected readonly name: Signal<string> = computed(() => {
+    const activity: PageActivity | null = this.activity();
+    const share: PageShare | null = this.share();
+    if (this.isIdle() && !Object.isNull(share))
+      return Resources.formatSharedName(share.agentName);
+    return Resources.formatAgentName(Object.isNull(activity) ? "" : activity.agentName);
+  });
+  // A shared tab where no call runs shows the share rather than the agent.
+  protected readonly isIdle: Signal<boolean> = computed(() => {
+    const activity: PageActivity | null = this.activity();
+    return !Object.isNull(this.share()) && (Object.isNull(activity) || activity.state === PageActivityState.Idle);
+  });
+  protected readonly isActing: Signal<boolean> = computed(() => {
+    const activity: PageActivity | null = this.activity();
+    return !this.isIdle() && !Object.isNull(activity) && activity.state !== PageActivityState.Asking;
+  });
+  protected readonly isShared: Signal<boolean> = computed(() => !Object.isNull(this.share()));
   protected readonly phrase: Signal<string> = computed(() => this.isActing() ? Resources.agentActing : Resources.agentAsking);
 
-  public readonly activity = input.required<PageActivity>();
+  public readonly activity = input<PageActivity | null>(null);
+  public readonly share = input<PageShare | null>(null);
+  // The host of the shared tab's site while the person lets the agent use it, or null.
+  public readonly site = input<string | null>(null);
   public readonly tookOver = output<void>();
   public readonly stopped = output<void>();
+  public readonly sharingStopped = output<void>();
 
   public constructor() {
     effect(() => this.announcer.announce(this.message(), AnnouncementPoliteness.Polite));

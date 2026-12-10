@@ -7,7 +7,7 @@
  */
 
 import { WebViewFailure, WebViewFailureKind, WebViewNavigation, WebViewNavigationKind } from "@noldova/desktop.protocol";
-import { type IToolDescriptor, PermissionDecision, type ToolCall, type ToolFailure, ToolRisk } from "@noldova/desktop.runtime";
+import { type IToolDescriptor, PermissionDecision, type ToolCall, type ToolFailure } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { IBrowserTool } from "../../src/interfaces/i-browser-tool.ts";
@@ -23,6 +23,7 @@ import { NavigateTool } from "../../src/tools/navigate.tool.ts";
 import { PressKeyTool } from "../../src/tools/press-key.tool.ts";
 import { ScreenshotTool } from "../../src/tools/screenshot.tool.ts";
 import { SnapshotTool } from "../../src/tools/snapshot.tool.ts";
+import { TabsTool } from "../../src/tools/tabs.tool.ts";
 import { TypeTool } from "../../src/tools/type.tool.ts";
 import { WaitForTool } from "../../src/tools/wait-for.tool.ts";
 import type { JsonObject } from "../../src/types/json-value.ts";
@@ -53,13 +54,15 @@ const SCENARIOS: readonly IScenario[] = [
   { name: "browser_screenshot", descriptor: ToolDescriptors.screenshot, create: t => new ScreenshotTool(t), input: () => ({}), breakAfterPoint: null },
   { name: "browser_console", descriptor: ToolDescriptors.console, create: t => new ConsoleTool(t), input: () => ({}), breakAfterPoint: null },
   { name: "browser_wait_for", descriptor: ToolDescriptors.waitFor, create: t => new WaitForTool(t), input: () => ({ text: "Cart", timeoutMilliseconds: 1_000 }),
-    breakAfterPoint: null }
+    breakAfterPoint: null },
+  { name: "browser_tabs", descriptor: ToolDescriptors.tabs, create: t => new TabsTool(t), input: () => ({}), breakAfterPoint: null }
 ];
 
 const ACTIONS: readonly IScenario[] = SCENARIOS.filter(t => t.breakAfterPoint !== null);
 
+// A read-only tool raises no request on the session's own page; in a shared tab it asks only for the site, as its Medium maximum allows.
 function isReading(descriptor: IToolDescriptor): boolean {
-  return descriptor.hints?.isReadOnly === true && descriptor.risk.maximum === ToolRisk.Low;
+  return descriptor.hints?.isReadOnly === true;
 }
 
 const TREE: JsonObject = { nodes: [
@@ -101,7 +104,8 @@ describe.each(SCENARIOS)("$name", (scenario: IScenario) => {
     bench.surface.answer("Page.getLayoutMetrics", { cssVisualViewport: { pageX: 0, pageY: 0, clientWidth: 800, clientHeight: 600 }, cssContentSize: { width: 800, height: 1200 },
       visualViewport: { clientWidth: 800 } });
     bench.surface.answer("Page.captureScreenshot", { data: "iVBORw0KGgo=" });
-    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 1, entries: [{ url: "https://shop.test/cart/" }, { url: "https://shop.test/next" }] });
+    bench.surface.answer("Page.getNavigationHistory",
+      { currentIndex: 1, entries: [{ url: "https://shop.test/cart/", title: "Cart" }, { url: "https://shop.test/next", title: "Next" }] });
     bench.surface.afterNavigation = (viewId: string): void => {
       bench.surface.emitProtocolEvent(viewId, "Page.frameStartedNavigating", { frameId: "F1", loaderId: "L2", navigationType: "differentDocument" });
       bench.surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: { id: "F1", loaderId: "L2" } });
@@ -159,6 +163,10 @@ describe.each(SCENARIOS)("$name", (scenario: IScenario) => {
       expect(call.hasMarkedSending).toBe(false);
     });
   }
+
+  // browser_tabs lists the session's pages rather than acting on one, so a page it can't reach is left out of the list, as its own spec says.
+  if (scenario.descriptor === ToolDescriptors.tabs)
+    return;
 
   it.each<[string, WebViewFailureKind, string]>([
     ["crashed", WebViewFailureKind.Crashed, "browser.pageCrashed"],

@@ -161,14 +161,14 @@ describe("RuntimePart", () => {
     expect(await context.tools.openSession("conversation-1", {}).callAsync("browser_snapshot", {})).toMatchObject({ isFailure: true, code: "Unavailable", moduleCode: "browser.toolsOff" });
   });
 
-  it("registers the eight built tools with Noldova Desktop's registry, and withdraws them when it deactivates", async () => {
+  it("registers the nine built tools with Noldova Desktop's registry, and withdraws them when it deactivates", async () => {
     const context: BrowserContext = new BrowserContext();
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
 
     expect(context.tools.openSession("conversation-1", {}).listTools().map(t => t.name))
       .toEqual(["browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key", "browser_screenshot", "browser_console",
-        "browser_wait_for"]);
+        "browser_wait_for", "browser_tabs"]);
 
     await part.deactivateAsync();
 
@@ -428,7 +428,10 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.letGoPage, { instance }),
       new MethodRequest(BrowserMethods.passTypedRedirect, { instance, profileKey: "workspace-1", url: "https://example.com/" }),
       new MethodRequest(BrowserMethods.endTypedRedirects, { instance }),
-      new MethodRequest(BrowserMethods.readyPage, { instance })
+      new MethodRequest(BrowserMethods.readyPage, { instance }),
+      new MethodRequest(BrowserMethods.sharePage, { instance, session: "session-1", agentName: "Scout" }),
+      new MethodRequest(BrowserMethods.stopSharing, { instance }),
+      new MethodRequest(BrowserMethods.readShares, null)
     ];
 
     for (const { method, payload } of requests) {

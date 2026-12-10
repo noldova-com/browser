@@ -62,10 +62,12 @@ export class WindowContext extends FakeWindowPartContext {
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
     "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage",
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
-    "browser.claimPage", "browser.holdPages", "browser.letGoPage"
+    "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page"]);
-  private static readonly declaredCommands: ReadonlySet<string> = new Set<string>(["browser.openPage", "browser.newPage"]);
+  private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
+    "browser.openPage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"
+  ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
   private static readonly declaredStatusBarItems: ReadonlySet<string> = new Set<string>(["browser.agentPages"]);
   private static readonly requestAnswers: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
@@ -80,7 +82,10 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.forgetPage", null],
     ["browser.clearBrowsingData", null],
     ["browser.stopPage", null],
-    ["browser.letGoPage", null]
+    ["browser.letGoPage", null],
+    ["browser.readShares", { shares: [] }],
+    ["browser.sharePage", null],
+    ["browser.stopSharing", null]
   ]);
   private static readonly settingDefaults: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
     ["browser.linkClick", "InApp"],

@@ -15,6 +15,7 @@ import { PageActivitiesAnswerMalformedException } from "../../../src/app/excepti
 import { PageActivityEventMalformedException } from "../../../src/app/exceptions/page-activity-event-malformed.exception.ts";
 import { PageClaimAnswerMalformedException } from "../../../src/app/exceptions/page-claim-answer-malformed.exception.ts";
 import { PageRecordAnswerMalformedException } from "../../../src/app/exceptions/page-record-answer-malformed.exception.ts";
+import { PageSharesMalformedException } from "../../../src/app/exceptions/page-shares-malformed.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../../../src/app/exceptions/typed-address-answer-malformed.exception.ts";
 import { PageAnswers } from "../../../src/app/services/page-answers.ts";
 
@@ -130,6 +131,20 @@ describe("PageAnswers", () => {
   ])("fails the answer to the window's open pages %j, at %s", (answer, path) => {
     expect(factsOf(failureOf(() => PageAnswers.readHeldPages(answer)))).toEqual(["HeldPagesAnswerMalformedException", path, true]);
     expect(() => PageAnswers.readHeldPages(answer)).toThrow(HeldPagesAnswerMalformedException);
+  });
+
+  it("reads the shared tabs, each with its session, agent and allowed sites", () => {
+    const share: JsonObject = { instance: INSTANCE, session: "session-1", agentName: "Scout", sites: ["https://mail.test"] };
+
+    expect([PageAnswers.readShares({ shares: [share] }).map(t => t.toJson()), PageAnswers.readShares({ shares: [] })]).toEqual([[share], []]);
+  });
+
+  it.each<[JsonValue, string]>([
+    [null, "$"],
+    [{ shares: [{ instance: INSTANCE, session: "session-1", agentName: "Scout" }] }, "$.shares.0.sites"]
+  ])("fails the shared tabs %j, at %s", (answer, path) => {
+    expect(factsOf(failureOf(() => PageAnswers.readShares(answer)))).toEqual(["PageSharesMalformedException", path, true]);
+    expect(() => PageAnswers.readShares(answer)).toThrow(PageSharesMalformedException);
   });
 
   it("reads an activity event, a navigation's refusal and a hand-over included", () => {

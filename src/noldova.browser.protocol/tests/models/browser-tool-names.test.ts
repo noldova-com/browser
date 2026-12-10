@@ -13,10 +13,10 @@ import { BrowserToolNames } from "../../src/models/browser-tool-names.ts";
 describe("BrowserToolNames", () => {
   it("names each tool once, and lists the names in the order the module registers the tools", () => {
     expect([BrowserToolNames.navigate, BrowserToolNames.snapshot, BrowserToolNames.click, BrowserToolNames.type, BrowserToolNames.pressKey,
-      BrowserToolNames.screenshot, BrowserToolNames.console, BrowserToolNames.waitFor]).toEqual(BrowserToolNames.all);
+      BrowserToolNames.screenshot, BrowserToolNames.console, BrowserToolNames.waitFor, BrowserToolNames.tabs]).toEqual(BrowserToolNames.all);
   });
 
-  it("lists the eight agent tools in registration order", () => {
+  it("lists the nine agent tools in registration order", () => {
     expect(BrowserToolNames.all).toEqual([
       "browser_navigate",
       "browser_snapshot",
@@ -25,7 +25,8 @@ describe("BrowserToolNames", () => {
       "browser_press_key",
       "browser_screenshot",
       "browser_console",
-      "browser_wait_for"
+      "browser_wait_for",
+      "browser_tabs"
     ]);
   });
 

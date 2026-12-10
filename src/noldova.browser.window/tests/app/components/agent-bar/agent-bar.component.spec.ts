@@ -8,7 +8,7 @@
 
 import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { PageAction, PageActivity, PageActivityState } from "@noldova/browser.protocol";
+import { PageAction, PageActivity, PageActivityState, PageShare } from "@noldova/browser.protocol";
 import type { JsonObject } from "@noldova/context.json";
 import { AnnouncementPoliteness, Announcer, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -19,6 +19,7 @@ import { AgentBarComponent } from "../../../../src/app/components/agent-bar/agen
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
 import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
+const SHARE: PageShare = new PageShare("0f8fad5b-d9cb-469f-a165-70867728950e", "session-1", "Scout", []);
 const ACTING: PageActivity = PageActivity.fromJson({
   instance: "0f8fad5b-d9cb-469f-a165-70867728950e", activity: "5b1c2a7e-3d4f-4e8a-9b0c-1d2e3f4a5b6c", agentName: "Scout", action: PageAction.Clicking, state: PageActivityState.Acting,
   box: null, point: null, refusal: null, isHandedOver: false
@@ -26,12 +27,16 @@ const ACTING: PageActivity = PageActivity.fromJson({
 
 @Component({
   imports: [AgentBarComponent],
-  template: `<div class="frame" [style.width.px]="width()"><nol-browser-agent-bar [activity]="activity()" (tookOver)="answers.push('take over')" (stopped)="answers.push('stop')" /></div>
+  template: `<div class="frame" [style.width.px]="width()"><nol-browser-agent-bar [activity]="activity()" [share]="share()" [site]="site()"
+      (tookOver)="answers.push('take over')" (stopped)="answers.push('stop')"
+      (sharingStopped)="answers.push('stop sharing')" /></div>
     <div class="probe" style="background: var(--nol-hover-widget); border-top: var(--nol-border-width) solid var(--nol-accent); color: var(--nol-accent);
       outline-color: var(--nol-text); font-weight: var(--nol-weight-strong)"></div>`
 })
 class HostComponent {
-  public readonly activity: WritableSignal<PageActivity> = signal(ACTING);
+  public readonly activity: WritableSignal<PageActivity | null> = signal(ACTING);
+  public readonly share: WritableSignal<PageShare | null> = signal(null);
+  public readonly site: WritableSignal<string | null> = signal(null);
   public readonly width: WritableSignal<number> = signal(640);
   public readonly answers: string[] = [];
 }
@@ -107,6 +112,49 @@ describe("AgentBarComponent", () => {
     await showAsync({ agentName: "  " });
 
     expect(find(".nol-browser-agent-bar-message").textContent?.trim()).toBe("A teammate is using this page");
+  });
+
+  it("shows a tab the person shares with a teammate, between its calls, with the site it may use and Stop sharing", async () => {
+    fixture.componentInstance.activity.set(null);
+    fixture.componentInstance.share.set(SHARE);
+    await fixture.whenStable();
+    const bare: (string | undefined)[] = [find(".nol-browser-agent-bar-glyph").textContent?.trim(), find(".nol-browser-agent-bar-message").textContent?.trim()];
+    fixture.componentInstance.site.set("mail.test");
+    await showAsync({ state: PageActivityState.Idle });
+
+    expect([...bare, find(".nol-browser-agent-bar-message").textContent?.trim(), buttons().map(t => t.textContent?.trim())])
+      .toEqual(["group", "Shared with Scout", "Shared with Scout · mail.test", ["Stop sharing"]]);
+    expect(said.map(t => t[0])).toEqual(["Scout is using this page", "Shared with Scout", "Shared with Scout · mail.test"]);
+    expect(element.querySelector(".nol-browser-agent-bar-shared")).not.toBeNull();
+  });
+
+  it("says what the teammate does in a shared tab while its call runs, keeping Stop sharing, and names an unnamed sharer as a teammate", async () => {
+    fixture.componentInstance.share.set(SHARE);
+    await fixture.whenStable();
+    const acting: (string | undefined)[] = [find(".nol-browser-agent-bar-message").textContent?.trim(), ...buttons().map(t => t.textContent?.trim())];
+    fixture.componentInstance.share.set(new PageShare(SHARE.instance, SHARE.session, " ", []));
+    fixture.componentInstance.activity.set(null);
+    await fixture.whenStable();
+
+    expect([...acting, find(".nol-browser-agent-bar-message").textContent?.trim()])
+      .toEqual(["Scout is using this page", "Take over", "Stop teammate", "Stop sharing", "Shared with a teammate"]);
+  });
+
+  it("tells the page when the person stops sharing", async () => {
+    fixture.componentInstance.activity.set(null);
+    fixture.componentInstance.share.set(SHARE);
+    await fixture.whenStable();
+
+    buttons()[0]?.click();
+
+    expect(fixture.componentInstance.answers).toEqual(["stop sharing"]);
+  });
+
+  it("names no one when it shows neither an activity nor a share", async () => {
+    fixture.componentInstance.activity.set(null);
+    await fixture.whenStable();
+
+    expect([find(".nol-browser-agent-bar-message").textContent?.trim(), buttons().length]).toEqual(["A teammate is waiting for your answer", 0]);
   });
 
   it("says politely what the teammate does each time that changes, and not again for the next call that does the same", async () => {

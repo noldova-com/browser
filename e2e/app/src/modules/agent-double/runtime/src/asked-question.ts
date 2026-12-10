@@ -7,7 +7,7 @@
  */
 
 import type { JsonObject } from "@noldova/context.json";
-import type { PermissionDecision, PermissionQuestion } from "@noldova/desktop.runtime";
+import { type PermissionDecision, PermissionOption, type PermissionQuestion } from "@noldova/desktop.runtime";
 
 export class AskedQuestion {
   public readonly question: PermissionQuestion;
@@ -29,6 +29,11 @@ export class AskedQuestion {
       title: request.title,
       risk: request.risk,
       options: [...request.options],
+      details: request.details.map(t => ({ label: t.label, value: t.value })),
+      labels: {
+        allowAlways: request.labels?.[PermissionOption.AllowAlways] ?? null,
+        takeOver: request.labels?.[PermissionOption.TakeOver] ?? null
+      },
       decision: this.decision
     };
   }

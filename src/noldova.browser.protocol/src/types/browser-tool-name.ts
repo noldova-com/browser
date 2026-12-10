@@ -14,4 +14,5 @@ export type BrowserToolName =
   | "browser_press_key"
   | "browser_screenshot"
   | "browser_console"
-  | "browser_wait_for";
+  | "browser_wait_for"
+  | "browser_tabs";

@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { HeldPages, PageActivity, PageClaim, PageRecord, type TypedAddressAnswer, TypedAddressAnswerReader } from "@noldova/browser.protocol";
+import { HeldPages, PageActivity, PageClaim, PageRecord, type PageShare, PageShares, type TypedAddressAnswer, TypedAddressAnswerReader }
+  from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
@@ -17,6 +18,7 @@ import { PageActivitiesAnswerMalformedException } from "../exceptions/page-activ
 import { PageActivityEventMalformedException } from "../exceptions/page-activity-event-malformed.exception.ts";
 import { PageClaimAnswerMalformedException } from "../exceptions/page-claim-answer-malformed.exception.ts";
 import { PageRecordAnswerMalformedException } from "../exceptions/page-record-answer-malformed.exception.ts";
+import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import type { RuntimeAnswerMalformedException } from "../exceptions/runtime-answer-malformed.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../exceptions/typed-address-answer-malformed.exception.ts";
 
@@ -46,6 +48,10 @@ export class PageAnswers {
       throw new PageActivitiesAnswerMalformedException(Resources.answerRootPath);
     return answer.map((t, index) => PageAnswers.read(() => PageActivity.fromJson(t, Resources.formatAnswerItemPath(index)),
       (path, options) => new PageActivitiesAnswerMalformedException(path, options)));
+  }
+
+  public static readShares(value: JsonValue): readonly PageShare[] {
+    return PageAnswers.read(() => PageShares.fromJson(value).shares, (path, options) => new PageSharesMalformedException(path, options));
   }
 
   public static readAppName(answer: JsonValue): string {

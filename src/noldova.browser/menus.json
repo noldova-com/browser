@@ -3,6 +3,11 @@
     {
       "name": "browser.pageTabRow",
       "title": "Page tab row"
+    },
+    {
+      "name": "browser.pageShare",
+      "title": "Let a teammate use this tab",
+      "icon": "group_add"
     }
   ],
   "groups": [
@@ -12,6 +17,24 @@
       "items": [
         {
           "command": "browser.newPage"
+        }
+      ]
+    },
+    {
+      "name": "browser.pageTabRowShare",
+      "place": "browser.pageTabRow",
+      "items": [
+        {
+          "submenu": "browser.pageShare"
+        }
+      ]
+    },
+    {
+      "name": "browser.pageShareStop",
+      "place": "browser.pageShare",
+      "items": [
+        {
+          "command": "browser.stopSharingTab"
         }
       ]
     }
