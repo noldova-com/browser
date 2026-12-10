@@ -174,7 +174,8 @@ test.describe("navigation", () => {
     });
 
   // The left page's load ends as the next navigation starts, which mustn't read as the move opening nothing. Every page call hangs while
-  // the view's page still loads until noldova-com/desktop#662 is fixed, so these wait for that fix.
+  // the view's page still loads until noldova-com/desktop#662 is fixed, so these wait for that fix: #206 enables them once a Desktop with
+  // it is in range.
   const heldLoads: readonly HeldLoad[] = [
     new HeldLoad("an image of the page it leaves", "/", "/slow.png"),
     new HeldLoad("the document an earlier open left loading", "/held", "/held"),
