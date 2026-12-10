@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
+import { setTimeout as delayAsync } from "node:timers/promises";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
@@ -35,6 +36,8 @@ class Before {
   }
 }
 
+// Noldova Desktop reports one refused request a second per view for each request and origin, and refuses the rest without the event.
+const REFUSAL_WINDOW_MILLISECONDS = 1_000;
 const PAGE_TITLE = "Denials";
 const AGAIN_TITLE = "Denials again";
 const PRIVATE_TITLE = "Private";
@@ -175,7 +178,9 @@ test.describe("denied by default", () => {
     await app.viewPages.runAsync(`location.href = "/attachment"; "started"`);
     await expect.poll(() => allowed.pagePaths, { message: "The view never asked for the attachment." }).toContain("/attachment");
     await expect(app.window.locator(NOTICE_MESSAGE), "The pane never said it refused the attachment.").toHaveText(DOWNLOAD_NOTICE);
+    const refused = Date.now();
     await openAgainAsync(app, allowed);
+    await delayAsync(Math.max(0, refused + REFUSAL_WINDOW_MILLISECONDS - Date.now()));
 
     expect(await app.viewPages.runAsync(`window.clickAsync({ href: "/linked", download: ${JSON.stringify(name)} })`)).toBe("clicked");
     await expect.poll(() => allowed.pagePaths, { message: "The view never asked for the linked download." }).toContain("/linked");
