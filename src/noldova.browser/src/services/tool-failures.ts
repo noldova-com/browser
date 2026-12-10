@@ -17,7 +17,9 @@ import { CallRefusedException } from "../exceptions/call-refused.exception.ts";
 import { CallStoppedException } from "../exceptions/call-stopped.exception.ts";
 import { HandedOverException } from "../exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../exceptions/internal-failure.exception.ts";
+import { LoadFailedException } from "../exceptions/load-failed.exception.ts";
 import { ModuleSwitchedOffException } from "../exceptions/module-switched-off.exception.ts";
+import { NavigationNotOpenedException } from "../exceptions/navigation-not-opened.exception.ts";
 import { NavigationRefusedException } from "../exceptions/navigation-refused.exception.ts";
 import { NoHistoryException } from "../exceptions/no-history.exception.ts";
 import { OutcomeUncertainException } from "../exceptions/outcome-uncertain.exception.ts";
@@ -139,10 +141,16 @@ export class ToolFailures {
   public static forCall(cause: unknown, progress: ActionProgress, isNonResumable: boolean): ToolFailure {
     const plain: CallFailureException = ToolFailures.toException(cause, false);
     if (isNonResumable && progress.isInputSent && !ToolFailures.isNothingSent(cause, progress))
-      return new OutcomeUncertainException(plain.moduleCode ?? plain.reason, cause, plain instanceof NavigationRefusedException ? plain.message : null).toFailure();
+      return new OutcomeUncertainException(plain.moduleCode ?? plain.reason, cause, ToolFailures.isNavigationEnd(plain) ? plain.message : null).toFailure();
     if (progress.isGranted && plain instanceof StaleReferenceException)
       return new PageChangedAfterGrantException(cause).toFailure();
     return plain.toFailure();
+  }
+
+  // Whether the failure says how a navigation ended without the page it named, which the uncertain outcome passes on, as the agent can't
+  // read it from the page.
+  private static isNavigationEnd(plain: CallFailureException): boolean {
+    return plain instanceof NavigationRefusedException || plain instanceof NavigationNotOpenedException || plain instanceof LoadFailedException;
   }
 
   private static readKind(reason: unknown): ToolAbortReason {

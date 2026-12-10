@@ -26,7 +26,7 @@ export class NavigationWatch implements Disposable {
   private isStarted: boolean = false;
 
   public constructor(webViews: IRuntimeWebViews, viewId: string, frameId: string) {
-    this.loads = new LoadWaiter(webViews.relay, viewId, null, frameId);
+    this.loads = new LoadWaiter(webViews.relay, viewId, null, frameId, false);
     this.stopProtocol = webViews.relay.onProtocolEvent(viewId, (event: WebViewProtocolEvent) => {
       if (event.params[Resources.frameIdField] !== frameId)
         return;

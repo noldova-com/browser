@@ -16,7 +16,9 @@ import { CallCancelledException } from "../../src/exceptions/call-cancelled.exce
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
 import { ExactlyOneArgumentException } from "../../src/exceptions/exactly-one-argument.exception.ts";
 import { LandedElsewhereException } from "../../src/exceptions/landed-elsewhere.exception.ts";
+import { LoadFailedException } from "../../src/exceptions/load-failed.exception.ts";
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
+import { NavigationNotOpenedException } from "../../src/exceptions/navigation-not-opened.exception.ts";
 import { NavigationRefusedException } from "../../src/exceptions/navigation-refused.exception.ts";
 import { NoHistoryException } from "../../src/exceptions/no-history.exception.ts";
 import { PageChangedAfterGrantException } from "../../src/exceptions/page-changed-after-grant.exception.ts";
@@ -33,6 +35,32 @@ function frame(url: string, origin: string, loaderId: string): JsonObject {
   const [address, fragment]: string[] = url.split("#");
   const parts: JsonObject = Object.isUndefined(fragment) ? {} : { urlFragment: `#${fragment}` };
   return { frameTree: { frame: { id: "F1", loaderId, url: address ?? url, securityOrigin: origin, ...parts } } };
+}
+
+// A move whose load doesn't come in time, and whether the view's history shows its page already.
+class StillLoadingCase {
+  public readonly move: string;
+  public readonly input: JsonObject;
+  public readonly isShown: boolean;
+
+  public constructor(move: string, input: JsonObject, isShown: boolean) {
+    this.move = move;
+    this.input = input;
+    this.isShown = isShown;
+  }
+}
+
+// The description Noldova Desktop's failed load gives, if any, and the engine's reason the failure names.
+class LoadFailureCase {
+  public readonly reason: string;
+  public readonly description: string | null;
+  public readonly expected: string | null;
+
+  public constructor(reason: string, description: string | null, expected: string | null) {
+    this.reason = reason;
+    this.description = description;
+    this.expected = expected;
+  }
 }
 
 // A way the person ends the call while the new site is being allowed.
@@ -390,17 +418,19 @@ describe("NavigateTool", () => {
     ]);
   });
 
-  it("reloads a page that failed to load and fails to load again, which lands at the address that failed", async () => {
+  it("reloads a page that failed to load and fails to load again, which lands at the address that failed and fails with the engine's reason", async () => {
     const failed = (loaderId: string): JsonObject =>
       ({ frameTree: { frame: { id: "F1", loaderId, url: "chrome-error://chromewebdata/", unreachableUrl: "https://docs.example/guide", securityOrigin: "://" } } });
     shown = failed("L1");
     bench.surface.afterNavigation = (viewId: string): void => {
+      bench.surface.emitViewEvent(viewId, WebViewEventKind.LoadFailed,
+        { address: "https://docs.example/guide", code: -105, description: "ERR_NAME_NOT_RESOLVED" });
       shown = failed("L2");
       loadNew(viewId);
     };
 
-    await bench.runAsync(tool, bench.call({ action: "reload" }));
-
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), LoadFailedException,
+      { reason: "Unavailable", message: Resources.formatLoadFailed("ERR_NAME_NOT_RESOLVED") });
     expect([bench.surface.navigations, bench.sendingMarks]).toEqual([[{ viewId: "view-1", target: WebViewAction.Reload }], 1]);
   });
 
@@ -488,7 +518,7 @@ describe("NavigateTool", () => {
     const result: ToolResult = await running;
 
     expect([result.content[1]?.value, result.content[2]?.value]).toEqual(["URL: https://docs.example/guide\nTitle: Next steps",
-      "The page is still loading; wait for it with browser_wait_for before you act on it."]);
+      Resources.formatStillOpening("https://docs.example/next")]);
   });
 
   it("says the page is still loading when its load doesn't come before the time to read it", async () => {
@@ -500,7 +530,94 @@ describe("NavigateTool", () => {
     await vi.advanceTimersByTimeAsync(50);
     const result: ToolResult = await running;
 
-    expect([result.content[2]?.value, result.content[2]?.origin]).toEqual(["The page is still loading; wait for it with browser_wait_for before you act on it.", null]);
+    expect([result.content[2]?.value, result.content[2]?.origin]).toEqual([Resources.formatStillOpening("https://docs.example/next"), null]);
+  });
+
+  it.each([
+    new StillLoadingCase("a reload, which stays at the page's address", { action: "reload" }, false),
+    new StillLoadingCase("a URL the view's history already shows", { url: "https://docs.example/next" }, true)
+  ])("says only that the page is still loading for $move", async (row: StillLoadingCase) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    bench.surface.afterNavigation = (viewId: string): void => {
+      if (row.isShown)
+        land();
+      bench.surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: {} });
+    };
+
+    const running: Promise<ToolResult> = bench.runAsync(tool, bench.call(row.input, new AbortController(), ToolBench.SESSION, 2_050));
+    await ToolBench.settleAsync();
+    await vi.advanceTimersByTimeAsync(50);
+    const result: ToolResult = await running;
+
+    expect(result.content[2]?.value).toBe(Resources.stillLoading);
+  });
+
+  it("fails as not opened, at once, when its navigation stops loading without a new document, as for a download or an answer with no content", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    bench.surface.afterNavigation = (viewId: string): void => {
+      bench.surface.emitProtocolEvent(viewId, "Page.frameStartedNavigating", { frameId: "F1", loaderId: "L2", navigationType: "differentDocument" });
+      bench.surface.emitProtocolEvent(viewId, "Page.frameStoppedLoading", { frameId: "F9" });
+      bench.surface.emitProtocolEvent(viewId, "Page.frameStoppedLoading", { frameId: "F1" });
+    };
+    const started: number = Date.now();
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://docs.example/next" }, new AbortController(), ToolBench.SESSION, 60_000)),
+      NavigationNotOpenedException, { reason: "Unavailable", message: Resources.notOpened });
+    expect([Date.now() - started, bench.sendingMarks]).toEqual([0, 1]);
+  });
+
+  it("waits past the stop of the document it leaves, which comes before its navigation starts", async () => {
+    bench.surface.afterNavigation = (viewId: string): void => {
+      bench.surface.emitProtocolEvent(viewId, "Page.frameStoppedLoading", { frameId: "F1" });
+      land();
+      loadNew(viewId);
+      bench.surface.emitProtocolEvent(viewId, "Page.frameStoppedLoading", { frameId: "F1" });
+    };
+
+    const result: ToolResult = await bench.runAsync(tool, bench.call({ url: "https://docs.example/next" }));
+
+    expect(result.content[1]?.value).toBe("URL: https://docs.example/next\nTitle: Next steps");
+  });
+
+  it.each([
+    new LoadFailureCase("the engine's own name for the failure", "ERR_CONNECTION_REFUSED", "ERR_CONNECTION_REFUSED"),
+    new LoadFailureCase("no reason for a description that isn't the engine's name for a failure", "Refused by <b>the page</b>", null),
+    new LoadFailureCase("no reason when Noldova Desktop's event hasn't come", null, null)
+  ])("fails as a failed load when it lands on the engine's error page, giving $reason", async (row: LoadFailureCase) => {
+    bench.surface.afterNavigation = (viewId: string): void => {
+      land();
+      bench.surface.emitViewEvent("other-view", WebViewEventKind.LoadFailed, { address: "https://elsewhere.example/", code: -2, description: "ERR_FAILED" });
+      if (!Object.isNull(row.description))
+        bench.surface.emitViewEvent(viewId, WebViewEventKind.LoadFailed, { address: "https://docs.example/next", code: -102, description: row.description });
+      const failed: JsonObject = {
+        id: "F1", loaderId: "L2", url: "chrome-error://chromewebdata/", unreachableUrl: "https://docs.example/next", securityOrigin: "://"
+      };
+      shown = { frameTree: { frame: failed } };
+      loadNew(viewId);
+    };
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://docs.example/next" })), LoadFailedException,
+      { reason: "Unavailable", message: Resources.formatLoadFailed(row.expected) });
+  });
+
+  it("names the failure of the address that failed, not that of a load the left page still had going, and the last one when none matches", async () => {
+    const reasons: string[] = [];
+    for (const address of ["https://docs.example/next", "https://docs.example/other"]) {
+      bench.surface.afterNavigation = (viewId: string): void => {
+        land();
+        bench.surface.emitViewEvent(viewId, WebViewEventKind.LoadFailed, { address, code: -102, description: "ERR_CONNECTION_REFUSED" });
+        bench.surface.emitViewEvent(viewId, WebViewEventKind.LoadFailed, { address: "https://docs.example/image.png", code: -3, description: "ERR_ABORTED" });
+        const failed: JsonObject = {
+          id: "F1", loaderId: "L2", url: "chrome-error://chromewebdata/", unreachableUrl: "https://docs.example/next", securityOrigin: "://"
+        };
+        shown = { frameTree: { frame: failed } };
+        loadNew(viewId);
+      };
+      const failure: unknown = await bench.runAsync(tool, bench.call({ url: "https://docs.example/next" })).then(() => null, (error: unknown) => error);
+      reasons.push(failure instanceof LoadFailedException ? String(failure.description) : String(failure));
+    }
+
+    expect(reasons).toEqual(["ERR_CONNECTION_REFUSED", "ERR_ABORTED"]);
   });
 
   it("reads a page still loading from the view's history, as every call the page answers waits for the next document's answer", async () => {
@@ -513,7 +630,7 @@ describe("NavigateTool", () => {
     const result: ToolResult = await running;
 
     expect([result.content.slice(1).map(t => [t.value, t.origin]), result.structured]).toEqual([[["URL: https://docs.example/guide\nTitle: Next steps", "https://docs.example"],
-      [Resources.stillLoading, null]], { page: { url: "https://docs.example/guide", title: "Next steps" } }]);
+      [Resources.formatStillOpening("https://docs.example/next"), null]], { page: { url: "https://docs.example/guide", title: "Next steps" } }]);
     expect(bench.methods.at(-1)).toBe("Page.getNavigationHistory");
   });
 
