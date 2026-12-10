@@ -600,6 +600,26 @@ describe("NavigateTool", () => {
       { reason: "Unavailable", message: Resources.formatLoadFailed(row.expected) });
   });
 
+  it("names the failure of the address that failed, not that of a load the left page still had going, and the last one when none matches", async () => {
+    const reasons: string[] = [];
+    for (const address of ["https://docs.example/next", "https://docs.example/other"]) {
+      bench.surface.afterNavigation = (viewId: string): void => {
+        land();
+        bench.surface.emitViewEvent(viewId, WebViewEventKind.LoadFailed, { address, code: -102, description: "ERR_CONNECTION_REFUSED" });
+        bench.surface.emitViewEvent(viewId, WebViewEventKind.LoadFailed, { address: "https://docs.example/image.png", code: -3, description: "ERR_ABORTED" });
+        const failed: JsonObject = {
+          id: "F1", loaderId: "L2", url: "chrome-error://chromewebdata/", unreachableUrl: "https://docs.example/next", securityOrigin: "://"
+        };
+        shown = { frameTree: { frame: failed } };
+        loadNew(viewId);
+      };
+      const failure: unknown = await bench.runAsync(tool, bench.call({ url: "https://docs.example/next" })).then(() => null, (error: unknown) => error);
+      reasons.push(failure instanceof LoadFailedException ? String(failure.description) : String(failure));
+    }
+
+    expect(reasons).toEqual(["ERR_CONNECTION_REFUSED", "ERR_ABORTED"]);
+  });
+
   it("reads a page still loading from the view's history, as every call the page answers waits for the next document's answer", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     bench.surface.afterNavigation = (): void => bench.surface.answerWith("Page.getFrameTree", () => new Promise<JsonObject>(() => undefined));

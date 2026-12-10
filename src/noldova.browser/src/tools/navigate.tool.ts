@@ -80,10 +80,14 @@ export class NavigateTool implements IBrowserTool {
 
       const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, move.readWithinDocument(frame, target), granted.frameId, true);
       const refusals: NavigationRefusedException[] = [];
-      const failures: LoadFailedException[] = [];
+      // Each main-frame load that failed during the call, by its address, the latest for each.
+      const failures: Map<string, LoadFailedException> = new Map<string, LoadFailedException>();
+      let lastFailure: LoadFailedException | null = null;
       const stopView: () => void = this.kit.webViews.onViewEvent((event: WebViewEvent) => {
-        if (event.view === page.viewId && event.kind === WebViewEventKind.LoadFailed)
-          failures.push(new LoadFailedException(NavigateTool.readEngineError(event.details[Resources.descriptionField])));
+        if (event.view === page.viewId && event.kind === WebViewEventKind.LoadFailed) {
+          lastFailure = new LoadFailedException(NavigateTool.readEngineError(event.details[Resources.descriptionField]));
+          failures.set(String(event.details[Resources.addressField]), lastFailure);
+        }
         if (event.view !== page.viewId || event.kind !== WebViewEventKind.NavigationRefused)
           return;
         refusals.push(new NavigationRefusedException(String(event.details[Resources.originField])));
@@ -119,12 +123,19 @@ export class NavigateTool implements IBrowserTool {
       const now: FrameFacts = await this.kit.readFrameAsync(page.viewId, options);
       if (!await move.isLandedAsync(this.kit.calls, page.viewId, granted, target, now, options))
         throw new LandedElsewhereException();
-      const failure: LoadFailedException | undefined = failures[0];
+      // A load the left page still had going can fail during the call too, so the move's own failure is the one at the address that failed.
       if (!Object.isNull(now.failedUrl))
-        throw Object.isUndefined(failure) ? new LoadFailedException(null) : failure;
+        throw NavigateTool.failureAt(failures, now.failedUrl, lastFailure);
       const title: string = await this.kit.readTitleOfAsync(page.viewId, now.documentId, options);
       return ToolResults.page(now.origin, [ToolContent.fromText(Resources.formatNavigated(now.url, title), now.origin)], new ShownPage(now.url, title));
     });
+  }
+
+  private static failureAt(failures: ReadonlyMap<string, LoadFailedException>, address: string, last: LoadFailedException | null): LoadFailedException {
+    const failure: LoadFailedException | undefined = failures.get(address);
+    if (!Object.isUndefined(failure))
+      return failure;
+    return Object.isNull(last) ? new LoadFailedException(null) : last;
   }
 
   // The engine's own name for the failure, such as ERR_CONNECTION_REFUSED, and nothing a page could have written.

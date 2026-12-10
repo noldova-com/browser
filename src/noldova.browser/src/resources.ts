@@ -368,6 +368,7 @@ export class Resources {
   public static readonly readOriginsStatement: string = "SELECT origin FROM allowed_origins WHERE profile_key = ? ORDER BY position";
   public static readonly originColumn: string = "origin";
   public static readonly originField: string = "origin";
+  public static readonly addressField: string = "address";
   public static readonly deleteOriginsStatement: string = "DELETE FROM allowed_origins WHERE profile_key = ?";
   public static readonly insertOriginStatement: string = "INSERT INTO allowed_origins (profile_key, origin, position) VALUES (?, ?, ?)";
   public static readonly pagesMigrationId: string = "create-pages";
