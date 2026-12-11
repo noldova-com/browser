@@ -72,7 +72,13 @@ export class ConsoleBuffers {
     const id: JsonValue | undefined = JsonShapes.isObject(context) ? context[Resources.idField] : undefined;
     const origin: JsonValue | undefined = JsonShapes.isObject(context) ? context[Resources.originField] : undefined;
     if (method === Resources.executionContextCreatedEvent && typeof id === "number" && typeof origin === "string")
-      contexts.set(id, PageOrigin.of(origin));
+      contexts.set(id, ConsoleBuffers.frameOriginOf(origin));
   }
 
+  // A context with an opaque origin may be a sandboxed frame of another site, loaded with the person's cookies there, and its context
+  // doesn't say which site, so it counts as one the buffer can't place.
+  private static frameOriginOf(origin: string): string {
+    const known: string = PageOrigin.of(origin);
+    return known === Resources.opaquePageOrigin ? Resources.unknownFrameOrigin : known;
+  }
 }

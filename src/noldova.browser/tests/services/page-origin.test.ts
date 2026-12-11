@@ -18,4 +18,15 @@ describe("PageOrigin", () => {
   it("marks a page with an opaque origin, such as a blank tab, a data URL or an error page, as the module's opaque origin", () => {
     expect(["null", "://", "", "chrome-error://chromewebdata"].map(t => PageOrigin.of(t))).toEqual(Array(4).fill("browser:opaque"));
   });
+
+  it("names a frame with an opaque origin, as a sandboxed one has, by the site of the URL it loaded, and keeps a blank or data frame opaque", () => {
+    expect([
+      PageOrigin.ofFrame("null", "https://mail.example/inbox"),
+      PageOrigin.ofFrame("https://shop.test", "https://mail.example/inbox"),
+      PageOrigin.ofFrame("null", "about:blank"),
+      PageOrigin.ofFrame("null", "data:text/html,hi"),
+      PageOrigin.ofFrame("://", "about:srcdoc"),
+      PageOrigin.ofFrame("null", "not a url")
+    ]).toEqual(["https://mail.example", "https://shop.test", "browser:opaque", "browser:opaque", "browser:opaque", "browser:opaque"]);
+  });
 });

@@ -37,7 +37,8 @@ export class FrameTreeReader {
     return (JsonShapes.isArray(children) ? children : []).filter(JsonShapes.isObject).flatMap(child => {
       const frame: JsonValue | undefined = child[Resources.frameField];
       const origin: JsonValue | undefined = JsonShapes.isObject(frame) ? frame[Resources.securityOriginField] : undefined;
-      return typeof origin === "string" ? [PageOrigin.of(origin), ...FrameTreeReader.readChildOrigins(child)] : [];
+      const url: JsonValue | undefined = JsonShapes.isObject(frame) ? frame[Resources.urlField] : undefined;
+      return typeof origin === "string" && typeof url === "string" ? [PageOrigin.ofFrame(origin, url), ...FrameTreeReader.readChildOrigins(child)] : [];
     });
   }
 
