@@ -15,13 +15,18 @@ export class ConsoleEntry {
   public readonly text: string;
   public readonly time: number;
   public readonly origin: string;
+  // The origin of the frame whose script wrote the entry, which may be another site's frame inside the page; none for the engine's own
+  // entries and the module's navigation marks.
+  public readonly frameOrigin: string | null;
 
-  public constructor(sequence: number, level: ConsoleLevel | null, source: string, text: string, time: number, origin: string) {
+  public constructor(sequence: number, level: ConsoleLevel | null, source: string, text: string, time: number, origin: string,
+    frameOrigin: string | null = null) {
     this.sequence = sequence;
     this.level = level;
     this.source = source;
     this.text = text;
     this.time = time;
     this.origin = origin;
+    this.frameOrigin = frameOrigin;
   }
 }

@@ -57,7 +57,7 @@ export class ConsoleTool implements IBrowserTool {
       if (from > given)
         throw new ConsoleCursorRefusedException();
       const isTimedOut: boolean = !Object.isNull(read) && !await this.startAsync(page.viewId, shown.origin, options);
-      const result: ToolResult = this.write(page.viewId, from, minimum, call.session, shown.page);
+      const result: ToolResult = this.write(call, page, from, minimum, shown.page);
       if (isTimedOut)
         this.kit.domains.drop(page.viewId);
       return result;
@@ -82,14 +82,23 @@ export class ConsoleTool implements IBrowserTool {
     }
   }
 
-  private write(viewId: string, from: number, minimum: number, session: string, page: ShownPage): ToolResult {
+  // In a shared tab, an entry the page wrote while on a site the person hasn't allowed there, or one a frame of such a site wrote, is left
+  // out, and the result says how many were.
+  private write(call: ToolCall, shared: SessionPage, from: number, minimum: number, page: ShownPage): ToolResult {
+    const viewId: string = shared.viewId;
+    const session: string = call.session;
     const read: ConsoleRead = this.kit.consoles.read(viewId, from);
     const runs: ConsoleRun[] = [];
     let bytes: number = 0;
     let next: number = read.next;
+    let left: number = 0;
     for (const entry of read.entries) {
       if (!Object.isNull(entry.level) && ConsoleTool.LEVELS_FROM_LOWEST.indexOf(entry.level) < minimum)
         continue;
+      if (this.isLeftOut(call, shared, entry)) {
+        left += 1;
+        continue;
+      }
       const line: string = ConsoleTool.format(entry);
       bytes += OutputLimits.byteLength(line) + 1;
       if (bytes > Resources.maximumResultBytes) {
@@ -104,10 +113,16 @@ export class ConsoleTool implements IBrowserTool {
     }
     this.kit.sessions.writeCursor(session, viewId, next);
     const count: number = runs.reduce((total, t) => total + t.lines.length, 0);
+    const note: readonly ToolContent[] = left === 0 ? [] : [ToolContent.fromText(Resources.formatConsoleLeftOut(left), null)];
     return new ToolResult([
       ToolContent.fromText(Resources.formatConsoleRead(count, next, from < read.oldest, next < read.next, read.mayRepeat), null),
-      ...runs.flatMap(t => ToolResults.untrusted(t.origin, [ToolContent.fromText(t.lines.join(Resources.lineSeparator), t.origin)]))
+      ...runs.flatMap(t => ToolResults.untrusted(t.origin, [ToolContent.fromText(t.lines.join(Resources.lineSeparator), t.origin)])),
+      ...note
     ], ToolResults.shown(page, null));
+  }
+
+  private isLeftOut(call: ToolCall, page: SessionPage, entry: ConsoleEntry): boolean {
+    return this.kit.isUnallowedSite(call, page, entry.origin) || !Object.isNull(entry.frameOrigin) && this.kit.isUnallowedSite(call, page, entry.frameOrigin);
   }
 
   private static format(entry: ConsoleEntry): string {

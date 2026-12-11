@@ -461,6 +461,12 @@ export class ToolKit {
     return ToolResults.done(message, frame.origin, new ShownPage(frame.url, await this.readTitleOfAsync(viewId, frame.documentId, options)), element, true);
   }
 
+  // In a shared tab, an origin of another site the person hasn't allowed there, an unknown script context's included; never on the
+  // session's own page.
+  public isUnallowedSite(call: ToolCall, page: SessionPage, origin: string): boolean {
+    return page.isShared && origin !== Resources.opaquePageOrigin && !this.findShare(call, page).allows(origin);
+  }
+
   // A handed-over action, a shared tab's site card and the reads around it send no input of their own.
   private static sendNothing(): void {
     return;
@@ -532,10 +538,6 @@ export class ToolKit {
   private ensureSite(call: ToolCall, page: SessionPage, origin: string): void {
     if (this.isUnallowedSite(call, page, origin))
       throw new SiteNotSharedException(origin);
-  }
-
-  private isUnallowedSite(call: ToolCall, page: SessionPage, origin: string): boolean {
-    return page.isShared && origin !== Resources.opaquePageOrigin && !this.findShare(call, page).allows(origin);
   }
 
   private findShare(call: ToolCall, page: SessionPage): TabShare {

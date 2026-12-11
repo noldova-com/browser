@@ -79,6 +79,7 @@ export class Resources {
   public static readonly toolsOffCode: string = "browser.toolsOff";
   public static readonly agentToolsSetting: string = "browser.agentTools";
   public static readonly opaquePageOrigin: string = "browser:opaque";
+  public static readonly unknownFrameOrigin: string = "browser:unknown";
   public static readonly malformedReplyCode: string = "browser.malformedReply";
   public static readonly noHistoryCode: string = "browser.noHistory";
   public static readonly pageCrashedCode: string = "browser.pageCrashed";
@@ -701,6 +702,11 @@ export class Resources {
   // "a", "a and b", or "a, b and c".
   public static formatList(items: readonly string[]): string {
     return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+  }
+
+  public static formatConsoleLeftOut(count: number): string {
+    return `${count} ${count === 1 ? "entry" : "entries"} from sites the person hasn't allowed in this tab, or from frames of them, ${
+      count === 1 ? "was" : "were"} left out.`;
   }
 
   public static formatFramesNotShared(origins: readonly string[]): string {

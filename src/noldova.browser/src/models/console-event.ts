@@ -13,7 +13,8 @@ import type { ConsoleRing } from "./console-ring.ts";
 import type { CutText } from "./cut-text.ts";
 
 export abstract class ConsoleEvent {
-  public abstract addTo(ring: ConsoleRing): void;
+  // The contexts are the origins of the page's script contexts by their ids.
+  public abstract addTo(ring: ConsoleRing, contexts: ReadonlyMap<number, string>): void;
 
   protected static cut(text: string): string {
     const cut: CutText = OutputLimits.cutText(text, BrowserLimits.maximumConsoleEntryBytes);

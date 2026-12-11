@@ -14,6 +14,7 @@ import { ArgumentNotIndexException } from "../../src/exceptions/argument-not-ind
 import { ArgumentNotOneOfException } from "../../src/exceptions/argument-not-one-of.exception.ts";
 import { ConsoleCursorRefusedException } from "../../src/exceptions/console-cursor-refused.exception.ts";
 import { PageCrashedException } from "../../src/exceptions/page-crashed.exception.ts";
+import type { TabShare } from "../../src/models/tab-share.ts";
 import { ConsoleTool } from "../../src/tools/console.tool.ts";
 import type { JsonObject } from "../../src/types/json-value.ts";
 import { CallFailures } from "../fixtures/call-failures.fixture.ts";
@@ -29,6 +30,15 @@ describe("ConsoleTool", () => {
 
   function log(text: string, type: string = "log"): void {
     bench.surface.emitProtocolEvent(ToolBench.VIEW, "Runtime.consoleAPICalled", { type, args: [{ type: "string", value: text }], timestamp: AT });
+  }
+
+  function logFrom(text: string, contextId: number): void {
+    bench.surface.emitProtocolEvent(ToolBench.VIEW, "Runtime.consoleAPICalled",
+      { type: "log", args: [{ type: "string", value: text }], timestamp: AT, executionContextId: contextId });
+  }
+
+  function context(id: number, origin: string): void {
+    bench.surface.emitProtocolEvent(ToolBench.VIEW, "Runtime.executionContextCreated", { context: { id, origin } });
   }
 
   function texts(result: ToolResult): readonly (readonly (string | null)[])[] {
@@ -208,6 +218,55 @@ ${TIME} error exception: TypeError: x`]);
     bench.surface.answer("Runtime.enable", {});
     await bench.runAsync(tool, bench.call({}));
     expect(bench.methods.filter(t => t === "Runtime.enable").length).toBe(2);
+  });
+
+  it("in a shared tab, leaves out what a frame of a site the person hasn't allowed there wrote, or a script it can't place, and says how many", async () => {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://shop.test/cart", title: "Cart" }] });
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+    const share: TabShare | null = bench.shares.find("page-1");
+    if (share !== null) {
+      bench.shares.allow(share, "https://shop.test");
+      bench.shares.allow(share, "https://pay.test");
+    }
+    bench.surface.answerWith("Runtime.enable", () => {
+      context(1, "https://shop.test");
+      context(2, "https://ads.test");
+      context(3, "https://pay.test");
+      logFrom("Cart loaded", 1);
+      logFrom("Ad shown", 2);
+      logFrom("Card frame ready", 3);
+      log("Nobody's");
+      bench.surface.emitProtocolEvent(ToolBench.VIEW, "Log.entryAdded", { entry: { source: "network", level: "error", text: "Failed", timestamp: AT } });
+      return {};
+    });
+
+    const result: ToolResult = await bench.runAsync(tool, bench.call({ tab: "page-1" }));
+
+    expect(texts(result).slice(0, 1).concat(texts(result).slice(2))).toEqual([
+      ["3 console entries; the next cursor is 5.", null],
+      [`${TIME} info console: Cart loaded\n${TIME} info console: Card frame ready\n${TIME} error network: Failed`, "https://shop.test"],
+      ["2 entries from sites the person hasn't allowed in this tab, or from frames of them, were left out.", null]
+    ]);
+  });
+
+  it("leaves out what the page wrote on a site the person hasn't allowed in the shared tab, and nothing on the session's own page", async () => {
+    await bench.runAsync(tool, bench.call({}));
+    bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.frameNavigated",
+      { frame: { id: "F1", url: "https://mail.test/", securityOrigin: "https://mail.test" } });
+
+    const own: ToolResult = await bench.runAsync(tool, bench.call({ cursor: 2 }));
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://shop.test/cart", title: "Cart" }] });
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+    const share: TabShare | null = bench.shares.find("page-1");
+    if (share !== null)
+      bench.shares.allow(share, "https://shop.test");
+    const shared: ToolResult = await bench.runAsync(tool, bench.call({ tab: "page-1", cursor: 2 }));
+
+    expect(texts(own).at(-1)?.[1]).toBe("https://mail.test");
+    expect(texts(shared)).toEqual([["0 console entries; the next cursor is 3.", null],
+      ["1 entry from sites the person hasn't allowed in this tab, or from frames of them, was left out.", null]]);
   });
 
   it("writes an entry with its time, level, source and text", async () => {

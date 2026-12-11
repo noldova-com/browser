@@ -43,7 +43,8 @@ export class ConsoleEventsReader {
       Resources.consoleLevelsByType.get(type) ?? ConsoleLevel.Info,
       where === null ? Resources.consoleSource : Resources.formatConsoleSource(where),
       args.map(t => ConsoleEventsReader.readValue(t)).join(Resources.consoleArgumentSeparator),
-      timestamp
+      timestamp,
+      ConsoleEventsReader.readContextId(params[Resources.executionContextIdField])
     );
   }
 
@@ -61,8 +62,14 @@ export class ConsoleEventsReader {
       ConsoleLevel.Error,
       where === null ? Resources.exceptionSource : Resources.formatExceptionSource(where),
       typeof description === "string" ? description : text,
-      timestamp
+      timestamp,
+      ConsoleEventsReader.readContextId(details[Resources.executionContextIdField])
     );
+  }
+
+  // A context id the protocol leaves out stands for a context the module can't name, which is never taken for an allowed site's.
+  private static readContextId(value: JsonValue | undefined): number {
+    return typeof value === "number" ? value : -1;
   }
 
   private static readLog(entry: JsonValue | undefined): ConsoleEvent | null {
