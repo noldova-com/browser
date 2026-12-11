@@ -81,7 +81,7 @@ export class ClickTool implements IBrowserTool {
           await this.kit.confirmRiskAsync(page.viewId, hit, facts, risk, now => RiskClassifier.classifyClick(now.path, now.form), options,
             () => new InnerElementRiskierException());
       };
-      return this.kit.doneAsync(page.viewId, frame.frameId, Resources.clicked, shown, options, () => this.layout.holdAsync(page.viewId, options,
+      return this.kit.doneAsync(call, page, frame.frameId, Resources.clicked, shown, options, () => this.layout.holdAsync(page.viewId, options,
         isLaidOut => this.pressAsync(page.viewId, element.backendNodeId, button, clickCount, isLaidOut, activity, options, confirmRiskAsync)));
     });
   }

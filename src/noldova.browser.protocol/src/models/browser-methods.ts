@@ -21,4 +21,7 @@ export class BrowserMethods {
   public static readonly claimPage: string = "browser.claimPage";
   public static readonly holdPages: string = "browser.holdPages";
   public static readonly letGoPage: string = "browser.letGoPage";
+  public static readonly sharePage: string = "browser.sharePage";
+  public static readonly stopSharing: string = "browser.stopSharing";
+  public static readonly readShares: string = "browser.readShares";
 }

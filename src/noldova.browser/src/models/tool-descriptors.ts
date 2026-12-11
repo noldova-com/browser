@@ -23,7 +23,8 @@ export class ToolDescriptors {
     description: Resources.navigateDescription,
     inputSchema: ToolSchemas.objectSchema({
       url: { type: Resources.stringSchemaType, maxLength: BrowserLimits.maximumUrlLength },
-      action: { type: Resources.stringSchemaType, enum: [Resources.backAction, Resources.forwardAction, Resources.reloadAction] }
+      action: { type: Resources.stringSchemaType, enum: [Resources.backAction, Resources.forwardAction, Resources.reloadAction] },
+      tab: ToolSchemas.tab
     }, []),
     outputSchema: ToolSchemas.output,
     hints: { isReadOnly: false, isDestructive: false, isOpenWorld: true },
@@ -41,11 +42,12 @@ export class ToolDescriptors {
     inputSchema: ToolSchemas.objectSchema({
       interactive: { type: Resources.booleanSchemaType },
       depth: { type: Resources.integerSchemaType, minimum: 1, maximum: Resources.mostSnapshotDepth },
-      part: ToolSchemas.reference
+      part: ToolSchemas.reference,
+      tab: ToolSchemas.tab
     }, []),
     outputSchema: ToolSchemas.output,
     hints: ToolSchemas.reading,
-    risk: { default: ToolRisk.Low, maximum: ToolRisk.Low },
+    risk: ToolSchemas.readingRisk,
     isResumable: true,
     marksSending: false,
     deadline: ToolSchemas.stepDeadline
@@ -58,7 +60,8 @@ export class ToolDescriptors {
     inputSchema: ToolSchemas.objectSchema({
       reference: ToolSchemas.reference,
       button: { type: Resources.stringSchemaType, enum: Object.values(Resources.mouseButtonNames) },
-      clickCount: { type: Resources.integerSchemaType, minimum: 1, maximum: Resources.maximumClicks }
+      clickCount: { type: Resources.integerSchemaType, minimum: 1, maximum: Resources.maximumClicks },
+      tab: ToolSchemas.tab
     }, [Resources.referenceField]),
     outputSchema: ToolSchemas.output,
     hints: ToolSchemas.acting,
@@ -76,7 +79,8 @@ export class ToolDescriptors {
     inputSchema: ToolSchemas.objectSchema({
       reference: ToolSchemas.reference,
       text: { type: Resources.stringSchemaType, maxLength: BrowserLimits.maximumTypedTextLength },
-      submit: { type: Resources.booleanSchemaType }
+      submit: { type: Resources.booleanSchemaType },
+      tab: ToolSchemas.tab
     }, [Resources.referenceField, Resources.textField]),
     outputSchema: ToolSchemas.output,
     hints: ToolSchemas.acting,
@@ -93,7 +97,9 @@ export class ToolDescriptors {
     description: Resources.pressKeyDescription,
     inputSchema: ToolSchemas.objectSchema({
       key: { type: Resources.stringSchemaType, minLength: 1 },
-      modifiers: { type: Resources.arraySchemaType, items: { type: Resources.stringSchemaType, enum: [...Resources.keyModifiers] }, maxItems: Resources.keyModifiers.length }
+      modifiers: { type: Resources.arraySchemaType, items: { type: Resources.stringSchemaType, enum: [...Resources.keyModifiers] },
+        maxItems: Resources.keyModifiers.length },
+      tab: ToolSchemas.tab
     }, [Resources.keyField]),
     outputSchema: ToolSchemas.output,
     hints: ToolSchemas.acting,
@@ -110,11 +116,12 @@ export class ToolDescriptors {
     description: Resources.screenshotDescription,
     inputSchema: ToolSchemas.objectSchema({
       reference: ToolSchemas.reference,
-      fullPage: { type: Resources.booleanSchemaType }
+      fullPage: { type: Resources.booleanSchemaType },
+      tab: ToolSchemas.tab
     }, []),
     outputSchema: ToolSchemas.output,
     hints: ToolSchemas.reading,
-    risk: { default: ToolRisk.Low, maximum: ToolRisk.Low },
+    risk: ToolSchemas.readingRisk,
     isResumable: true,
     marksSending: false,
     deadline: ToolSchemas.stepDeadline
@@ -126,11 +133,12 @@ export class ToolDescriptors {
     description: Resources.consoleDescription,
     inputSchema: ToolSchemas.objectSchema({
       cursor: { type: Resources.integerSchemaType, minimum: 0 },
-      level: { type: Resources.stringSchemaType, enum: Object.values(Resources.consoleLevelNames) }
+      level: { type: Resources.stringSchemaType, enum: Object.values(Resources.consoleLevelNames) },
+      tab: ToolSchemas.tab
     }, []),
     outputSchema: ToolSchemas.output,
     hints: ToolSchemas.reading,
-    risk: { default: ToolRisk.Low, maximum: ToolRisk.Low },
+    risk: ToolSchemas.readingRisk,
     isResumable: true,
     marksSending: false,
     deadline: ToolSchemas.stepDeadline
@@ -144,14 +152,27 @@ export class ToolDescriptors {
       text: { type: Resources.stringSchemaType, minLength: 1, maxLength: BrowserLimits.maximumTypedTextLength },
       reference: ToolSchemas.reference,
       load: { type: Resources.booleanSchemaType, const: true },
-      timeoutMilliseconds: { type: Resources.integerSchemaType, minimum: 1, maximum: BrowserLimits.maximumWaitMilliseconds }
+      timeoutMilliseconds: { type: Resources.integerSchemaType, minimum: 1, maximum: BrowserLimits.maximumWaitMilliseconds },
+      tab: ToolSchemas.tab
     }, [Resources.timeoutMillisecondsField]),
     outputSchema: ToolSchemas.output,
+    hints: ToolSchemas.reading,
+    risk: ToolSchemas.readingRisk,
+    isResumable: true,
+    marksSending: false,
+    deadline: ToolSchemas.waitDeadline
+  };
+
+  public static readonly tabs: IToolDescriptor = {
+    name: BrowserToolNames.tabs,
+    title: Resources.tabsTitle,
+    description: Resources.tabsDescription,
+    inputSchema: ToolSchemas.objectSchema({}, []),
     hints: ToolSchemas.reading,
     risk: { default: ToolRisk.Low, maximum: ToolRisk.Low },
     isResumable: true,
     marksSending: false,
-    deadline: ToolSchemas.waitDeadline
+    deadline: ToolSchemas.stepDeadline
   };
 
   public static readonly all: readonly IToolDescriptor[] = [
@@ -162,6 +183,7 @@ export class ToolDescriptors {
     ToolDescriptors.pressKey,
     ToolDescriptors.screenshot,
     ToolDescriptors.console,
-    ToolDescriptors.waitFor
+    ToolDescriptors.waitFor,
+    ToolDescriptors.tabs
   ];
 }

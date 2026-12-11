@@ -634,6 +634,40 @@ describe("NavigateTool", () => {
     expect(bench.methods.at(-1)).toBe("Page.getNavigationHistory");
   });
 
+  function share(): void {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.keep("links", ["https://docs.example"]);
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+  }
+
+  it("in a tab the person shared, asks for the site it goes to before it asks to go, and reads the title where the move landed", async () => {
+    share();
+
+    const result: ToolResult = await bench.runAsync(tool, bench.call({ url: "https://docs.example/next", tab: "page-1" }));
+
+    expect(bench.permissions.requests.map(t => [t.action, t.subject, t.isAsking])).toEqual([
+      ["browser.useSignedInSite", "https://docs.example", true],
+      ["browser.navigateInSharedTab", "https://docs.example", true]
+    ]);
+    expect([bench.surface.navigations, result.structured]).toEqual([[{ viewId: "view-1", target: "https://docs.example/next" }],
+      { page: { url: "https://docs.example/next", title: "Next steps" } }]);
+  });
+
+  it("in a tab the person shared, reads a page still loading from the view's history once its site is allowed", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    share();
+    bench.surface.afterNavigation = (): void => bench.surface.answerWith("Page.getFrameTree", () => new Promise<JsonObject>(() => undefined));
+
+    const running: Promise<ToolResult> = bench.runAsync(tool,
+      bench.call({ url: "https://docs.example/next", tab: "page-1" }, new AbortController(), ToolBench.SESSION, 2_050));
+    await ToolBench.settleAsync();
+    await vi.advanceTimersByTimeAsync(50);
+    const result: ToolResult = await running;
+
+    expect([result.structured, bench.permissions.requests.map(t => t.action)]).toEqual([{ page: { url: "https://docs.example/guide", title: "Next steps" } },
+      ["browser.useSignedInSite", "browser.navigateInSharedTab"]]);
+  });
+
   it.each([
     new WithinDocumentCase("back to an entry the page pushed", { action: "back" }, "https://docs.example/start"),
     new WithinDocumentCase("to a fragment of the page", { url: "https://docs.example/guide#setup" }, "https://docs.example/guide#setup")

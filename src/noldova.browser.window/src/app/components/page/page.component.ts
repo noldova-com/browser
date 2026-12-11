@@ -10,7 +10,7 @@ import {
   Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input,
   signal, untracked, viewChild
 } from "@angular/core";
-import { PageAction, type PageActivity, PageActivityState } from "@noldova/browser.protocol";
+import { PageAction, type PageActivity, PageActivityState, type PageShare } from "@noldova/browser.protocol";
 import { type IWebViewHandle, type IWindowPartContext, LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
 import { Announcer, DialogService } from "@noldova/ui.components.angular";
 
@@ -90,6 +90,21 @@ export class PageComponent {
     this.version();
     const activity: PageActivity | undefined = this.pages.activities().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(activity) ? null : activity;
+  });
+  protected readonly share: Signal<PageShare | null> = computed(() => {
+    const tab = this.tab();
+    const share: PageShare | undefined = this.pages.shares().get(this.instance());
+    return Object.isNull(tab) || Object.isUndefined(share) ? null : share;
+  });
+  // The host the shared tab shows, while the person lets the agent use that site.
+  protected readonly sharedSite: Signal<string | null> = computed(() => {
+    const tab = this.tab();
+    const share: PageShare | null = this.share();
+    this.version();
+    if (Object.isNull(tab) || Object.isNull(share))
+      return null;
+    const url: URL | null = URL.parse(tab.controller.status.url);
+    return !Object.isNull(url) && share.sites.includes(url.origin) ? url.host : null;
   });
   protected readonly mark: Signal<PageActivity | null> = computed(() => {
     const tab = this.placedTab();
@@ -291,6 +306,10 @@ export class PageComponent {
 
   protected stopAgent(isTakingOver: boolean): void {
     this.pages.stop(this.instance(), isTakingOver);
+  }
+
+  protected stopSharing(): void {
+    this.pages.stopSharing(this.instance());
   }
 
   protected clearBrowsingData(tab: PaneTab): void {

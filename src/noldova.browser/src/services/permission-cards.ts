@@ -36,6 +36,16 @@ export class PermissionCards {
       : Resources.formatPressKeyTitle(chord, host);
   }
 
+  // The agent's name is the app's, cleaned as page text is, since a person may have typed it.
+  public static siteTitle(agentName: string, origin: string): string {
+    const name: string = PermissionCards.fromPage(agentName, Resources.maximumNameLength);
+    return Resources.formatUseSiteTitle(name === "" ? Resources.someTeammate : name, Resources.formatHost(origin));
+  }
+
+  public static signIns(): IPermissionDetail {
+    return PermissionCards.text(Resources.signInsLabel, Resources.signInsValue);
+  }
+
   // The page by its URL and its title, or its URL alone when it has no title or its title wasn't read.
   public static page(url: string, title: string | null): IPermissionDetail {
     return PermissionCards.text(Resources.pageLabel,

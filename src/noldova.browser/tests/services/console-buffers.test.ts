@@ -42,8 +42,8 @@ describe("ConsoleBuffers", () => {
 
     expect(buffers.read("view-2", 0)).toStrictEqual(new ConsoleRead([], 0, 0, false));
     expect(buffers.read("view-1", 0)).toStrictEqual(new ConsoleRead([
-      new ConsoleEntry(0, "Info", "console", "first", AT, "https://shop.test"),
-      new ConsoleEntry(1, "Error", "console", "second", AT, "https://shop.test")
+      new ConsoleEntry(0, "Info", "console", "first", AT, "https://shop.test", "browser:unknown"),
+      new ConsoleEntry(1, "Error", "console", "second", AT, "https://shop.test", "browser:unknown")
     ], 0, 2, false));
     expect(buffers.read("view-1", 1).entries.map(t => t.text)).toEqual(["second"]);
   });
@@ -57,8 +57,25 @@ describe("ConsoleBuffers", () => {
 
     expect(buffers.read("view-1", 0).entries).toStrictEqual([
       new ConsoleEntry(0, null, "navigated to", "https://pay.test/checkout", AT + 1_000, "https://pay.test"),
-      new ConsoleEntry(1, "Info", "console", "paid", AT, "https://pay.test")
+      new ConsoleEntry(1, "Info", "console", "paid", AT, "https://pay.test", "browser:unknown")
     ]);
+  });
+
+  it("names each entry's frame by the origin of the script context that wrote it, an opaque one as unknown, until the contexts are cleared", () => {
+    buffers.start("view-1", "https://shop.test");
+    surface.emitProtocolEvent("view-1", "Runtime.executionContextCreated", { context: { id: 1, origin: "https://shop.test" } });
+    surface.emitProtocolEvent("view-1", "Runtime.executionContextCreated", { context: { id: 2, origin: "https://ads.test" } });
+    surface.emitProtocolEvent("view-1", "Runtime.executionContextCreated", { context: { id: 3 } });
+    surface.emitProtocolEvent("view-1", "Runtime.executionContextCreated", { context: { id: 4, origin: "null" } });
+    surface.emitProtocolEvent("view-1", "Runtime.executionContextCreated", { context: { origin: "https://pay.test" } });
+    surface.emitProtocolEvent("view-1", "Runtime.executionContextCreated", {});
+    for (const id of [1, 2, 3, 4])
+      surface.emitProtocolEvent("view-1", "Runtime.consoleAPICalled", { type: "log", args: [], timestamp: AT, executionContextId: id });
+    surface.emitProtocolEvent("view-1", "Runtime.executionContextsCleared", {});
+    surface.emitProtocolEvent("view-1", "Runtime.consoleAPICalled", { type: "log", args: [], timestamp: AT, executionContextId: 1 });
+
+    expect(buffers.read("view-1", 0).entries.map(t => t.frameOrigin)).toEqual(["https://shop.test", "https://ads.test", "browser:unknown",
+      "browser:unknown", "browser:unknown"]);
   });
 
   it("cuts an entry to its limit and marks the cut", () => {

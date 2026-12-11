@@ -89,6 +89,16 @@ export class PageStops {
     this.takenOver.set(instance, sessions);
   }
 
+  // The person shares the page with the session again, which takes the page back from them only by a new take over.
+  public giveBack(instance: string, session: string): void {
+    const sessions: Set<string> | undefined = this.takenOver.get(instance);
+    if (Object.isUndefined(sessions))
+      return;
+    sessions.delete(session);
+    if (sessions.size === 0)
+      this.takenOver.delete(instance);
+  }
+
   // The page closed: its control ends, at once or when its running call ends.
   public close(instance: string): void {
     const control: PageActivity | undefined = this.controls.get(instance);

@@ -266,7 +266,7 @@ describe("the risk table", () => {
         for (const method of REFUSED_METHODS)
           expect(declaration).not.toMatchObject({ methods: expect.arrayContaining([expect.objectContaining({ name: method })]) });
         expect(BrowserTools.create(bench.kit).map(t => t.descriptor.name)).toEqual(["browser_navigate", "browser_snapshot", "browser_click", "browser_type",
-          "browser_press_key", "browser_screenshot", "browser_console", "browser_wait_for"]);
+          "browser_press_key", "browser_screenshot", "browser_console", "browser_wait_for", "browser_tabs"]);
       }
     }
   ];

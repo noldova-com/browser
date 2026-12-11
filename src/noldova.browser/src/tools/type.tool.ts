@@ -12,6 +12,7 @@ import { type IPermissionDetail, type IPermissionRequest, type IToolDescriptor, 
 
 import { FieldNotVisibleException } from "../exceptions/field-not-visible.exception.ts";
 import { NotSubmittedException } from "../exceptions/not-submitted.exception.ts";
+import { SecretInSharedTabException } from "../exceptions/secret-in-shared-tab.exception.ts";
 import type { IBrowserTool } from "../interfaces/i-browser-tool.ts";
 import type { ActionProgress } from "../models/action-progress.ts";
 import { BrowserLimits } from "../models/browser-limits.ts";
@@ -52,6 +53,8 @@ export class TypeTool implements IBrowserTool {
       const element: ElementReference = await this.kit.findReferencedNodeAsync(call.session, reference, page.viewId, frame.documentId, options);
       const facts: ElementFacts = await this.kit.readElementAsync(page.viewId, element.backendNodeId, options);
       const shown: ShownElement = await this.kit.readShownElementAsync(page.viewId, element.backendNodeId, facts, options);
+      if (page.isShared && RiskClassifier.isSecretField(facts.path))
+        throw new SecretInSharedTabException();
       const risk: ToolRisk = RiskClassifier.classifyTyping(facts.path, isSubmitting, facts.form);
       const details: IPermissionDetail[] = [PermissionCards.page(frame.url, facts.page.title), ...PermissionCards.element(facts, shown),
         PermissionCards.typed(text, risk === ToolRisk.High)];
@@ -86,7 +89,7 @@ export class TypeTool implements IBrowserTool {
         await this.kit.calls.pressAsync(page.viewId, Resources.dispatchKeyEventMethod, deleting.down, deleting.up, ViewCalls.holding(options));
       // Typing doesn't navigate by itself, so a document changed by now went before or under the text, which ends the call as uncertain.
       await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, options);
-      return this.kit.doneAsync(page.viewId, frame.frameId, Resources.typed, shown, options, async () => {
+      return this.kit.doneAsync(call, page, frame.frameId, Resources.typed, shown, options, async () => {
         if (!isSubmitting)
           return;
         await this.kit.confirmRiskAsync(page.viewId, element.backendNodeId, facts, risk, classify, options, () => new NotSubmittedException());

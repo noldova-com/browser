@@ -329,7 +329,7 @@ export class Resources {
   public static readonly installedTypedUrl: string = "https://docs.example.com/pricing";
   public static readonly installedTypedOrigin: string = "https://docs.example.com";
   public static readonly installedTools: readonly string[] = ["browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key",
-    "browser_screenshot", "browser_console", "browser_wait_for"];
+    "browser_screenshot", "browser_console", "browser_wait_for", "browser_tabs"];
   public static readonly installedKeptOrigins: string = "SELECT origin FROM allowed_origins WHERE profile_key = ?";
   public static readonly installedConnection: number = 1;
   public static readonly installedWindow: number = 1;

@@ -155,15 +155,18 @@ describe("BrowserWindowPart", () => {
       .toBe("\"http://0.0.0.0:3000\", \"http://[::]:3000\", \"http://[fe80::1]:3000\", \"http://169.254.1.1\", \"http://server.local:5000\", \"https://example.com\", \"http://*.localhost:3000\", \"http://127.0.0.1..:4173\", \"http://localhost..:4173\" aren't sites' addresses on this computer or network. Enter addresses with http:// or https://, as localhost or an IP address, and no path, separated by commas, such as http://localhost:4173; for a server on 0.0.0.0, enter http://127.0.0.1:<port>.");
   });
 
-  it("registers browser.openPage, which opens a page on the workspace it names, at the address it gives", async () => {
+  it("registers browser.openPage, which opens a page on the workspace it names, at the address it gives, and answers the page's instance", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([2, "browser.openPage", "Open a page"]);
-    expect(await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" })).toBeNull();
-    expect(await command.runAsync({ profileKey: "workspace-2" })).toBeNull();
-    expect(await command.runAsync({ profileKey: "workspace-1", instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" })).toBeNull();
+    expect([context.commands.length, command.name, command.title]).toEqual([4, "browser.openPage", "Open a page"]);
+    const answers: JsonValue[] = [
+      await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
+      await command.runAsync({ profileKey: "workspace-2" }),
+      await command.runAsync({ profileKey: "workspace-1", instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" })
+    ];
+    expect(answers).toEqual(context.opened.map(t => t.instance));
     expect(context.opened.map(t => t.title)).toEqual(["https://docs.example.com/", "New tab", "New tab"]);
     expect(present(context.opened[2], "third page").instance).toBe("3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d");
   });
@@ -174,8 +177,8 @@ describe("BrowserWindowPart", () => {
     const pages: Pages = Pages.of(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect(await command.runAsync({})).toBeNull();
-    expect(await command.runAsync({ url: "https://docs.example.com/" })).toBeNull();
+    expect(await command.runAsync({})).toBe(present(context.opened[0], "empty page").instance);
+    expect(await command.runAsync({ url: "https://docs.example.com/" })).toBe(present(context.opened[1], "docs page").instance);
     const empty: PaneTab = present(await pages.showAsync(present(context.opened[0], "empty page").instance), "empty page's tab");
     present(await pages.showAsync(present(context.opened[1], "docs page").instance), "docs page's tab");
 
@@ -238,6 +241,49 @@ describe("BrowserWindowPart", () => {
     pages.release(tab);
 
     expect([beforeShown, whileShown, isEnabled()]).toEqual([false, true, false]);
+  });
+
+  it("registers browser.shareTab, which shares a shown page of the person's workspace with its row's session, checked while shared with it", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+    const pages: Pages = Pages.of(context);
+    const own: string = pages.open("links", "https://mail.test/");
+    const app: string = pages.open("workspace-1", "https://docs.test/");
+    await pages.showAsync(own);
+    await pages.showAsync(app);
+    const command: CommandContribution = commandAt(context, 2);
+    const row: JsonObject = { tabGroup: "1", document: "browser.page", instance: own, session: "session-1", agentName: "Scout" };
+
+    expect([command.name, command.title, command.icon]).toEqual(["browser.shareTab", "Let a teammate use this tab", "group"]);
+    expect([command.isApplicable(row), command.isApplicable({ ...row, session: "" }), command.isEnabled(row), command.isEnabled({ ...row, instance: app }),
+      command.isEnabled({ ...row, session: "" })]).toEqual([true, false, true, false, false]);
+    expect(await command.runAsync(row)).toBeNull();
+    expect(await command.runAsync({ ...row, session: "" })).toBeNull();
+    const checkedBefore: boolean | undefined = command.isChecked?.(row);
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance: own, session: "session-1", agentName: "Scout", sites: [] }] });
+
+    expect([checkedBefore, command.isChecked?.(row), command.isChecked?.({ ...row, session: "session-2" }), command.isChecked?.({ ...row, session: "" })])
+      .toEqual([false, true, false, false]);
+    expect(context.requests.filter(t => t.method === BrowserMethods.sharePage).map(t => t.parameters))
+      .toEqual([{ instance: own, session: "session-1", agentName: "Scout" }]);
+  });
+
+  it("registers browser.stopSharingTab, which applies to a shared tab's row only and stops sharing it", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const command: CommandContribution = commandAt(context, 3);
+    const row: JsonObject = { tabGroup: "1", document: "browser.page", instance };
+
+    const before: boolean = command.isApplicable(row);
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
+
+    expect([command.name, command.title, command.icon, command.isChecked])
+      .toEqual(["browser.stopSharingTab", "Stop sharing this tab", "stop_screen_share", null]);
+    expect([before, command.isApplicable(row), command.isApplicable({ ...row, document: "notes.note" }), command.isEnabled(row)])
+      .toEqual([false, true, false, true]);
+    expect([await command.runAsync(row), await command.runAsync({ instance: "page" })]).toEqual([null, null]);
+    expect(context.requests.filter(t => t.method === BrowserMethods.stopSharing).map(t => t.parameters)).toEqual([{ instance }]);
   });
 
   it("registers as the in-app browser, which places a link as the settings say and opens one in a new tab on the links workspace", async () => {

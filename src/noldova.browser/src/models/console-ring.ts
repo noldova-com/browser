@@ -33,8 +33,8 @@ export class ConsoleRing {
     this.origin = origin;
   }
 
-  public add(level: ConsoleLevel | null, source: string, text: string, time: number): void {
-    const entry: ConsoleEntry = new ConsoleEntry(this.next, level, source, text, time, this.origin);
+  public add(level: ConsoleLevel | null, source: string, text: string, time: number, frameOrigin: string | null = null): void {
+    const entry: ConsoleEntry = new ConsoleEntry(this.next, level, source, text, time, this.origin, frameOrigin);
     this.next += 1;
     this.entries.push(entry);
     this.bytes += ConsoleRing.sizeOf(entry);

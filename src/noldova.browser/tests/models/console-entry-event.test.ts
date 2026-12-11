@@ -30,4 +30,15 @@ describe("ConsoleEntryEvent", () => {
     expect([entry?.level, entry?.source, entry?.text.endsWith(" [cut]"), entry?.time, entry?.origin]).toEqual(["Error", "exception", true, 1_700_000_000_000,
       "https://shop.test"]);
   });
+
+  it("names the frame that wrote it by its context's origin, a context it doesn't know as unknown, and none for the engine's own entry", () => {
+    const ring: ConsoleRing = new ConsoleRing("https://shop.test");
+    const contexts: ReadonlyMap<number, string> = new Map<number, string>([[7, "https://ads.test"]]);
+
+    new ConsoleEntryEvent("Info", "console", "ad", 1, 7).addTo(ring, contexts);
+    new ConsoleEntryEvent("Info", "console", "lost", 1, 8).addTo(ring, contexts);
+    new ConsoleEntryEvent("Info", "network", "failed", 1).addTo(ring, contexts);
+
+    expect(ring.read(0).entries.map(t => t.frameOrigin)).toEqual(["https://ads.test", "browser:unknown", null]);
+  });
 });

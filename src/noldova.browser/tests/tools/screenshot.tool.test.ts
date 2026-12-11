@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ArgumentNotFlagException } from "../../src/exceptions/argument-not-flag.exception.ts";
 import { ArgumentNotTextException } from "../../src/exceptions/argument-not-text.exception.ts";
+import { FrameNotSharedException } from "../../src/exceptions/frame-not-shared.exception.ts";
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
 import { PageAnswerTimedOutException } from "../../src/exceptions/page-answer-timed-out.exception.ts";
 import { PageCrashedException } from "../../src/exceptions/page-crashed.exception.ts";
@@ -24,6 +25,7 @@ import { ScreenshotNotVisibleException } from "../../src/exceptions/screenshot-n
 import { ScreenshotTargetException } from "../../src/exceptions/screenshot-target.exception.ts";
 import { UnknownReferenceException } from "../../src/exceptions/unknown-reference.exception.ts";
 import { SnapshotReference } from "../../src/models/snapshot-reference.ts";
+import type { TabShare } from "../../src/models/tab-share.ts";
 import { ScreenshotTool } from "../../src/tools/screenshot.tool.ts";
 import type { JsonObject, JsonValue } from "../../src/types/json-value.ts";
 import { CallFailures } from "../fixtures/call-failures.fixture.ts";
@@ -94,6 +96,35 @@ describe("ScreenshotTool", () => {
     expect([captures()[0], emulation(), result.content.length]).toEqual([DRAW_CHECK, [], 3]);
     expect(result.structured).toEqual({ page: { url: "https://shop.test/cart", title: "Cart" } });
     expect(capture()).toEqual({ format: "png", clip: { x: 0, y: 300, width: 800, height: 600, scale: 1 }, captureBeyondViewport: false });
+  });
+
+  function shareWithFrame(origin: string): void {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://shop.test/cart", title: "Cart" }] });
+    bench.surface.answer("Page.getFrameTree", { frameTree: {
+      frame: { id: "F1", loaderId: "L1", url: "https://shop.test/cart", securityOrigin: "https://shop.test" },
+      childFrames: [{ frame: { id: "F2", loaderId: "L2", url: `${origin}/`, securityOrigin: origin } }]
+    } });
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+  }
+
+  it("in a tab the person shared, takes no image of a page that holds a frame from a site the person hasn't allowed there, naming it", async () => {
+    shareWithFrame("https://mail.test");
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ tab: "page-1" })), FrameNotSharedException,
+      { reason: "Unavailable", moduleCode: "browser.frameNotShared" });
+    expect(bench.methods).not.toContain("Page.captureScreenshot");
+  });
+
+  it("in a tab the person shared, captures a page whose every frame is from a site the person allowed there", async () => {
+    shareWithFrame("https://pay.test");
+    const share: TabShare | null = bench.shares.find("page-1");
+    if (share !== null)
+      bench.shares.allow(share, "https://pay.test");
+
+    const result: ToolResult = await bench.runAsync(tool, bench.call({ tab: "page-1" }));
+
+    expect(result.content.map(t => t.kind)).toContain(ToolContentKind.Image);
   });
 
   it("fails as stale and keeps no image when the page goes to another document during the capture, so no image carries the first page's origin", async () => {

@@ -14,13 +14,21 @@ import { FrameTreeReader } from "../../src/services/frame-tree.reader.ts";
 import type { JsonObject } from "../../src/types/json-value.ts";
 
 describe("FrameTreeReader", () => {
-  it("reads the top frame's URL, origin and loader id, and none of its child frames", () => {
+  it("reads the top frame's URL, origin and loader id, and the origins of the frames inside it at every depth, a sandboxed one's by its URL", () => {
     const reply: JsonObject = { frameTree: {
       frame: { id: "F1", loaderId: "L1", url: "https://docs.example/guide", securityOrigin: "https://docs.example", mimeType: "text/html" },
-      childFrames: [{ frame: { id: "F2", loaderId: "L2", url: "https://ads.example/", securityOrigin: "https://ads.example" } }]
+      childFrames: [
+        { frame: { id: "F2", loaderId: "L2", url: "https://ads.example/", securityOrigin: "https://ads.example" },
+          childFrames: [{ frame: { id: "F3", loaderId: "L3", url: "about:blank", securityOrigin: "://" } }] },
+        { frame: { id: "F4", loaderId: "L4", url: "https://ads.example/2" } },
+        { frame: { id: "F5", loaderId: "L5", url: "https://mail.example/inbox", securityOrigin: "null" } },
+        { frame: { id: "F6", loaderId: "L6", securityOrigin: "https://maps.example" } },
+        "F7"
+      ]
     } };
 
-    expect(FrameTreeReader.read(reply)).toStrictEqual(new FrameFacts("https://docs.example/guide", "https://docs.example", "L1", "F1", null));
+    expect(FrameTreeReader.read(reply)).toStrictEqual(new FrameFacts("https://docs.example/guide", "https://docs.example", "L1", "F1", null,
+      ["https://ads.example", "browser:opaque", "https://mail.example"]));
   });
 
   it("reads the address a failed load couldn't reach, beside the error page's own", () => {

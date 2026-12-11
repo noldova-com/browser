@@ -79,6 +79,7 @@ export class Resources {
   public static readonly toolsOffCode: string = "browser.toolsOff";
   public static readonly agentToolsSetting: string = "browser.agentTools";
   public static readonly opaquePageOrigin: string = "browser:opaque";
+  public static readonly unknownFrameOrigin: string = "browser:unknown";
   public static readonly malformedReplyCode: string = "browser.malformedReply";
   public static readonly noHistoryCode: string = "browser.noHistory";
   public static readonly pageCrashedCode: string = "browser.pageCrashed";
@@ -90,6 +91,18 @@ export class Resources {
   public static readonly shortcutRefusedCode: string = "browser.shortcutRefused";
   public static readonly viewsUnavailableCode: string = "browser.viewsUnavailable";
   public static readonly unboundCode: string = "browser.unbound";
+  public static readonly notSharedCode: string = "browser.notShared";
+  public static readonly notShared: string = "That tab isn't shared with this session, or the person stopped sharing it; list the pages this session can use with browser_tabs.";
+  public static readonly siteNotSharedCode: string = "browser.siteNotShared";
+  public static readonly frameNotSharedCode: string = "browser.frameNotShared";
+  public static readonly secretInSharedTabCode: string = "browser.secretInSharedTab";
+  public static readonly secretInSharedTab: string = "A tab the person shared never takes text into a password, one-time code or card field, so nothing was typed; ask the person to fill it in.";
+  public static readonly useSignedInSiteAction: string = "browser.useSignedInSite";
+  public static readonly sharedTabActionSuffix: string = "InSharedTab";
+  public static readonly alwaysAllowSiteLabel: string = "Always allow this site in this chat";
+  public static readonly signInsLabel: string = "Uses";
+  public static readonly signInsValue: string = "Your sign-ins on this site: Allow once covers this share; Always allow covers every teammate in this chat until you revoke it";
+  public static readonly someTeammate: string = "a teammate";
   public static readonly pageBinding: string = "page";
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
@@ -180,6 +193,9 @@ export class Resources {
   public static readonly shownCut: string = "\u2026";
   public static readonly waitForTitle: string = "Wait for the page";
   public static readonly waitForDescription: string = Resources.formatWaitForDescription(BrowserLimits.maximumWaitMilliseconds);
+  public static readonly tabsTitle: string = "List the pages";
+  public static readonly tabsDescription: string = "Lists the pages this session can use: its own page and each tab the person shared with it, with the id to pass as tab, its address and title, and whether the person let the session use that site with their sign-ins. The other tools act on the session's own page unless given a tab.";
+  public static readonly noPages: string = "This session has no page: the app bound none and the person shared no tab with it.";
   public static readonly referencePrefix: string = "e";
   public static readonly missingNodePrefix: string = "No node";
   public static readonly noNodeAtPoint: string = "No node found at given location";
@@ -199,6 +215,9 @@ export class Resources {
   public static readonly typedRedirectAfterAgent: string = "The typed address's redirect came after an agent acted on its page, so its page doesn't follow it.";
   public static readonly requestNotFromWindow: string = "Only the app's main process, for one of its windows, sends the window part's requests.";
   public static readonly pageInstance: string = "The page request needs the document's instance, a lowercase UUID.";
+  public static readonly shareRequestInvalid: string = "The share needs the session's id, 1 to 256 characters, and the agent's name, at most 80 characters.";
+  public static readonly tabNotPersons: string = "Only a page open in the person's own workspace can be shared.";
+  public static readonly maximumSessionLength: number = 256;
   public static readonly pageUrl: string = "The page record's address must be at most 32,768 characters.";
   public static readonly stringSchemaType: string = "string";
   public static readonly booleanSchemaType: string = "boolean";
@@ -218,6 +237,7 @@ export class Resources {
   public static readonly actionField: string = "action";
   public static readonly textField: string = "text";
   public static readonly referenceField: string = "reference";
+  public static readonly tabField: string = "tab";
   public static readonly loadField: string = "load";
   public static readonly keyField: string = "key";
   public static readonly modifiersField: string = "modifiers";
@@ -651,6 +671,51 @@ export class Resources {
 
   public static formatLeaveTitle(host: string): string {
     return `Open ${host}`;
+  }
+
+  public static formatSiteNotShared(host: string): string {
+    return `The person didn't let this session use ${host} with their sign-ins in this tab, so nothing was done.`;
+  }
+
+  public static formatUseSiteTitle(agentName: string, host: string): string {
+    return `Let ${agentName} use ${host} with your sign-ins?`;
+  }
+
+  public static formatOwnPage(instance: string, url: string, title: string): string {
+    return `- tab ${instance}: this session's own page, ${url}, titled "${title}"`;
+  }
+
+  public static formatSharedPage(instance: string, url: string, title: string): string {
+    return `- tab ${instance}: the person's tab, shared with this session, ${url}, titled "${title}"; the person allowed this site`;
+  }
+
+  // A site the person hasn't allowed in the tab shows only its host, since its address and title may hold what the person's sign-ins show.
+  public static formatUnallowedSharedPage(instance: string, origin: string): string {
+    return `- tab ${instance}: the person's tab, shared with this session, on ${Resources.formatHost(origin)}; this site asks the person first`;
+  }
+
+  public static formatFrameNotShared(hosts: readonly string[]): string {
+    return `The page holds frames from sites the person hasn't allowed in this tab, ${Resources.formatList(hosts)}, which a screenshot would show, so none was `
+      + "taken; read the page with browser_snapshot.";
+  }
+
+  // "a", "a and b", or "a, b and c".
+  public static formatList(items: readonly string[]): string {
+    return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+  }
+
+  public static formatConsoleLeftOut(count: number): string {
+    return `${count} ${count === 1 ? "entry" : "entries"} from sites the person hasn't allowed in this tab, or from frames of them, ${
+      count === 1 ? "was" : "were"} left out.`;
+  }
+
+  public static formatFramesNotShared(origins: readonly string[]): string {
+    return `Frames from sites the person hasn't allowed in this tab show only as their Iframe lines, and nothing they hold is read: ${
+      origins.map(t => Resources.formatHost(t)).join(", ")}`;
+  }
+
+  public static formatUnallowedSite(origin: string): string {
+    return `Site: ${Resources.formatHost(origin)}, which the person hasn't allowed in this tab, so its address and title aren't shown`;
   }
 
   public static formatHost(origin: string): string {

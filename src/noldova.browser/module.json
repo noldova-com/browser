@@ -7,15 +7,15 @@
   "dependencies": {},
   "noldovaDesktop": ">=0.0.43 <0.1.0",
   "contributes": {
-    "commands": ["browser.openPage", "browser.newPage"],
+    "commands": ["browser.openPage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"],
     "documents": ["browser.page"],
-    "events": ["browser.pageActivity"],
+    "events": ["browser.pageActivity", "browser.pageShares"],
     "statusBarItems": ["browser.agentPages"],
     "settings": ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites", "browser.agentTools", "browser.localSites", "browser.popupSites"],
-    "methods": ["browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage"],
-    "menus": ["browser.pageTabRow"],
+    "methods": ["browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares"],
+    "menus": ["browser.pageTabRow", "browser.pageShare"],
     "tools": [
-      "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key", "browser_screenshot", "browser_console", "browser_wait_for"
+      "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key", "browser_screenshot", "browser_console", "browser_wait_for", "browser_tabs"
     ]
   }
 }

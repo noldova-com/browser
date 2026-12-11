@@ -339,7 +339,8 @@ The window part is Noldova Desktop's in-app browser: a web link the person opens
 
 ## 7. Agent tools
 
-The runtime part registers eight tools by default, which `module.json` declares under `contributes.tools`: `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console` and `browser_wait_for`.
+The runtime part registers nine tools by default, which `module.json` declares under `contributes.tools`: `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console`, `browser_wait_for` and `browser_tabs`.
+Each tool but `browser_tabs` takes an optional `tab`, the id of a tab the person shared with the session, which `browser_tabs` lists with the session's own page; without it a call acts on the page the app bound to the session, as [SECURITY-MODEL.md](SECURITY-MODEL.md#shared-tabs) says.
 
 ### Registration
 
@@ -410,7 +411,7 @@ The runtime part registers eight tools by default, which `module.json` declares 
 ### Tools
 
 Every call of a tool that may change the page raises one permission request; a low-risk request asks nobody, and the app's policy decides.
-The read-only tools whose maximum risk is Low, `browser_snapshot`, `browser_screenshot`, `browser_console` and `browser_wait_for`, raise none, since Noldova Desktop's permission checker refuses any request from such a tool.
+`browser_tabs`, whose maximum risk is Low, raises none, since Noldova Desktop's permission checker refuses any request from such a tool; the read-only tools `browser_snapshot`, `browser_screenshot`, `browser_console` and `browser_wait_for` raise none on the session's own page, and in a shared tab only the medium-risk request for its site.
 Each tool's risk level, and whether its request asks the person, are in [SECURITY-MODEL.md](SECURITY-MODEL.md#risk-and-permission).
 
 | Tool | Inputs | Output | Calls on the view | Non-resumable |
@@ -423,6 +424,7 @@ Each tool's risk level, and whether its request asks the person, are in [SECURIT
 | `browser_screenshot` | Optionally a reference, or the full page | The image's size, then the image, bounded as section 8 says | `Page.getFrameTree`, `Runtime.callFunctionOn`, `DOM.describeNode` by its object and `Runtime.releaseObject` with the [page snapshot](SECURITY-MODEL.md#page-snapshot) to find the referenced element, `DOM.getContentQuads` for an element, `Page.getLayoutMetrics`, `Page.captureScreenshot`, `Emulation.setDeviceMetricsOverride` and `Emulation.clearDeviceMetricsOverride` for a [hidden page](#a-capture-of-a-hidden-page), and `Accessibility.getFullAXTree` at depth 1 for the title | No |
 | `browser_console` | Optionally a cursor and a level | The count and the next cursor, then the entries with their time, level, source and text, bounded | `Page.getFrameTree`, `Accessibility.getFullAXTree` at depth 1 for the title, and on the pane's first read, unless page changes started its Runtime tracker first, `Page.enable`, `Runtime.disable`, `Runtime.enable`, `Log.enable` and `Runtime.discardConsoleEntries`; the events `Runtime.consoleAPICalled`, `Runtime.exceptionThrown`, `Log.entryAdded` and `Page.frameNavigated` | No |
 | `browser_wait_for` | A text, a reference or the page's next load, and a time limit of at most 30 seconds | Done, or at the time limit a result that says the wait wasn't met and how long it waited, which the call's deadline can make shorter than the limit; never the `TimedOut` failure | `Page.getFrameTree`, `Runtime.callFunctionOn`, `DOM.describeNode` by its object and `Runtime.releaseObject` with the [page snapshot](SECURITY-MODEL.md#page-snapshot) to find the referenced element, `Accessibility.getFullAXTree` for a text, and for a tree too large for one reply `Page.createIsolatedWorld` and `Runtime.callFunctionOn` with the pinned text check, or `DOM.getContentQuads` for an element, at once and again only after the page reports a change, once each 100 ms at most, with the calls that [hear the page's changes](SECURITY-MODEL.md#page-changes), which start again in a frame's new document after it navigates, and once more at the limit; `Page.enable` and the event `Page.loadEventFired` for the next load, and at the end `Page.getFrameTree` and `Accessibility.getFullAXTree` at depth 1 for where the page is | No |
+| `browser_tabs` | None | Each page the session can use: its own page, while the app bound one that is open, and each tab the person shared with it, by its id, address and title, as the page's untrusted content, and whether the person allowed the shared tab's site | `Page.getNavigationHistory` for each page | No |
 
 Every tool declares one output schema, so each result it returns also carries structured fields, which the app reads to show the call's step, such as the steps an app shows:
 
@@ -577,6 +579,10 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.unknownReference` | `Refused` | An element reference no snapshot of the session gave, such as one from another session, before any request; take a snapshot and use a reference from it |
 | `browser.staleCursor` | `Refused` | A console cursor later than any the session was given, such as another session's |
 | `browser.noHistory` | `Refused` | Back or forward with no entry to go to |
+| `browser.notShared` | `Unavailable` | The `tab` isn't shared with the session, or the person stopped sharing it, so nothing was done; list the session's pages with `browser_tabs` |
+| `browser.siteNotShared` | `Unavailable` | A read's shared tab went to a site the person didn't let the session use while the call ran, so it gave nothing back |
+| `browser.frameNotShared` | `Unavailable` | A screenshot's shared tab holds a frame from another site the person didn't let the session use there, which the image would show, so none was taken |
+| `browser.secretInSharedTab` | `Refused` | Typing or a key into a secret field of a shared tab, which never takes one, so nothing was typed; the person fills it in |
 | `browser.riskRose` | `Stale` | The page made the element secret, or gave its form a secret field, after the action was allowed, so it wasn't done; the tool fails as `Stale`, and past the point of no return the call's result is `OutcomeUncertain` with this code in its message |
 | `browser.landedElsewhere` | `Stale` | The page moved between the check after the grant and the navigation, so the navigation left or reached a page its request didn't name; past the point of no return, the call's result is `OutcomeUncertain` with this code in its message |
 | `browser.notSubmitted` | `Stale` | The text was typed, but the page then gave its form a secret field, so the Enter wasn't sent; the tool fails as `Stale`, and since the text was sent the call's result is `OutcomeUncertain` with this code in its message |

@@ -81,6 +81,9 @@ export class SnapshotTool implements IBrowserTool {
         content.push(ToolContent.fromText(Resources.formatClosedUnread(snapshot.unread), null));
       if (snapshot.unsearched.length > 0)
         content.push(ToolContent.fromText(Resources.formatClosedUnsearched(snapshot.unsearched), frame.origin));
+      const frames: readonly string[] = this.kit.unallowedFrameOrigins(call, page, frame);
+      if (frames.length > 0)
+        content.push(ToolContent.fromText(Resources.formatFramesNotShared(frames), frame.origin));
       return ToolResults.page(frame.origin, content, new ShownPage(frame.url, snapshot.title));
     });
   }

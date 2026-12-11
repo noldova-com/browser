@@ -27,6 +27,12 @@ export class Resources {
   public static readonly openPageCommand: string = "browser.openPage";
   public static readonly newPageCommand: string = "browser.newPage";
   public static readonly pageTabRowPlace: string = "browser.pageTabRow";
+  public static readonly shareTabCommand: string = "browser.shareTab";
+  public static readonly shareTabTitle: string = "Let a teammate use this tab";
+  public static readonly stopSharingTabCommand: string = "browser.stopSharingTab";
+  public static readonly stopSharingTabTitle: string = "Stop sharing this tab";
+  public static readonly stopSharingGlyph: IconName = "stop_screen_share";
+  public static readonly sharedGlyph: IconName = "group";
   public static readonly agentPagesItem: string = "browser.agentPages";
   public static readonly agentPagesSeparator: string = ", ";
   public static readonly openPageTitle: string = "Open a page";
@@ -42,6 +48,8 @@ export class Resources {
   public static readonly linkProfile: string = "links";
   public static readonly openPageArguments: string = "browser.openPage needs { profileKey?, url?, instance? }: a profile key of lowercase letters, digits and hyphens other than links, or none for the person's own browsing, the address as text, and the instance as a lowercase UUID, with a profile key.";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+  public static readonly maximumSessionLength: number = 256;
+  public static readonly maximumAgentNameLength: number = 80;
   public static readonly instancePattern: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
   public static readonly typedAddressAnswer: string = "The runtime part's answer to a typed address isn't one.";
   public static readonly pageRecordAnswer: string = "The runtime part's page record isn't one.";
@@ -49,6 +57,7 @@ export class Resources {
   public static readonly heldPagesAnswer: string = "The runtime part's answer to the window's open pages isn't one.";
   public static readonly appNameAnswer: string = "The runtime part's app name isn't one.";
   public static readonly pageActivitiesAnswer: string = "The runtime part's answer to the pages' activities isn't one.";
+  public static readonly pageShares: string = "The runtime part's shared tabs aren't in the expected form.";
   public static readonly pageActivityEvent: string = "The runtime part's activity event isn't one.";
   public static readonly answerRootPath: string = "$";
   public static readonly paneUnavailable: string = "The pane has no embedded view, or the host closed it.";
@@ -78,8 +87,11 @@ export class Resources {
   public static readonly agentActing: string = "is using this page";
   public static readonly agentAsking: string = "is waiting for your answer";
   public static readonly unnamedAgent: string = "A teammate";
+  public static readonly unnamedSharer: string = "a teammate";
   public static readonly takeOver: string = "Take over";
   public static readonly stopAgent: string = "Stop teammate";
+  public static readonly stopSharing: string = "Stop sharing";
+  public static readonly sharedWith: string = "Shared with";
   public static readonly markAsking: string = "waiting for your answer";
   public static readonly markActions: Readonly<Record<PageAction, string>> = {
     [PageAction.Navigating]: "navigating", [PageAction.Reading]: "reading", [PageAction.Clicking]: "clicking", [PageAction.Typing]: "typing",
@@ -483,6 +495,35 @@ export class Resources {
 
   public static formatNotLetGo(error: unknown): string {
     return `A page the window claimed wasn't let go, so another window may not open it until this window closes: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatSharedMarker(agentName: string): string {
+    return `Shared with ${Resources.formatSharedName(agentName)}`;
+  }
+
+  // The agent a tab is shared with, mid-sentence.
+  public static formatSharedName(agentName: string): string {
+    return String.isNullOrEmpty(agentName.trim()) ? Resources.unnamedSharer : agentName;
+  }
+
+  public static formatSharedMessage(name: string, host: string | null): string {
+    return Object.isNull(host) ? `Shared with ${name}` : `Shared with ${name} · ${host}`;
+  }
+
+  public static formatSharesNotRead(error: unknown): string {
+    return `The shared tabs weren't read, so their rows may be missing until the next change: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatShareNotRead(error: unknown): string {
+    return `A change to the shared tabs wasn't read, so their rows may be out of date: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatNotShared(error: unknown): string {
+    return `The tab wasn't shared: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatSharingNotStopped(error: unknown): string {
+    return `The tab's sharing may not have stopped: ${Resources.kindOf(error)}.`;
   }
 
   public static formatNotKept(error: unknown): string {

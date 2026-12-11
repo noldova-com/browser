@@ -11,11 +11,11 @@ It is licensed under the [MIT License](https://github.com/noldova-com/browser/bl
 
 ## Contributions
 
-- **Tools:** `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console` and `browser_wait_for`, each judged for risk and asked of the person through Noldova Desktop's permission requests.
-- **Methods:** the fourteen `browser.*` methods in `module.json`, which the window part calls for typed addresses, its pages, browsing data and the app's name.
-- **Event:** `browser.pageActivity`, what an agent is doing on a page.
+- **Tools:** `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console`, `browser_wait_for` and `browser_tabs`, each judged for risk and asked of the person through Noldova Desktop's permission requests.
+- **Methods:** the seventeen `browser.*` methods in `module.json`, which the window part calls for typed addresses, its pages, shared tabs, browsing data and the app's name.
+- **Events:** `browser.pageActivity`, what an agent is doing on a page, and `browser.pageShares`, which of the person's tabs are shared with which agent session.
 - **Settings:** `browser.linkClick`, `browser.linkMiddleClick` and `browser.systemSites` on the Browser page's Links group, `browser.agentTools` on its Agents group and `browser.localSites` on its Sites group, as `settings.json` declares them.
-- **Window:** the `browser.page` document, the `browser.openPage` and `browser.newPage` commands, the page's tab row place `browser.pageTabRow`, which `menus.json` declares with `browser.newPage` in it, and the `browser.agentPages` status-bar item, which says how many pages each agent has open in the window.
+- **Window:** the `browser.page` document, the `browser.openPage`, `browser.newPage`, `browser.shareTab` and `browser.stopSharingTab` commands, the page's tab row place `browser.pageTabRow`, which `menus.json` declares with `browser.newPage` and the submenu `browser.pageShare` in it, where the app adds a row for each of its sessions, and the `browser.agentPages` status-bar item, which says how many pages each agent has open in the window.
 - **Web views:** in `webViews.json`, the pane's keys, the debugging calls and events the tools send and take, with the bounds on their parameters, and its views' new windows.
 
 ## Data

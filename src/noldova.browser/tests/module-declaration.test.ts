@@ -28,17 +28,18 @@ describe("module.json", () => {
 
   it("declares the tools the runtime part registers, in the protocol's order", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { tools: ["browser_navigate", "browser_snapshot", "browser_click", "browser_type",
-      "browser_press_key", "browser_screenshot", "browser_console", "browser_wait_for"] } });
+      "browser_press_key", "browser_screenshot", "browser_console", "browser_wait_for", "browser_tabs"] } });
   });
 
   it("declares the methods the runtime part registers, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { methods: ["browser.allowTypedAddress", "browser.passTypedRedirect",
       "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName",
-      "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage"] } });
+      "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage",
+      "browser.stopSharing", "browser.readShares"] } });
   });
 
-  it("declares the page activity event the runtime part publishes, and no other", async () => {
-    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity"] } });
+  it("declares the page activity and shared tabs events the runtime part publishes, and no other", async () => {
+    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares"] } });
   });
 });
 
@@ -62,14 +63,20 @@ describe("settings.json", () => {
 
 describe("module.json's window contributions", () => {
   it("declares the page document and the commands that open one, which the window part registers", async () => {
-    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { documents: ["browser.page"], commands: ["browser.openPage", "browser.newPage"] } });
+    expect(await readDeclarationAsync("../module.json")).toMatchObject({
+      contributes: { documents: ["browser.page"], commands: ["browser.openPage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"] }
+    });
   });
 
-  it("declares the page document's tab row place, a plain one that shows only the new page command, and no other place", async () => {
-    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { menus: ["browser.pageTabRow"] } });
+  it("declares the page document's tab row place, with the new page command and the share submenu, where only Stop sharing is the module's own", async () => {
+    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { menus: ["browser.pageTabRow", "browser.pageShare"] } });
     expect(await readDeclarationAsync("../menus.json")).toEqual({
-      places: [{ name: "browser.pageTabRow", title: "Page tab row" }],
-      groups: [{ name: "browser.pageTabRowNew", place: "browser.pageTabRow", items: [{ command: "browser.newPage" }] }]
+      places: [{ name: "browser.pageTabRow", title: "Page tab row" }, { name: "browser.pageShare", title: "Let a teammate use this tab", icon: "group_add" }],
+      groups: [
+        { name: "browser.pageTabRowNew", place: "browser.pageTabRow", items: [{ command: "browser.newPage" }] },
+        { name: "browser.pageTabRowShare", place: "browser.pageTabRow", items: [{ submenu: "browser.pageShare" }] },
+        { name: "browser.pageShareStop", place: "browser.pageShare", items: [{ command: "browser.stopSharingTab" }] }
+      ]
     });
   });
 

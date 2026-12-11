@@ -15,10 +15,17 @@
       "agent-double.endSession",
       "agent-double.openPage",
       "agent-double.listen",
-      "agent-double.openToolEndpoint"
+      "agent-double.openToolEndpoint",
+      "agent-double.shareTab",
+      "agent-double.showCard"
     ],
     "events": [
-      "agent-double.pageOpening"
+      "agent-double.pageOpening",
+      "agent-double.tabSharing",
+      "agent-double.cardShowing"
+    ],
+    "documents": [
+      "agent-double.card"
     ]
   }
 }

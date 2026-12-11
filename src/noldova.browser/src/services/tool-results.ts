@@ -10,7 +10,7 @@ import { ToolContent, ToolResult } from "@noldova/desktop.runtime";
 
 import { BrowserLimits } from "../models/browser-limits.ts";
 import type { ShownElement } from "../models/shown-element.ts";
-import type { ShownPage } from "../models/shown-page.ts";
+import { ShownPage } from "../models/shown-page.ts";
 import { Resources } from "../resources.ts";
 import type { JsonObject } from "../types/json-value.ts";
 
@@ -24,6 +24,13 @@ export class ToolResults {
     const loading: readonly ToolContent[] = isLoaded ? [] : [ToolContent.fromText(Resources.stillLoading, null)];
     return new ToolResult([ToolContent.fromText(message, null), ...ToolResults.untrusted(origin, [ToolContent.fromText(Resources.formatUrl(page.url), origin)]),
       ...loading], ToolResults.shown(page, element));
+  }
+
+  // A shared tab's page on a site the person hasn't allowed there, named by its host alone, since its address and title may hold what the
+  // person's sign-ins show there.
+  public static doneOnUnallowedSite(message: string, origin: string, element: ShownElement | null): ToolResult {
+    return new ToolResult([ToolContent.fromText(message, null), ...ToolResults.untrusted(origin,
+      [ToolContent.fromText(Resources.formatUnallowedSite(origin), origin)])], ToolResults.shown(new ShownPage(origin, ""), element));
   }
 
   public static page(origin: string, content: readonly ToolContent[], page: ShownPage): ToolResult {

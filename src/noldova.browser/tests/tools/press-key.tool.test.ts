@@ -19,6 +19,7 @@ import { PageChangedAfterGrantException } from "../../src/exceptions/page-change
 import { PermissionDeniedException } from "../../src/exceptions/permission-denied.exception.ts";
 import { ProtocolFailedException } from "../../src/exceptions/protocol-failed.exception.ts";
 import { RiskRoseException } from "../../src/exceptions/risk-rose.exception.ts";
+import { SecretInSharedTabException } from "../../src/exceptions/secret-in-shared-tab.exception.ts";
 import { UnknownKeyException } from "../../src/exceptions/unknown-key.exception.ts";
 import { ActionProgress } from "../../src/models/action-progress.ts";
 import { ToolFailures } from "../../src/services/tool-failures.ts";
@@ -145,6 +146,25 @@ describe("PressKeyTool", () => {
       vi.useRealTimers();
     }
     expect(keyEvents().map(t => t["type"])).toEqual(["keyDown", "keyUp"]);
+  });
+
+  function share(): void {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://shop.test/cart/", title: "Cart" }] });
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+  }
+
+  it("presses no key but Enter in a secret field of a tab the person shared, and asks for that Enter as a secret's", async () => {
+    share();
+    bench.surface.answer("Accessibility.getFullAXTree", focusedTree(ShopPage.PASSWORD));
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ key: "Tab", tab: "page-1" })), SecretInSharedTabException, { reason: "Refused" });
+    await bench.runAsync(tool, bench.call({ key: "Enter", tab: "page-1" }));
+
+    expect(bench.permissions.requests.map(t => [t.action, t.options])).toEqual([
+      ["browser.useSignedInSite", [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny, PermissionOption.DenyAlways]],
+      ["browser.pressKeySecretInSharedTab", [PermissionOption.AllowOnce, PermissionOption.Deny]]
+    ]);
   });
 
   it("asks as high risk for any key in a secret field, offering the person to type it themself, except Enter, which submits its form", async () => {

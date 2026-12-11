@@ -139,6 +139,75 @@ describe("Pages", () => {
     expect(() => Pages.of(context)).toThrow(PagesInactiveException);
   });
 
+  it("marks each tab here as shared with its agent as the shares change, once per change, and reads the shares as it starts", async () => {
+    const tab: PaneTab = await openAsync("https://mail.test/", "links");
+    const share: JsonObject = { instance: tab.id, session: "session-1", agentName: "Scout", sites: [] };
+
+    context.emit(BrowserEvents.pageShares, { shares: [share] });
+    context.emit(BrowserEvents.pageShares, { shares: [{ ...share, sites: ["https://mail.test"] }] });
+    context.emit(BrowserEvents.pageShares, { shares: [{ ...share, agentName: " " }] });
+    context.emit(BrowserEvents.pageShares, { shares: [] });
+
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.marker)).map(t => [t.instance, t.update.marker])).toEqual([
+      [tab.id, { glyph: "group", label: "Shared with Scout" }],
+      [tab.id, { glyph: "group", label: "Shared with a teammate" }],
+      [tab.id, null]
+    ]);
+    expect([requestsOf(BrowserMethods.readShares), pages.shares().size]).toEqual([[null], 0]);
+  });
+
+  it("keeps the shares it reads, logs a change it can't read and one it fails to ask for, and shows no change once closed", async () => {
+    const tab: PaneTab = await openAsync("https://mail.test/", "links");
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readShares
+      ? Promise.resolve({ shares: [{ instance: tab.id, session: "session-1", agentName: "Scout", sites: [] }] })
+      : declared(method, parameters);
+
+    expect(await pages.readSharesAsync()).toBe(true);
+    context.emit(BrowserEvents.pageShares, { shares: "none" });
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readShares
+      ? Promise.reject(new TypeError("Disconnected."))
+      : declared(method, parameters);
+    const read: boolean = await pages.readSharesAsync();
+    const shared: string[] = [...pages.shares().keys()];
+    pages.close();
+    context.emit(BrowserEvents.pageShares, { shares: [] });
+
+    expect([read, shared, pages.shares().size]).toEqual([false, [tab.id], 0]);
+    expect(context.logs).toEqual([
+      "A change to the shared tabs wasn't read, so their rows may be out of date: PageSharesMalformedException.",
+      "The shared tabs weren't read, so their rows may be missing until the next change: TypeError."
+    ]);
+  });
+
+  it("rethrows a failure that isn't a malformed share while it shows a change", async () => {
+    await openAsync("https://mail.test/", "links");
+    const bug: Error = new Error("The answers broke.");
+    vi.spyOn(PageAnswers, "readShares").mockImplementation(() => {
+      throw bug;
+    });
+
+    expect(() => context.emit(BrowserEvents.pageShares, { shares: [] })).toThrow(bug);
+  });
+
+  it("shares a shown page of the person's workspace only, asks the runtime part to share it or stop, and logs a request that fails", async () => {
+    const own: PaneTab = await openAsync("https://mail.test/", "links");
+    const app: PaneTab = await openAsync("https://docs.test/");
+
+    pages.share(own.id, "session-1", "Scout");
+    pages.stopSharing(own.id);
+    context.answerRequest = (method, parameters) => method === BrowserMethods.sharePage || method === BrowserMethods.stopSharing
+      ? Promise.reject(new TypeError("Disconnected."))
+      : declared(method, parameters);
+    pages.share(own.id, "session-1", "Scout");
+    pages.stopSharing(own.id);
+    await vi.waitFor(() => expect(context.logs).toHaveLength(2));
+
+    expect([pages.canShare(own.id), pages.canShare(app.id), pages.canShare("7c9e6679-7425-40de-944b-e07fc1f90ae7")]).toEqual([true, false, false]);
+    expect([requestsOf(BrowserMethods.sharePage)[0], requestsOf(BrowserMethods.stopSharing)[0]])
+      .toEqual([{ instance: own.id, session: "session-1", agentName: "Scout" }, { instance: own.id }]);
+    expect(context.logs).toEqual(["The tab wasn't shared: TypeError.", "The tab's sharing may not have stopped: TypeError."]);
+  });
+
   it("asks the runtime part for the app's name once, as it starts, for the notices", async () => {
     await vi.waitFor(() => expect(pages.appName()).toBe(WindowContext.appName));
 
@@ -147,11 +216,16 @@ describe("Pages", () => {
 
   it("names no app, and logs the failure's kind, when the runtime part can't give the app's name or gives one that isn't a name", async () => {
     const failing: WindowContext = new WindowContext();
-    failing.answerRequest = () => Promise.reject(new TypeError("No product file."));
+    const failingDeclared: WindowContext["answerRequest"] = failing.answerRequest;
+    failing.answerRequest = (method, parameters) => method === BrowserMethods.readAppName
+      ? Promise.reject(new TypeError("No product file."))
+      : failingDeclared(method, parameters);
     const blank: WindowContext = new WindowContext();
-    blank.answerRequest = () => Promise.resolve(" ");
+    const blankDeclared: WindowContext["answerRequest"] = blank.answerRequest;
+    blank.answerRequest = (method, parameters) => method === BrowserMethods.readAppName ? Promise.resolve(" ") : blankDeclared(method, parameters);
     const numbered: WindowContext = new WindowContext();
-    numbered.answerRequest = () => Promise.resolve(7);
+    const numberedDeclared: WindowContext["answerRequest"] = numbered.answerRequest;
+    numbered.answerRequest = (method, parameters) => method === BrowserMethods.readAppName ? Promise.resolve(7) : numberedDeclared(method, parameters);
 
     const named: readonly Pages[] = [new Pages(failing), new Pages(blank), new Pages(numbered)];
 

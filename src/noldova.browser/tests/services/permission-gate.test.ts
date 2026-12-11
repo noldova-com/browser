@@ -73,6 +73,29 @@ describe("PermissionGate", () => {
     expect([allowed.isGranted, denied.isGranted]).toEqual([true, false]);
   });
 
+  it("ends the wait at once on the page's stop, and asks nothing once the page stopped", async () => {
+    const permissions: PermissionAnswers = new PermissionAnswers();
+    permissions.automaticDecision = null;
+    const stop: AbortController = new AbortController();
+    const asking: Promise<void> = new PermissionGate().askAsync(call(checked(permissions)), REQUEST, new ActionProgress(() => undefined), stop.signal);
+    await permissions.raised;
+
+    stop.abort(ToolAbortReason.Stopped);
+
+    await expect(asking).rejects.toBeInstanceOf(CallStoppedException);
+    await expect(new PermissionGate().askAsync(call(checked(permissions)), REQUEST, new ActionProgress(() => undefined), stop.signal))
+      .rejects.toBeInstanceOf(CallStoppedException);
+    expect(permissions.requests).toEqual([REQUEST]);
+  });
+
+  it("lets the action through once allowed while the page's stop doesn't come", async () => {
+    const permissions: PermissionAnswers = new PermissionAnswers();
+    permissions.automaticDecision = PermissionDecision.AllowedOnce;
+
+    await expect(new PermissionGate().askAsync(call(checked(permissions)), REQUEST, new ActionProgress(() => undefined), new AbortController().signal))
+      .resolves.toBeUndefined();
+  });
+
   it("asks the person for every risk but low, which the app's policy decides", () => {
     expect([PermissionGate.isAsking(ToolRisk.Low), PermissionGate.isAsking(ToolRisk.Medium), PermissionGate.isAsking(ToolRisk.High)]).toEqual([false, true, true]);
   });

@@ -47,6 +47,10 @@ export class PageActivity implements Disposable {
     return this.page.viewId;
   }
 
+  public get isShared(): boolean {
+    return this.page.isShared;
+  }
+
   // The view the control marked as controlled, which may be an earlier view of the page than its current one, or none.
   public get markedViewId(): string | null {
     return this.marked;

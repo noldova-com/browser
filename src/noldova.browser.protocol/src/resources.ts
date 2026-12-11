@@ -51,6 +51,9 @@ export class Resources {
   public static readonly recordField: string = "record";
   public static readonly refusalField: string = "refusal";
   public static readonly refusedField: string = "refused";
+  public static readonly sessionField: string = "session";
+  public static readonly sharesField: string = "shares";
+  public static readonly sitesField: string = "sites";
   public static readonly stateField: string = "state";
   public static readonly urlField: string = "url";
   public static readonly widthField: string = "width";

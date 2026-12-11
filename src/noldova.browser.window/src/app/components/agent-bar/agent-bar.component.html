@@ -6,11 +6,22 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<div class="nol-browser-agent-bar-row">
-  <span class="nol-browser-agent-bar-glyph material-symbols-rounded" aria-hidden="true">{{ resources.agentGlyph }}</span>
-  <p class="nol-browser-agent-bar-message"><b class="nol-browser-agent-bar-name">{{ name() }}</b> {{ phrase() }}</p>
+<div class="nol-browser-agent-bar-row" [class.nol-browser-agent-bar-shared]="isIdle()">
+  @if (isIdle()) {
+    <span class="nol-browser-agent-bar-glyph material-symbols-rounded" aria-hidden="true">{{ resources.sharedGlyph }}</span>
+    <p class="nol-browser-agent-bar-message">
+      {{ resources.sharedWith }} <b class="nol-browser-agent-bar-name">{{ name() }}</b>@if (site(); as site) { · {{ site }}}
+    </p>
+  } @else {
+    <span class="nol-browser-agent-bar-glyph material-symbols-rounded" aria-hidden="true">{{ resources.agentGlyph }}</span>
+    <p class="nol-browser-agent-bar-message"><b class="nol-browser-agent-bar-name">{{ name() }}</b> {{ phrase() }}</p>
+  }
   @if (isActing()) {
     <button nol-button type="button" class="nol-browser-agent-bar-action" [variant]="secondary" [size]="compact" (click)="tookOver.emit()">{{ resources.takeOver }}</button>
     <button nol-button type="button" class="nol-browser-agent-bar-action" [variant]="secondary" [size]="compact" (click)="stopped.emit()">{{ resources.stopAgent }}</button>
+  }
+  @if (isShared()) {
+    <button nol-button type="button" class="nol-browser-agent-bar-action nol-browser-agent-bar-stop-sharing" [variant]="secondary" [size]="compact"
+      (click)="sharingStopped.emit()">{{ resources.stopSharing }}</button>
   }
 </div>

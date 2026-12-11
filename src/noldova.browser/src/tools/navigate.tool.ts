@@ -117,6 +117,8 @@ export class NavigateTool implements IBrowserTool {
       if (!isLoaded) {
         const shown: OriginPage = await HistoryPageReader.readAsync(this.kit.calls, page.viewId, options);
         const isLeft: boolean = shown.page.url === granted.url && target.url !== granted.url;
+        if (page.isShared)
+          await this.kit.allowSiteAsync(activity, call, page, shown.origin, shown.page.url, null);
         return ToolResults.page(shown.origin, [ToolContent.fromText(Resources.formatNavigated(shown.page.url, shown.page.title), shown.origin),
           ToolContent.fromText(isLeft ? Resources.formatStillOpening(target.url) : Resources.stillLoading, null)], shown.page);
       }
@@ -126,6 +128,9 @@ export class NavigateTool implements IBrowserTool {
       // A load the left page still had going can fail during the call too, so the move's own failure is the one at the address that failed.
       if (!Object.isNull(now.failedUrl))
         throw NavigateTool.failureAt(failures, now.failedUrl, lastFailure);
+      // A shared tab that a redirect took to another site asks for that site before its title is read.
+      if (page.isShared)
+        await this.kit.allowSiteAsync(activity, call, page, now.origin, now.url, null);
       const title: string = await this.kit.readTitleOfAsync(page.viewId, now.documentId, options);
       return ToolResults.page(now.origin, [ToolContent.fromText(Resources.formatNavigated(now.url, title), now.origin)], new ShownPage(now.url, title));
     });
@@ -159,6 +164,8 @@ export class NavigateTool implements IBrowserTool {
     const judged: TypedAddressAllowed | TypedAddressRefused = this.kit.origins.judge(target);
     if (judged.kind === TypedAddressAnswerKind.Refused)
       throw new AddressRefusedException(judged.reason);
+    if (page.isShared)
+      await this.kit.allowSiteAsync(activity, call, page, judged.origin, target, null);
     if (await this.kit.origins.isAllowedAsync(page.profileKey, judged.origin)) {
       await this.kit.askAsync(activity, call, ToolKit.request(Resources.navigateAction, Resources.formatOpenTitle(Resources.formatHost(judged.origin)), judged.origin, details, ToolRisk.Low,
         ToolKit.lowRiskOptions), progress);

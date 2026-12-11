@@ -17,6 +17,7 @@ export class BrowserToolNames {
   public static readonly screenshot: BrowserToolName = "browser_screenshot";
   public static readonly console: BrowserToolName = "browser_console";
   public static readonly waitFor: BrowserToolName = "browser_wait_for";
+  public static readonly tabs: BrowserToolName = "browser_tabs";
   public static readonly all: readonly BrowserToolName[] = [
     BrowserToolNames.navigate,
     BrowserToolNames.snapshot,
@@ -25,7 +26,8 @@ export class BrowserToolNames {
     BrowserToolNames.pressKey,
     BrowserToolNames.screenshot,
     BrowserToolNames.console,
-    BrowserToolNames.waitFor
+    BrowserToolNames.waitFor,
+    BrowserToolNames.tabs
   ];
 
   public static includes(value: string): value is BrowserToolName {

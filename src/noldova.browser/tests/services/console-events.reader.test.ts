@@ -16,13 +16,20 @@ import { ConsoleEventsReader } from "../../src/services/console-events.reader.ts
 const AT: number = Date.UTC(2026, 10, 7, 12, 0, 0);
 
 describe("ConsoleEventsReader", () => {
+  it("reads the script context that wrote a console call or threw, which names its frame", () => {
+    expect([
+      ConsoleEventsReader.read("Runtime.consoleAPICalled", { type: "log", args: [], timestamp: AT, executionContextId: 7 }),
+      ConsoleEventsReader.read("Runtime.exceptionThrown", { timestamp: AT, exceptionDetails: { text: "Uncaught", executionContextId: 9 } })
+    ]).toStrictEqual([new ConsoleEntryEvent("Info", "console", "", AT, 7), new ConsoleEntryEvent("Error", "exception", "Uncaught", AT, 9)]);
+  });
+
   it("reads a console call's level, its arguments as text and where the page made it, counting lines from one", () => {
     expect(ConsoleEventsReader.read("Runtime.consoleAPICalled", {
       type: "warning",
       args: [{ type: "string", value: "Low stock:" }, { type: "number", value: 3 }, { type: "object", value: { left: 3 } }],
       timestamp: AT,
       stackTrace: { callFrames: [{ url: "https://shop.test/app.js", lineNumber: 41 }] }
-    })).toStrictEqual(new ConsoleEntryEvent("Warning", "console at https://shop.test/app.js:42", "Low stock: 3 {\"left\":3}", AT));
+    })).toStrictEqual(new ConsoleEntryEvent("Warning", "console at https://shop.test/app.js:42", "Low stock: 3 {\"left\":3}", AT, -1));
   });
 
   it("shows an argument without a value by its printable value, its description or its type, and nothing for one that isn't an object", () => {
@@ -30,7 +37,7 @@ describe("ConsoleEventsReader", () => {
       { type: "number", unserializableValue: "NaN" }, { type: "object", description: "Window" }, { type: "undefined" }, { subtype: "null" }, "loose"
     ] });
 
-    expect(read).toStrictEqual(new ConsoleEntryEvent("Info", "console", "NaN Window undefined  ", AT));
+    expect(read).toStrictEqual(new ConsoleEntryEvent("Info", "console", "NaN Window undefined  ", AT, -1));
   });
 
   it.each([["debug", "Debug"], ["trace", "Debug"], ["error", "Error"], ["assert", "Error"], ["table", "Info"]])("reads console.%s at the level %s", (type: string, level: string) => {
@@ -47,9 +54,9 @@ describe("ConsoleEventsReader", () => {
   it("reads a page error as an error, by its exception's description or else its text", () => {
     expect(ConsoleEventsReader.read("Runtime.exceptionThrown", { timestamp: AT, exceptionDetails: {
       text: "Uncaught", url: "https://shop.test/app.js", lineNumber: 0, exception: { description: "TypeError: cart is undefined" }
-    } })).toStrictEqual(new ConsoleEntryEvent("Error", "exception at https://shop.test/app.js:1", "TypeError: cart is undefined", AT));
+    } })).toStrictEqual(new ConsoleEntryEvent("Error", "exception at https://shop.test/app.js:1", "TypeError: cart is undefined", AT, -1));
     expect(ConsoleEventsReader.read("Runtime.exceptionThrown", { timestamp: AT, exceptionDetails: { text: "Uncaught", exception: { type: "object" } } }))
-      .toStrictEqual(new ConsoleEntryEvent("Error", "exception", "Uncaught", AT));
+      .toStrictEqual(new ConsoleEntryEvent("Error", "exception", "Uncaught", AT, -1));
     expect(ConsoleEventsReader.read("Runtime.exceptionThrown", { timestamp: AT, exceptionDetails: { text: "Script error." } })).toMatchObject({ text: "Script error." });
   });
 

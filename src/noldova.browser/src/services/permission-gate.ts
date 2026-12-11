@@ -18,13 +18,30 @@ export class PermissionGate {
     return risk !== ToolRisk.Low;
   }
 
-  public async askAsync(call: ToolCall, request: IPermissionRequest, progress: ActionProgress): Promise<void> {
-    const outcome: PermissionOutcome = await call.requestPermissionAsync(request);
+  // A stop of the page ends the wait at once, as the call's own abort does, though Noldova Desktop keeps the request open until the
+  // person answers it or it expires, since only the call's abort withdraws it.
+  public async askAsync(call: ToolCall, request: IPermissionRequest, progress: ActionProgress, stop: AbortSignal | null = null): Promise<void> {
+    const outcome: PermissionOutcome = Object.isNull(stop) ? await call.requestPermissionAsync(request)
+      : await PermissionGate.untilStoppedAsync(call, request, stop);
     if (call.signal.aborted)
       throw outcome.decision === PermissionDecision.Withdrawn ? new PermissionWithdrawnException() : ToolFailures.fromAbort(call.signal.reason);
     const refusal: CallFailureException | null = ToolFailures.fromDecision(outcome.decision);
     if (refusal !== null)
       throw refusal;
     progress.markGranted();
+  }
+
+  private static async untilStoppedAsync(call: ToolCall, request: IPermissionRequest, stop: AbortSignal): Promise<PermissionOutcome> {
+    if (stop.aborted)
+      throw ToolFailures.fromAbort(stop.reason);
+    const stopped: PromiseWithResolvers<PermissionOutcome> = Promise.withResolvers<PermissionOutcome>();
+    const end = (): void => stopped.reject(ToolFailures.fromAbort(stop.reason));
+    stop.addEventListener("abort", end, { once: true });
+    try {
+      return await Promise.race([call.requestPermissionAsync(request), stopped.promise]);
+    }
+    finally {
+      stop.removeEventListener("abort", end);
+    }
   }
 }

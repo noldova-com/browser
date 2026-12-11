@@ -23,6 +23,7 @@ import { PageChangedAfterGrantException } from "../../src/exceptions/page-change
 import { PermissionDeniedException } from "../../src/exceptions/permission-denied.exception.ts";
 import { ProtocolFailedException } from "../../src/exceptions/protocol-failed.exception.ts";
 import { RiskRoseException } from "../../src/exceptions/risk-rose.exception.ts";
+import { SecretInSharedTabException } from "../../src/exceptions/secret-in-shared-tab.exception.ts";
 import { StaleReferenceException } from "../../src/exceptions/stale-reference.exception.ts";
 import { ActionProgress } from "../../src/models/action-progress.ts";
 import { FieldSelectScript } from "../../src/models/field-select-script.ts";
@@ -90,6 +91,27 @@ describe("TypeTool", () => {
     expect(result.content[0]?.value).toBe("Typed.");
     expect(result.structured).toEqual({ page: { url: "https://shop.test/cart/", title: "Cart" }, element: { role: "searchbox", name: "Search", isSecret: false } });
     expect(bench.sendingMarks).toBe(1);
+  });
+
+  function share(): void {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://shop.test/cart/", title: "Cart" }] });
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+  }
+
+  it("never types into a secret field of a tab the person shared, asking nothing past the site, and asks for any other typing there every time", async () => {
+    share();
+
+    const secret: Promise<ToolResult> = bench.runAsync(tool, bench.call({ reference: reference(ShopPage.PASSWORD), text: "4321", tab: "page-1" }));
+    await CallFailures.expectAsync(secret, SecretInSharedTabException,
+      { reason: "Refused", moduleCode: "browser.secretInSharedTab" });
+    await bench.runAsync(tool, bench.call({ reference: reference(ShopPage.SEARCH), text: "red shoes", tab: "page-1" }));
+
+    expect(bench.permissions.requests.map(t => [t.action, t.options])).toEqual([
+      ["browser.useSignedInSite", [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny, PermissionOption.DenyAlways]],
+      ["browser.typeInSharedTab", [PermissionOption.AllowOnce, PermissionOption.Deny]]
+    ]);
+    expect([sent("DOM.focus"), sent("Input.insertText")]).toEqual([[{ backendNodeId: ShopPage.SEARCH }], [{ text: "red shoes" }]]);
   });
 
   it("marks a secret field as one for the app, and never gives it the typed text", async () => {
