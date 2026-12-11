@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.11
+
+- `@noldova/browser` takes Noldova Desktop's protocol and runtime packages as peers at `>=0.0.44 <0.1.0`, as `module.json`'s `noldovaDesktop` does, up from `>=0.0.43` (#217).
+- `@noldova/browser.window` depends on Noldova Desktop's protocol and window packages at 0.0.44, up from 0.0.43, and on the UI kit, `@noldova/ui.components.angular`, at 0.0.74, up from 0.0.71 (#217).
+
 ## 0.0.10
 
 - The person can let one teammate session use a tab of their own browsing, where their sign-ins live, from the tab row's "Let a teammate use this tab"; the main process gains `browser.sharePage`, `browser.stopSharing` and `browser.readShares`, and the windows hear the shares from the new event `browser.pageShares`. The new tool `browser_tabs` lists the session's own page and the tabs shared with it, and the acting and reading tools take an optional `tab`. Before a call acts in a shared tab, the person allows its site with sign-ins, once for the share or always in the chat; every click, typing, key and submit there asks each time, typing into a secret field is refused as `browser.secretInSharedTab`, and a page on a site the person hasn't allowed shows only its host. Frames from such sites are named but never read in a snapshot, a screenshot of a page holding one fails as `browser.frameNotShared`, and `browser_console` leaves out and counts what they wrote. A row under the tab's toolbar and the teammate's bar offer Stop sharing; closing the tab, the session ending or a restart ends a share too. `browser.openPage` returns the page's instance. SECURITY-MODEL.md's "Shared tabs" section says what a share lets an agent do (#198).
