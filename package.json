@@ -36,7 +36,7 @@
     "@noldova/desktop.protocol": "0.0.48",
     "@noldova/desktop.runtime": "0.0.48",
     "@noldova/desktop.window": "0.0.48",
-    "@noldova/ui.components.angular": "0.0.76",
+    "@noldova/ui.components.angular": "0.0.78",
     "@types/node": "26.6.6",
     "@vitest/browser-playwright": "5.0.5",
     "@vitest/coverage-v8": "5.0.5",
