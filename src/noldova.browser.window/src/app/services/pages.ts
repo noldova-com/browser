@@ -98,9 +98,9 @@ export class Pages {
     this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
       this.markElsewhere(t, false);
       this.pending.delete(t);
-      for (const tab of this.shown.keys())
-        if (tab.id === t)
-          this.release(tab);
+      for (const page of this.shown.values())
+        if (page.tab.id === t)
+          page.stop();
       for (const showing of this.showing)
         if (showing.instance === t)
           showing.close();
