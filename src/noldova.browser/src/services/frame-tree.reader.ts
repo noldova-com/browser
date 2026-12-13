@@ -7,7 +7,7 @@
  */
 
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
-import { FrameFacts } from "../models/frame-facts.ts";
+import { type ChildDocument, FrameFacts } from "../models/frame-facts.ts";
 import { Resources } from "../resources.ts";
 import type { JsonObject, JsonValue } from "../types/json-value.ts";
 import { JsonShapes } from "./json-shapes.ts";
@@ -28,17 +28,30 @@ export class FrameTreeReader {
     const failed: JsonValue | undefined = frame[Resources.unreachableUrlField];
     if (typeof url !== "string" || typeof origin !== "string" || typeof documentId !== "string" || typeof frameId !== "string")
       throw new MalformedReplyException();
+    const documents: ChildDocument[] = [];
     return new FrameFacts(url, PageOrigin.of(origin), documentId, frameId, typeof failed === "string" ? failed : null,
-      FrameTreeReader.readChildOrigins(tree));
+      FrameTreeReader.readChildOrigins(tree, frameId, documents), documents);
   }
 
-  private static readChildOrigins(tree: JsonObject): readonly string[] {
+  private static readChildOrigins(tree: JsonObject, parentId: string, documents: ChildDocument[]): readonly string[] {
     const children: JsonValue | undefined = tree[Resources.childFramesField];
-    return (JsonShapes.isArray(children) ? children : []).filter(JsonShapes.isObject).flatMap(child => {
+    if (Object.isUndefined(children))
+      return [];
+    if (!JsonShapes.isArray(children))
+      return [Resources.opaquePageOrigin];
+    return children.flatMap(child => {
+      if (!JsonShapes.isObject(child))
+        return [Resources.opaquePageOrigin];
       const frame: JsonValue | undefined = child[Resources.frameField];
-      const origin: JsonValue | undefined = JsonShapes.isObject(frame) ? frame[Resources.securityOriginField] : undefined;
-      const url: JsonValue | undefined = JsonShapes.isObject(frame) ? frame[Resources.urlField] : undefined;
-      return typeof origin === "string" && typeof url === "string" ? [PageOrigin.ofFrame(origin, url), ...FrameTreeReader.readChildOrigins(child)] : [];
+      if (!JsonShapes.isObject(frame))
+        return [Resources.opaquePageOrigin];
+      const { id, loaderId, securityOrigin, url, unreachableUrl } = frame;
+      if (typeof id !== "string" || !id || typeof loaderId !== "string" || !loaderId
+        || typeof url !== "string" || typeof securityOrigin !== "string" || unreachableUrl !== undefined)
+        return [Resources.opaquePageOrigin];
+      documents.push([parentId, id, loaderId]);
+      const origins = FrameTreeReader.readChildOrigins(child, id, documents);
+      return [PageOrigin.of(securityOrigin), ...origins];
     });
   }
 

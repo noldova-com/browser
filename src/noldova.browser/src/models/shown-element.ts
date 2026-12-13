@@ -16,4 +16,8 @@ export class ShownElement {
     this.name = name;
     this.isSecret = isSecret;
   }
+
+  public matches(other: ShownElement): boolean {
+    return this.role === other.role && this.name === other.name && this.isSecret === other.isSecret;
+  }
 }

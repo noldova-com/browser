@@ -70,6 +70,8 @@ export class Resources {
   public static readonly withdrawn: string = "The request was withdrawn.";
   public static readonly noHistory: string = "There is no page to go to.";
   public static readonly internalFailure: string = "The tool failed.";
+  public static readonly toolIdentity: string = "A browser tool cannot choose its session or sharing recipient.";
+  public static readonly identityFields: readonly string[] = ["session", "sessionId", "targetId", "targetLabel", "shareId", "shareTargetId", "bindings"];
   public static readonly argumentsNotObject: string = "The arguments must be an object.";
   public static readonly refusedWithoutOrigin: string = "Navigation to the address was refused.";
   public static readonly urlInvalid: string = "The URL isn't valid.";
@@ -99,10 +101,14 @@ export class Resources {
   public static readonly secretInSharedTab: string = "A tab the person shared never takes text into a password, one-time code or card field, so nothing was typed; ask the person to fill it in.";
   public static readonly useSignedInSiteAction: string = "browser.useSignedInSite";
   public static readonly sharedTabActionSuffix: string = "InSharedTab";
-  public static readonly alwaysAllowSiteLabel: string = "Always allow this site in this chat";
+  public static readonly allowForShareLabel: string = "Allow for this share";
   public static readonly signInsLabel: string = "Uses";
-  public static readonly signInsValue: string = "Your sign-ins on this site: Allow once covers this share; Always allow covers every teammate in this chat until you revoke it";
+  public static readonly signInsValue: string = "Your sign-ins on this site until you stop sharing this tab";
   public static readonly someTeammate: string = "a teammate";
+  public static readonly shareTargetsService: string = "browser.shareTargets";
+  public static readonly targetBinding: string = "shareTargetId";
+  public static readonly targetNoticeLabel: string = "Who gets access";
+  public static readonly targetTextControl: RegExp = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u;
   public static readonly pageBinding: string = "page";
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
@@ -388,6 +394,7 @@ export class Resources {
   public static readonly readOriginsStatement: string = "SELECT origin FROM allowed_origins WHERE profile_key = ? ORDER BY position";
   public static readonly originColumn: string = "origin";
   public static readonly originField: string = "origin";
+  public static readonly loadingField: string = "isLoading";
   public static readonly addressField: string = "address";
   public static readonly deleteOriginsStatement: string = "DELETE FROM allowed_origins WHERE profile_key = ?";
   public static readonly insertOriginStatement: string = "INSERT INTO allowed_origins (profile_key, origin, position) VALUES (?, ?, ?)";

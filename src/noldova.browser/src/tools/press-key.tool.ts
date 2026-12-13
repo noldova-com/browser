@@ -65,34 +65,68 @@ export class PressKeyTool implements IBrowserTool {
       const read: FocusRead = await this.readFocusedAsync(page.viewId, options);
       const node: AccessibilityNode | null = read.node;
       const focused: number | null = node?.backendNodeId ?? null;
-      const facts: ElementFacts | null = Object.isNull(focused) ? null : await this.kit.readElementAsync(page.viewId, focused, options);
-      const risk: ToolRisk = Object.isNull(facts) ? PressKeyTool.classifyUnseen(read, key, keys) : RiskClassifier.classifyKey(key, facts.path, facts.form);
-      const chord: string = [...modifiers, key].join(Resources.keyChordSeparator);
-      const details: IPermissionDetail[] = [
-        PermissionCards.page(frame.url, facts?.page.title ?? null),
-        { label: Resources.keyLabel, kind: PermissionDetailKind.Text, value: chord }
-      ];
-      if (!Object.isNull(node) && !Object.isNull(facts))
-        details.push(...PermissionCards.element(facts, new ShownElement(node.role, await this.kit.readNameAsync(page.viewId, node, options),
-          RiskClassifier.isSecretField(facts.path))));
-      if (!Object.isNull(facts) && RiskClassifier.submitsKey(key, facts.path))
-        details.push(...PermissionCards.sends(facts));
-      const canTakeOver: boolean = RiskClassifier.isSecretField(facts?.path ?? null) && !RiskClassifier.isSubmittingKey(key);
-      if (page.isShared && canTakeOver)
-        throw new SecretInSharedTabException();
-      await this.kit.askAsync(activity, call, ToolKit.request(Resources.pressKeyAction, PermissionCards.keyTitle(facts, key, chord, frame.origin), frame.origin, details, risk,
-        ToolKit.actingOptions(risk, canTakeOver)), progress, Object.isNull(focused) ? null : async () => {
-        const handing: CallOptions = ToolKit.handingOver(options);
-        await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, handing);
-        await this.kit.calls.sendAsync(page.viewId, Resources.focusMethod, { backendNodeId: focused }, handing);
-      });
-      await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, options);
-      if (((await this.readFocusedAsync(page.viewId, options)).node?.backendNodeId ?? null) !== focused)
-        throw new PageChangedAfterGrantException();
-      if (!Object.isNull(focused) && !Object.isNull(facts))
-        await this.kit.confirmRiskAsync(page.viewId, focused, facts, risk, now => RiskClassifier.classifyKey(key, now.path, now.form), options);
-
+      const describeAsync = async (current: AccessibilityNode | null, facts: ElementFacts | null): Promise<ShownElement | null> =>
+        current === null || facts === null ? null : new ShownElement(current.role, await this.kit.readNameAsync(page.viewId, current, options),
+          RiskClassifier.isSecretField(facts.path));
+      const askAsync = async (facts: ElementFacts | null, shown: ShownElement | null): Promise<ToolRisk> => {
+        const risk: ToolRisk = Object.isNull(facts) ? PressKeyTool.classifyUnseen(read, key, keys) : RiskClassifier.classifyKey(key, facts.path, facts.form);
+        const chord: string = [...modifiers, key].join(Resources.keyChordSeparator);
+        const details: IPermissionDetail[] = [
+          PermissionCards.page(frame.url, facts?.page.title ?? null),
+          { label: Resources.keyLabel, kind: PermissionDetailKind.Text, value: chord }
+        ];
+        if (shown !== null && facts !== null)
+          details.push(...PermissionCards.element(facts, shown));
+        if (!Object.isNull(facts) && RiskClassifier.submitsKey(key, facts.path))
+          details.push(...PermissionCards.sends(facts));
+        const canTakeOver: boolean = RiskClassifier.isSecretField(facts?.path ?? null) && !RiskClassifier.isSubmittingKey(key);
+        if (page.isShared && canTakeOver)
+          throw new SecretInSharedTabException();
+        await this.kit.askAsync(activity, call, ToolKit.request(Resources.pressKeyAction, PermissionCards.keyTitle(facts, key, chord, frame.origin), frame.origin, details, risk,
+          ToolKit.actingOptions(risk, canTakeOver)), progress, Object.isNull(focused) ? null : async () => {
+          const handing: CallOptions = ToolKit.handingOver(options);
+          await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, handing);
+          await this.kit.calls.sendAsync(page.viewId, Resources.focusMethod, { backendNodeId: focused }, handing);
+        });
+        return risk;
+      };
+      let facts = focused === null ? null : await this.kit.readElementAsync(page.viewId, focused, options);
+      let shown = await describeAsync(node, facts);
+      if (page.isShared) {
+        if (focused === null || facts === null || facts.path === null || shown === null)
+          throw new PageChangedAfterGrantException();
+        await this.kit.confirmSharedFrameAsync(call, page, frame, options);
+      }
+      const risk = await askAsync(facts, shown);
+      const confirmAsync = async (mayAsk: boolean): Promise<void> => {
+        if (!page.isShared)
+          await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, options);
+        const current = (await this.readFocusedAsync(page.viewId, options)).node;
+        if ((current?.backendNodeId ?? null) !== focused)
+          throw new PageChangedAfterGrantException();
+        if (focused === null || facts === null)
+          return;
+        if (!page.isShared) {
+          await this.kit.confirmRiskAsync(page.viewId, focused, facts, risk, now => RiskClassifier.classifyKey(key, now.path, now.form), options);
+          return;
+        }
+        const next = await this.kit.readElementAsync(page.viewId, focused, options);
+        const label = await describeAsync(current, next);
+        await this.kit.confirmSharedFrameAsync(call, page, frame, options);
+        if (label === null || next.path === null)
+          throw new PageChangedAfterGrantException();
+        if (facts.matches(next) && shown?.matches(label))
+          return;
+        if (!mayAsk)
+          throw new PageChangedAfterGrantException();
+        facts = next;
+        shown = label;
+        await askAsync(facts, shown);
+      };
+      await confirmAsync(true);
       return this.kit.doneAsync(call, page, frame.frameId, Resources.pressed, null, options, async () => {
+        if (page.isShared)
+          await confirmAsync(false);
         await this.kit.calls.pressAsync(page.viewId, Resources.dispatchKeyEventMethod, keys.down, keys.up, ViewCalls.holding(options));
         // A key other than Enter or Space submits no form and follows no link by itself, so a document changed by now ends the call as
         // uncertain, even when the page's own handler of the key navigated.

@@ -63,11 +63,11 @@ test.describe("shared tabs", () => {
     expect(ToolReply.textOf(read)).toContain("3 new messages");
     const asked = await takeQuestionsAsync(app);
     expect(asked.map(t => [t["action"], t["subject"], t["title"], t["risk"], t["options"]])).toEqual([[
-      "browser.useSignedInSite", mail.origin, `Let ${AGENT} use ${host} with your sign-ins?`, "Medium", ["AllowOnce", "AllowAlways", "Deny", "DenyAlways"]
+      "browser.useSignedInSite", mail.origin, `Let ${AGENT} use ${host} with your sign-ins?`, "Medium", ["AllowOnce", "Deny"]
     ]]);
     await app.requestAsync("agent-double.showCard", { ...asked[0], agentName: AGENT });
     await expect(app.window.locator("nol-permission-card").filter({ visible: true })).toContainText(`Let ${AGENT} use ${host} with your sign-ins?`);
-    await expect(app.window.locator("nol-permission-card").filter({ visible: true })).toContainText("Always allow this site in this chat");
+    await expect(app.window.locator("nol-permission-card").filter({ visible: true })).toContainText("Allow for this share");
     await app.window.screenshot({ path: test.info().outputPath("site-card.png") });
     await app.window.getByRole("tab", { name: "Inbox" }).click();
 

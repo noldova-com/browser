@@ -8,18 +8,28 @@
 
 import { PageShare } from "@noldova/browser.protocol";
 
-// One of the person's own tabs shared with one agent session, with the sites the person let the session use there, from the share's
+import type { ShareTarget } from "./share-target.ts";
+
+// One of the person's own tabs shared with a session or a target, with the sites the person let the session use there, from the share's
 // start until it ends.
 export class TabShare {
   private readonly sites: Set<string> = new Set<string>();
   public readonly instance: string;
-  public readonly session: string;
-  public readonly agentName: string;
+  public readonly session: string | null;
+  public readonly target: ShareTarget | null;
+  public readonly shareId: string = crypto.randomUUID();
+  public host: string | null = null;
+  private readonly name: string;
 
-  public constructor(instance: string, session: string, agentName: string) {
+  public constructor(instance: string, recipient: string | ShareTarget, agentName: string) {
     this.instance = instance;
-    this.session = session;
-    this.agentName = agentName;
+    this.session = typeof recipient === "string" ? recipient : null;
+    this.target = typeof recipient === "string" ? null : recipient;
+    this.name = agentName;
+  }
+
+  public get agentName(): string {
+    return this.target?.targetLabel ?? this.name;
   }
 
   public allows(origin: string): boolean {
@@ -30,11 +40,7 @@ export class TabShare {
     this.sites.add(origin);
   }
 
-  public forget(origin: string): boolean {
-    return this.sites.delete(origin);
-  }
-
-  public toShare(): PageShare {
-    return new PageShare(this.instance, this.session, this.agentName, [...this.sites]);
+  public toShare(): PageShare | null {
+    return this.session === null ? null : new PageShare(this.instance, this.session, this.agentName, [...this.sites]);
   }
 }

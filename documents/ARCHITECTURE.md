@@ -342,6 +342,29 @@ The window part is Noldova Desktop's in-app browser: a web link the person opens
 The runtime part registers nine tools by default, which `module.json` declares under `contributes.tools`: `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console`, `browser_wait_for` and `browser_tabs`.
 Each tool but `browser_tabs` takes an optional `tab`, the id of a tab the person shared with the session, which `browser_tabs` lists with the session's own page; without it a call acts on the page the app bound to the session, as [SECURITY-MODEL.md](SECURITY-MODEL.md#shared-tabs) says.
 
+### Share targets
+
+The runtime publishes `browser.shareTargets` as `IShareTargets` version 1.
+An app can keep offering individual sessions without registering targets.
+For a recipient that lasts across sessions, call `register({ targetLabel, audienceNotice })` once and keep the returned `IShareTarget` in the trusted runtime.
+The notice must tell the person who will gain access to an approved site, including future members.
+Use `rename({ targetLabel })` for a name change and `dispose()` when the recipient goes away.
+
+The app adds a `browser.shareTab` item under `browser.pageShare` with either `{ targetId, targetLabel }` or `{ session, agentName }`.
+Desktop supplies the tab instance. The window reads `browser.readTargetShares` and uses the observed epoch and tab generation for `browser.sharePageWithTarget` and `browser.stopTargetShare`.
+A stale menu cannot replace or stop a newer target share.
+The window refreshes on `browser.targetSharesChanged`.
+
+Set `shareTargetId` in the new Desktop tool session's bindings to the registered `targetId`.
+Call `bind(session)` with that same session before serving calls and `unbind(session)` when the session leaves.
+The session can use the target's current tabs, subject to [site and action approvals](SECURITY-MODEL.md#shared-tabs).
+Unbinding leaves the target and its other sessions intact.
+
+Use `subscribe(listener)` for changes and `read()` for a snapshot.
+Compare revisions only within the same runtime epoch. Each share has an instance, a share id and a host, which can be null while the page is loading.
+Call `stop({ instance, shareId })` with the pair from that snapshot. A stale pair returns `stale` and leaves the current share intact.
+Call the function returned by `subscribe` to remove the listener.
+
 ### Registration
 
 - The runtime part registers each tool's descriptor and handler with Noldova Desktop's tool registry when it activates, and withdraws them when it deactivates.
@@ -424,7 +447,7 @@ Each tool's risk level, and whether its request asks the person, are in [SECURIT
 | `browser_screenshot` | Optionally a reference, or the full page | The image's size, then the image, bounded as section 8 says | `Page.getFrameTree`, `Runtime.callFunctionOn`, `DOM.describeNode` by its object and `Runtime.releaseObject` with the [page snapshot](SECURITY-MODEL.md#page-snapshot) to find the referenced element, `DOM.getContentQuads` for an element, `Page.getLayoutMetrics`, `Page.captureScreenshot`, `Emulation.setDeviceMetricsOverride` and `Emulation.clearDeviceMetricsOverride` for a [hidden page](#a-capture-of-a-hidden-page), and `Accessibility.getFullAXTree` at depth 1 for the title | No |
 | `browser_console` | Optionally a cursor and a level | The count and the next cursor, then the entries with their time, level, source and text, bounded | `Page.getFrameTree`, `Accessibility.getFullAXTree` at depth 1 for the title, and on the pane's first read, unless page changes started its Runtime tracker first, `Page.enable`, `Runtime.disable`, `Runtime.enable`, `Log.enable` and `Runtime.discardConsoleEntries`; the events `Runtime.consoleAPICalled`, `Runtime.exceptionThrown`, `Log.entryAdded` and `Page.frameNavigated` | No |
 | `browser_wait_for` | A text, a reference or the page's next load, and a time limit of at most 30 seconds | Done, or at the time limit a result that says the wait wasn't met and how long it waited, which the call's deadline can make shorter than the limit; never the `TimedOut` failure | `Page.getFrameTree`, `Runtime.callFunctionOn`, `DOM.describeNode` by its object and `Runtime.releaseObject` with the [page snapshot](SECURITY-MODEL.md#page-snapshot) to find the referenced element, `Accessibility.getFullAXTree` for a text, and for a tree too large for one reply `Page.createIsolatedWorld` and `Runtime.callFunctionOn` with the pinned text check, or `DOM.getContentQuads` for an element, at once and again only after the page reports a change, once each 100 ms at most, with the calls that [hear the page's changes](SECURITY-MODEL.md#page-changes), which start again in a frame's new document after it navigates, and once more at the limit; `Page.enable` and the event `Page.loadEventFired` for the next load, and at the end `Page.getFrameTree` and `Accessibility.getFullAXTree` at depth 1 for where the page is | No |
-| `browser_tabs` | None | Each page the session can use: its own page, while the app bound one that is open, and each tab the person shared with it, by its id, address and title, as the page's untrusted content, and whether the person allowed the shared tab's site | `Page.getNavigationHistory` for each page | No |
+| `browser_tabs` | None | The session's open page and shared tabs. Unapproved sites show only the tab id and site. Opaque or unresolved shared documents are omitted. | `Page.getFrameTree` for shared tabs and `Page.getNavigationHistory` for the session's page and approved sites | No |
 
 Every tool declares one output schema, so each result it returns also carries structured fields, which the app reads to show the call's step, such as the steps an app shows:
 

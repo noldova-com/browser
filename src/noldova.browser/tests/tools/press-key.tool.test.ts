@@ -29,11 +29,11 @@ import { CallFailures } from "../fixtures/call-failures.fixture.ts";
 import { ShopPage } from "../fixtures/shop-page.fixture.ts";
 import { ToolBench } from "../fixtures/tool-bench.fixture.ts";
 
-function focusedTree(backendNodeId: number | null): JsonObject {
+function focusedTree(backendNodeId: number | null, name: string = ""): JsonObject {
   const focused: JsonObject = { name: "focused", value: { type: "booleanOrUndefined", value: true } };
   return { nodes: [
     { nodeId: "1", role: { value: "RootWebArea" }, properties: [focused], childIds: ["2"] },
-    { nodeId: "2", role: { value: "textbox" }, properties: backendNodeId === null ? [] : [focused], backendDOMNodeId: backendNodeId ?? 50 }
+    { nodeId: "2", role: { value: "textbox" }, name: { value: name }, properties: backendNodeId === null ? [] : [focused], backendDOMNodeId: backendNodeId ?? 50 }
   ] };
 }
 
@@ -154,6 +154,45 @@ describe("PressKeyTool", () => {
     bench.shares.share("page-1", ToolBench.SESSION, "Scout");
   }
 
+  it("requires a new key decision when the focused control changes its name without moving focus", async () => {
+    share();
+    bench.surface.answerWith("Accessibility.getFullAXTree", () => focusedTree(ShopPage.SEARCH, bench.permissions.requests.length < 2 ? "Search" : "Send"));
+    await bench.runAsync(tool, bench.call({ key: "Enter", tab: "page-1" }));
+    expect(bench.permissions.requests).toHaveLength(3);
+    expect(JSON.stringify(bench.permissions.requests[1]?.details)).toContain("Search");
+    expect(JSON.stringify(bench.permissions.requests[2]?.details)).toContain("Send");
+    expect(keyEvents()).toHaveLength(2);
+  });
+
+  it("refuses a key in a shared tab without a verifiable focus target", async () => {
+    share();
+    bench.surface.answer("Accessibility.getFullAXTree", focusedTree(null));
+    await expect(bench.runAsync(tool, bench.call({ key: "Enter", tab: "page-1" }))).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(keyEvents()).toEqual([]);
+  });
+
+  it("does not press a key if the focused label changes after both decisions", async () => {
+    share();
+    bench.surface.answerWith("Accessibility.getFullAXTree", () => focusedTree(ShopPage.SEARCH, String(bench.permissions.requests.length)));
+    await expect(bench.runAsync(tool, bench.call({ key: "Enter", tab: "page-1" }))).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(bench.permissions.requests).toHaveLength(3);
+    expect(keyEvents()).toEqual([]);
+  });
+
+  it("refuses a key when the focused node leaves the shared document while the card waits", async () => {
+    share();
+    const grant = bench.shares.find("page-1");
+    if (grant !== null)
+      bench.shares.allow(grant, ShopPage.ORIGIN);
+    bench.permissions.automaticDecision = null;
+    const running = bench.runAsync(tool, bench.call({ key: "Enter", tab: "page-1" }));
+    await bench.permissions.raised;
+    ShopPage.showDocument(bench, { root: { backendNodeId: 1, nodeName: "#document", baseURL: "https://shop.test/cart/", children: [] } });
+    bench.permissions.answerNext(PermissionDecision.AllowedOnce);
+    await expect(running).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(keyEvents()).toEqual([]);
+  });
+
   it("presses no key but Enter in a secret field of a tab the person shared, and asks for that Enter as a secret's", async () => {
     share();
     bench.surface.answer("Accessibility.getFullAXTree", focusedTree(ShopPage.PASSWORD));
@@ -162,7 +201,7 @@ describe("PressKeyTool", () => {
     await bench.runAsync(tool, bench.call({ key: "Enter", tab: "page-1" }));
 
     expect(bench.permissions.requests.map(t => [t.action, t.options])).toEqual([
-      ["browser.useSignedInSite", [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny, PermissionOption.DenyAlways]],
+      ["browser.useSignedInSite", [PermissionOption.AllowOnce, PermissionOption.Deny]],
       ["browser.pressKeySecretInSharedTab", [PermissionOption.AllowOnce, PermissionOption.Deny]]
     ]);
   });

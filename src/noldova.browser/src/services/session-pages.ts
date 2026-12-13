@@ -37,7 +37,7 @@ export class SessionPages {
       return this.findOwn(call);
     const tab: string = InputValidator.readText(input, Resources.tabField, BrowserLimits.maximumReferenceLength);
     const share: TabShare | null = this.shares.find(tab);
-    if (!Object.isNull(share) && share.session === call.session)
+    if (!Object.isNull(share) && this.shares.access(call, share) !== null)
       return this.findShared(share);
     if (call.bindings[Resources.pageBinding] === tab)
       return this.findOwn(call);

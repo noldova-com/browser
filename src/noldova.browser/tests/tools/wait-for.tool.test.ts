@@ -10,6 +10,7 @@ import { WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
 import { type ToolResult, WebViewFailureException } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PageLoadingException } from "../../src/exceptions/page-loading.exception.ts";
 import { CallCancelledException } from "../../src/exceptions/call-cancelled.exception.ts";
 import { ExactlyOneArgumentException } from "../../src/exceptions/exactly-one-argument.exception.ts";
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
@@ -55,6 +56,17 @@ describe("WaitForTool", () => {
     await vi.advanceTimersByTimeAsync(milliseconds);
     return running;
   }
+
+  it("withholds history on a shared tab when the document cannot settle", async () => {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+    const share = bench.shares.find("page-1");
+    if (share !== null)
+      bench.shares.allow(share, "https://shop.test");
+    vi.spyOn(bench.kit, "readSettledAsync").mockResolvedValue(null);
+    await expect(bench.runAsync(tool, bench.call({ tab: "page-1", text: "Search", timeoutMilliseconds: 100 }))).rejects.toBeInstanceOf(PageLoadingException);
+    expect(bench.methods).not.toContain("Page.getNavigationHistory");
+  });
 
   it("is met once a shown node's name holds the text, read again when the page reports a change, raising no request", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });

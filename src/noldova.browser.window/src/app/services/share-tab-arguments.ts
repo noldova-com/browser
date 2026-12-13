@@ -18,6 +18,8 @@ export class ShareTabArguments {
   public static read(commandArguments: JsonValue): PageShareRequest | null {
     if (!PageAnswers.isObject(commandArguments))
       return null;
+    if ("targetId" in commandArguments || "targetLabel" in commandArguments)
+      return null;
     const { document, instance, session, agentName } = commandArguments;
     if (!Object.isUndefined(document) && document !== Resources.pageDocument)
       return null;
@@ -28,6 +30,17 @@ export class ShareTabArguments {
     if (!Object.isString(agentName) || agentName.length > Resources.maximumAgentNameLength)
       return null;
     return new PageShareRequest(instance, session, agentName);
+  }
+
+  public static target(value: JsonValue): { targetId: string; targetLabel: string } | null {
+    if (!PageAnswers.isObject(value) || this.readInstance(value) === null
+      || Object.keys(value).some(key => !["tabGroup", "document", "instance", "targetId", "targetLabel"].includes(key)))
+      return null;
+    const { targetId, targetLabel } = value;
+    if (typeof targetId !== "string" || !Resources.instancePattern.test(targetId)
+      || typeof targetLabel !== "string" || !targetLabel.trim() || targetLabel.length > Resources.maximumAgentNameLength)
+      return null;
+    return { targetId, targetLabel };
   }
 
   public static readInstance(commandArguments: JsonValue): string | null {

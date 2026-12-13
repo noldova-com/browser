@@ -116,6 +116,32 @@ describe("ScreenshotTool", () => {
     expect(bench.methods).not.toContain("Page.captureScreenshot");
   });
 
+  it("refuses nested opaque and incomplete frame trees without naming an unverified address", async () => {
+    shareWithFrame("https://shop.test");
+    const frame = { id: "F1", loaderId: "L1", url: "https://shop.test/cart", securityOrigin: "https://shop.test" };
+    const child = { ...frame, id: "F2", loaderId: "L2" };
+    for (const childFrames of [false, [{}], [{ frame: { ...child, loaderId: "" } }],
+      [{ frame: child, childFrames: [{ frame: { id: "F3", loaderId: "L3", url: "https://private.test/info", securityOrigin: "null" } }] }]]) {
+      bench.surface.answer("Page.getFrameTree", { frameTree: { frame, childFrames } });
+      const result = bench.runAsync(tool, bench.call({ tab: "page-1" }));
+      await expect(result).rejects.toBeInstanceOf(FrameNotSharedException);
+      await expect(result).rejects.not.toThrow("private.test");
+    }
+    expect(bench.methods).not.toContain("Page.captureScreenshot");
+  });
+
+  it("discards an image if a child document is replaced on the same origin during capture", async () => {
+    shareWithFrame("https://shop.test");
+    bench.surface.answerWith("Page.captureScreenshot", () => {
+      bench.surface.answer("Page.getFrameTree", { frameTree: {
+        frame: { id: "F1", loaderId: "L1", url: "https://shop.test/cart", securityOrigin: "https://shop.test" },
+        childFrames: [{ frame: { id: "F2", loaderId: "changed", url: "https://shop.test/", securityOrigin: "https://shop.test" } }]
+      } });
+      return { data: PNG };
+    });
+    await expect(bench.runAsync(tool, bench.call({ tab: "page-1" }))).rejects.toBeInstanceOf(ScreenshotChangedException);
+  });
+
   it("in a tab the person shared, captures a page whose every frame is from a site the person allowed there", async () => {
     shareWithFrame("https://pay.test");
     const share: TabShare | null = bench.shares.find("page-1");

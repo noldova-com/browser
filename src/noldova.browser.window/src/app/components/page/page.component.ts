@@ -91,17 +91,17 @@ export class PageComponent {
     const activity: PageActivity | undefined = this.pages.activities().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(activity) ? null : activity;
   });
-  protected readonly share: Signal<PageShare | null> = computed(() => {
+  protected readonly share: Signal<Pick<PageShare, "agentName"> | null> = computed(() => {
     const tab = this.tab();
-    const share: PageShare | undefined = this.pages.shares().get(this.instance());
+    const share = this.pages.targets.tabs().get(this.instance())?.recipient ?? this.pages.shares().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(share) ? null : share;
   });
   // The host the shared tab shows, while the person lets the agent use that site.
   protected readonly sharedSite: Signal<string | null> = computed(() => {
     const tab = this.tab();
-    const share: PageShare | null = this.share();
+    const share = this.pages.shares().get(this.instance());
     this.version();
-    if (Object.isNull(tab) || Object.isNull(share))
+    if (Object.isNull(tab) || share === undefined || this.pages.targets.tabs().get(this.instance())?.recipient)
       return null;
     const url: URL | null = URL.parse(tab.controller.status.url);
     return !Object.isNull(url) && share.sites.includes(url.origin) ? url.host : null;

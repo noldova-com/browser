@@ -74,6 +74,18 @@ export class PageStops {
       control.rest();
   }
 
+  public stopShare(instance: string, session: string | null): void {
+    if (session === null) {
+      this.stop(instance, false);
+      return;
+    }
+    const control: PageActivity | undefined = this.controls.get(instance);
+    if (control?.session === session) {
+      control.stop();
+      this.endIdle(control);
+    }
+  }
+
   public stop(instance: string, isTakingOver: boolean): void {
     this.stopped.set(instance, this.generationOf(instance) + 1);
     const control: PageActivity | undefined = this.controls.get(instance);

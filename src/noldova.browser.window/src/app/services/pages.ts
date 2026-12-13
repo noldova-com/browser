@@ -26,6 +26,8 @@ import { PageInAnotherWindowException } from "../exceptions/page-in-another-wind
 import { PageOnOtherWorkspaceException } from "../exceptions/page-on-other-workspace.exception.ts";
 import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import { PagesInactiveException } from "../exceptions/pages-inactive.exception.ts";
+import type { TargetTab } from "../models/target-tab.ts";
+import { WindowTargets } from "./window-targets.ts";
 import type { AddressReading } from "../models/address-reading.ts";
 import { OpenedPage } from "../models/opened-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
@@ -79,6 +81,7 @@ export class Pages {
   private starting: PaneTab | null = null;
   private linkTabs: Promise<void> = Promise.resolve();
 
+  public readonly targets: WindowTargets;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
@@ -90,6 +93,7 @@ export class Pages {
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
+    this.targets = new WindowTargets(context, before => this.updateMarkers(this.sharing(), before));
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -360,7 +364,29 @@ export class Pages {
     this.request(BrowserMethods.sharePage, new PageShareRequest(instance, session, agentName).toJson(), Resources.formatNotShared);
   }
 
+  public async changeTargetAsync(tab: TargetTab, choice: { targetId: string; targetLabel: string } | null): Promise<void> {
+    try {
+      if (choice !== null)
+        await this.context.requestAsync(BrowserMethods.sharePageWithTarget, { ...tab.toJson(), targetId: choice.targetId, targetLabel: choice.targetLabel });
+      else if (tab.recipient !== null)
+        await this.context.requestAsync(BrowserMethods.stopTargetShare, { ...tab.toJson(), shareId: tab.recipient.shareId });
+    }
+    catch (error) {
+      this.context.log(choice === null ? Resources.formatSharingNotStopped(error) : Resources.formatNotShared(error));
+    }
+    await this.targets.refreshAsync();
+  }
+
   public stopSharing(instance: string): void {
+    const tab = this.targets.tabs().get(instance);
+    if (tab?.recipient) {
+      void this.changeTargetAsync(tab, null);
+      return;
+    }
+    this.stopDirectSharing(instance);
+  }
+
+  public stopDirectSharing(instance: string): void {
     this.request(BrowserMethods.stopSharing, new PageRequest(instance).toJson(), Resources.formatSharingNotStopped);
   }
 
@@ -401,6 +427,7 @@ export class Pages {
     this.closed.clear();
     this.stopActivities();
     this.stopShares();
+    this.targets.close();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
@@ -650,6 +677,8 @@ export class Pages {
       return null;
     }
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
+    if (place.profileKey === Resources.linkProfile)
+      void this.targets.refreshAsync();
     this.noteShown();
     if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place.url);
@@ -823,15 +852,16 @@ export class Pages {
     const before: ReadonlyMap<string, PageShare> = this.sharing();
     const after: ReadonlyMap<string, PageShare> = new Map<string, PageShare>(shares.map(t => [t.instance, t]));
     this.sharing.set(after);
+    this.updateMarkers(before, this.targets.tabs());
+  }
+
+  private updateMarkers(before: ReadonlyMap<string, PageShare>, targets: ReadonlyMap<string, TargetTab>): void {
     for (const tab of this.shown.keys()) {
-      const was: PageShare | undefined = before.get(tab.id);
-      const now: PageShare | undefined = after.get(tab.id);
-      const wasShared: string | null = Object.isUndefined(was) ? null : was.agentName;
-      const isShared: string | null = Object.isUndefined(now) ? null : now.agentName;
-      if (wasShared === isShared)
-        continue;
-      this.context.updateDocument(Resources.pageDocument, tab.id,
-        { marker: Object.isUndefined(now) ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(now.agentName) } });
+      const was = targets.get(tab.id)?.recipient?.agentName ?? before.get(tab.id)?.agentName;
+      const now = this.targets.tabs().get(tab.id)?.recipient?.agentName ?? this.sharing().get(tab.id)?.agentName;
+      if (was !== now)
+        this.context.updateDocument(Resources.pageDocument, tab.id,
+          { marker: now === undefined ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(now) } });
     }
   }
 

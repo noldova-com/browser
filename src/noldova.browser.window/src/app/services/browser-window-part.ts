@@ -14,6 +14,7 @@ import { Resources } from "../../resources.ts";
 import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
 import { OpenPageArguments } from "./open-page-arguments.ts";
+import { PageAnswers } from "./page-answers.ts";
 import { Pages } from "./pages.ts";
 import { ShareTabArguments } from "./share-tab-arguments.ts";
 
@@ -34,20 +35,49 @@ export class BrowserWindowPart implements IWindowPart {
       pages.openBeside(commandArguments);
       return Promise.resolve(null);
     }, t => pages.canOpenBeside(t)));
+    // Desktop retains the row arguments from menu resolution through dispatch. Capture the
+    // displayed generation and recipient here so an old menu cannot act on a replacement.
+    const choices = new WeakMap<object, () => Promise<void>>();
+    const stops = new WeakMap<object, () => Promise<void>>();
     context.registerCommand(new CommandContribution(Resources.shareTabCommand, Resources.shareTabTitle, Resources.sharedGlyph, null,
-      (commandArguments: JsonValue) => {
-        const request: PageShareRequest | null = ShareTabArguments.read(commandArguments);
-        if (!Object.isNull(request))
+      async value => {
+        const request = ShareTabArguments.read(value);
+        if (request !== null)
           pages.share(request.instance, request.session, request.agentName);
-        return Promise.resolve(null);
-      }, t => BrowserWindowPart.canShare(pages, t), t => BrowserWindowPart.isSharedWith(pages, t), t => !Object.isNull(ShareTabArguments.read(t))));
+        else if (PageAnswers.isObject(value))
+          await choices.get(value)?.();
+        return null;
+      }, value => {
+        const instance = ShareTabArguments.readInstance(value);
+        if (instance === null || !pages.canShare(instance) || !PageAnswers.isObject(value))
+          return false;
+        const tab = pages.targets.tabs().get(instance);
+        const choice = ShareTabArguments.target(value);
+        if (choice === null)
+          return ShareTabArguments.read(value) !== null && !tab?.recipient;
+        if (tab === undefined)
+          return false;
+        choices.set(value, () => pages.changeTargetAsync(tab, choice));
+        return true;
+      }, t => BrowserWindowPart.isSharedWith(pages, t), t => ShareTabArguments.read(t) !== null || ShareTabArguments.target(t) !== null));
     context.registerCommand(new CommandContribution(Resources.stopSharingTabCommand, Resources.stopSharingTabTitle, Resources.stopSharingGlyph, null,
-      (commandArguments: JsonValue) => {
-        const instance: string | null = ShareTabArguments.readInstance(commandArguments);
-        if (!Object.isNull(instance))
-          pages.stopSharing(instance);
-        return Promise.resolve(null);
-      }, () => true, null, t => BrowserWindowPart.isShared(pages, t)));
+      async value => {
+        if (PageAnswers.isObject(value))
+          await stops.get(value)?.();
+        return null;
+      }, () => true, null, value => {
+        const instance = ShareTabArguments.readInstance(value);
+        if (instance === null || !PageAnswers.isObject(value))
+          return false;
+        const tab = pages.targets.tabs().get(instance);
+        if (tab?.recipient)
+          stops.set(value, () => pages.changeTargetAsync(tab, null));
+        else if (pages.shares().has(instance))
+          stops.set(value, async () => pages.stopDirectSharing(instance));
+        else
+          return false;
+        return true;
+      }));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
@@ -67,26 +97,20 @@ export class BrowserWindowPart implements IWindowPart {
       return false;
     const isRead: boolean = await pages.readActivitiesAsync();
     const isShareRead: boolean = await pages.readSharesAsync();
-    return isReported && isRead && isShareRead && this.pages === pages;
-  }
-
-  // Only a page of the person's own workspace open here can be shared.
-  private static canShare(pages: Pages, commandArguments: JsonValue): boolean {
-    const request: PageShareRequest | null = ShareTabArguments.read(commandArguments);
-    return !Object.isNull(request) && pages.canShare(request.instance);
+    const targetsRead = await pages.targets.refreshAsync();
+    return isReported && isRead && isShareRead && targetsRead && this.pages === pages;
   }
 
   private static isSharedWith(pages: Pages, commandArguments: JsonValue): boolean {
+    const instance = ShareTabArguments.readInstance(commandArguments);
+    const choice = ShareTabArguments.target(commandArguments);
+    if (instance !== null && choice !== null)
+      return pages.targets.tabs().get(instance)?.recipient?.targetId === choice.targetId;
     const request: PageShareRequest | null = ShareTabArguments.read(commandArguments);
     if (Object.isNull(request))
       return false;
     const share: PageShare | undefined = pages.shares().get(request.instance);
     return !Object.isUndefined(share) && share.session === request.session;
-  }
-
-  private static isShared(pages: Pages, commandArguments: JsonValue): boolean {
-    const instance: string | null = ShareTabArguments.readInstance(commandArguments);
-    return !Object.isNull(instance) && pages.shares().has(instance);
   }
 
   public deactivateAsync(): Promise<void> {

@@ -62,7 +62,8 @@ export class WindowContext extends FakeWindowPartContext {
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
     "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage",
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
-    "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares"
+    "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares",
+    "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
@@ -83,6 +84,9 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.clearBrowsingData", null],
     ["browser.stopPage", null],
     ["browser.letGoPage", null],
+    ["browser.readTargetShares", { version: 1, epoch: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", revision: 0, tabs: [] }],
+    ["browser.sharePageWithTarget", null],
+    ["browser.stopTargetShare", null],
     ["browser.readShares", { shares: [] }],
     ["browser.sharePage", null],
     ["browser.stopSharing", null]
