@@ -20,6 +20,7 @@ import { PaneState } from "../../enums/pane-state.ts";
 import type { OpenedPage } from "../../models/opened-page.ts";
 import type { PaneTab } from "../../models/pane-tab.ts";
 import type { RefusedPage } from "../../models/refused-page.ts";
+import type { TargetRecipient } from "../../models/target-recipient.ts";
 import { MarkLayer } from "../../services/mark-layer.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import { Pages } from "../../services/pages.ts";
@@ -91,7 +92,9 @@ export class PageComponent {
     const activity: PageActivity | undefined = this.pages.activities().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(activity) ? null : activity;
   });
-  protected readonly share: Signal<Pick<PageShare, "agentName"> | null> = computed(() => {
+  protected readonly stopFailure = Resources.stopFailure;
+  protected readonly failedStop = signal<string | null>(null);
+  protected readonly share: Signal<PageShare | TargetRecipient | null> = computed(() => {
     const tab = this.tab();
     const share = this.pages.targets.tabs().get(this.instance())?.recipient ?? this.pages.shares().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(share) ? null : share;
@@ -308,8 +311,11 @@ export class PageComponent {
     this.pages.stop(this.instance(), isTakingOver);
   }
 
-  protected stopSharing(): void {
-    this.pages.stopSharing(this.instance());
+  protected async stopSharingAsync(shown: PageShare | TargetRecipient | null): Promise<void> {
+    const instance = this.instance();
+    this.failedStop.set(null);
+    if (!await this.pages.stopSharingAsync(instance, shown))
+      this.failedStop.set(instance);
   }
 
   protected clearBrowsingData(tab: PaneTab): void {

@@ -84,6 +84,61 @@ describe("WindowTargets", () => {
     expect(targets.tabs().size).toBe(0);
   });
 
+  for (const cached of [true, false]) {
+    it(`retries a stale bar Stop for the same session with a ${cached ? "cached" : "late"} snapshot`, async () => {
+      const context = new WindowContext();
+      const pages = new Pages(context);
+      let generation = 1;
+      const answer = context.answerRequest;
+      context.answerRequest = (method, parameters) => {
+        if (method === BrowserMethods.readTargetShares)
+          return Promise.resolve(WindowContext.directTab(instance, generation));
+        if (method === BrowserMethods.stopTargetShare && generation === 1)
+          return Promise.resolve({ outcome: "stale", revision: ++generation });
+        return answer(method, parameters);
+      };
+      if (cached)
+        await pages.targets.refreshAsync();
+      context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "one", agentName: "Scout", sites: [] }] });
+      const shown = pages.shares().get(instance) ?? null;
+      expect(await pages.stopSharingAsync(instance, shown)).toBe(true);
+      context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "two", agentName: "Scout", sites: [] }] });
+      expect(await pages.stopSharingAsync(instance, shown)).toBe(false);
+      expect(context.requests.filter(t => t.method === BrowserMethods.stopTargetShare).map(t => t.parameters))
+        .toMatchObject([{ generation: 1, session: "one" }, { generation: 2, session: "one" }]);
+      pages.close();
+    });
+  }
+
+  it("reports a failed snapshot or missing tab without sending a Stop", async () => {
+    const context = new WindowContext();
+    const pages = new Pages(context);
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "one", agentName: "Scout", sites: [] }] });
+    const shown = pages.shares().get(instance) ?? null;
+    context.answerRequest = () => Promise.resolve(null);
+    expect(await pages.stopSharingAsync(instance, shown)).toBe(false);
+    context.answerRequest = () => Promise.resolve({ ...snapshot, tabs: [] });
+    expect(await pages.stopSharingAsync(instance, shown)).toBe(false);
+    expect(context.requests.some(t => t.method === BrowserMethods.stopTargetShare)).toBe(false);
+    pages.close();
+  });
+
+  for (const replacement of [true, false]) {
+    it(`reports a stale bar Stop when the recipient ${replacement ? "was replaced" : "remains stale"}`, async () => {
+      const context = new WindowContext();
+      const pages = new Pages(context);
+      context.answerRequest = () => Promise.resolve(snapshot);
+      await pages.targets.refreshAsync();
+      const shown = pages.targets.tabs().get(instance)?.recipient ?? null;
+      const next = { ...tab, generation: 2, recipient: { ...recipient, shareId: replacement ? targetId : shareId } };
+      context.answerRequest = method => Promise.resolve(method === BrowserMethods.readTargetShares
+        ? { ...snapshot, revision: 2, tabs: [next] } : { outcome: "stale", revision: 2 });
+      expect(await pages.stopSharingAsync(instance, shown)).toBe(false);
+      expect(context.requests.filter(t => t.method === BrowserMethods.stopTargetShare)).toHaveLength(replacement ? 1 : 2);
+      pages.close();
+    });
+  }
+
   it("refreshes after a failed selection or Stop and keeps the recipient until removal is confirmed", async () => {
     const context = new WindowContext();
     const pages = new Pages(context);
@@ -98,7 +153,7 @@ describe("WindowTargets", () => {
     await pages.targets.refreshAsync();
     await pages.changeTargetAsync(new TargetTab(epoch, tab), { targetId, targetLabel: "Research" });
 
-    pages.stopSharing(instance);
+    expect(await pages.stopSharingAsync(instance, pages.targets.tabs().get(instance)?.recipient ?? null)).toBe(false);
     await vi.waitFor(() => expect(context.logs).toHaveLength(2));
     expect(context.requests.filter(t => t.method === BrowserMethods.stopTargetShare).map(t => t.parameters))
       .toEqual([{ version: 1, epoch, instance, generation: 1, shareId }]);

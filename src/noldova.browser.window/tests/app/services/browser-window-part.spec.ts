@@ -361,14 +361,15 @@ describe("BrowserWindowPart", () => {
     context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-2", agentName: "Scout", sites: [] }] });
     expect(command.isEnabled(row)).toBe(true);
     await command.runAsync(row);
-    const fresh = { instance };
-    expect(command.isEnabled(fresh)).toBe(true);
-    await command.runAsync(fresh);
+    expect(command.isEnabled(row)).toBe(true);
+    await command.runAsync(row);
     expect(context.requests.filter(t => t.method === BrowserMethods.stopTargetShare).map(t => t.parameters))
       .toMatchObject([{ instance, generation: 1, session: "session-1" }, { instance, generation: 2, session: "session-2" }]);
+    const withSnapshot = context.answerRequest;
     for (const response of [null, { outcome: "stale", revision: 3 }]) {
-      context.answerRequest = (method, parameters) => method === BrowserMethods.stopTargetShare ? Promise.resolve(response) : answer(method, parameters);
-      await expect(command.runAsync(fresh)).rejects.toThrow();
+      context.answerRequest = (method, parameters) => method === BrowserMethods.stopTargetShare ? Promise.resolve(response) : withSnapshot(method, parameters);
+      expect(command.isEnabled(row)).toBe(true);
+      await expect(command.runAsync(row)).rejects.toThrow();
     }
   });
 

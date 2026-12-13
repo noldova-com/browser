@@ -28,6 +28,7 @@ import { PageSharesMalformedException } from "../exceptions/page-shares-malforme
 import { PagesInactiveException } from "../exceptions/pages-inactive.exception.ts";
 import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
 import type { TargetChoice } from "../models/target-choice.ts";
+import type { TargetRecipient } from "../models/target-recipient.ts";
 import type { TargetTab } from "../models/target-tab.ts";
 import { WindowTargets } from "./window-targets.ts";
 import type { AddressReading } from "../models/address-reading.ts";
@@ -376,38 +377,66 @@ export class Pages {
     await this.targets.refreshAsync();
   }
 
-  public stopSharing(instance: string): void {
-    const stop = this.stopAction(instance);
-    if (Object.isNull(stop)) {
-      this.context.log(Resources.formatSharingNotStopped(new ShareChangedException()));
-      void this.targets.refreshAsync();
-      return;
+  public async stopSharingAsync(instance: string, shown: PageShare | TargetRecipient | null): Promise<boolean> {
+    try {
+      if (Object.isNull(shown))
+        throw new ShareChangedException();
+      let initial = this.stopRequest(instance);
+      if (!Pages.matchesShare(initial, shown)) {
+        if (!await this.targets.refreshAsync())
+          throw new ShareChangedException();
+        initial = this.stopRequest(instance);
+        if (!Pages.matchesShare(initial, shown))
+          throw new ShareChangedException();
+      }
+      if (await this.sendStopAsync(initial))
+        return true;
+      const refreshed = this.stopRequest(instance);
+      if (!Pages.matchesShare(refreshed, shown) || !await this.sendStopAsync(refreshed))
+        throw new ShareChangedException();
+      return true;
     }
-    void stop().catch((error: unknown) => this.context.log(Resources.formatSharingNotStopped(error)));
+    catch (error) {
+      this.context.log(Resources.formatSharingNotStopped(error));
+      return false;
+    }
   }
 
   public stopAction(instance: string): (() => Promise<void>) | null {
-    const tab = this.targets.tabs().get(instance);
-    const session = this.shares().get(instance)?.session;
-    if (Object.isUndefined(tab))
-      return null;
-    let request: JsonObject;
-    if (!Object.isNull(tab.recipient))
-      request = { ...tab.toJson(), shareId: tab.recipient.shareId };
-    else if (!Object.isUndefined(session))
-      request = { ...tab.toJson(), session };
-    else
+    const request = this.stopRequest(instance);
+    if (Object.isNull(request))
       return null;
     return async () => {
-      try {
-        const result = await this.context.requestAsync(BrowserMethods.stopTargetShare, request);
-        if (!PageAnswers.isObject(result) || result["outcome"] !== "stopped")
-          throw new ShareChangedException();
-      }
-      finally {
-        await this.targets.refreshAsync();
-      }
+      if (!await this.sendStopAsync(request))
+        throw new ShareChangedException();
     };
+  }
+
+  private stopRequest(instance: string): JsonObject | null {
+    const tab = this.targets.tabs().get(instance);
+    if (Object.isUndefined(tab))
+      return null;
+    if (!Object.isNull(tab.recipient))
+      return { ...tab.toJson(), shareId: tab.recipient.shareId };
+    const session = this.shares().get(instance)?.session;
+    return Object.isUndefined(session) ? null : { ...tab.toJson(), session };
+  }
+
+  private static matchesShare(request: JsonObject | null, shown: PageShare | TargetRecipient): request is JsonObject {
+    return !Object.isNull(request) && ("session" in shown ? request["session"] === shown.session : request["shareId"] === shown.shareId);
+  }
+
+  private async sendStopAsync(request: JsonObject): Promise<boolean> {
+    let result: JsonValue;
+    try {
+      result = await this.context.requestAsync(BrowserMethods.stopTargetShare, request);
+    }
+    finally {
+      await this.targets.refreshAsync();
+    }
+    if (!PageAnswers.isObject(result) || (result["outcome"] !== "stopped" && result["outcome"] !== "stale"))
+      throw new ShareChangedException();
+    return result["outcome"] === "stopped";
   }
 
   public canShare(instance: string): boolean {
@@ -416,7 +445,10 @@ export class Pages {
 
   public async readSharesAsync(): Promise<boolean> {
     try {
-      this.showShares(PageAnswers.readShares(await this.context.requestAsync(BrowserMethods.readShares, null)));
+      const before = this.sharing();
+      const shares = PageAnswers.readShares(await this.context.requestAsync(BrowserMethods.readShares, null));
+      if (this.sharing() === before)
+        this.showShares(shares);
       return true;
     }
     catch (error) {

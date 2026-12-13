@@ -91,6 +91,7 @@ export class Resources {
   public static readonly unnamedSharer: string = "a teammate";
   public static readonly takeOver: string = "Take over";
   public static readonly stopAgent: string = "Stop teammate";
+  public static readonly stopFailure: string = "Couldn’t stop sharing. Check who has access and try again.";
   public static readonly stopSharing: string = "Stop sharing";
   public static readonly sharedWith: string = "Shared with";
   public static readonly markAsking: string = "waiting for your answer";

@@ -67,6 +67,7 @@ import type { SessionStates } from "./session-states.ts";
 import { ShownElement } from "./shown-element.ts";
 import { ShownPage } from "./shown-page.ts";
 import type { SnapshotReference } from "./snapshot-reference.ts";
+import type { ShareBinding } from "./share-binding.ts";
 import type { TabShare } from "./tab-share.ts";
 import type { TabShares } from "./tab-shares.ts";
 
@@ -174,15 +175,11 @@ export class ToolKit {
     const generation: number = this.stops.generationOf(page.instance);
     const share: TabShare | null = page.isShared ? this.findShare(call, page) : null;
     const access = Object.isNull(share) ? null : this.shares.access(call, share);
-    const ensureAccess = (): void => {
-      if (!Object.isNull(share) && (Object.isNull(access) || this.shares.access(call, share) !== access))
-        throw new TabNotSharedException();
-    };
     return this.queue.runAsync(page.viewId, async () => {
       if (call.signal.aborted)
         throw ToolFailures.fromAbort(call.signal.reason);
       this.ensureFree(call, page, generation);
-      ensureAccess();
+      this.ensureAccess(call, share, access);
       this.recordAgent(page);
       this.origins.stopRedirects(page.viewId);
       if (this.origins.isPassing(page.viewId)) {
@@ -192,17 +189,17 @@ export class ToolKit {
         if (call.signal.aborted)
           throw ToolFailures.fromAbort(call.signal.reason);
       }
-      ensureAccess();
+      this.ensureAccess(call, share, access);
       const activity: PageActivity = this.stops.begin(page, call.session, action, call.signal);
       try {
         await this.controlAsync(activity, page.viewId);
         if (!page.isShared)
           return await work(activity);
-        ensureAccess();
+        this.ensureAccess(call, share, access);
         // A navigation asks for the site it goes to rather than the one it leaves.
         const options: CallOptions = ToolKit.optionsFor(activity, call, new ActionProgress(ToolKit.sendNothing), false);
         const source = action === PageAction.Navigating ? null : await this.allowShownSiteAsync(activity, call, page, options);
-        ensureAccess();
+        this.ensureAccess(call, share, access);
         let result: T;
         try {
           result = await work(activity);
@@ -218,7 +215,7 @@ export class ToolKit {
           if (!source.matchesTree(after))
             throw new PageChangedAfterGrantException();
         }
-        ensureAccess();
+        this.ensureAccess(call, share, access);
         return result;
       }
       finally {
@@ -625,6 +622,11 @@ export class ToolKit {
   private ensureSite(call: ToolCall, page: SessionPage, origin: string): void {
     if (this.isUnallowedSite(call, page, origin))
       throw new SiteNotSharedException(origin);
+  }
+
+  private ensureAccess(call: ToolCall, share: TabShare | null, access: TabShare | ShareBinding | null): void {
+    if (!Object.isNull(share) && (Object.isNull(access) || this.shares.access(call, share) !== access))
+      throw new TabNotSharedException();
   }
 
   private findShare(call: ToolCall, page: SessionPage): TabShare {

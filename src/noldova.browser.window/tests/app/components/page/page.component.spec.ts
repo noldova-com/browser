@@ -593,6 +593,40 @@ describe("PageComponent", () => {
     expect(element.querySelector("nol-browser-agent-bar")).toBeNull();
   });
 
+  it("stops the share shown on the bar even when its first snapshot is still pending", async () => {
+    await placeAsync();
+    const instance = openedInstance();
+    const snapshot = Promise.withResolvers<JsonValue>();
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readTargetShares ? snapshot.promise : answer(method, parameters);
+    const pending = pages.targets.refreshAsync();
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
+    await stableAsync();
+    find<HTMLButtonElement>(".nol-browser-agent-bar-stop-sharing").click();
+    expect(requestsOf(BrowserMethods.stopTargetShare)).toEqual([]);
+    snapshot.resolve(WindowContext.directTab(instance, 2));
+    await pending;
+    await stableAsync();
+    expect(requestsOf(BrowserMethods.stopTargetShare)).toMatchObject([{ instance, generation: 2, session: "session-1" }]);
+  });
+
+  it("shows a failed Stop beside the share on the bar", async () => {
+    await placeAsync();
+    const instance = openedInstance();
+    answerWith(BrowserMethods.readTargetShares, () => WindowContext.directTab(instance));
+    await pages.targets.refreshAsync();
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
+    answerWith(BrowserMethods.stopTargetShare, () => null);
+    await stableAsync();
+    find<HTMLButtonElement>(".nol-browser-agent-bar-stop-sharing").click();
+    await stableAsync();
+    await vi.waitFor(() => expect(find('[role="alert"]').textContent).toContain("stop sharing"));
+    const bar = find("nol-browser-agent-bar").getBoundingClientRect();
+    const alert = find('[role="alert"]').getBoundingClientRect();
+    expect(alert.top).toBe(bar.bottom);
+    expect(alert.height).toBeGreaterThan(0);
+  });
+
   it("takes the bar away when the call ends, and shows none for another page's call", async () => {
     await placeAsync();
     await actAsync("Asking");

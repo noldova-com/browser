@@ -193,19 +193,19 @@ describe("Pages", () => {
     const own: PaneTab = await openAsync("https://mail.test/", "links");
     const app: PaneTab = await openAsync("https://docs.test/");
 
-    pages.stopSharing(own.id);
+    expect(await pages.stopSharingAsync(own.id, null)).toBe(false);
     expect(context.logs.pop()).toContain("ShareChangedException");
     context.answerRequest = (method, parameters) => method === BrowserMethods.readTargetShares
       ? Promise.resolve(WindowContext.directTab(own.id)) : declared(method, parameters);
     await pages.targets.refreshAsync();
     context.emit(BrowserEvents.pageShares, { shares: [{ instance: own.id, session: "session-1", agentName: "Scout", sites: [] }] });
     pages.share(own.id, "session-1", "Scout");
-    pages.stopSharing(own.id);
+    expect(await pages.stopSharingAsync(own.id, pages.shares().get(own.id) ?? null)).toBe(true);
     context.answerRequest = (method, parameters) => method === BrowserMethods.sharePage || method === BrowserMethods.stopTargetShare
       ? Promise.reject(new TypeError("Disconnected."))
       : declared(method, parameters);
     pages.share(own.id, "session-1", "Scout");
-    pages.stopSharing(own.id);
+    expect(await pages.stopSharingAsync(own.id, pages.shares().get(own.id) ?? null)).toBe(false);
     await vi.waitFor(() => expect(context.logs).toHaveLength(2));
 
     expect([pages.canShare(own.id), pages.canShare(app.id), pages.canShare("7c9e6679-7425-40de-944b-e07fc1f90ae7")]).toEqual([true, false, false]);

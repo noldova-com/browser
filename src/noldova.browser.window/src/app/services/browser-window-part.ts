@@ -61,26 +61,17 @@ export class BrowserWindowPart implements IWindowPart {
         choices.set(value, () => pages.changeTargetAsync(tab, choice));
         return true;
       }, t => BrowserWindowPart.isSharedWith(pages, t), t => !Object.isNull(ShareTabArguments.read(t)) || !Object.isNull(ShareTabArguments.target(t))));
-    const captureStop = (value: JsonValue): boolean => {
-      const instance = ShareTabArguments.readInstance(value);
-      if (Object.isNull(instance) || !PageAnswers.isObject(value))
-        return false;
-      if (stops.has(value))
-        return true;
-      const stop = pages.stopAction(instance);
-      if (Object.isNull(stop))
-        return false;
-      stops.set(value, stop);
-      return true;
-    };
     context.registerCommand(new CommandContribution(Resources.stopSharingTabCommand, Resources.stopSharingTabTitle, Resources.stopSharingGlyph, null,
       async value => {
-        const stop = PageAnswers.isObject(value) ? stops.get(value) : undefined;
+        if (!PageAnswers.isObject(value))
+          throw new ShareChangedException();
+        const stop = stops.get(value);
+        stops.delete(value);
         if (Object.isUndefined(stop))
           throw new ShareChangedException();
         await stop();
         return null;
-      }, captureStop, null, captureStop));
+      }, t => BrowserWindowPart.captureStop(pages, stops, t), null, t => BrowserWindowPart.captureStop(pages, stops, t)));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
@@ -102,6 +93,19 @@ export class BrowserWindowPart implements IWindowPart {
     const isShareRead: boolean = await pages.readSharesAsync();
     const targetsRead = await pages.targets.refreshAsync();
     return isReported && isRead && isShareRead && targetsRead && this.pages === pages;
+  }
+
+  private static captureStop(pages: Pages, stops: WeakMap<object, () => Promise<void>>, value: JsonValue): boolean {
+    const instance = ShareTabArguments.readInstance(value);
+    if (Object.isNull(instance) || !PageAnswers.isObject(value))
+      return false;
+    if (stops.has(value))
+      return true;
+    const stop = pages.stopAction(instance);
+    if (Object.isNull(stop))
+      return false;
+    stops.set(value, stop);
+    return true;
   }
 
   private static isSharedWith(pages: Pages, commandArguments: JsonValue): boolean {
