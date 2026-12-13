@@ -610,21 +610,80 @@ describe("PageComponent", () => {
     expect(requestsOf(BrowserMethods.stopTargetShare)).toMatchObject([{ instance, generation: 2, session: "session-1" }]);
   });
 
-  it("shows a failed Stop beside the share on the bar", async () => {
+  for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
+    it(`aligns a failed Stop with the bar and clears it when sharing ends in ${mode}`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await placeAsync();
+      const instance = openedInstance();
+      answerWith(BrowserMethods.readTargetShares, () => WindowContext.directTab(instance));
+      await pages.targets.refreshAsync();
+      const share = { instance, session: "session-1", agentName: "Scout", sites: [] };
+      context.emit(BrowserEvents.pageShares, { shares: [share] });
+      answerWith(BrowserMethods.stopTargetShare, () => null);
+      await stableAsync();
+      find<HTMLButtonElement>(".nol-browser-agent-bar-stop-sharing").click();
+      await vi.waitFor(() => expect(find('[role="alert"]').textContent).toContain("stop sharing"));
+      await document.fonts.ready;
+      const bar = find("nol-browser-agent-bar").getBoundingClientRect();
+      const alert = find('[role="alert"]').getBoundingClientRect();
+      expect(alert.top).toBe(bar.bottom);
+      expect(alert.height).toBeGreaterThan(0);
+      const glyph = find(".nol-browser-stop-failure-glyph");
+      const message = find(".nol-browser-stop-failure-message");
+      expect(message.textContent?.trim()).toBe("Couldn't stop sharing. This tab is still shared. Try again.");
+      expect(glyph.textContent?.trim()).toBe("error");
+      expect([rem(glyph.getBoundingClientRect().left - find(".nol-browser-agent-bar-glyph").getBoundingClientRect().left),
+        rem(message.getBoundingClientRect().left - find(".nol-browser-agent-bar-message").getBoundingClientRect().left)]).toEqual([0, 0]);
+      context.emit(BrowserEvents.pageShares, { shares: [] });
+      await stableAsync();
+      expect(element.querySelector('[role="alert"]')).toBeNull();
+      context.emit(BrowserEvents.pageShares, { shares: [share] });
+      await stableAsync();
+      expect(element.querySelector('[role="alert"]')).toBeNull();
+    });
+  }
+
+  it("keeps the warning through a refresh of the same recipient only", async () => {
+    await placeAsync();
+    const instance = openedInstance();
+    const targetId = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+    let shareId = "d545901d-0337-45ec-8172-643f2008623a";
+    answerWith(BrowserMethods.readTargetShares, () => ({
+      version: 1, epoch: "6948e566-34c6-4a52-9098-9d694c150e2c", revision: 1,
+      tabs: [{ instance, generation: 1, recipient: { kind: "target", targetId, targetLabel: "Research", shareId } }]
+    }));
+    await pages.targets.refreshAsync();
+    answerWith(BrowserMethods.stopTargetShare, () => null);
+    await stableAsync();
+    find<HTMLButtonElement>(".nol-browser-agent-bar-stop-sharing").click();
+    await vi.waitFor(() => expect(find('[role="alert"]').textContent).toContain("stop sharing"));
+    await pages.targets.refreshAsync();
+    await stableAsync();
+    expect(element.querySelector('[role="alert"]')).not.toBeNull();
+    shareId = "d9aa3ec0-52b9-4014-9763-4031fc905682";
+    await pages.targets.refreshAsync();
+    await stableAsync();
+    expect(element.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("discards a late Stop failure after another share replaces the first", async () => {
     await placeAsync();
     const instance = openedInstance();
     answerWith(BrowserMethods.readTargetShares, () => WindowContext.directTab(instance));
     await pages.targets.refreshAsync();
-    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
-    answerWith(BrowserMethods.stopTargetShare, () => null);
+    const pending = Promise.withResolvers<JsonValue>();
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.stopTargetShare ? pending.promise : answer(method, parameters);
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "one", agentName: "Scout", sites: [] }] });
     await stableAsync();
     find<HTMLButtonElement>(".nol-browser-agent-bar-stop-sharing").click();
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "two", agentName: "Sky", sites: [] }] });
     await stableAsync();
-    await vi.waitFor(() => expect(find('[role="alert"]').textContent).toContain("stop sharing"));
-    const bar = find("nol-browser-agent-bar").getBoundingClientRect();
-    const alert = find('[role="alert"]').getBoundingClientRect();
-    expect(alert.top).toBe(bar.bottom);
-    expect(alert.height).toBeGreaterThan(0);
+    pending.resolve(null);
+    await vi.waitFor(() => expect(context.logs.at(-1)).toContain("sharing may not have stopped"));
+    await stableAsync();
+    expect(find(".nol-browser-agent-bar-message").textContent).toContain("Sky");
+    expect(element.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("takes the bar away when the call ends, and shows none for another page's call", async () => {

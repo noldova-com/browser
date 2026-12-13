@@ -17,8 +17,11 @@ LICENSE file in the root directory of this source tree.
 @if (activity() !== null || shown !== null) {
   <nol-browser-agent-bar [activity]="activity()" [share]="shown" [site]="sharedSite()" (tookOver)="stopAgent(true)" (stopped)="stopAgent(false)"
     (sharingStopped)="stopSharingAsync(shown)" />
-  @if (shown !== null && failedStop() === instance()) {
-    <div role="alert">{{ stopFailure }}</div>
+  @if (shown !== null && failedStop()) {
+    <div class="nol-browser-stop-failure" role="alert">
+      <span class="nol-browser-stop-failure-glyph material-symbols-rounded" aria-hidden="true">{{ stopFailureGlyph }}</span>
+      <p class="nol-browser-stop-failure-message">{{ stopFailure }}</p>
+    </div>
   }
 }
 <div class="nol-browser-page-area" [id]="pageId" [attr.aria-busy]="isLoading() || null">
