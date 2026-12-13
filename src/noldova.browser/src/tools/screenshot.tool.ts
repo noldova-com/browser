@@ -58,7 +58,7 @@ export class ScreenshotTool implements IBrowserTool {
       const options: CallOptions = ToolKit.optionsFor(activity, call, progress, !Object.isNull(reference));
       const result: ToolResult | null = await this.kit.readSettledAsync(page.viewId, options.deadline - Resources.readMarginMilliseconds, options.signal,
         () => this.readAsync(call, page, reference, isFullPage, options));
-      return result ?? await this.kit.stillLoadingAsync(page.viewId, options);
+      return result ?? await this.kit.stillLoadingAsync(page, options);
     });
   }
 
@@ -80,7 +80,8 @@ export class ScreenshotTool implements IBrowserTool {
         throw new ScreenshotNotVisibleException();
       return this.captureAsync(viewId, planned, laidOut, !Object.isNull(reference) || isFullPage, options);
     });
-    if ((await this.kit.readFrameAsync(viewId, options)).documentId !== frame.documentId)
+    const after = await this.kit.readFrameAsync(viewId, options);
+    if (page.isShared ? !frame.matchesTree(after) : after.documentId !== frame.documentId)
       throw new ScreenshotChangedException();
     const content: ToolContent[] = [ToolContent.fromImage(capture.data, capture.mimeType, frame.origin)];
     if (capture.area.isCut)

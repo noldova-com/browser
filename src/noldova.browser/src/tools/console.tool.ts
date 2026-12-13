@@ -9,6 +9,7 @@
 import { PageAction } from "@noldova/browser.protocol";
 import { type IToolDescriptor, type ToolCall, ToolContent, ToolResult } from "@noldova/desktop.runtime";
 
+import { PageLoadingException } from "../exceptions/page-loading.exception.ts";
 import { ConsoleLevel } from "../enums/console-level.ts";
 import { CallTimedOutException } from "../exceptions/call-timed-out.exception.ts";
 import { ConsoleCursorRefusedException } from "../exceptions/console-cursor-refused.exception.ts";
@@ -51,6 +52,8 @@ export class ConsoleTool implements IBrowserTool {
       // The buffer is the module's own, so while the page waits for its next document the read doesn't wait, and names the page the view's
       // history still shows; the console starts with the next read.
       const read: OriginPage | null = await this.kit.readSettledAsync(page.viewId, Date.now(), options.signal, () => this.readPageAsync(page.viewId, options));
+      if (page.isShared && Object.isNull(read))
+        throw new PageLoadingException();
       const shown: OriginPage = read ?? await HistoryPageReader.readAsync(this.kit.calls, page.viewId, options);
       const given: number = this.kit.sessions.readCursor(call.session, page.viewId);
       const from: number = cursor ?? given;
@@ -122,7 +125,10 @@ export class ConsoleTool implements IBrowserTool {
   }
 
   private isLeftOut(call: ToolCall, page: SessionPage, entry: ConsoleEntry): boolean {
-    return this.kit.isUnallowedSite(call, page, entry.origin) || !Object.isNull(entry.frameOrigin) && this.kit.isUnallowedSite(call, page, entry.frameOrigin);
+    if (!page.isShared)
+      return false;
+    return this.kit.isUnallowedSite(call, page, entry.origin)
+      || (Object.isNull(entry.frameOrigin) ? !Object.isNull(entry.level) : this.kit.isUnallowedSite(call, page, entry.frameOrigin));
   }
 
   private static format(entry: ConsoleEntry): string {

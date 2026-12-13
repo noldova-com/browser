@@ -19,13 +19,11 @@ import type { IBrowserTool } from "../interfaces/i-browser-tool.ts";
 import type { ActionProgress } from "../models/action-progress.ts";
 import { BrowserLimits } from "../models/browser-limits.ts";
 import type { CallOptions } from "../models/call-options.ts";
-import type { ElementFacts } from "../models/element-facts.ts";
 import type { ElementReference } from "../models/element-reference.ts";
 import type { FrameFacts } from "../models/frame-facts.ts";
 import type { PageActivity } from "../models/page-activity.ts";
 import { PointRead } from "../models/point-read.ts";
 import type { SessionPage } from "../models/session-page.ts";
-import type { ShownElement } from "../models/shown-element.ts";
 import { ToolDescriptors } from "../models/tool-descriptors.ts";
 import { ToolKit } from "../models/tool-kit.ts";
 import { Resources } from "../resources.ts";
@@ -60,22 +58,28 @@ export class ClickTool implements IBrowserTool {
       const options: CallOptions = ToolKit.optionsFor(activity, call, progress, true);
       const frame: FrameFacts = await this.kit.readActingFrameAsync(page.viewId, options);
       const element: ElementReference = await this.kit.findReferencedNodeAsync(call.session, reference, page.viewId, frame.documentId, options);
-      const facts: ElementFacts = await this.kit.readElementAsync(page.viewId, element.backendNodeId, options);
-      const shown: ShownElement = await this.kit.readShownElementAsync(page.viewId, element.backendNodeId, facts, options);
-      const risk: ToolRisk = RiskClassifier.classifyClick(facts.path, facts.form);
-      const box: PageBox | null = await this.kit.readBoxAsync(page.viewId, element.backendNodeId, options);
-      if (!Object.isNull(box))
-        activity.aim(box, null);
-      const details: IPermissionDetail[] = [PermissionCards.page(frame.url, facts.page.title), ...PermissionCards.element(facts, shown)];
-      if (RiskClassifier.submitsClick(facts.path))
-        details.push(...PermissionCards.sends(facts));
-      const request: IPermissionRequest = ToolKit.request(Resources.clickAction, PermissionCards.clickTitle(facts, shown, frame.origin), frame.origin, details, risk,
-        ToolKit.actingOptions(risk));
-      await this.kit.followAsync(activity, element, request, options, () => this.kit.askAsync(activity, call, request, progress));
-      await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, options);
+      const { facts, shown, risk } = await this.kit.approveElementAsync(call, page, frame, element, options, async (facts, shown) => {
+        const risk: ToolRisk = RiskClassifier.classifyClick(facts.path, facts.form);
+        const box: PageBox | null = await this.kit.readBoxAsync(page.viewId, element.backendNodeId, options);
+        if (!Object.isNull(box))
+          activity.aim(box, null);
+        const details: IPermissionDetail[] = [PermissionCards.page(frame.url, facts.page.title), ...PermissionCards.element(facts, shown)];
+        if (RiskClassifier.submitsClick(facts.path))
+          details.push(...PermissionCards.sends(facts));
+        const request: IPermissionRequest = ToolKit.request(Resources.clickAction, PermissionCards.clickTitle(facts, shown, frame.origin), frame.origin, details, risk,
+          ToolKit.actingOptions(risk));
+        await this.kit.followAsync(activity, element, request, options, () => this.kit.askAsync(activity, call, request, progress));
+        return risk;
+      });
 
       // The element the press lands on is rated too, as it may be one inside the referenced element that rates higher, such as a submit button.
       const confirmRiskAsync = async (hit: number): Promise<void> => {
+        if (page.isShared) {
+          if (hit !== element.backendNodeId)
+            throw new PageChangedAfterGrantException();
+          await this.kit.confirmSharedElementAsync(call, page, frame, element, facts, shown, options);
+          return;
+        }
         await this.kit.confirmRiskAsync(page.viewId, element.backendNodeId, facts, risk, now => RiskClassifier.classifyClick(now.path, now.form), options);
         if (hit !== element.backendNodeId)
           await this.kit.confirmRiskAsync(page.viewId, hit, facts, risk, now => RiskClassifier.classifyClick(now.path, now.form), options,

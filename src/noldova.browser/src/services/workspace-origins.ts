@@ -11,6 +11,7 @@ import { type TypedAddressAllowed, type TypedAddressAnswer, TypedAddressAnswerKi
 import type { WebViewInfo } from "@noldova/desktop.protocol";
 import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
 
+import { AddressRefusedException } from "../exceptions/address-refused.exception.ts";
 import { TypedRedirectAfterAgentException } from "../exceptions/typed-redirect-after-agent.exception.ts";
 import { TypedRedirectPageNotOpenException } from "../exceptions/typed-redirect-page-not-open.exception.ts";
 import { Resources } from "../resources.ts";
@@ -78,6 +79,17 @@ export class WorkspaceOrigins {
     return this.inTurnAsync(request.profileKey, async () => {
       await this.views.setAllowedOriginsAsync(view.id, await this.originsOfViewAsync(view.id, request.profileKey));
       return answer;
+    });
+  }
+
+  // A single approved navigation can pass in this view only. It never enters the workspace store.
+  public async passSharedAsync(viewId: string, profileKey: string, url: string): Promise<void> {
+    await this.inTurnAsync(profileKey, async () => {
+      const answer = this.judge(url);
+      if (answer.kind === TypedAddressAnswerKind.Refused)
+        throw new AddressRefusedException(answer.reason);
+      this.passing.set(viewId, new Set([answer.origin]));
+      await this.views.setAllowedOriginsAsync(viewId, await this.originsOfViewAsync(viewId, profileKey));
     });
   }
 

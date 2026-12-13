@@ -12,7 +12,7 @@ import { PermissionCardComponent, PermissionEffect, PermissionOption, Permission
   from "@noldova/ui.components.angular";
 
 // A module's permission request as an app's card shows it, drawn with the kit's card the way TeamRun draws one: the title as the heading,
-// each detail as "label: value", and Allow once, the module's label for allowing always, and Deny.
+// each detail as "label: value", and the module's labels for the available choices.
 @Component({
   selector: "nol-agent-double-card",
   imports: [PermissionCardComponent],
@@ -30,10 +30,12 @@ export class AgentDoubleCardComponent {
   public static show(asked: JsonValue): void {
     const question: JsonReader = JsonReader.fromValue(asked);
     const options: readonly string[] = question.readStringArray("options");
-    const allowAlways: string | null = question.readObject("labels").readNullableString("allowAlways");
+    const labels = question.readObject("labels");
+    const allowOnce = labels.readNullableString("allowOnce") ?? "Allow once";
+    const allowAlways = labels.readNullableString("allowAlways");
     const shown: PermissionOption[] = [];
     if (options.includes("AllowOnce"))
-      shown.push(new PermissionOption("allowOnce", "Allow once", PermissionEffect.Allow, PermissionScope.Once));
+      shown.push(new PermissionOption("allowOnce", allowOnce, PermissionEffect.Allow, PermissionScope.Once));
     if (options.includes("AllowAlways") && !Object.isNull(allowAlways))
       shown.push(new PermissionOption("allowAlways", allowAlways, PermissionEffect.Allow, PermissionScope.Always));
     shown.push(new PermissionOption("deny", "Deny", PermissionEffect.Deny, PermissionScope.Once));

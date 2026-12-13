@@ -9,6 +9,7 @@
 import { PageAction } from "@noldova/browser.protocol";
 import type { IToolDescriptor, ToolCall, ToolResult } from "@noldova/desktop.runtime";
 
+import { PageLoadingException } from "../exceptions/page-loading.exception.ts";
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
 import { PageAnswerTimedOutException } from "../exceptions/page-answer-timed-out.exception.ts";
 import { PageChangesContextMissingException } from "../exceptions/page-changes-context-missing.exception.ts";
@@ -67,7 +68,7 @@ export class WaitForTool implements IBrowserTool {
           : await this.whenAsync(page.viewId, options, until, this.settled(page.viewId, until, options, choice === Resources.textField
             ? this.checkText(page.viewId, text, options)
             : await this.checkShownAsync(call.session, reference, page.viewId, frame.documentId, options))));
-        return ToolResults.text(isMet ? Resources.waitMet : Resources.formatWaitNotMet(Math.max(0, until - started)), await this.readShownAsync(page.viewId, until, options));
+        return ToolResults.text(isMet ? Resources.waitMet : Resources.formatWaitNotMet(Math.max(0, until - started)), await this.readShownAsync(page, until, options));
       }
       finally {
         loads[Symbol.dispose]();
@@ -76,11 +77,14 @@ export class WaitForTool implements IBrowserTool {
   }
 
   // The page the wait ends on, or the one the view's history still shows while the page waits for its next document at `until`.
-  private async readShownAsync(viewId: string, until: number, options: CallOptions): Promise<ShownPage> {
+  private async readShownAsync(page: SessionPage, until: number, options: CallOptions): Promise<ShownPage> {
+    const viewId = page.viewId;
     const shown: ShownPage | null = await this.kit.readSettledAsync(viewId, until, options.signal, async () => {
       const now: FrameFacts = await this.kit.readFrameAsync(viewId, options);
       return new ShownPage(now.url, await this.kit.readTitleOfAsync(viewId, now.documentId, options));
     });
+    if (page.isShared && Object.isNull(shown))
+      throw new PageLoadingException();
     return shown ?? (await HistoryPageReader.readAsync(this.kit.calls, viewId, options)).page;
   }
 

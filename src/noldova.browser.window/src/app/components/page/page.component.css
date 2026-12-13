@@ -16,6 +16,27 @@
   background: var(--nol-panel);
 }
 
+.nol-browser-stop-failure {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-1) var(--nol-space-2) var(--nol-space-1) var(--nol-space-3);
+  background: var(--nol-hover-widget);
+  color: var(--nol-text);
+}
+
+.nol-browser-stop-failure-glyph {
+  flex: none;
+  color: var(--nol-warning);
+}
+
+.nol-browser-stop-failure-message {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .nol-browser-page-area {
   display: flex;
   flex: 1;

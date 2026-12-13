@@ -14,7 +14,7 @@ import { ShownElement } from "../../src/models/shown-element.ts";
 import { PermissionCards } from "../../src/services/permission-cards.ts";
 import { ElementFactsFixture } from "../fixtures/element-facts.fixture.ts";
 
-const SIGN_INS: string = "Your sign-ins on this site: Allow once covers this share; Always allow covers every teammate in this chat until you revoke it";
+const SIGN_INS: string = "Your sign-ins on this site until you stop sharing this tab";
 
 describe("PermissionCards", () => {
   it("titles a click by the element's name on one line and the site's host, and a click that submits by its form", () => {

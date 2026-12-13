@@ -8,6 +8,7 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 
+import type { IShareTarget, IShareTargets } from "@noldova/browser/runtime";
 import "@noldova/context.core";
 import { type JsonObject, JsonReader, type JsonValue } from "@noldova/context.json";
 import type { IRuntimePart, IRuntimePartContext, IToolEndpoint, IToolsContext, Registration, RequestContext, ToolSession } from "@noldova/desktop.runtime";
@@ -19,6 +20,7 @@ import { Resources } from "./resources.js";
 export class RuntimePart implements IRuntimePart {
   private readonly answers: PlannedAnswers = new PlannedAnswers();
   private answerer: Registration | null = null;
+  private target: IShareTarget | null = null;
   private session: ToolSession | null = null;
   private bindings: string = "";
   private opening: HeldEvent | null = null;
@@ -38,7 +40,8 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(Resources.openPageMethod, { handleAsync: async t => RuntimePart.openPage(opening, t) });
     const sharing = new HeldEvent(context.declareEvent(Resources.tabSharingEvent));
     this.sharing = sharing;
-    context.registerMethod(Resources.shareTabMethod, { handleAsync: async t => this.shareTab(context.tools, sharing, t) });
+    context.registerMethod(Resources.shareTabMethod, { handleAsync: async t => this.shareTab(context, sharing, t) });
+    context.registerMethod(Resources.joinTargetMethod, { handleAsync: async () => this.joinTarget(context.tools) });
     const showing = new HeldEvent(context.declareEvent(Resources.cardShowingEvent));
     this.showing = showing;
     context.registerMethod(Resources.showCardMethod, { handleAsync: async t => RuntimePart.openPage(showing, t) });
@@ -48,6 +51,8 @@ export class RuntimePart implements IRuntimePart {
 
   public async deactivateAsync(): Promise<void> {
     this.endSession();
+    this.target?.dispose();
+    this.target = null;
     this.answerer?.[Symbol.dispose]();
     this.answerer = null;
     this.opening?.[Symbol.dispose]();
@@ -90,15 +95,29 @@ export class RuntimePart implements IRuntimePart {
     return null;
   }
 
-  // Opens the address in the person's own workspace and shares that tab with the double's one session, as an app's row in the page's share
-  // menu does with the session it picked; a test finds the tab's id with browser_tabs.
-  private shareTab(tools: IToolsContext, sharing: HeldEvent, request: RequestContext): null {
+  private shareTab(context: IRuntimePartContext, sharing: HeldEvent, request: RequestContext): null {
     const payload = JsonReader.fromValue(request.payload);
-    sharing.publish({
-      url: payload.readString(Resources.urlField),
-      session: this.openSession(tools, null).id,
-      agentName: payload.readString(Resources.agentNameField)
-    });
+    const url = payload.readString(Resources.urlField);
+    if (payload.hasField(Resources.targetLabelField)) {
+      const service = context.findService(Resources.shareTargetsService, (value): value is IShareTargets =>
+        "version" in value && value.version === 1 && "register" in value && Object.isFunction(value.register));
+      if (Object.isNull(service))
+        throw new Error("Browser did not publish its share target service.");
+      const targetLabel = payload.readString(Resources.targetLabelField);
+      this.target?.dispose();
+      this.target = service.register({ targetLabel, audienceNotice: "All current and future members can use this site." });
+      sharing.publish({ url, targetId: this.target.targetId, targetLabel });
+    }
+    else
+      sharing.publish({ url, session: this.openSession(context.tools, null).id, agentName: payload.readString(Resources.agentNameField) });
+    return null;
+  }
+
+  private joinTarget(tools: IToolsContext): null {
+    if (Object.isNull(this.target))
+      throw new Error("Register a recipient before joining it.");
+    this.endSession();
+    this.target.bind(this.openSession(tools, { shareTargetId: this.target.targetId }));
     return null;
   }
 

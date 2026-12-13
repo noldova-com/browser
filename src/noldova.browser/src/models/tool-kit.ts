@@ -52,6 +52,7 @@ import type { AccessibilityNode } from "./accessibility-node.ts";
 import { ActionProgress } from "./action-progress.ts";
 import { BrowserLimits } from "./browser-limits.ts";
 import { CallOptions } from "./call-options.ts";
+import { ApprovedElement } from "./approved-element.ts";
 import { ElementFacts } from "./element-facts.ts";
 import { ElementReference } from "./element-reference.ts";
 import type { FrameFacts } from "./frame-facts.ts";
@@ -66,6 +67,7 @@ import type { SessionStates } from "./session-states.ts";
 import { ShownElement } from "./shown-element.ts";
 import { ShownPage } from "./shown-page.ts";
 import type { SnapshotReference } from "./snapshot-reference.ts";
+import type { ShareBinding } from "./share-binding.ts";
 import type { TabShare } from "./tab-share.ts";
 import type { TabShares } from "./tab-shares.ts";
 
@@ -75,8 +77,6 @@ export class ToolKit {
   private static readonly ACTING_OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny];
   private static readonly TAKING_OVER_OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.TakeOver, PermissionOption.Deny];
   private static readonly HIGH_OPTIONS: readonly PermissionOption[] = [PermissionOption.AllowOnce, PermissionOption.Deny];
-  private static readonly LABELED_OPTIONS: readonly (PermissionOption.AllowAlways | PermissionOption.TakeOver)[] = [PermissionOption.AllowAlways,
-    PermissionOption.TakeOver];
   private static readonly SENT_BACK: unique symbol = Symbol("sent back");
   private readonly recordAgent: (page: SessionPage) => void;
   private readonly names: ClosedRootReader;
@@ -146,20 +146,18 @@ export class ToolKit {
     };
   }
 
-  // A shared tab asks every time: an action that can be allowed once offers no allow kept for later, and its actions are named apart, so an
-  // answer kept for the session's own pages never decides one in the person's tab. A request whose only allow is kept, such as a site's
-  // for the workspace, keeps it.
+  // Only the person can approve an input or navigation in a shared tab. A site grant never covers an action.
   public static inSharedTab(request: IPermissionRequest): IPermissionRequest {
-    const options: readonly PermissionOption[] = request.options.includes(PermissionOption.AllowOnce)
-      ? request.options.filter(t => t !== PermissionOption.AllowAlways)
-      : request.options;
-    const labels: Partial<Record<PermissionOption.AllowAlways | PermissionOption.TakeOver, string>> = {};
-    for (const option of ToolKit.LABELED_OPTIONS) {
-      const label: string | undefined = Object.isUndefined(request.labels) ? undefined : request.labels[option];
-      if (options.includes(option) && !Object.isUndefined(label))
-        labels[option] = label;
-    }
-    return { ...request, action: `${request.action}${Resources.sharedTabActionSuffix}`, isAsking: true, options, labels };
+    const options: readonly PermissionOption[] = request.options.filter(t => t !== PermissionOption.AllowAlways && t !== PermissionOption.DenyAlways);
+    const takeOver: string | undefined = request.labels?.[PermissionOption.TakeOver];
+    return {
+      ...request,
+      action: `${request.action}${Resources.sharedTabActionSuffix}`,
+      requiresPerson: true,
+      isAsking: true,
+      options,
+      labels: Object.isUndefined(takeOver) ? {} : { [PermissionOption.TakeOver]: takeOver }
+    };
   }
 
   public static actingOptions(risk: ToolRisk, canTakeOver: boolean = false): readonly PermissionOption[] {
@@ -173,12 +171,15 @@ export class ToolKit {
     }
   }
 
-  public actAsync<T>(call: ToolCall, page: SessionPage, action: PageAction, work: (activity: PageActivity) => Promise<T>): Promise<T> {
+  public async actAsync<T>(call: ToolCall, page: SessionPage, action: PageAction, work: (activity: PageActivity) => Promise<T>): Promise<T> {
     const generation: number = this.stops.generationOf(page.instance);
+    const share: TabShare | null = page.isShared ? this.findShare(call, page) : null;
+    const access = Object.isNull(share) ? null : this.shares.access(call, share);
     return this.queue.runAsync(page.viewId, async () => {
       if (call.signal.aborted)
         throw ToolFailures.fromAbort(call.signal.reason);
       this.ensureFree(call, page, generation);
+      this.ensureAccess(call, share, access);
       this.recordAgent(page);
       this.origins.stopRedirects(page.viewId);
       if (this.origins.isPassing(page.viewId)) {
@@ -188,19 +189,33 @@ export class ToolKit {
         if (call.signal.aborted)
           throw ToolFailures.fromAbort(call.signal.reason);
       }
+      this.ensureAccess(call, share, access);
       const activity: PageActivity = this.stops.begin(page, call.session, action, call.signal);
       try {
         await this.controlAsync(activity, page.viewId);
         if (!page.isShared)
           return await work(activity);
+        this.ensureAccess(call, share, access);
         // A navigation asks for the site it goes to rather than the one it leaves.
         const options: CallOptions = ToolKit.optionsFor(activity, call, new ActionProgress(ToolKit.sendNothing), false);
-        if (action !== PageAction.Navigating)
-          await this.allowShownSiteAsync(activity, call, page, options);
-        const result: T = await work(activity);
+        const source = action === PageAction.Navigating ? null : await this.allowShownSiteAsync(activity, call, page, options);
+        this.ensureAccess(call, share, access);
+        let result: T;
+        try {
+          result = await work(activity);
+        }
+        finally {
+          if (action === PageAction.Navigating && this.origins.isPassing(page.viewId))
+            await this.origins.stopPassingAsync(page.viewId, page.profileKey);
+        }
         // A read gives back what the page showed, so one whose page went to a site the person didn't allow meanwhile gives nothing back.
-        if (action === PageAction.Reading)
-          this.ensureSite(call, page, (await HistoryPageReader.readAsync(this.calls, page.viewId, options)).origin);
+        if ((action === PageAction.Reading || action === PageAction.Waiting) && !Object.isNull(source)) {
+          const after = await this.readFrameAsync(page.viewId, options);
+          this.ensureSite(call, page, after.origin);
+          if (!source.matchesTree(after))
+            throw new PageChangedAfterGrantException();
+        }
+        this.ensureAccess(call, share, access);
         return result;
       }
       finally {
@@ -238,14 +253,24 @@ export class ToolKit {
     }
   }
 
-  // The site the shared tab shows, which the person lets the session use with their sign-ins once for the share, or always for the chat. A
-  // page without an origin of its own, such as a blank one, holds no sign-ins and asks nothing.
-  public async allowSiteAsync(activity: PageActivity, call: ToolCall, page: SessionPage, origin: string, url: string, title: string | null): Promise<void> {
+  // Only this live share keeps the person's site decision.
+  public async allowSiteAsync(activity: PageActivity, call: ToolCall, page: SessionPage, origin: string, url: string, title: string | null,
+    source: FrameFacts): Promise<void> {
     const share: TabShare = this.findShare(call, page);
-    if (origin === Resources.opaquePageOrigin || share.allows(origin))
+    if (origin === Resources.opaquePageOrigin)
+      throw new TabNotSharedException();
+    if (share.allows(origin))
       return;
-    const request: IPermissionRequest = ToolKit.request(Resources.useSignedInSiteAction, PermissionCards.siteTitle(page.agentName, origin), origin,
-      [PermissionCards.page(url, title), PermissionCards.signIns()], ToolRisk.Medium, ToolKit.lowRiskOptions, Resources.alwaysAllowSiteLabel);
+    const details: IPermissionDetail[] = [PermissionCards.page(url, title), PermissionCards.signIns()];
+    if (!Object.isNull(share.target))
+      details.push(PermissionCards.audience(share.target.audienceNotice));
+    const request: IPermissionRequest = {
+      ...ToolKit.request(Resources.useSignedInSiteAction, PermissionCards.siteTitle(share.agentName, origin), origin,
+        details, ToolRisk.Medium, ToolKit.HIGH_OPTIONS),
+      requiresPerson: true,
+      isAsking: true,
+      labels: { [PermissionOption.AllowOnce]: Resources.allowForShareLabel }
+    };
     activity.ask();
     try {
       await this.gate.askAsync(call, request, new ActionProgress(ToolKit.sendNothing), activity.stopSignal);
@@ -253,8 +278,11 @@ export class ToolKit {
     finally {
       activity.act();
     }
+    const options = ToolKit.optionsFor(activity, call, new ActionProgress(ToolKit.sendNothing), false);
+    if (!source.matchesDocument(await this.readFrameAsync(page.viewId, options)))
+      throw new PageChangedAfterGrantException();
     // The person may stop sharing the tab while the card waits.
-    if (this.shares.find(page.instance) !== share)
+    if (this.findShare(call, page) !== share)
       throw new TabNotSharedException();
     this.shares.allow(share, origin);
   }
@@ -290,7 +318,7 @@ export class ToolKit {
     if (!page.isShared)
       return [];
     const share: TabShare = this.findShare(call, page);
-    return [...new Set(frame.childOrigins)].filter(t => t !== frame.origin && t !== Resources.opaquePageOrigin && !share.allows(t));
+    return [...new Set(frame.childOrigins)].filter(t => t === Resources.opaquePageOrigin || (t !== frame.origin && !share.allows(t)));
   }
 
   public async readFrameAsync(viewId: string, options: CallOptions): Promise<FrameFacts> {
@@ -330,7 +358,10 @@ export class ToolKit {
 
   // The answer of a read whose page still waits for its next document: the page the view's history still shows, which the engine answers
   // itself, and the note that the next one is still loading.
-  public async stillLoadingAsync(viewId: string, options: CallOptions): Promise<ToolResult> {
+  public async stillLoadingAsync(page: SessionPage, options: CallOptions): Promise<ToolResult> {
+    if (page.isShared)
+      throw new PageLoadingException();
+    const viewId = page.viewId;
     const shown: OriginPage = await HistoryPageReader.readAsync(this.calls, viewId, options);
     return ToolResults.page(shown.origin, [ToolContent.fromText(Resources.formatNavigated(shown.page.url, shown.page.title), shown.origin),
       ToolContent.fromText(Resources.stillLoading, null)], shown.page);
@@ -339,6 +370,46 @@ export class ToolKit {
   public async confirmDocumentAsync(viewId: string, documentId: string, options: CallOptions): Promise<void> {
     if ((await this.readFrameAsync(viewId, options)).documentId !== documentId)
       throw new PageChangedAfterGrantException();
+  }
+
+  public async approveElementAsync(call: ToolCall, page: SessionPage, frame: FrameFacts, element: ElementReference, options: CallOptions,
+    askAsync: (facts: ElementFacts, shown: ShownElement) => Promise<ToolRisk>): Promise<ApprovedElement> {
+    let facts = await this.readElementAsync(page.viewId, element.backendNodeId, options);
+    let shown = await this.readShownElementAsync(page.viewId, element.backendNodeId, facts, options);
+    if (!page.isShared) {
+      const risk = await askAsync(facts, shown);
+      await this.confirmDocumentAsync(page.viewId, frame.documentId, options);
+      return new ApprovedElement(facts, shown, risk);
+    }
+    // Keep the same backend node. A changed action gets one fresh decision before any input.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await this.confirmSharedFrameAsync(call, page, frame, options);
+      if (Object.isNull(facts.path))
+        throw new PageChangedAfterGrantException();
+      const risk = await askAsync(facts, shown);
+      const now = await this.readElementAsync(page.viewId, element.backendNodeId, options);
+      const label = await this.readShownElementAsync(page.viewId, element.backendNodeId, now, options);
+      await this.confirmSharedFrameAsync(call, page, frame, options);
+      if (facts.matches(now) && shown.matches(label))
+        return new ApprovedElement(facts, shown, risk);
+      facts = now;
+      shown = label;
+    }
+    throw new PageChangedAfterGrantException();
+  }
+
+  public async confirmSharedFrameAsync(call: ToolCall, page: SessionPage, frame: FrameFacts, options: CallOptions): Promise<void> {
+    const current = await this.readFrameAsync(page.viewId, options);
+    if (!frame.matchesDocument(current) || current.origin === Resources.opaquePageOrigin || !this.findShare(call, page).allows(current.origin))
+      throw new PageChangedAfterGrantException();
+  }
+
+  public async confirmSharedElementAsync(call: ToolCall, page: SessionPage, frame: FrameFacts, element: ElementReference,
+    facts: ElementFacts, shown: ShownElement, options: CallOptions): Promise<void> {
+    const now = await this.readElementAsync(page.viewId, element.backendNodeId, options);
+    if (!facts.matches(now) || !shown.matches(await this.readShownElementAsync(page.viewId, element.backendNodeId, now, options)))
+      throw new PageChangedAfterGrantException();
+    await this.confirmSharedFrameAsync(call, page, frame, options);
   }
 
   public async confirmRiskAsync(viewId: string, backendNodeId: number, granted: ElementFacts, risk: ToolRisk, classify: (facts: ElementFacts) => ToolRisk,
@@ -450,21 +521,26 @@ export class ToolKit {
       watch[Symbol.dispose]();
     }
     if (!isLoaded) {
+      if (page.isShared)
+        return ToolResults.status(message);
       const shown: OriginPage = await HistoryPageReader.readAsync(this.calls, viewId, options);
-      if (this.isUnallowedSite(call, page, shown.origin))
-        return ToolResults.doneOnUnallowedSite(message, shown.origin, element);
       return ToolResults.done(message, shown.origin, shown.page, element, false);
     }
     const frame: FrameFacts = await this.readFrameAsync(viewId, options);
+    if (page.isShared && (frame.origin === Resources.opaquePageOrigin || !Object.isNull(frame.failedUrl) || !frame.documentId || !frame.frameId))
+      return ToolResults.status(message);
     if (this.isUnallowedSite(call, page, frame.origin))
       return ToolResults.doneOnUnallowedSite(message, frame.origin, element);
-    return ToolResults.done(message, frame.origin, new ShownPage(frame.url, await this.readTitleOfAsync(viewId, frame.documentId, options)), element, true);
+    const title = await this.readTitleOfAsync(viewId, frame.documentId, options);
+    if (page.isShared)
+      await this.confirmSharedFrameAsync(call, page, frame, options);
+    return ToolResults.done(message, frame.origin, new ShownPage(frame.url, title), element, true);
   }
 
   // In a shared tab, an origin of another site the person hasn't allowed there, an unknown script context's included; never on the
   // session's own page.
   public isUnallowedSite(call: ToolCall, page: SessionPage, origin: string): boolean {
-    return page.isShared && origin !== Resources.opaquePageOrigin && !this.findShare(call, page).allows(origin);
+    return page.isShared && (origin === Resources.opaquePageOrigin || !this.findShare(call, page).allows(origin));
   }
 
   // A handed-over action, a shared tab's site card and the reads around it send no input of their own.
@@ -530,9 +606,17 @@ export class ToolKit {
     });
   }
 
-  private async allowShownSiteAsync(activity: PageActivity, call: ToolCall, page: SessionPage, options: CallOptions): Promise<void> {
-    const shown: OriginPage = await HistoryPageReader.readAsync(this.calls, page.viewId, options);
-    await this.allowSiteAsync(activity, call, page, shown.origin, shown.page.url, shown.page.title);
+  private async allowShownSiteAsync(activity: PageActivity, call: ToolCall, page: SessionPage, options: CallOptions): Promise<FrameFacts> {
+    const source = await this.readFrameAsync(page.viewId, options);
+    if (source.origin === Resources.opaquePageOrigin || !Object.isNull(source.failedUrl) || !source.documentId || !source.frameId)
+      throw new TabNotSharedException();
+    if (!this.findShare(call, page).allows(source.origin)) {
+      const shown = await HistoryPageReader.readAsync(this.calls, page.viewId, options);
+      if (shown.origin !== source.origin || shown.page.url !== source.url)
+        throw new PageChangedAfterGrantException();
+      await this.allowSiteAsync(activity, call, page, source.origin, source.url, shown.page.title, source);
+    }
+    return source;
   }
 
   private ensureSite(call: ToolCall, page: SessionPage, origin: string): void {
@@ -540,9 +624,14 @@ export class ToolKit {
       throw new SiteNotSharedException(origin);
   }
 
+  private ensureAccess(call: ToolCall, share: TabShare | null, access: TabShare | ShareBinding | null): void {
+    if (!Object.isNull(share) && (Object.isNull(access) || this.shares.access(call, share) !== access))
+      throw new TabNotSharedException();
+  }
+
   private findShare(call: ToolCall, page: SessionPage): TabShare {
     const share: TabShare | null = this.shares.find(page.instance);
-    if (Object.isNull(share) || share.session !== call.session)
+    if (Object.isNull(share) || Object.isNull(this.shares.access(call, share)))
       throw new TabNotSharedException();
     return share;
   }

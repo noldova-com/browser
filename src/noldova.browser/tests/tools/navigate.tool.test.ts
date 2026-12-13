@@ -653,7 +653,57 @@ describe("NavigateTool", () => {
       { page: { url: "https://docs.example/next", title: "Next steps" } }]);
   });
 
-  it("in a tab the person shared, reads a page still loading from the view's history once its site is allowed", async () => {
+  it("allows a shared destination only for this move without changing the workspace", async () => {
+    share();
+    const destination = "https://new.example";
+    let allowed: readonly string[] | undefined;
+    bench.surface.afterNavigation = viewId => {
+      allowed = bench.surface.allowedOrigins.get(viewId);
+      land();
+      loadNew(viewId);
+    };
+    await bench.runAsync(tool, bench.call({ url: destination + "/next", tab: "page-1" }));
+    expect(allowed).toEqual(["https://docs.example", destination]);
+    expect(bench.keptOrigins("links")).toEqual(["https://docs.example"]);
+    expect(bench.surface.allowedOrigins.get(ToolBench.VIEW)).toEqual(["https://docs.example"]);
+    expect(bench.permissions.requests.map(t => t.requiresPerson)).toEqual([true, true]);
+  });
+
+  it("rechecks the shared document after verifying a history target", async () => {
+    share();
+    bench.surface.answerWith("Page.getNavigationHistory", () => {
+      if (bench.permissions.requests.some(t => t.action === "browser.navigateInSharedTab"))
+        shown = frame("https://docs.example/guide", "https://docs.example", "replacement");
+      return { currentIndex: current, entries: pages.map(url => ({ url, title: "Guide" })) };
+    });
+    await expect(bench.runAsync(tool, bench.call({ action: "back", tab: "page-1" }))).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(bench.surface.navigations).toEqual([]);
+  });
+
+  it("refuses to use an opaque source even when the address still shows a web site", async () => {
+    share();
+    shown = frame("https://docs.example/guide", "null", "L1");
+    await expect(bench.runAsync(tool, bench.call({ url: "https://docs.example/next", tab: "page-1" })))
+      .rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(bench.permissions.requests).toEqual([]);
+    expect(bench.surface.navigations).toEqual([]);
+  });
+
+  it("does not read an opaque landing page or store its temporary workspace permission", async () => {
+    share();
+    bench.surface.afterNavigation = viewId => {
+      land();
+      shown = frame("https://new.example/next", "null", "L2");
+      loadNew(viewId);
+    };
+    await expect(bench.runAsync(tool, bench.call({ url: "https://new.example/next", tab: "page-1" })))
+      .rejects.toBeInstanceOf(LandedElsewhereException);
+    expect(bench.methods).not.toContain("Accessibility.getFullAXTree");
+    expect(bench.surface.allowedOrigins.get(ToolBench.VIEW)).toEqual(["https://docs.example"]);
+    expect(bench.keptOrigins("links")).toEqual(["https://docs.example"]);
+  });
+
+  it("withholds shared history until the engine can verify the new document", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     share();
     bench.surface.afterNavigation = (): void => bench.surface.answerWith("Page.getFrameTree", () => new Promise<JsonObject>(() => undefined));
@@ -664,8 +714,8 @@ describe("NavigateTool", () => {
     await vi.advanceTimersByTimeAsync(50);
     const result: ToolResult = await running;
 
-    expect([result.structured, bench.permissions.requests.map(t => t.action)]).toEqual([{ page: { url: "https://docs.example/guide", title: "Next steps" } },
-      ["browser.useSignedInSite", "browser.navigateInSharedTab"]]);
+    expect([result.structured, result.content.map(t => t.value)]).toEqual([null, [Resources.stillLoading]]);
+    expect(bench.permissions.requests.map(t => t.action)).toEqual(["browser.useSignedInSite", "browser.navigateInSharedTab"]);
   });
 
   it.each([

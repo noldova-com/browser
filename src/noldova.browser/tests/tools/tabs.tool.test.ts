@@ -21,8 +21,11 @@ function texts(result: ToolResult): readonly (readonly (string | null)[])[] {
   return result.content.map(t => [t.value, t.origin]);
 }
 
+const FRAME = { id: "main", loaderId: "document", url: "https://mail.test/inbox", securityOrigin: "https://mail.test" };
+
 function shared(): ToolBench {
   const bench: ToolBench = new ToolBench();
+  bench.surface.answer("Page.getFrameTree", { frameTree: { frame: FRAME } });
   bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://mail.test/inbox", title: "Inbox" }] });
   bench.surface.instances.set("view-2", "page-2");
   bench.surface.profileKeys.set("view-2", "links");
@@ -52,8 +55,9 @@ describe("TabsTool", () => {
     expect(bench.permissions.requests).toEqual([]);
   });
 
-  it("counts a shared page without an origin of its own as allowed, and leaves out a shared tab that closed or left the person's profile", async () => {
+  it("omits opaque, closed and moved tabs", async () => {
     using bench: ToolBench = shared();
+    bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { ...FRAME, securityOrigin: "null" } } });
     bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "about:blank", title: "" }] });
     bench.surface.instances.set("view-1", "page-9");
     bench.surface.instances.set("view-3", "page-3");
@@ -63,9 +67,58 @@ describe("TabsTool", () => {
 
     const result: ToolResult = await bench.runAsync(new TabsTool(bench.kit), bench.call({}));
 
-    expect(texts(result).map(t => String(t[0])).filter(t => t.startsWith("- tab"))).toEqual([
-      "- tab page-2: the person's tab, shared with this session, about:blank, titled \"\"; the person allowed this site"
-    ]);
+    expect(texts(result).map(t => String(t[0])).filter(t => t.startsWith("- tab"))).toEqual([]);
+  });
+
+  it("omits an opaque or unverifiable document even when history shows an approved URL", async () => {
+    using bench: ToolBench = shared();
+    bench.surface.instances.set("view-1", "page-9");
+    bench.shares.share("page-2", ToolBench.SESSION, "Scout");
+    const share = bench.shares.find("page-2");
+    if (!Object.isNull(share))
+      bench.shares.allow(share, FRAME.securityOrigin);
+    for (const frame of [{ ...FRAME, securityOrigin: "null" }, { ...FRAME, securityOrigin: "ftp://mail.test" },
+      { ...FRAME, loaderId: "" }, { id: FRAME.id, loaderId: FRAME.loaderId, url: FRAME.url }]) {
+      bench.surface.answer("Page.getFrameTree", { frameTree: { frame } });
+      const result = await bench.runAsync(new TabsTool(bench.kit), bench.call({}));
+      expect(texts(result)).toEqual([["This session has no page: the app bound none and the person shared no tab with it.", null]]);
+    }
+  });
+
+  it("propagates a failure to read a shared frame that is not a malformed reply", async () => {
+    using bench: ToolBench = shared();
+    bench.shares.share("page-2", ToolBench.SESSION, "Scout");
+    vi.spyOn(bench.kit, "readFrameAsync").mockRejectedValue(new Error("Closed connection"));
+    await expect(bench.runAsync(new TabsTool(bench.kit), bench.call({}))).rejects.toThrow("Closed connection");
+  });
+
+  it("drops an approved history entry if the document changes during the read", async () => {
+    using bench: ToolBench = shared();
+    bench.surface.instances.set("view-1", "page-9");
+    bench.shares.share("page-2", ToolBench.SESSION, "Scout");
+    const share = bench.shares.find("page-2");
+    if (!Object.isNull(share))
+      bench.shares.allow(share, FRAME.securityOrigin);
+    let reads = 0;
+    bench.surface.answerWith("Page.getFrameTree", () => ({ frameTree: { frame: { ...FRAME, loaderId: String(++reads) } } }));
+    const result = await bench.runAsync(new TabsTool(bench.kit), bench.call({}));
+    expect(texts(result)).toEqual([["This session has no page: the app bound none and the person shared no tab with it.", null]]);
+  });
+
+  it("drops an earlier tab revoked while listing a later tab", async () => {
+    using bench: ToolBench = shared();
+    bench.surface.instances.set("view-1", "page-3");
+    bench.surface.profileKeys.set("view-1", "links");
+    bench.shares.share("page-2", ToolBench.SESSION, "Scout");
+    bench.shares.share("page-3", ToolBench.SESSION, "Scout");
+    let reads = 0;
+    bench.surface.answerWith("Page.getFrameTree", () => {
+      if (++reads === 2)
+        bench.shares.end("page-2");
+      return { frameTree: { frame: FRAME } };
+    });
+    const result = await bench.runAsync(new TabsTool(bench.kit), bench.call({}));
+    expect(texts(result).map(t => t[0])).toEqual([UNTRUSTED, "- tab page-3: the person's tab, shared with this session, on mail.test; this site asks the person first"]);
   });
 
   it("says the session has no page when the app bound none and nothing is shared with it", async () => {

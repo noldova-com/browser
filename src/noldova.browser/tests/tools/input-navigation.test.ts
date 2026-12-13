@@ -102,7 +102,7 @@ describe("an input that navigates", () => {
       { page: { url: "https://shop.test/cart/", title: "Cart" }, element: { role: "link", name: "Help", isSecret: false } }]);
   });
 
-  it("in a tab the person shared, names a page still loading on a site the person hasn't allowed there by its host alone", async () => {
+  it("withholds all history metadata after shared input when the next document is still loading", async () => {
     ShopPage.serve(bench, ShopPage.LINK);
     RequestedNavigation.serve(bench, "Input.dispatchMouseEvent", "mouseReleased", true);
     bench.surface.profileKeys.set(ToolBench.VIEW, "links");
@@ -114,9 +114,7 @@ describe("an input that navigates", () => {
     await vi.advanceTimersByTimeAsync(5_000 - Resources.readMarginMilliseconds);
     const result: ToolResult = await running;
 
-    expect([lastText(result), result.structured]).toEqual([
-      "Site: bank.test, which the person hasn't allowed in this tab, so its address and title aren't shown",
-      { page: { url: "https://bank.test/", title: "" }, element: { role: "link", name: "Help", isSecret: false } }]);
+    expect([result.content.map(t => t.value), result.structured]).toEqual([[Resources.clicked], null]);
   });
 
   it("goes on once the page asked for the navigation, though the call after the input waits for the next document's answer, and reads no frame", async () => {

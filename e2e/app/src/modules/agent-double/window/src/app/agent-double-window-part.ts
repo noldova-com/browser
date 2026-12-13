@@ -50,7 +50,11 @@ export class AgentDoubleWindowPart implements IWindowPart {
     const opening: JsonObject = { url: fields.readString("url") };
     try {
       const instance: JsonValue = await context.runCommandAsync(AgentDoubleWindowPart.OPEN_PAGE_COMMAND, opening);
-      const share: JsonObject = {
+      const share: JsonObject = fields.hasField("targetId") ? {
+        instance,
+        targetId: fields.readString("targetId"),
+        targetLabel: fields.readString("targetLabel")
+      } : {
         instance,
         session: fields.readString("session"),
         agentName: fields.readString("agentName")

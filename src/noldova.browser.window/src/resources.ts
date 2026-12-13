@@ -30,6 +30,7 @@ export class Resources {
   public static readonly shareTabCommand: string = "browser.shareTab";
   public static readonly shareTabTitle: string = "Let a teammate use this tab";
   public static readonly stopSharingTabCommand: string = "browser.stopSharingTab";
+  public static readonly shareChanged: string = "The tab’s share could not be confirmed. Check who has access and try again.";
   public static readonly stopSharingTabTitle: string = "Stop sharing this tab";
   public static readonly stopSharingGlyph: IconName = "stop_screen_share";
   public static readonly sharedGlyph: IconName = "group";
@@ -90,6 +91,7 @@ export class Resources {
   public static readonly unnamedSharer: string = "a teammate";
   public static readonly takeOver: string = "Take over";
   public static readonly stopAgent: string = "Stop teammate";
+  public static readonly stopFailure: string = "Couldn't stop sharing. This tab is still shared. Try again.";
   public static readonly stopSharing: string = "Stop sharing";
   public static readonly sharedWith: string = "Shared with";
   public static readonly markAsking: string = "waiting for your answer";
