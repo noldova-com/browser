@@ -14,7 +14,8 @@ import { ToolReply } from "../fixtures/tool-reply.ts";
 
 const AGENT_BAR = "nol-browser-agent-bar";
 const AGENT = "Scout";
-const PAGE = "<!doctype html><title>Inbox</title><h1>Inbox</h1><p>3 new messages</p><input aria-label=\"Search mail\"><button>Archive</button>";
+const PAGE = "<!doctype html><title>Inbox</title><style>html { color-scheme: light dark; background: Canvas; color: CanvasText; }</style>"
+  + "<h1>Inbox</h1><p>3 new messages</p><input aria-label=\"Search mail\"><button>Archive</button>";
 const NOT_SHARED = { isFailure: true, code: "Unavailable", moduleCode: "browser.notShared" };
 const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session, on (\S+); this site asks the person first/mu;
 
@@ -27,11 +28,12 @@ function callAsync(app: TestApp, name: string, input: JsonObject): Promise<JsonV
   return app.requestAsync("agent-double.callTool", { name, input });
 }
 
-// Shares a tab of the person's own workspace with the double's session, and answers its id, which browser_tabs gives, once the tab is on
-// the address's site, which it names by its host alone until the person allows it: before it, the tab shows an empty page, which holds
-// no sign-ins and asks nothing, so a read then would ask for no site.
 async function shareAsync(app: TestApp, url: string): Promise<string> {
   await app.requestAsync("agent-double.shareTab", { url, agentName: AGENT });
+  return listedTabAsync(app, url);
+}
+
+async function listedTabAsync(app: TestApp, url: string): Promise<string> {
   let tab = "";
   await expect.poll(async () => {
     const line = TAB_LINE.exec(ToolReply.textOf(await callAsync(app, "browser_tabs", {})));
@@ -46,7 +48,70 @@ async function takeQuestionsAsync(app: TestApp): Promise<JsonObject[]> {
   return (Array.isArray(asked) ? asked : []).filter(isObject);
 }
 
+async function showModeAsync(app: TestApp, mode: string): Promise<void> {
+  await app.setSettingAsync("desktop.mode", mode);
+  await expect.poll(() => app.window.evaluate(() => {
+    const color = getComputedStyle(document.body).color;
+    return Number(color.match(/\d+/u)?.[0]) > 127 ? "Dark" : "Light";
+  })).toBe(mode);
+}
+
 test.describe("shared tabs", () => {
+  test("a target shared before a session starts survives session changes until Stop", async ({ app, servers }) => {
+    const mail = await servers.startAsync("mail.localhost", { "/": PAGE });
+    await app.allowLocalSitesAsync([mail.origin]);
+    await app.requestAsync("agent-double.shareTab", { url: mail.url("/"), targetLabel: "Research" });
+    const bar = app.window.locator(AGENT_BAR).filter({ visible: true });
+    await expect(bar).toContainText("Shared with Research");
+    await expect(app.window.getByRole("tab", { name: "Inbox" })).toBeVisible();
+    for (const mode of ["Light", "Dark"]) {
+      await showModeAsync(app, mode);
+      const gaps = await bar.evaluate(element => {
+        const box = (selector: string): DOMRect => {
+          const child = element.querySelector(selector);
+          if (child === null)
+            throw new Error(`Missing shared tab element ${selector}`);
+          return child.getBoundingClientRect();
+        };
+        const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const row = box(".nol-browser-agent-bar-row");
+        const glyph = box(".nol-browser-agent-bar-glyph");
+        const message = box(".nol-browser-agent-bar-message");
+        const stop = box(".nol-browser-agent-bar-stop-sharing");
+        return [glyph.left - row.left, message.left - glyph.right, stop.left - message.right, row.right - stop.right,
+          stop.height, row.bottom - stop.bottom].map(value => value / rem);
+      });
+      expect(gaps).toEqual([0.75, 0.5, 0.5, 0.5, 1.5, 0.25]);
+      await app.window.screenshot({ path: test.info().outputPath(`target-row-${mode}.png`) });
+    }
+    expect(ToolReply.textOf(await callAsync(app, "browser_tabs", {}))).not.toMatch(TAB_LINE);
+    await app.requestAsync("agent-double.joinTarget", {});
+    const tab = await listedTabAsync(app, mail.url("/"));
+    await app.requestAsync("agent-double.planAnswer", { action: "browser.useSignedInSite", answer: "allowOnce" });
+    expect(ToolReply.textOf(await callAsync(app, "browser_snapshot", { tab }))).toContain("3 new messages");
+    const questions = await takeQuestionsAsync(app);
+    expect(questions).toMatchObject([{
+      action: "browser.useSignedInSite", labels: { allowOnce: "Allow for this share" },
+      details: expect.arrayContaining([expect.objectContaining({ value: "All current and future members can use this site." })])
+    }]);
+    await app.requestAsync("agent-double.showCard", { ...questions[0], agentName: AGENT });
+    const card = app.window.locator("nol-permission-card").filter({ visible: true });
+    await expect(card).toContainText("All current and future members can use this site.");
+    await expect(card).toContainText("Allow for this share");
+    for (const mode of ["Dark", "Light"]) {
+      await showModeAsync(app, mode);
+      await app.window.screenshot({ path: test.info().outputPath(`target-card-${mode}.png`) });
+    }
+    await app.window.getByRole("tab", { name: "Inbox" }).click();
+    await app.requestAsync("agent-double.endSession", {});
+    expect(await callAsync(app, "browser_snapshot", { tab })).toMatchObject(NOT_SHARED);
+    await app.requestAsync("agent-double.joinTarget", {});
+    expect(ToolReply.textOf(await callAsync(app, "browser_snapshot", { tab }))).toContain("3 new messages");
+    expect(await takeQuestionsAsync(app)).toEqual([]);
+    await bar.getByRole("button", { name: "Stop sharing" }).click();
+    await expect.poll(() => callAsync(app, "browser_snapshot", { tab })).toMatchObject(NOT_SHARED);
+  });
+
   test("a shared tab shows its row, asks for its site once, and is read through its id until the person stops sharing it", async ({ app, servers }) => {
     const mail = await servers.startAsync("mail.localhost", { "/": PAGE });
     await app.allowLocalSitesAsync([mail.origin]);

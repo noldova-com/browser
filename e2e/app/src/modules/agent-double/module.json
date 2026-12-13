@@ -17,6 +17,7 @@
       "agent-double.listen",
       "agent-double.openToolEndpoint",
       "agent-double.shareTab",
+      "agent-double.joinTarget",
       "agent-double.showCard"
     ],
     "events": [
