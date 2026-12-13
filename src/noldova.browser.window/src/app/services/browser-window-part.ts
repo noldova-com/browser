@@ -11,6 +11,7 @@ import type { JsonValue } from "@noldova/context.json";
 import { CommandContribution, ContentPadding, DocumentContribution, type IWindowPart, type IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
+import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
 import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
 import { OpenPageArguments } from "./open-page-arguments.ts";
@@ -42,42 +43,44 @@ export class BrowserWindowPart implements IWindowPart {
     context.registerCommand(new CommandContribution(Resources.shareTabCommand, Resources.shareTabTitle, Resources.sharedGlyph, null,
       async value => {
         const request = ShareTabArguments.read(value);
-        if (request !== null)
+        if (!Object.isNull(request))
           pages.share(request.instance, request.session, request.agentName);
         else if (PageAnswers.isObject(value))
           await choices.get(value)?.();
         return null;
       }, value => {
         const instance = ShareTabArguments.readInstance(value);
-        if (instance === null || !pages.canShare(instance) || !PageAnswers.isObject(value))
+        if (Object.isNull(instance) || !pages.canShare(instance) || !PageAnswers.isObject(value))
           return false;
         const tab = pages.targets.tabs().get(instance);
         const choice = ShareTabArguments.target(value);
-        if (choice === null)
-          return ShareTabArguments.read(value) !== null && !tab?.recipient;
-        if (tab === undefined)
+        if (Object.isNull(choice))
+          return !Object.isNull(ShareTabArguments.read(value)) && !tab?.recipient;
+        if (Object.isUndefined(tab))
           return false;
         choices.set(value, () => pages.changeTargetAsync(tab, choice));
         return true;
-      }, t => BrowserWindowPart.isSharedWith(pages, t), t => ShareTabArguments.read(t) !== null || ShareTabArguments.target(t) !== null));
+      }, t => BrowserWindowPart.isSharedWith(pages, t), t => !Object.isNull(ShareTabArguments.read(t)) || !Object.isNull(ShareTabArguments.target(t))));
+    const captureStop = (value: JsonValue): boolean => {
+      const instance = ShareTabArguments.readInstance(value);
+      if (Object.isNull(instance) || !PageAnswers.isObject(value))
+        return false;
+      if (stops.has(value))
+        return true;
+      const stop = pages.stopAction(instance);
+      if (Object.isNull(stop))
+        return false;
+      stops.set(value, stop);
+      return true;
+    };
     context.registerCommand(new CommandContribution(Resources.stopSharingTabCommand, Resources.stopSharingTabTitle, Resources.stopSharingGlyph, null,
       async value => {
-        if (PageAnswers.isObject(value))
-          await stops.get(value)?.();
+        const stop = PageAnswers.isObject(value) ? stops.get(value) : undefined;
+        if (Object.isUndefined(stop))
+          throw new ShareChangedException();
+        await stop();
         return null;
-      }, () => true, null, value => {
-        const instance = ShareTabArguments.readInstance(value);
-        if (instance === null || !PageAnswers.isObject(value))
-          return false;
-        const tab = pages.targets.tabs().get(instance);
-        if (tab?.recipient)
-          stops.set(value, () => pages.changeTargetAsync(tab, null));
-        else if (pages.shares().has(instance))
-          stops.set(value, async () => pages.stopDirectSharing(instance));
-        else
-          return false;
-        return true;
-      }));
+      }, captureStop, null, captureStop));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
@@ -104,7 +107,7 @@ export class BrowserWindowPart implements IWindowPart {
   private static isSharedWith(pages: Pages, commandArguments: JsonValue): boolean {
     const instance = ShareTabArguments.readInstance(commandArguments);
     const choice = ShareTabArguments.target(commandArguments);
-    if (instance !== null && choice !== null)
+    if (!Object.isNull(instance) && !Object.isNull(choice))
       return pages.targets.tabs().get(instance)?.recipient?.targetId === choice.targetId;
     const request: PageShareRequest | null = ShareTabArguments.read(commandArguments);
     if (Object.isNull(request))

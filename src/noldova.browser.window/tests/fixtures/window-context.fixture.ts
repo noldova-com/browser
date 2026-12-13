@@ -58,6 +58,10 @@ export class WindowRequest {
 }
 
 export class WindowContext extends FakeWindowPartContext {
+  public static directTab(instance: string, generation: number = 1): JsonValue {
+    return { version: 1, epoch: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", revision: generation, tabs: [{ instance, generation, recipient: null }] };
+  }
+
   public static readonly appName: string = "Fixture App";
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
     "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage",
@@ -86,7 +90,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.letGoPage", null],
     ["browser.readTargetShares", { version: 1, epoch: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", revision: 0, tabs: [] }],
     ["browser.sharePageWithTarget", null],
-    ["browser.stopTargetShare", null],
+    ["browser.stopTargetShare", { outcome: "stopped", revision: 2 }],
     ["browser.readShares", { shares: [] }],
     ["browser.sharePage", null],
     ["browser.stopSharing", null]

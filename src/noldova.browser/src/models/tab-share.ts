@@ -23,8 +23,8 @@ export class TabShare {
 
   public constructor(instance: string, recipient: string | ShareTarget, agentName: string) {
     this.instance = instance;
-    this.session = typeof recipient === "string" ? recipient : null;
-    this.target = typeof recipient === "string" ? null : recipient;
+    this.session = Object.isString(recipient) ? recipient : null;
+    this.target = Object.isString(recipient) ? null : recipient;
     this.name = agentName;
   }
 
@@ -41,6 +41,6 @@ export class TabShare {
   }
 
   public toShare(): PageShare | null {
-    return this.session === null ? null : new PageShare(this.instance, this.session, this.agentName, [...this.sites]);
+    return Object.isNull(this.session) ? null : new PageShare(this.instance, this.session, this.agentName, [...this.sites]);
   }
 }

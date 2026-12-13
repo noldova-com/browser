@@ -52,6 +52,7 @@ export function answerThroughRegistry(tools: FakeToolsContext, log: IModuleLog, 
   const registry: ToolRegistry = new ToolRegistry(() => `session-${++sessions}`, undefined, center);
   tools.answer("register", (descriptor, handler) => registry.register("browser", new ToolDescriptor(descriptor, BrowserToolNames.all), handler, BrowserToolNames.all, log));
   tools.answer("openSession", (scope, bindings) => registry.openSession(scope, bindings));
+  tools.answer("isSessionActive", id => registry.isSessionActive(id));
   tools.answer("onSessionEnded", listener => registry.onSessionEnded(listener, log));
   tools.answer("stopAll", reason => registry.stopAll(reason));
   tools.answer("stopSession", (session, reason) => registry.stopSession("browser", session, reason));

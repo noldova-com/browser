@@ -83,7 +83,7 @@ export class WaitForTool implements IBrowserTool {
       const now: FrameFacts = await this.kit.readFrameAsync(viewId, options);
       return new ShownPage(now.url, await this.kit.readTitleOfAsync(viewId, now.documentId, options));
     });
-    if (page.isShared && shown === null)
+    if (page.isShared && Object.isNull(shown))
       throw new PageLoadingException();
     return shown ?? (await HistoryPageReader.readAsync(this.kit.calls, viewId, options)).page;
   }

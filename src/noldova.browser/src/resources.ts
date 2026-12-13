@@ -636,6 +636,10 @@ export class Resources {
     return `The page's view ${viewId} wasn't marked as no longer controlled, so it may keep drawing while hidden: ${error}`;
   }
 
+  public static formatShareHostFailure(error: unknown): string {
+    return `The shared tab's site could not be confirmed. The Stop control will omit the site name. ${error instanceof Error ? error.name : "Unknown error"}.`;
+  }
+
   public static formatAgentNotRecorded(error: string): string {
     return `The agent of a page wasn't recorded, so a window may not count it after a restart: ${error}`;
   }

@@ -13,7 +13,7 @@ import { BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, Loc
 import { QualifiedName, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
   type IWindowPartContext } from "@noldova/desktop.window";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../../resources.ts";
 import { AddressRefusal } from "../enums/address-refusal.ts";
@@ -26,6 +26,8 @@ import { PageInAnotherWindowException } from "../exceptions/page-in-another-wind
 import { PageOnOtherWorkspaceException } from "../exceptions/page-on-other-workspace.exception.ts";
 import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import { PagesInactiveException } from "../exceptions/pages-inactive.exception.ts";
+import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
+import type { TargetChoice } from "../models/target-choice.ts";
 import type { TargetTab } from "../models/target-tab.ts";
 import { WindowTargets } from "./window-targets.ts";
 import type { AddressReading } from "../models/address-reading.ts";
@@ -364,30 +366,48 @@ export class Pages {
     this.request(BrowserMethods.sharePage, new PageShareRequest(instance, session, agentName).toJson(), Resources.formatNotShared);
   }
 
-  public async changeTargetAsync(tab: TargetTab, choice: { targetId: string; targetLabel: string } | null): Promise<void> {
+  public async changeTargetAsync(tab: TargetTab, choice: TargetChoice): Promise<void> {
     try {
-      if (choice !== null)
-        await this.context.requestAsync(BrowserMethods.sharePageWithTarget, { ...tab.toJson(), targetId: choice.targetId, targetLabel: choice.targetLabel });
-      else if (tab.recipient !== null)
-        await this.context.requestAsync(BrowserMethods.stopTargetShare, { ...tab.toJson(), shareId: tab.recipient.shareId });
+      await this.context.requestAsync(BrowserMethods.sharePageWithTarget, { ...tab.toJson(), targetId: choice.targetId, targetLabel: choice.targetLabel });
     }
     catch (error) {
-      this.context.log(choice === null ? Resources.formatSharingNotStopped(error) : Resources.formatNotShared(error));
+      this.context.log(Resources.formatNotShared(error));
     }
     await this.targets.refreshAsync();
   }
 
   public stopSharing(instance: string): void {
-    const tab = this.targets.tabs().get(instance);
-    if (tab?.recipient) {
-      void this.changeTargetAsync(tab, null);
+    const stop = this.stopAction(instance);
+    if (Object.isNull(stop)) {
+      this.context.log(Resources.formatSharingNotStopped(new ShareChangedException()));
+      void this.targets.refreshAsync();
       return;
     }
-    this.stopDirectSharing(instance);
+    void stop().catch((error: unknown) => this.context.log(Resources.formatSharingNotStopped(error)));
   }
 
-  public stopDirectSharing(instance: string): void {
-    this.request(BrowserMethods.stopSharing, new PageRequest(instance).toJson(), Resources.formatSharingNotStopped);
+  public stopAction(instance: string): (() => Promise<void>) | null {
+    const tab = this.targets.tabs().get(instance);
+    const session = this.shares().get(instance)?.session;
+    if (Object.isUndefined(tab))
+      return null;
+    let request: JsonObject;
+    if (!Object.isNull(tab.recipient))
+      request = { ...tab.toJson(), shareId: tab.recipient.shareId };
+    else if (!Object.isUndefined(session))
+      request = { ...tab.toJson(), session };
+    else
+      return null;
+    return async () => {
+      try {
+        const result = await this.context.requestAsync(BrowserMethods.stopTargetShare, request);
+        if (!PageAnswers.isObject(result) || result["outcome"] !== "stopped")
+          throw new ShareChangedException();
+      }
+      finally {
+        await this.targets.refreshAsync();
+      }
+    };
   }
 
   public canShare(instance: string): boolean {
@@ -861,7 +881,7 @@ export class Pages {
       const now = this.targets.tabs().get(tab.id)?.recipient?.agentName ?? this.sharing().get(tab.id)?.agentName;
       if (was !== now)
         this.context.updateDocument(Resources.pageDocument, tab.id,
-          { marker: now === undefined ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(now) } });
+          { marker: Object.isUndefined(now) ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(now) } });
     }
   }
 

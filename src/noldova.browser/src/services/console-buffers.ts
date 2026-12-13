@@ -70,15 +70,15 @@ export class ConsoleBuffers {
     }
     if (method === Resources.executionContextDestroyedEvent) {
       const destroyed = params[Resources.executionContextIdField];
-      if (typeof destroyed === "number")
+      if (Object.isNumber(destroyed))
         contexts.delete(destroyed);
       return;
     }
     const context: JsonValue | undefined = params[Resources.contextField];
     const id: JsonValue | undefined = JsonShapes.isObject(context) ? context[Resources.idField] : undefined;
     const origin: JsonValue | undefined = JsonShapes.isObject(context) ? context[Resources.originField] : undefined;
-    if (method === Resources.executionContextCreatedEvent && typeof id === "number")
-      contexts.set(id, typeof origin === "string" ? ConsoleBuffers.frameOriginOf(origin) : Resources.unknownFrameOrigin);
+    if (method === Resources.executionContextCreatedEvent && Object.isNumber(id))
+      contexts.set(id, Object.isString(origin) ? ConsoleBuffers.frameOriginOf(origin) : Resources.unknownFrameOrigin);
   }
 
   // A context with an opaque origin may be a sandboxed frame of another site, loaded with the person's cookies there, and its context

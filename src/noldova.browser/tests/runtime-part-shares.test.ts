@@ -7,7 +7,7 @@
  */
 
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
-import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
+import { ShellClients, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
 import { ClientClosure, type IMethodHandler, PermissionDecision, PermissionRevocation, RequestContext, type ToolSession } from "@noldova/desktop.runtime";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
@@ -19,7 +19,7 @@ import type { ToolKit } from "../src/models/tool-kit.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
 import { BrowserTools } from "../src/tools/browser-tools.ts";
 import type { JsonObject, JsonValue } from "../src/types/json-value.ts";
-import { BrowserContext } from "./fixtures/desktop-fakes.fixture.ts";
+import { BrowserContext, writtenTo } from "./fixtures/desktop-fakes.fixture.ts";
 import { MemoryRememberedPermissions } from "./fixtures/memory-remembered-permissions.fixture.ts";
 import { PermissionAnswers } from "./fixtures/permission-answers.fixture.ts";
 import { MissingPartError } from "./fixtures/missing-part.error.ts";
@@ -96,6 +96,17 @@ describe("RuntimePart's shared tabs", () => {
       await new Promise<void>(resolve => setImmediate(resolve));
       expect(target.read().shares[0]?.host).toBeNull();
     }
+    surface.fail("Page.getFrameTree", new WebViewFailure(WebViewFailureKind.ViewClosed));
+    surface.emitViewEvent("view-2", WebViewEventKind.State, state);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    expect(writtenTo(context.log)).toEqual([]);
+    for (const cause of [new TypeError("invalid frame"), "unexpected"]) {
+      surface.answerWith("Page.getFrameTree", () => Promise.reject(cause));
+      surface.emitViewEvent("view-2", WebViewEventKind.State, state);
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(target.read().shares[0]?.host).toBeNull();
+    }
+    expect(writtenTo(context.log)).toEqual([expect.stringContaining("TypeError"), expect.stringContaining("Unknown error")]);
     const held = Promise.withResolvers<JsonValue>();
     surface.answerWith("Page.getFrameTree", () => held.promise);
     surface.emitViewEvent("view-2", WebViewEventKind.State, state);
@@ -149,7 +160,7 @@ describe("RuntimePart's shared tabs", () => {
     });
     await requestAsync(context, BrowserMethods.sharePageWithTarget, choice);
     const shareId: string | undefined = target.read().shares[0]?.shareId;
-    if (shareId === undefined)
+    if (Object.isUndefined(shareId))
       throw new MissingPartError("target share");
     await new Promise<void>(resolve => setImmediate(resolve));
     expect(target.read().shares).toEqual([{ instance: SHARED, shareId, host: "mail.test:8443" }]);
@@ -158,6 +169,7 @@ describe("RuntimePart's shared tabs", () => {
       tabs: [{ instance: SHARED, generation: 1, recipient: { kind: "target", shareId, targetId: target.targetId, targetLabel } }]
     });
     const stop: JsonObject = { version: 1, epoch, instance: SHARED, generation: 1, shareId };
+    await expect(requestAsync(context, BrowserMethods.stopTargetShare, { ...stop, session: "mixed" })).rejects.toThrow(ShareRequestInvalidException);
     await expect(requestAsync(context, BrowserMethods.stopTargetShare, { ...stop, shareId: "invalid" })).rejects.toThrow(ShareRequestInvalidException);
     await expect(requestAsync(context, BrowserMethods.stopTargetShare, stop, 2)).rejects.toThrow(ShareRequestInvalidException);
     expect(await requestAsync(context, BrowserMethods.stopTargetShare, { ...stop, generation: 0 })).toMatchObject({ outcome: "stale" });
@@ -178,7 +190,8 @@ describe("RuntimePart's shared tabs", () => {
     await requestAsync(context, BrowserMethods.claimPage, { instance: SHARED });
     await requestAsync(context, BrowserMethods.claimPage, { instance: OWN });
     await requestAsync(context, BrowserMethods.readTargetShares, null);
-    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: "one", agentName: "Scout" });
+    const active = context.tools.openSession("active", BINDINGS);
+    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: active.id, agentName: "Scout" });
     const state = { title: "Inbox", canGoBack: false, canGoForward: false, address: MAIL, isLoading: false };
     surface.emitViewEvent("view-1", WebViewEventKind.State, state);
     surface.emitViewEvent("view-2", WebViewEventKind.State, state);
@@ -301,6 +314,41 @@ describe("RuntimePart's shared tabs", () => {
     expect(() => kit.shares.service.register({ targetLabel: "Test", audienceNotice: "All members" })).toThrow(ShareRequestInvalidException);
   });
 
+  it("keeps a replacement direct share when an earlier session's Stop arrives", async () => {
+    const context = new BrowserContext(views());
+    const create = vi.spyOn(BrowserTools, "create");
+    await new RuntimePart().activateAsync(context);
+    const first = context.tools.openSession("conversation-1", BINDINGS);
+    const other = context.tools.openSession("conversation-2", BINDINGS);
+    await requestAsync(context, BrowserMethods.claimPage, { instance: SHARED });
+    const choice = { instance: SHARED, session: first.id, agentName: "Scout" };
+    await requestAsync(context, BrowserMethods.sharePage, choice);
+    await requestAsync(context, BrowserMethods.readTargetShares, null);
+    const shares = kitOf(create).shares;
+    const stop = { version: 1, epoch: shares.epoch, generation: shares.generation(SHARED), instance: SHARED, session: first.id };
+    await requestAsync(context, BrowserMethods.sharePage, { ...choice, session: other.id });
+    await expect(requestAsync(context, BrowserMethods.stopTargetShare, { ...stop, session: "" })).rejects.toThrow(ShareRequestInvalidException);
+    expect(await requestAsync(context, BrowserMethods.stopTargetShare, stop)).toMatchObject({ outcome: "stale" });
+    expect(await tabsAsync(other)).toContain(`- tab ${SHARED}`);
+    await requestAsync(context, BrowserMethods.sharePage, choice);
+    expect(await requestAsync(context, BrowserMethods.stopTargetShare, stop)).toMatchObject({ outcome: "stale" });
+    expect(await tabsAsync(first)).toContain(`- tab ${SHARED}`);
+    expect(await requestAsync(context, BrowserMethods.stopTargetShare, { ...stop, generation: shares.generation(SHARED) })).toMatchObject({ outcome: "stopped" });
+    expect(await tabsAsync(first)).not.toContain(`- tab ${SHARED}`);
+  });
+
+  it("refuses a menu choice after the session ends without replacing a live share", async () => {
+    const context = new BrowserContext(views());
+    await new RuntimePart().activateAsync(context);
+    const first = context.tools.openSession("conversation-1", BINDINGS);
+    const other = context.tools.openSession("conversation-2", BINDINGS);
+    const choice = { instance: SHARED, session: first.id, agentName: "Scout" };
+    await requestAsync(context, BrowserMethods.sharePage, { ...choice, session: other.id });
+    first.end();
+    await expect(requestAsync(context, BrowserMethods.sharePage, choice)).rejects.toThrow(ShareRequestInvalidException);
+    expect(await tabsAsync(other)).toContain(`- tab ${SHARED}`);
+  });
+
   it("shares a page of the person's workspace with one session, which lists and reaches it by its id, publishes the shares and stops", async () => {
     const context: BrowserContext = new BrowserContext(views());
     await new RuntimePart().activateAsync(context);
@@ -372,7 +420,8 @@ describe("RuntimePart's shared tabs", () => {
     const create: MockInstance<typeof BrowserTools.create> = vi.spyOn(BrowserTools, "create");
     await new RuntimePart().activateAsync(context);
     const kit: ToolKit = kitOf(create);
-    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: "session-1", agentName: "Scout" });
+    const active = context.tools.openSession("active", BINDINGS);
+    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: active.id, agentName: "Scout" });
     const share: TabShare | null = kit.shares.find(SHARED);
     if (Object.isNull(share))
       throw new MissingPartError("share");
@@ -392,13 +441,14 @@ describe("RuntimePart's shared tabs", () => {
     const context: BrowserContext = new BrowserContext(surface);
     await new RuntimePart().activateAsync(context);
 
-    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: "session-9", agentName: "Scout" });
+    const active = context.tools.openSession("active", BINDINGS);
+    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: active.id, agentName: "Scout" });
     surface.close("view-1");
     const kept: JsonValue = await requestAsync(context, BrowserMethods.readShares, null);
     surface.close("view-2");
     const closed: JsonValue = await requestAsync(context, BrowserMethods.readShares, null);
 
-    expect([kept, closed]).toEqual([{ shares: [{ instance: SHARED, session: "session-9", agentName: "Scout", sites: [] }] }, { shares: [] }]);
+    expect([kept, closed]).toEqual([{ shares: [{ instance: SHARED, session: active.id, agentName: "Scout", sites: [] }] }, { shares: [] }]);
   });
 
   it("ends a forgotten page's share and an ended session's shares", async () => {
@@ -409,7 +459,8 @@ describe("RuntimePart's shared tabs", () => {
     await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: session.id, agentName: "Scout" });
     session.end();
     const ended: JsonValue = await requestAsync(context, BrowserMethods.readShares, null);
-    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: "session-9", agentName: "Scout" });
+    const active = context.tools.openSession("active", BINDINGS);
+    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: active.id, agentName: "Scout" });
     await requestAsync(context, BrowserMethods.forgetPage, { instance: SHARED });
 
     expect([ended, await requestAsync(context, BrowserMethods.readShares, null)]).toEqual([{ shares: [] }, { shares: [] }]);
@@ -419,7 +470,8 @@ describe("RuntimePart's shared tabs", () => {
     const surface: ScriptedViews = views();
     const context: BrowserContext = new BrowserContext(surface);
     await new RuntimePart().activateAsync(context);
-    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: "session-9", agentName: "Scout" });
+    const active = context.tools.openSession("active", BINDINGS);
+    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: active.id, agentName: "Scout" });
 
     surface.crash("view-2");
 

@@ -352,6 +352,7 @@ Use `rename({ targetLabel })` for a name change and `dispose()` when the recipie
 
 The app adds a `browser.shareTab` item under `browser.pageShare` with either `{ targetId, targetLabel }` or `{ session, agentName }`.
 Desktop supplies the tab instance. The window reads `browser.readTargetShares` and uses the observed epoch and tab generation for `browser.sharePageWithTarget` and `browser.stopTargetShare`.
+Stop checks the observed target share id or direct session id, including when the app runs the command without opening a menu.
 A stale menu cannot replace or stop a newer target share.
 The window refreshes on `browser.targetSharesChanged`.
 

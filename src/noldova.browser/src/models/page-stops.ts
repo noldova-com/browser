@@ -75,7 +75,7 @@ export class PageStops {
   }
 
   public stopShare(instance: string, session: string | null): void {
-    if (session === null) {
+    if (Object.isNull(session)) {
       this.stop(instance, false);
       return;
     }

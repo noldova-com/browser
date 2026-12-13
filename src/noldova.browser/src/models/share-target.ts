@@ -95,7 +95,7 @@ export class ShareTarget implements IShareTarget {
   }
 
   private static check(text: string, maximum: number): string {
-    if (typeof text !== "string" || text.trim() === "" || text.length > maximum || Resources.targetTextControl.test(text))
+    if (!Object.isString(text) || text.trim() === "" || text.length > maximum || Resources.targetTextControl.test(text))
       throw new ShareRequestInvalidException();
     return text;
   }

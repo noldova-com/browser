@@ -68,7 +68,7 @@ export class NavigateTool implements IBrowserTool {
         await this.kit.calls.sendAsync(page.viewId, Resources.enableMethod, {}, options);
       const frame: FrameFacts = await this.kit.readActingFrameAsync(page.viewId, options);
       const target: HistoryTarget = await move.readTargetAsync(this.kit.calls, page.viewId, frame, options);
-      if (page.isShared && (frame.origin === Resources.opaquePageOrigin || !frame.documentId || !frame.frameId || frame.failedUrl !== null))
+      if (page.isShared && (frame.origin === Resources.opaquePageOrigin || !frame.documentId || !frame.frameId || !Object.isNull(frame.failedUrl)))
         throw new PageChangedAfterGrantException();
       await this.askAsync(activity, call, page, frame, target.url, progress);
       const granted: FrameFacts = await this.kit.readFrameAsync(page.viewId, options);
@@ -127,7 +127,7 @@ export class NavigateTool implements IBrowserTool {
           ToolContent.fromText(isLeft ? Resources.formatStillOpening(target.url) : Resources.stillLoading, null)], shown.page);
       }
       const now: FrameFacts = await this.kit.readFrameAsync(page.viewId, options);
-      if (page.isShared && (now.origin === Resources.opaquePageOrigin || !now.documentId || !now.frameId || now.failedUrl !== null))
+      if (page.isShared && (now.origin === Resources.opaquePageOrigin || !now.documentId || !now.frameId || !Object.isNull(now.failedUrl)))
         throw new LandedElsewhereException();
       if (!await move.isLandedAsync(this.kit.calls, page.viewId, granted, target, now, options))
         throw new LandedElsewhereException();

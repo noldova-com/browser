@@ -433,6 +433,8 @@ A [share target](ARCHITECTURE.md#share-targets) lets the person share before any
 Sharing a tab gives access to that tab alone. The person still decides which sites the recipient can use with their sign-ins.
 
 - Only the window holding the open tab can select a target. Browser checks the tab generation and the registered name. Sharing with a different recipient cancels the previous recipient's work and clears its site approvals.
+- Browser checks `context.tools.isSessionActive(id)` before granting a direct share or binding a session to a target. An ended session cannot replace an active recipient.
+- A Stop command uses the tab generation and recipient observed when the menu opened or the app invoked the command. If the grant changed, the command fails and the window refreshes its snapshot.
 - A tool names the tab by its `tab` argument. Browser checks the calling session's binding. A target id in tool arguments cannot bind a session.
 - The site card names the host and, for a target, explains who gains access, including future sessions. **Allow for this share** uses Desktop's `AllowOnce` option. Browser keeps the approved origin in memory for this share only. Denying grants nothing.
 - Every shared click, key, typing action, submission and navigation requires a separate answer from the person, even for an approved site. Desktop's remembered choices cannot answer these requests. Sharing requires support for person-only requests. If the action shown changes, the earlier answer cannot authorize it.

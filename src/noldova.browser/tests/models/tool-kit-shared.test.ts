@@ -181,7 +181,7 @@ describe("ToolKit in a shared tab", () => {
       bench.shares.end("page-1");
       bench.shares.share("page-1", ToolBench.SESSION, "Scout");
       const replacement = bench.shares.find("page-1");
-      if (replacement !== null)
+      if (!Object.isNull(replacement))
         bench.shares.allow(replacement, MAIL);
       return "private";
     })).rejects.toBeInstanceOf(TabNotSharedException);

@@ -8,7 +8,7 @@
 
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { TargetTab } from "../../../src/app/models/target-tab.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
@@ -97,10 +97,9 @@ describe("WindowTargets", () => {
     };
     await pages.targets.refreshAsync();
     await pages.changeTargetAsync(new TargetTab(epoch, tab), { targetId, targetLabel: "Research" });
-    await pages.changeTargetAsync(new TargetTab(epoch, { ...tab, recipient: null }), null);
+
     pages.stopSharing(instance);
-    await pages.targets.refreshAsync();
-    expect(context.logs).toHaveLength(2);
+    await vi.waitFor(() => expect(context.logs).toHaveLength(2));
     expect(context.requests.filter(t => t.method === BrowserMethods.stopTargetShare).map(t => t.parameters))
       .toEqual([{ version: 1, epoch, instance, generation: 1, shareId }]);
     expect(pages.targets.tabs().get(instance)?.recipient?.shareId).toBe(shareId);

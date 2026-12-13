@@ -277,7 +277,7 @@ describe("BrowserWindowPart", () => {
     const stop = commandAt(context, 3);
     expect(share.isEnabled(row)).toBe(false);
     expect(await share.runAsync(null)).toBeNull();
-    expect(await stop.runAsync(null)).toBeNull();
+    await expect(stop.runAsync(null)).rejects.toThrow();
     const answer = context.answerRequest;
     let generation = 1;
     context.answerRequest = (method, parameters) => method === BrowserMethods.readTargetShares
@@ -293,16 +293,20 @@ describe("BrowserWindowPart", () => {
     expect(stop.isApplicable(documentRow)).toBe(true);
     generation = 2;
     await pages.targets.refreshAsync();
-    await stop.runAsync(row);
+    await expect(stop.runAsync(row)).rejects.toThrow();
     await share.runAsync(documentRow);
     await share.runAsync({ ...row });
     await share.runAsync(row);
+    expect(stop.isEnabled(documentRow)).toBe(true);
     await stop.runAsync(documentRow);
+    const fresh = { instance };
+    expect(stop.isEnabled(fresh)).toBe(true);
+    await stop.runAsync(fresh);
     const original = { version: 1, epoch, instance, generation: 1 };
     expect(context.requests.filter(t => t.method === BrowserMethods.sharePageWithTarget).map(t => t.parameters))
       .toEqual([{ ...original, targetId, targetLabel }]);
     expect(context.requests.filter(t => t.method === BrowserMethods.stopTargetShare).map(t => t.parameters))
-      .toEqual([{ ...original, shareId }]);
+      .toEqual([{ ...original, shareId }, { ...original, generation: 2, shareId: "d9aa3ec0-52b9-4014-9763-4031fc905682" }]);
     expect(pages.targets.tabs().get(instance)?.generation).toBe(2);
   });
 
@@ -338,6 +342,13 @@ describe("BrowserWindowPart", () => {
     const command: CommandContribution = commandAt(context, 3);
     const row: JsonObject = { tabGroup: "1", document: "browser.page", instance };
 
+    const pages = Pages.of(context);
+    const answer = context.answerRequest;
+    let generation = 1;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readTargetShares
+      ? Promise.resolve(WindowContext.directTab(instance, generation)) : answer(method, parameters);
+    expect(command.isEnabled(row)).toBe(false);
+    await pages.targets.refreshAsync();
     const before: boolean = command.isApplicable(row);
     context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
 
@@ -345,8 +356,20 @@ describe("BrowserWindowPart", () => {
       .toEqual(["browser.stopSharingTab", "Stop sharing this tab", "stop_screen_share", null]);
     expect([before, command.isApplicable(row), command.isApplicable({ ...row, document: "notes.note" }), command.isEnabled(row)])
       .toEqual([false, true, false, true]);
-    expect([await command.runAsync(row), await command.runAsync({ instance: "page" })]).toEqual([null, null]);
-    expect(context.requests.filter(t => t.method === BrowserMethods.stopSharing).map(t => t.parameters)).toEqual([{ instance }]);
+    generation++;
+    await pages.targets.refreshAsync();
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-2", agentName: "Scout", sites: [] }] });
+    expect(command.isEnabled(row)).toBe(true);
+    await command.runAsync(row);
+    const fresh = { instance };
+    expect(command.isEnabled(fresh)).toBe(true);
+    await command.runAsync(fresh);
+    expect(context.requests.filter(t => t.method === BrowserMethods.stopTargetShare).map(t => t.parameters))
+      .toMatchObject([{ instance, generation: 1, session: "session-1" }, { instance, generation: 2, session: "session-2" }]);
+    for (const response of [null, { outcome: "stale", revision: 3 }]) {
+      context.answerRequest = (method, parameters) => method === BrowserMethods.stopTargetShare ? Promise.resolve(response) : answer(method, parameters);
+      await expect(command.runAsync(fresh)).rejects.toThrow();
+    }
   });
 
   it("registers as the in-app browser, which places a link as the settings say and opens one in a new tab on the links workspace", async () => {

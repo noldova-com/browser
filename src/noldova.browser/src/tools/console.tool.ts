@@ -52,7 +52,7 @@ export class ConsoleTool implements IBrowserTool {
       // The buffer is the module's own, so while the page waits for its next document the read doesn't wait, and names the page the view's
       // history still shows; the console starts with the next read.
       const read: OriginPage | null = await this.kit.readSettledAsync(page.viewId, Date.now(), options.signal, () => this.readPageAsync(page.viewId, options));
-      if (page.isShared && read === null)
+      if (page.isShared && Object.isNull(read))
         throw new PageLoadingException();
       const shown: OriginPage = read ?? await HistoryPageReader.readAsync(this.kit.calls, page.viewId, options);
       const given: number = this.kit.sessions.readCursor(call.session, page.viewId);
@@ -128,7 +128,7 @@ export class ConsoleTool implements IBrowserTool {
     if (!page.isShared)
       return false;
     return this.kit.isUnallowedSite(call, page, entry.origin)
-      || (entry.frameOrigin === null ? entry.level !== null : this.kit.isUnallowedSite(call, page, entry.frameOrigin));
+      || (Object.isNull(entry.frameOrigin) ? !Object.isNull(entry.level) : this.kit.isUnallowedSite(call, page, entry.frameOrigin));
   }
 
   private static format(entry: ConsoleEntry): string {

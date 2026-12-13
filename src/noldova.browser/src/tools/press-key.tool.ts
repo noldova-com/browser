@@ -66,7 +66,7 @@ export class PressKeyTool implements IBrowserTool {
       const node: AccessibilityNode | null = read.node;
       const focused: number | null = node?.backendNodeId ?? null;
       const describeAsync = async (current: AccessibilityNode | null, facts: ElementFacts | null): Promise<ShownElement | null> =>
-        current === null || facts === null ? null : new ShownElement(current.role, await this.kit.readNameAsync(page.viewId, current, options),
+        Object.isNull(current) || Object.isNull(facts) ? null : new ShownElement(current.role, await this.kit.readNameAsync(page.viewId, current, options),
           RiskClassifier.isSecretField(facts.path));
       const askAsync = async (facts: ElementFacts | null, shown: ShownElement | null): Promise<ToolRisk> => {
         const risk: ToolRisk = Object.isNull(facts) ? PressKeyTool.classifyUnseen(read, key, keys) : RiskClassifier.classifyKey(key, facts.path, facts.form);
@@ -75,7 +75,7 @@ export class PressKeyTool implements IBrowserTool {
           PermissionCards.page(frame.url, facts?.page.title ?? null),
           { label: Resources.keyLabel, kind: PermissionDetailKind.Text, value: chord }
         ];
-        if (shown !== null && facts !== null)
+        if (!Object.isNull(shown) && !Object.isNull(facts))
           details.push(...PermissionCards.element(facts, shown));
         if (!Object.isNull(facts) && RiskClassifier.submitsKey(key, facts.path))
           details.push(...PermissionCards.sends(facts));
@@ -90,10 +90,10 @@ export class PressKeyTool implements IBrowserTool {
         });
         return risk;
       };
-      let facts = focused === null ? null : await this.kit.readElementAsync(page.viewId, focused, options);
+      let facts = Object.isNull(focused) ? null : await this.kit.readElementAsync(page.viewId, focused, options);
       let shown = await describeAsync(node, facts);
       if (page.isShared) {
-        if (focused === null || facts === null || facts.path === null || shown === null)
+        if (Object.isNull(focused) || Object.isNull(facts) || Object.isNull(facts.path) || Object.isNull(shown))
           throw new PageChangedAfterGrantException();
         await this.kit.confirmSharedFrameAsync(call, page, frame, options);
       }
@@ -104,7 +104,7 @@ export class PressKeyTool implements IBrowserTool {
         const current = (await this.readFocusedAsync(page.viewId, options)).node;
         if ((current?.backendNodeId ?? null) !== focused)
           throw new PageChangedAfterGrantException();
-        if (focused === null || facts === null)
+        if (Object.isNull(focused) || Object.isNull(facts))
           return;
         if (!page.isShared) {
           await this.kit.confirmRiskAsync(page.viewId, focused, facts, risk, now => RiskClassifier.classifyKey(key, now.path, now.form), options);
@@ -113,7 +113,7 @@ export class PressKeyTool implements IBrowserTool {
         const next = await this.kit.readElementAsync(page.viewId, focused, options);
         const label = await describeAsync(current, next);
         await this.kit.confirmSharedFrameAsync(call, page, frame, options);
-        if (label === null || next.path === null)
+        if (Object.isNull(label) || Object.isNull(next.path))
           throw new PageChangedAfterGrantException();
         if (facts.matches(next) && shown?.matches(label))
           return;

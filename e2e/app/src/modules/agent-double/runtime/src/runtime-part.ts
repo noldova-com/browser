@@ -100,8 +100,8 @@ export class RuntimePart implements IRuntimePart {
     const url = payload.readString(Resources.urlField);
     if (payload.hasField(Resources.targetLabelField)) {
       const service = context.findService(Resources.shareTargetsService, (value): value is IShareTargets =>
-        "version" in value && value.version === 1 && "register" in value && typeof value.register === "function");
-      if (service === null)
+        "version" in value && value.version === 1 && "register" in value && Object.isFunction(value.register));
+      if (Object.isNull(service))
         throw new Error("Browser did not publish its share target service.");
       const targetLabel = payload.readString(Resources.targetLabelField);
       this.target?.dispose();
@@ -114,7 +114,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private joinTarget(tools: IToolsContext): null {
-    if (this.target === null)
+    if (Object.isNull(this.target))
       throw new Error("Register a recipient before joining it.");
     this.endSession();
     this.target.bind(this.openSession(tools, { shareTargetId: this.target.targetId }));

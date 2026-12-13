@@ -33,7 +33,7 @@ function focusedTree(backendNodeId: number | null, name: string = ""): JsonObjec
   const focused: JsonObject = { name: "focused", value: { type: "booleanOrUndefined", value: true } };
   return { nodes: [
     { nodeId: "1", role: { value: "RootWebArea" }, properties: [focused], childIds: ["2"] },
-    { nodeId: "2", role: { value: "textbox" }, name: { value: name }, properties: backendNodeId === null ? [] : [focused], backendDOMNodeId: backendNodeId ?? 50 }
+    { nodeId: "2", role: { value: "textbox" }, name: { value: name }, properties: Object.isNull(backendNodeId) ? [] : [focused], backendDOMNodeId: backendNodeId ?? 50 }
   ] };
 }
 
@@ -182,7 +182,7 @@ describe("PressKeyTool", () => {
   it("refuses a key when the focused node leaves the shared document while the card waits", async () => {
     share();
     const grant = bench.shares.find("page-1");
-    if (grant !== null)
+    if (!Object.isNull(grant))
       bench.shares.allow(grant, ShopPage.ORIGIN);
     bench.permissions.automaticDecision = null;
     const running = bench.runAsync(tool, bench.call({ key: "Enter", tab: "page-1" }));

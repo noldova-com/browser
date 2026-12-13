@@ -157,7 +157,7 @@ describe("ClickTool", () => {
   it("does not click when the document changes while reviewing a shared link", async () => {
     share();
     const grant = bench.shares.find("page-1");
-    if (grant !== null)
+    if (!Object.isNull(grant))
       bench.shares.allow(grant, ShopPage.ORIGIN);
     bench.permissions.automaticDecision = null;
     const running = bench.runAsync(tool, bench.call({ reference: reference(ShopPage.LINK), tab: "page-1" }));

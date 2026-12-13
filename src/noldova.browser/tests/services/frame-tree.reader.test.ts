@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
+import { ChildDocument } from "../../src/models/child-document.ts";
 import { FrameFacts } from "../../src/models/frame-facts.ts";
 import { FrameTreeReader } from "../../src/services/frame-tree.reader.ts";
 import type { JsonObject } from "../../src/types/json-value.ts";
@@ -28,7 +29,18 @@ describe("FrameTreeReader", () => {
     } };
 
     expect(FrameTreeReader.read(reply)).toStrictEqual(new FrameFacts("https://docs.example/guide", "https://docs.example", "L1", "F1", null,
-      ["https://ads.example", ...Array(5).fill("browser:opaque")], [["F1", "F2", "L2"], ["F2", "F3", "L3"], ["F1", "F5", "L5"]]));
+      ["https://ads.example", ...Array(5).fill("browser:opaque")], [
+        new ChildDocument("F1", "F2", "L2"), new ChildDocument("F2", "F3", "L3"), new ChildDocument("F1", "F5", "L5")
+      ]));
+  });
+
+  it("distinguishes a moved, replaced or reloaded child document", () => {
+    const child = new ChildDocument("F1", "F2", "L2");
+    expect(child.matches(new ChildDocument("F1", "F2", "L2"))).toBe(true);
+    expect(child.matches(new ChildDocument("F3", "F2", "L2"))).toBe(false);
+    expect(child.matches(new ChildDocument("F1", "F3", "L2"))).toBe(false);
+    expect(child.matches(new ChildDocument("F1", "F2", "L3"))).toBe(false);
+    expect(child.matches(undefined)).toBe(false);
   });
 
   it("reads the address a failed load couldn't reach, beside the error page's own", () => {

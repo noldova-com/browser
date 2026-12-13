@@ -53,8 +53,8 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(changed);
       const shares: TabShares = new TabShares(t => shared.publish(t), () => context.permissions.supportsPersonOnly === true,
         (instance, session) => kit.stops.stopShare(instance, session),
-        () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }));
-      const targets: TargetTabs = new TargetTabs(context.webViews, holders, shares);
+        () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }), id => context.tools.isSessionActive(id));
+      const targets: TargetTabs = new TargetTabs(context.webViews, holders, shares, context.log);
       const kit: ToolKit = new ToolKit(context.webViews, sessions, origins, shares, t => activities.publish(t),
         t => RuntimePart.recordAgent(pages, t, context.log), context.log);
       registrations.unshift(shares);
@@ -182,7 +182,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.stopSharing, {
         handleAsync: t => RuntimePart.answer(() => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
-          if (shares.find(instance)?.target === null && !Object.isNull(shares.end(instance)))
+          if (Object.isNull(shares.find(instance)?.target) && !Object.isNull(shares.end(instance)))
             kit.stops.stop(instance, false);
           return null;
         })
@@ -266,7 +266,7 @@ export class RuntimePart implements IRuntimePart {
     const open: ReadonlySet<string> = new Set(kit.webViews.list().flatMap(t => Object.isNull(t.pane.instance) ? [] : [t.pane.instance]));
     for (const share of kit.shares.list())
       if (!open.has(share.instance)) {
-        kit.shares.end(share.instance);
+        kit.shares.invalidateTab(share.instance);
         kit.stops.close(share.instance);
       }
   }

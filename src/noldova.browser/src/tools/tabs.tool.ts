@@ -52,13 +52,13 @@ export class TabsTool implements IBrowserTool {
     const entries: (() => void)[] = [];
     for (const share of this.kit.shares.list()) {
       const access = this.kit.shares.access(call, share);
-      if (access === null)
+      if (Object.isNull(access))
         continue;
       const page: SessionPage | null = this.findShared(share);
-      if (page === null)
+      if (Object.isNull(page))
         continue;
       const entry = await this.sharedEntryAsync(share, page.viewId, options);
-      if (entry !== null)
+      if (!Object.isNull(entry))
         entries.push(() => {
           if (this.kit.shares.access(call, share) === access && this.findShared(share)?.viewId === page.viewId)
             content.push(...entry);
@@ -72,7 +72,7 @@ export class TabsTool implements IBrowserTool {
   private async sharedEntryAsync(share: TabShare, viewId: string, options: CallOptions): Promise<readonly ToolContent[] | null> {
     try {
       const frame: FrameFacts = await this.kit.readFrameAsync(viewId, options);
-      if (frame.origin === Resources.opaquePageOrigin || frame.failedUrl !== null || !frame.frameId || !frame.documentId)
+      if (frame.origin === Resources.opaquePageOrigin || !Object.isNull(frame.failedUrl) || !frame.frameId || !frame.documentId)
         return null;
       let line: string;
       if (share.allows(frame.origin)) {

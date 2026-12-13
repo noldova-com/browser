@@ -40,7 +40,7 @@ export class ToolBench implements Disposable {
   public readonly kit: ToolKit;
   public readonly activities: JsonObject[] = [];
   public readonly shared: JsonObject[] = [];
-  public readonly shares: TabShares = new TabShares(t => this.shared.push(t), () => true, () => undefined, () => undefined);
+  public readonly shares: TabShares = new TabShares(t => this.shared.push(t), () => true, () => undefined, () => undefined, () => true);
   public readonly agents: (readonly [string, string])[] = [];
   public readonly log: FakeModuleLog = new FakeModuleLog();
   public sendingMarks: number = 0;

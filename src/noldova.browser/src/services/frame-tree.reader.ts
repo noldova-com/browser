@@ -7,7 +7,8 @@
  */
 
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
-import { type ChildDocument, FrameFacts } from "../models/frame-facts.ts";
+import { ChildDocument } from "../models/child-document.ts";
+import { FrameFacts } from "../models/frame-facts.ts";
 import { Resources } from "../resources.ts";
 import type { JsonObject, JsonValue } from "../types/json-value.ts";
 import { JsonShapes } from "./json-shapes.ts";
@@ -46,10 +47,10 @@ export class FrameTreeReader {
       if (!JsonShapes.isObject(frame))
         return [Resources.opaquePageOrigin];
       const { id, loaderId, securityOrigin, url, unreachableUrl } = frame;
-      if (typeof id !== "string" || !id || typeof loaderId !== "string" || !loaderId
-        || typeof url !== "string" || typeof securityOrigin !== "string" || unreachableUrl !== undefined)
+      if (!Object.isString(id) || !id || !Object.isString(loaderId) || !loaderId
+        || !Object.isString(url) || !Object.isString(securityOrigin) || !Object.isUndefined(unreachableUrl))
         return [Resources.opaquePageOrigin];
-      documents.push([parentId, id, loaderId]);
+      documents.push(new ChildDocument(parentId, id, loaderId));
       const origins = FrameTreeReader.readChildOrigins(child, id, documents);
       return [PageOrigin.of(securityOrigin), ...origins];
     });

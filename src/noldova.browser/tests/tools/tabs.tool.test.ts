@@ -75,7 +75,7 @@ describe("TabsTool", () => {
     bench.surface.instances.set("view-1", "page-9");
     bench.shares.share("page-2", ToolBench.SESSION, "Scout");
     const share = bench.shares.find("page-2");
-    if (share !== null)
+    if (!Object.isNull(share))
       bench.shares.allow(share, FRAME.securityOrigin);
     for (const frame of [{ ...FRAME, securityOrigin: "null" }, { ...FRAME, securityOrigin: "ftp://mail.test" },
       { ...FRAME, loaderId: "" }, { id: FRAME.id, loaderId: FRAME.loaderId, url: FRAME.url }]) {
@@ -97,7 +97,7 @@ describe("TabsTool", () => {
     bench.surface.instances.set("view-1", "page-9");
     bench.shares.share("page-2", ToolBench.SESSION, "Scout");
     const share = bench.shares.find("page-2");
-    if (share !== null)
+    if (!Object.isNull(share))
       bench.shares.allow(share, FRAME.securityOrigin);
     let reads = 0;
     bench.surface.answerWith("Page.getFrameTree", () => ({ frameTree: { frame: { ...FRAME, loaderId: String(++reads) } } }));

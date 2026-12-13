@@ -69,7 +69,7 @@ test.describe("shared tabs", () => {
       const gaps = await bar.evaluate(element => {
         const box = (selector: string): DOMRect => {
           const child = element.querySelector(selector);
-          if (child === null)
+          if (!child)
             throw new Error(`Missing shared tab element ${selector}`);
           return child.getBoundingClientRect();
         };

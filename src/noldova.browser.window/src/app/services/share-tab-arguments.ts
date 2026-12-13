@@ -10,6 +10,7 @@ import { PageShareRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../../resources.ts";
+import { TargetChoice } from "../models/target-choice.ts";
 import { PageAnswers } from "./page-answers.ts";
 
 // The arguments of the rows that share a page: the app's own `session` and `agentName`, and the tab row's `instance`, which the window
@@ -32,15 +33,15 @@ export class ShareTabArguments {
     return new PageShareRequest(instance, session, agentName);
   }
 
-  public static target(value: JsonValue): { targetId: string; targetLabel: string } | null {
-    if (!PageAnswers.isObject(value) || this.readInstance(value) === null
+  public static target(value: JsonValue): TargetChoice | null {
+    if (!PageAnswers.isObject(value) || Object.isNull(this.readInstance(value))
       || Object.keys(value).some(key => !["tabGroup", "document", "instance", "targetId", "targetLabel"].includes(key)))
       return null;
     const { targetId, targetLabel } = value;
-    if (typeof targetId !== "string" || !Resources.instancePattern.test(targetId)
-      || typeof targetLabel !== "string" || !targetLabel.trim() || targetLabel.length > Resources.maximumAgentNameLength)
+    if (!Object.isString(targetId) || !Resources.instancePattern.test(targetId)
+      || !Object.isString(targetLabel) || !targetLabel.trim() || targetLabel.length > Resources.maximumAgentNameLength)
       return null;
-    return { targetId, targetLabel };
+    return new TargetChoice(targetId, targetLabel);
   }
 
   public static readInstance(commandArguments: JsonValue): string | null {

@@ -23,7 +23,7 @@ describe("TabShares", () => {
 
   beforeEach(() => {
     published = [];
-    shares = new TabShares(t => published.push(t), () => true, () => undefined, () => undefined);
+    shares = new TabShares(t => published.push(t), () => true, () => undefined, () => undefined, () => true);
   });
 
   function shareOf(instance: string): TabShare {
@@ -43,7 +43,7 @@ describe("TabShares", () => {
       expect(() => shares.service.register({ targetLabel: text, audienceNotice: "All members" })).toThrow(ShareRequestInvalidException);
       expect(() => shares.service.register({ targetLabel: "Group", audienceNotice: text })).toThrow(ShareRequestInvalidException);
     }
-    const unsupported: TabShares = new TabShares(() => undefined, () => false, () => undefined, () => undefined);
+    const unsupported: TabShares = new TabShares(() => undefined, () => false, () => undefined, () => undefined, () => true);
     expect(() => unsupported.service.register({ targetLabel: "Group", audienceNotice: "All members" })).toThrow(ShareRequestInvalidException);
   });
 
@@ -60,6 +60,19 @@ describe("TabShares", () => {
     shares.invalidateTab("page-a");
     expect(calls).toBe(1);
     expect(target.read().shares).toEqual([]);
+  });
+
+  it("assigns fresh generations through repeated tab turnover", () => {
+    const target = shares.service.register({ targetLabel: "Group", audienceNotice: "All members" });
+    const first = shares.generation("page-a");
+    for (let index = 0; index < 100; index++) {
+      shares.endSession(`unrelated-${index}`);
+      shares.invalidateTab("page-a");
+      const next = shares.generation("page-a");
+      expect(next).toBeGreaterThan(first);
+      expect(shares.generation("page-a")).toBe(next);
+    }
+    expect(() => shares.select("page-a", first, target.targetId, "Group")).toThrow(ShareRequestInvalidException);
   });
 
   it("checks the generation on transfer and never lets an old Stop remove a replacement with the same name", () => {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-export type ChildDocument = readonly [parentId: string, frameId: string, loaderId: string];
+import type { ChildDocument } from "./child-document.ts";
 
 export class FrameFacts {
   public readonly url: string;
@@ -33,7 +33,7 @@ export class FrameFacts {
 
   public matchesTree(other: FrameFacts): boolean {
     return this.matchesDocument(other) && this.childDocuments.length === other.childDocuments.length
-      && this.childDocuments.every((document, index) => document.every((id, field) => id === other.childDocuments[index]?.[field]))
+      && this.childDocuments.every((document, index) => document.matches(other.childDocuments[index]))
       && this.childOrigins.length === other.childOrigins.length && this.childOrigins.every((value, index) => value === other.childOrigins[index]);
   }
 

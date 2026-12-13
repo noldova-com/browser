@@ -101,7 +101,7 @@ export class PageComponent {
     const tab = this.tab();
     const share = this.pages.shares().get(this.instance());
     this.version();
-    if (Object.isNull(tab) || share === undefined || this.pages.targets.tabs().get(this.instance())?.recipient)
+    if (Object.isNull(tab) || Object.isUndefined(share) || this.pages.targets.tabs().get(this.instance())?.recipient)
       return null;
     const url: URL | null = URL.parse(tab.controller.status.url);
     return !Object.isNull(url) && share.sites.includes(url.origin) ? url.host : null;

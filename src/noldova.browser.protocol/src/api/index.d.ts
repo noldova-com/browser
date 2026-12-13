@@ -392,7 +392,7 @@ export declare class BrowserMethods {
   public static readonly readShares: string;
 
   /**
-   * Stop only the target grant that the person saw.
+   * Stop the observed tab generation with its target share id or direct session id.
    *
    * @example
    * ```ts

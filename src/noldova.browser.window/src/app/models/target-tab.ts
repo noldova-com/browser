@@ -11,35 +11,36 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources } from "../../resources.ts";
 import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import { PageAnswers } from "../services/page-answers.ts";
+import { TargetRecipient } from "./target-recipient.ts";
 
 export class TargetTab {
   public readonly epoch: string;
   public readonly instance: string;
   public readonly generation: number;
-  public readonly recipient: { shareId: string; targetId: string; agentName: string } | null;
+  public readonly recipient: TargetRecipient | null;
 
   public constructor(epoch: string, value: JsonValue) {
     if (!PageAnswers.isObject(value) || Object.keys(value).length !== 3)
       throw new PageSharesMalformedException("tabs");
     const { instance, generation, recipient } = value;
-    if (typeof instance !== "string" || !Resources.instancePattern.test(instance)
-      || typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0)
+    if (!Object.isString(instance) || !Resources.instancePattern.test(instance)
+      || !Object.isNumber(generation) || !Number.isSafeInteger(generation) || generation < 0)
       throw new PageSharesMalformedException("tabs");
     this.epoch = epoch;
     this.instance = instance;
     this.generation = generation;
-    if (recipient === null) {
+    if (Object.isNull(recipient)) {
       this.recipient = null;
       return;
     }
-    if (recipient === undefined || !PageAnswers.isObject(recipient) || Object.keys(recipient).length !== 4)
+    if (Object.isUndefined(recipient) || !PageAnswers.isObject(recipient) || Object.keys(recipient).length !== 4)
       throw new PageSharesMalformedException("recipient");
     const { kind, shareId, targetId, targetLabel } = recipient;
-    if (kind !== "target" || typeof shareId !== "string" || !Resources.instancePattern.test(shareId)
-      || typeof targetId !== "string" || !Resources.instancePattern.test(targetId)
-      || typeof targetLabel !== "string" || !targetLabel.trim() || targetLabel.length > Resources.maximumAgentNameLength)
+    if (kind !== "target" || !Object.isString(shareId) || !Resources.instancePattern.test(shareId)
+      || !Object.isString(targetId) || !Resources.instancePattern.test(targetId)
+      || !Object.isString(targetLabel) || !targetLabel.trim() || targetLabel.length > Resources.maximumAgentNameLength)
       throw new PageSharesMalformedException("recipient");
-    this.recipient = { shareId, targetId, agentName: targetLabel };
+    this.recipient = new TargetRecipient(shareId, targetId, targetLabel);
   }
 
   public toJson(): JsonObject {

@@ -7,9 +7,11 @@
  */
 
 import { WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
-import type { IRuntimeWebViews, RequestContext } from "@noldova/desktop.runtime";
+import { type IModuleLog, type IRuntimeWebViews, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
+import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
 import { ShareRequestInvalidException } from "../exceptions/share-request-invalid.exception.ts";
+import { ObservedAddress } from "../models/observed-address.ts";
 import type { PageHolders } from "../models/page-holders.ts";
 import type { TabShare } from "../models/tab-share.ts";
 import type { TabShares } from "../models/tab-shares.ts";
@@ -20,29 +22,31 @@ import { JsonShapes } from "./json-shapes.ts";
 
 // Only the window holding the open links document gets a generation and its current recipient.
 export class TargetTabs {
+  private readonly log: IModuleLog;
   private readonly views: IRuntimeWebViews;
   private readonly holders: PageHolders;
   private readonly shares: TabShares;
   private readonly instances: Map<string, string> = new Map();
-  private readonly addresses: Map<string, { origin: string } | null> = new Map();
+  private readonly addresses: Map<string, ObservedAddress | null> = new Map();
 
-  public constructor(views: IRuntimeWebViews, holders: PageHolders, shares: TabShares) {
+  public constructor(views: IRuntimeWebViews, holders: PageHolders, shares: TabShares, log: IModuleLog) {
+    this.log = log;
     this.views = views;
     this.holders = holders;
     this.shares = shares;
   }
 
   public read(request: RequestContext): JsonObject {
-    if (request.payload !== null)
+    if (!Object.isNull(request.payload))
       throw new ShareRequestInvalidException();
     const tabs: JsonObject[] = [];
     for (const view of this.views.list()) {
       const instance = view.pane.instance;
-      if (instance === null || !this.eligible(view, instance, request))
+      if (Object.isNull(instance) || !this.eligible(view, instance, request))
         continue;
       this.instances.set(view.id, instance);
       const share = this.shares.find(instance);
-      const recipient = share === null || share.target === null ? null : {
+      const recipient = Object.isNull(share) || Object.isNull(share.target) ? null : {
         kind: "target", shareId: share.shareId, targetId: share.target.targetId, targetLabel: share.agentName
       };
       tabs.push({ instance, generation: this.shares.generation(instance), recipient });
@@ -56,25 +60,29 @@ export class TargetTabs {
       throw new ShareRequestInvalidException();
     const { version, epoch, instance, generation, targetId, targetLabel, shareId } = input;
     if (version !== 1 || epoch !== this.shares.epoch
-      || typeof instance !== "string" || !Resources.instancePattern.test(instance)
-      || typeof generation !== "number" || !Number.isSafeInteger(generation) || generation < 0)
+      || !Object.isString(instance) || !Resources.instancePattern.test(instance)
+      || !Object.isNumber(generation) || !Number.isSafeInteger(generation) || generation < 0)
       throw new ShareRequestInvalidException();
     const view = this.views.list().find(t => this.eligible(t, instance, request));
-    if (view === undefined || this.instances.get(view.id) !== instance)
+    if (Object.isUndefined(view) || this.instances.get(view.id) !== instance)
       throw new ShareRequestInvalidException();
     if (stop) {
-      if (Object.keys(input).length !== 5 || typeof shareId !== "string" || !Resources.instancePattern.test(shareId))
+      if (Object.keys(input).length !== 5)
+        throw new ShareRequestInvalidException();
+      if ("session" in input)
+        return this.shares.stopDirect(instance, generation, input["session"]);
+      if (!Object.isString(shareId) || !Resources.instancePattern.test(shareId))
         throw new ShareRequestInvalidException();
       const current = this.shares.find(instance);
       if (current?.target && current.shareId === shareId && this.shares.generation(instance) === generation)
         return { ...current.target.stop(current) };
       return { outcome: "stale", revision: this.shares.revision };
     }
-    if (Object.keys(input).length !== 6 || typeof targetId !== "string" || !Resources.instancePattern.test(targetId)
-      || typeof targetLabel !== "string" || targetLabel.length > Resources.maximumNameLength)
+    if (Object.keys(input).length !== 6 || !Object.isString(targetId) || !Resources.instancePattern.test(targetId)
+      || !Object.isString(targetLabel) || targetLabel.length > Resources.maximumNameLength)
       throw new ShareRequestInvalidException();
     const share: TabShare = this.shares.select(instance, generation, targetId, targetLabel);
-    void this.refreshHostAsync(view.id, share);
+    this.refreshHost(view.id, share);
     return { shareId: share.shareId, generation: this.shares.generation(instance), revision: this.shares.revision };
   }
 
@@ -86,7 +94,7 @@ export class TargetTabs {
         this.addresses.delete(view);
         observed = true;
       }
-    if (observed || this.shares.find(instance) !== null)
+    if (observed || !Object.isNull(this.shares.find(instance)))
       this.shares.invalidateTab(instance);
   }
 
@@ -95,19 +103,23 @@ export class TargetTabs {
       const instance = this.instances.get(event.view);
       this.addresses.delete(event.view);
       this.instances.delete(event.view);
-      if (instance !== undefined)
+      if (!Object.isUndefined(instance))
         this.shares.invalidateTab(instance);
       return;
     }
     if (event.kind !== WebViewEventKind.State)
       return;
     const address = event.details[Resources.addressField];
-    const url = typeof address === "string" && event.details[Resources.loadingField] === false ? URL.parse(address) : null;
-    this.addresses.set(event.view, url === null ? null : { origin: url.origin });
+    const url = Object.isString(address) && event.details[Resources.loadingField] === false ? URL.parse(address) : null;
+    this.addresses.set(event.view, Object.isNull(url) ? null : new ObservedAddress(url.origin));
     const instance = this.instances.get(event.view);
-    const share = instance === undefined ? null : this.shares.find(instance);
-    if (share !== null)
-      void this.refreshHostAsync(event.view, share);
+    const share = Object.isUndefined(instance) ? null : this.shares.find(instance);
+    if (!Object.isNull(share))
+      this.refreshHost(event.view, share);
+  }
+
+  private refreshHost(view: string, share: TabShare): void {
+    this.refreshHostAsync(view, share).catch((error: unknown) => this.log.write(Resources.formatShareHostFailure(error)));
   }
 
   // A committed address can still belong to an opaque document. Keep the Stop row neutral
@@ -115,13 +127,13 @@ export class TargetTabs {
   private async refreshHostAsync(view: string, share: TabShare): Promise<void> {
     const address = this.addresses.get(view);
     const target = share.target;
-    if (target === null)
+    if (Object.isNull(target))
       return;
-    if (share.host !== null) {
+    if (!Object.isNull(share.host)) {
       share.host = null;
       this.shares.changed(target);
     }
-    if (address === null)
+    if (Object.isNull(address))
       return;
     let host: string;
     try {
@@ -130,13 +142,14 @@ export class TargetTabs {
         return;
       const frame = FrameTreeReader.read(reply);
       const url = URL.parse(frame.url);
-      if (!frame.frameId || !frame.documentId || frame.failedUrl !== null || frame.origin === Resources.opaquePageOrigin
-        || url?.origin !== frame.origin || (address !== undefined && address.origin !== frame.origin))
+      if (!frame.frameId || !frame.documentId || !Object.isNull(frame.failedUrl) || frame.origin === Resources.opaquePageOrigin
+        || url?.origin !== frame.origin || (!Object.isUndefined(address) && address.origin !== frame.origin))
         return;
       host = url.host;
     }
-    catch {
-      // A closed view or malformed frame supplies no trustworthy host.
+    catch (error) {
+      if (!(error instanceof WebViewFailureException || error instanceof MalformedReplyException))
+        throw error;
       return;
     }
     if (this.addresses.get(view) === address && this.shares.find(share.instance) === share) {

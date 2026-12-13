@@ -584,8 +584,10 @@ describe("PageComponent", () => {
 
     expect([other, bare, elsewhere, find(".nol-browser-agent-bar-message").textContent?.trim()])
       .toEqual([true, "Shared with Scout", "Shared with Scout", "Shared with Scout · two.example"]);
+    answerWith(BrowserMethods.readTargetShares, () => WindowContext.directTab(instance));
+    await pages.targets.refreshAsync();
     find<HTMLButtonElement>(".nol-browser-agent-bar-stop-sharing").click();
-    expect(requestsOf(BrowserMethods.stopSharing)).toEqual([{ instance }]);
+    expect(requestsOf(BrowserMethods.stopTargetShare)).toMatchObject([{ instance, generation: 1, session: "session-1" }]);
     context.emit(BrowserEvents.pageShares, { shares: [] });
     await stableAsync();
     expect(element.querySelector("nol-browser-agent-bar")).toBeNull();

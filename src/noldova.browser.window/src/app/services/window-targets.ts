@@ -77,8 +77,8 @@ export class WindowTargets {
     if (!PageAnswers.isObject(value) || Object.keys(value).length !== 4)
       throw new PageSharesMalformedException("snapshot");
     const { version, epoch, revision, tabs } = value;
-    if (version !== 1 || typeof epoch !== "string" || !Resources.instancePattern.test(epoch)
-      || typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(tabs))
+    if (version !== 1 || !Object.isString(epoch) || !Resources.instancePattern.test(epoch)
+      || !Object.isNumber(revision) || !Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(tabs))
       throw new PageSharesMalformedException("snapshot");
     const result = new Map<string, TargetTab>();
     for (const row of tabs) {

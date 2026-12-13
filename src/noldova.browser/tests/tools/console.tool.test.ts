@@ -66,7 +66,7 @@ describe("ConsoleTool", () => {
     bench.surface.profileKeys.set(ToolBench.VIEW, "links");
     bench.shares.share("page-1", ToolBench.SESSION, "Scout");
     const share = bench.shares.find("page-1");
-    if (share !== null)
+    if (!Object.isNull(share))
       bench.shares.allow(share, "https://shop.test");
     vi.spyOn(bench.kit, "readSettledAsync").mockResolvedValue(null);
     await expect(bench.runAsync(tool, bench.call({ tab: "page-1" }))).rejects.toBeInstanceOf(PageLoadingException);

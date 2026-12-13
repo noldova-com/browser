@@ -33,7 +33,7 @@ describe("SessionPages", () => {
     surface.instances.set("view-2", "page-a");
     surface.instances.set("view-3", "page-b");
     surface.profileKeys.set("view-3", "workspace-2");
-    shares = new TabShares(() => undefined, () => true, () => undefined, () => undefined);
+    shares = new TabShares(() => undefined, () => true, () => undefined, () => undefined, () => true);
     pages = new SessionPages(surface.webViews, shares);
   });
 

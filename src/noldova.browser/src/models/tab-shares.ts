@@ -23,7 +23,8 @@ export class TabShares implements Disposable {
   private readonly shares: Map<string, TabShare> = new Map();
   private readonly targets: Map<string, ShareTarget> = new Map();
   private readonly bindings: Map<string, ShareBinding> = new Map();
-  private readonly ended: Set<string> = new Set();
+  private readonly isSessionActive: (session: string) => boolean;
+  private nextGeneration: number = 0;
   private readonly generations: Map<string, number> = new Map();
   private readonly publish: (payload: JsonObject) => void;
   private readonly stop: (instance: string, session: string | null) => void;
@@ -35,7 +36,8 @@ export class TabShares implements Disposable {
   public readonly service: IShareTargets = { version: 1, register: options => this.register(options) };
 
   public constructor(publish: (payload: JsonObject) => void, canShare: () => boolean,
-    stop: (instance: string, session: string | null) => void, invalidate: () => void) {
+    stop: (instance: string, session: string | null) => void, invalidate: () => void, isSessionActive: (session: string) => boolean) {
+    this.isSessionActive = isSessionActive;
     this.canShare = canShare;
     this.publish = publish;
     this.stop = stop;
@@ -48,14 +50,20 @@ export class TabShares implements Disposable {
 
   public invalidateTab(instance: string): void {
     const ended = this.end(instance);
-    if (ended === null)
+    if (Object.isNull(ended))
       this.advance(instance);
-    else if (ended.target === null)
+    else if (Object.isNull(ended.target))
       this.stop(instance, null);
+    this.generations.delete(instance);
   }
 
   public generation(instance: string): number {
-    return this.generations.get(instance) ?? 0;
+    const current = this.generations.get(instance);
+    if (!Object.isUndefined(current))
+      return current;
+    const generation = this.nextGeneration++;
+    this.generations.set(instance, generation);
+    return generation;
   }
 
   public target(id: string): ShareTarget | undefined {
@@ -76,10 +84,10 @@ export class TabShares implements Disposable {
 
   public bind(target: ShareTarget, session: ToolSession): void {
     const existing: ShareBinding | undefined = this.bindings.get(session.id);
-    if (this.ended.has(session.id) || session.bindings[Resources.targetBinding] !== target.targetId
-      || (existing !== undefined && (existing.target !== target || existing.session !== session)))
+    if (!this.isSessionActive(session.id) || session.bindings[Resources.targetBinding] !== target.targetId
+      || (!Object.isUndefined(existing) && (existing.target !== target || existing.session !== session)))
       throw new ShareRequestInvalidException();
-    if (existing === undefined)
+    if (Object.isUndefined(existing))
       this.bindings.set(session.id, new ShareBinding(session, target));
   }
 
@@ -97,7 +105,7 @@ export class TabShares implements Disposable {
   public access(call: ToolCall, share: TabShare): TabShare | ShareBinding | null {
     if (!this.canShare() || this.find(share.instance) !== share)
       return null;
-    if (share.target === null)
+    if (Object.isNull(share.target))
       return share.session === call.session ? share : null;
     const binding: ShareBinding | undefined = this.bindings.get(call.session);
     return binding?.target === share.target && binding.session.bindings === call.bindings
@@ -106,7 +114,7 @@ export class TabShares implements Disposable {
 
   public share(instance: string, session: string, agentName: string): TabShare | null {
     const ended: TabShare | null = this.find(instance);
-    if (ended !== null && ended.target !== null)
+    if (!this.isSessionActive(session) || (!Object.isNull(ended) && !Object.isNull(ended.target)))
       throw new ShareRequestInvalidException();
     this.shares.set(instance, new TabShare(instance, session, agentName));
     this.advance(instance);
@@ -116,7 +124,7 @@ export class TabShares implements Disposable {
 
   public select(instance: string, generation: number, id: string, label: string): TabShare {
     const target: ShareTarget | undefined = this.target(id);
-    if (!this.canShare() || target === undefined || target.targetLabel !== label || this.generation(instance) !== generation)
+    if (!this.canShare() || Object.isUndefined(target) || target.targetLabel !== label || this.generation(instance) !== generation)
       throw new ShareRequestInvalidException();
     const old: TabShare | null = this.find(instance);
     if (old?.target === target)
@@ -124,9 +132,9 @@ export class TabShares implements Disposable {
     const share: TabShare = new TabShare(instance, target, label);
     this.shares.set(instance, share);
     this.advance(instance);
-    if (old !== null) {
+    if (!Object.isNull(old)) {
       this.stop(instance, null);
-      if (old.target === null)
+      if (Object.isNull(old.target))
         this.send();
       else
         old.target.notify();
@@ -135,13 +143,23 @@ export class TabShares implements Disposable {
     return share;
   }
 
+  public stopDirect(instance: string, generation: number, session: unknown): JsonObject {
+    if (!Object.isString(session) || !session)
+      throw new ShareRequestInvalidException();
+    if (this.find(instance)?.session !== session || this.generation(instance) !== generation)
+      return { outcome: "stale", revision: this.revision };
+    this.end(instance);
+    this.stop(instance, null);
+    return { outcome: "stopped", revision: this.revision };
+  }
+
   public end(instance: string): TabShare | null {
     const ended: TabShare | null = this.find(instance);
-    if (ended === null)
+    if (Object.isNull(ended))
       return null;
     this.shares.delete(instance);
     this.advance(instance);
-    if (ended.target === null)
+    if (Object.isNull(ended.target))
       this.send();
     else {
       this.stop(instance, null);
@@ -151,9 +169,8 @@ export class TabShares implements Disposable {
   }
 
   public endSession(session: string): readonly TabShare[] {
-    this.ended.add(session);
     const binding: ShareBinding | undefined = this.bindings.get(session);
-    if (binding !== undefined)
+    if (!Object.isUndefined(binding))
       this.unbind(binding.target, binding.session);
     const ended: readonly TabShare[] = this.forSession(session);
     for (const share of ended) {
@@ -184,7 +201,7 @@ export class TabShares implements Disposable {
 
   public allow(share: TabShare, origin: string): void {
     share.allow(origin);
-    if (share.target === null)
+    if (Object.isNull(share.target))
       this.send();
   }
 
@@ -197,7 +214,6 @@ export class TabShares implements Disposable {
     for (const target of this.targets.values())
       target.dispose();
     this.shares.clear();
-    this.ended.clear();
     this.generations.clear();
   }
 
@@ -210,7 +226,11 @@ export class TabShares implements Disposable {
   }
 
   private advance(instance: string): void {
-    this.generations.set(instance, ++this.sequence);
+    this.sequence++;
+    // Only a registered view can hold a snapshot. Direct grants may end before a view registers.
+    const generation = this.nextGeneration++;
+    if (this.generations.has(instance))
+      this.generations.set(instance, generation);
     this.invalidate();
   }
 
