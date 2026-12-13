@@ -407,8 +407,16 @@ describe("RuntimePart", () => {
     const context: BrowserContext = new BrowserContext(surface);
     await new RuntimePart().activateAsync(context);
 
+    const instance = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const record = { instance, profileKey: "workspace-1", url: "https://docs.example.com/" };
+    const image = "data:image/png;base64,iVBORw0KGgo=";
+    const other = { ...record, instance: "6ba7b810-9dad-11d1-80b4-00c04fd430c8", profileKey: "workspace-2", image };
+    await requestAsync(context, BrowserMethods.rememberPage, { ...record, image });
+    await requestAsync(context, BrowserMethods.rememberPage, other);
     expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" })).toBeNull();
     expect(surface.clearedProfiles).toEqual(["workspace-1"]);
+    expect(await requestAsync(context, BrowserMethods.readPage, { instance })).toEqual(record);
+    expect(await requestAsync(context, BrowserMethods.readPage, { instance: other.instance })).toEqual(other);
   });
 
   it("refuses the page and browsing-data requests from the command line, a module's own entry or no window, and keeps or clears nothing", async () => {

@@ -1187,6 +1187,24 @@ describe("Pages", () => {
     expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual({ instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/", image: live });
   });
 
+  for (const command of [false, true]) {
+    it(`keeps the saved icon until a ${command ? "command" : "restored"} tab reports no icon`, async () => {
+      const instance = "0f8fad5b-d9cb-469f-a165-70867728950e";
+      const image = "data:image/png;base64,iVBORw0KGgo=";
+      const record = { instance, profileKey: "workspace-1", url: "https://docs.example.com/", image };
+      context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+        ? Promise.resolve({ agentName: null, isClaimed: true, isHere: true, record }) : declared(method, parameters);
+      if (command)
+        await pages.openAsync(record.profileKey, null, instance);
+      const tab = shownOf(await pages.showAsync(instance));
+      place(tab);
+      expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual(record);
+      viewOf(tab).emit(new ViewFaviconEvent(null));
+      expect(context.titles.filter(t => !Object.isUndefined(t.update.image)).at(-1)?.update.image).toBeNull();
+      expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual({ instance, profileKey: record.profileKey, url: record.url });
+    });
+  }
+
   it("preserves a tab icon on its origin and clears both the image and record on a different origin", async () => {
     const tab = await openAsync("https://docs.example.com/");
     const view = viewOf(tab);
@@ -1197,6 +1215,9 @@ describe("Pages", () => {
     loading(view, "https://other.example.com/", false);
     expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual({ instance: tab.id, profileKey: "workspace-1", url: "https://other.example.com/" });
     expect(context.titles.filter(t => !Object.isUndefined(t.update.image)).map(t => t.update.image)).toEqual([null, image, null]);
+    view.emit(new ViewFaviconEvent(image));
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.image)).at(-1)?.update.image).toBe(image);
+    expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toMatchObject({ url: "https://other.example.com/", image });
   });
 
   it("ignores an old icon read after the window closes or takes the tab for a live page", async () => {
