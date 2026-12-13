@@ -32,7 +32,8 @@ export class RuntimePart implements IRuntimePart {
   private registrations: readonly Disposable[] = [];
   private stopEvents: (() => void) | null = null;
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
-  public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration];
+  public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
+    DatabasePageStore.imageMigration];
 
   public activateAsync(context: IRuntimePartContext): Promise<void> {
     const sessions: SessionStates = new SessionStates();

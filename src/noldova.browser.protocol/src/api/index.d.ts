@@ -463,11 +463,17 @@ export declare class PageRecord {
   public readonly url: string;
 
   /**
+   * The last icon as a bounded PNG data URL, absent when missing or invalid.
+   */
+  public readonly image?: string;
+
+  /**
    * Creates the record.
    *
    * @param instance The page document's instance.
    * @param profileKey The workspace's profile key.
    * @param url The address the page last showed, or empty before its first.
+   * @param image The tab's PNG data URL, at most 21,870 characters.
    *
    * @example
    * ```ts
@@ -476,15 +482,15 @@ export declare class PageRecord {
    * const record: PageRecord = new PageRecord("0f8fad5b-d9cb-469f-a165-70867728950e", "folder-1", "");
    * ```
    */
-  public constructor(instance: string, profileKey: string, url: string);
+  public constructor(instance: string, profileKey: string, url: string, image?: string);
 
   /**
-   * Reads the record from its wire form, `{ instance, profileKey, url }`.
+   * Reads the record from its wire form, `{ instance, profileKey, url, image? }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
    * @returns The record.
-   * @throws JsonException synchronously when the value isn't an object, a field is missing, isn't a string or isn't one of these three,
+   * @throws JsonException synchronously when the value isn't an object, a required field is missing, or a field is unknown or isn't a string,
    * with the path of the field.
    *
    * @example
@@ -499,7 +505,7 @@ export declare class PageRecord {
   /**
    * Writes the record in its wire form.
    *
-   * @returns A new JSON object with `instance`, `profileKey` and `url`.
+   * @returns A new JSON object with `instance`, `profileKey`, `url` and an optional `image`.
    *
    * @example
    * ```ts

@@ -124,7 +124,8 @@ export class BrowserContext extends FakeRuntimePartContext {
   public readonly methods: Map<string, IMethodHandler> = new Map<string, IMethodHandler>();
   public readonly events: Map<string, JsonValue[]> = new Map<string, JsonValue[]>();
 
-  public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations])) {
+  public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
+    DatabasePageStore.imageMigration])) {
     super();
     this.views = views;
     this.webViews = views.webViews;

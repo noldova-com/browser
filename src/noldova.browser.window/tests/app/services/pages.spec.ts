@@ -1162,6 +1162,94 @@ describe("Pages", () => {
     ]);
   });
 
+  it("restores each tab's saved icon without loading it and keeps it until the view supplies a live icon", async () => {
+    const first: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const ids: string[] = [first, "6ba7b810-9dad-11d1-80b4-00c04fd430c8", "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"];
+    const icons: string[] = ids.map((_, index) => "data:image/png;base64,iVBORw0KGgo" + index);
+    context.openDocuments = ids;
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.readPage && method !== BrowserMethods.claimPage)
+        return declared(method, parameters);
+      const instance: string = PageRequest.fromJson(parameters).instance;
+      const record: JsonObject = { instance, profileKey: "workspace-1", url: "https://docs.example.com/", image: icons[ids.indexOf(instance)] ?? "" };
+      return Promise.resolve(method === BrowserMethods.readPage ? record : { agentName: null, isClaimed: true, isHere: true, record });
+    };
+    await pages.reportOpenAsync();
+    const images = () => context.titles.filter(t => !Object.isUndefined(t.update.image)).map(t => [t.instance, t.update.image]);
+    expect(surface().views).toHaveLength(0);
+    expect(images()).toEqual(ids.map((id, index) => [id, icons[index]]));
+    const tab = shownOf(await pages.showAsync(first));
+    place(tab);
+    expect(images().at(-1)).toEqual([tab.id, icons[0]]);
+    const live: string = "data:image/png;base64,iVBORw0KGgo=";
+    viewOf(tab).emit(new ViewFaviconEvent(live));
+    expect(images().at(-1)).toEqual([tab.id, live]);
+    expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual({ instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/", image: live });
+  });
+
+  it("preserves a tab icon on its origin and clears both the image and record on a different origin", async () => {
+    const tab = await openAsync("https://docs.example.com/");
+    const view = viewOf(tab);
+    const image: string = "data:image/png;base64,iVBORw0KGgo=";
+    view.emit(new ViewFaviconEvent(image));
+    loading(view, "https://docs.example.com/help", false);
+    expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toMatchObject({ image });
+    loading(view, "https://other.example.com/", false);
+    expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual({ instance: tab.id, profileKey: "workspace-1", url: "https://other.example.com/" });
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.image)).map(t => t.update.image)).toEqual([null, image, null]);
+  });
+
+  it("ignores an old icon read after the window closes or takes the tab for a live page", async () => {
+    const first: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const image: string = "data:image/png;base64,iVBORw0KGgo=";
+    context.openDocuments = [first];
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.readPage)
+        return declared(method, parameters);
+      pages.open("workspace-1", "https://other.example.com/", first);
+      return Promise.resolve({ instance: first, profileKey: "workspace-1", url: "https://docs.example.com/", image });
+    };
+    await pages.reportOpenAsync();
+    const tab = shownOf(await pages.showAsync(first));
+    place(tab);
+    const view = viewOf(tab);
+    context.closeByPerson(first);
+    view.emit(new ViewFaviconEvent(image));
+    expect(context.titles.some(t => t.update.image === image)).toBe(false);
+    expect(requestsOf(BrowserMethods.rememberPage)).toHaveLength(1);
+    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: first }]);
+  });
+
+  it("ignores a saved image that arrives after the window part deactivates", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    context.openDocuments = [instance];
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.readPage)
+        return declared(method, parameters);
+      pages.close();
+      return Promise.resolve({ instance, profileKey: "workspace-1", url: "https://docs.example.com/", image: "data:image/png;base64,iVBORw0KGgo=" });
+    };
+    await pages.reportOpenAsync();
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.image))).toEqual([]);
+  });
+
+  it("keeps the glyph if an icon read fails or the restored tab closes during the read", async () => {
+    const first: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const other: string = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    context.openDocuments = [first, other];
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.readPage)
+        return declared(method, parameters);
+      if (PageRequest.fromJson(parameters).instance === first)
+        return Promise.reject(new Error());
+      context.closeByPerson(other);
+      return Promise.resolve({ instance: other, profileKey: "workspace-1", url: "https://docs.example.com/", image: "data:image/png;base64,iVBORw0KGgo=" });
+    };
+    expect(await pages.reportOpenAsync()).toBe(true);
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.image))).toEqual([]);
+    expect(context.logs.at(-1)).toContain("saved tab icon");
+  });
+
   it("shows the page's favicon as its tab's image, once each change, and none for a new view until the page names one", async () => {
     const icon: string = "data:image/png;base64,iVBORw0KGgo=";
     const tab = await openAsync();

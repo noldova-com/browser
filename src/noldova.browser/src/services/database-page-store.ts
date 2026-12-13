@@ -17,6 +17,8 @@ export class DatabasePageStore {
     { id: Resources.pageAgentMigrationId, statements: [Resources.addPageAgentColumn] }
   ];
 
+  public static readonly imageMigration: Migration = { id: Resources.pageImageMigrationId, statements: [Resources.addPageImageColumn] };
+
   private readonly database: IModuleDatabase;
   private readonly pendingAgents: Map<string, string> = new Map<string, string>();
 
@@ -26,11 +28,15 @@ export class DatabasePageStore {
 
   public read(instance: string): PageRecord | null {
     const row: Record<string, unknown> | undefined = this.database.read(Resources.readPageStatement, instance);
-    return row === undefined ? null : new PageRecord(instance, String(row[Resources.profileKeyColumn]), String(row[Resources.urlColumn]));
+    if (Object.isUndefined(row))
+      return null;
+    const image: unknown = row[Resources.imageColumn];
+    return new PageRecord(instance, String(row[Resources.profileKeyColumn]), String(row[Resources.urlColumn]), Object.isString(image) ? image : undefined);
   }
 
   public write(record: PageRecord): void {
-    this.database.run(Resources.writePageStatement, record.instance, record.profileKey, record.url, this.pendingAgents.get(record.instance) ?? null);
+    this.database.run(Resources.writePageStatement, record.instance, record.profileKey, record.url, this.pendingAgents.get(record.instance) ?? null,
+      record.image ?? null);
     this.pendingAgents.delete(record.instance);
   }
 
