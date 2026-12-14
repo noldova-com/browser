@@ -47,11 +47,12 @@ export function linesAsync(log: FakeModuleLog, count: number): Promise<readonly 
   return promise;
 }
 
-export function answerThroughRegistry(tools: FakeToolsContext, log: IModuleLog): ToolRegistry {
+export function answerThroughRegistry(tools: FakeToolsContext, log: IModuleLog, center: PermissionCenter = new PermissionCenter()): ToolRegistry {
   let sessions: number = 0;
-  const registry: ToolRegistry = new ToolRegistry(() => `session-${++sessions}`, undefined, new PermissionCenter());
+  const registry: ToolRegistry = new ToolRegistry(() => `session-${++sessions}`, undefined, center);
   tools.answer("register", (descriptor, handler) => registry.register("browser", new ToolDescriptor(descriptor, BrowserToolNames.all), handler, BrowserToolNames.all, log));
   tools.answer("openSession", (scope, bindings) => registry.openSession(scope, bindings));
+  tools.answer("isSessionActive", id => registry.isSessionActive(id));
   tools.answer("onSessionEnded", listener => registry.onSessionEnded(listener, log));
   tools.answer("stopAll", reason => registry.stopAll(reason));
   tools.answer("stopSession", (session, reason) => registry.stopSession("browser", session, reason));
@@ -120,6 +121,7 @@ export class BrowserContext extends FakeRuntimePartContext {
   public override readonly database: SqliteModuleDatabase;
   public readonly views: ScriptedViews;
   public readonly registry: ToolRegistry;
+  public readonly center = new PermissionCenter("permissions");
   public readonly settingValues: Map<string, JsonValue> = new Map<string, JsonValue>(readDefaults());
   public readonly methods: Map<string, IMethodHandler> = new Map<string, IMethodHandler>();
   public readonly events: Map<string, JsonValue[]> = new Map<string, JsonValue[]>();
@@ -127,10 +129,12 @@ export class BrowserContext extends FakeRuntimePartContext {
   public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
     DatabasePageStore.imageMigration])) {
     super();
+    this.answer("publishService", () => undefined);
+    this.permissions.answer("supportsPersonOnly", true);
     this.views = views;
     this.webViews = views.webViews;
     this.database = database;
-    this.registry = answerThroughRegistry(this.tools, this.log);
+    this.registry = answerThroughRegistry(this.tools, this.log, this.center);
     this.settings.answer("read", name => {
       const value: JsonValue | undefined = this.settingValues.get(name);
       if (value === undefined)

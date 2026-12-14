@@ -12,22 +12,26 @@ import { type IPermissionRequest, PermissionDecision, PermissionDetailKind, Perm
 import { describe, expect, it } from "vitest";
 
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
+import { PageLoadingException } from "../../src/exceptions/page-loading.exception.ts";
+import { PageChangedAfterGrantException } from "../../src/exceptions/page-changed-after-grant.exception.ts";
 import { SiteNotSharedException } from "../../src/exceptions/site-not-shared.exception.ts";
 import { TabNotSharedException } from "../../src/exceptions/tab-not-shared.exception.ts";
 import { ActionProgress } from "../../src/models/action-progress.ts";
 import { BrowserLimits } from "../../src/models/browser-limits.ts";
 import { CallOptions } from "../../src/models/call-options.ts";
+import { FrameFacts } from "../../src/models/frame-facts.ts";
 import { SessionPage } from "../../src/models/session-page.ts";
 import type { TabShare } from "../../src/models/tab-share.ts";
 import { ToolDescriptors } from "../../src/models/tool-descriptors.ts";
 import { ToolKit } from "../../src/models/tool-kit.ts";
 import { ToolBench } from "../fixtures/tool-bench.fixture.ts";
 
-const SIGN_INS: string = "Your sign-ins on this site: Allow once covers this share; Always allow covers every teammate in this chat until you revoke it";
+const SIGN_INS: string = "Your sign-ins on this site until you stop sharing this tab";
 const MAIL: string = "https://mail.test";
 const SHARED: SessionPage = new SessionPage(ToolBench.VIEW, "page-1", "links", "Scout", true);
 
 function show(bench: ToolBench, url: string, title: string = "Inbox"): void {
+  bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "doc", url, securityOrigin: new URL(url).origin } } });
   bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url, title }] });
 }
 
@@ -57,10 +61,29 @@ describe("ToolKit in a shared tab", () => {
       ],
       risk: ToolRisk.Medium,
       isAsking: true,
-      options: [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny, PermissionOption.DenyAlways],
-      labels: { [PermissionOption.AllowAlways]: "Always allow this site in this chat" }
+      requiresPerson: true,
+      options: [PermissionOption.AllowOnce, PermissionOption.Deny],
+      labels: { [PermissionOption.AllowOnce]: "Allow for this share" }
     }]);
     expect(bench.shares.find("page-1")?.allows(MAIL)).toBe(true);
+  });
+
+  it("withholds the grant when the document behind a pending card changes on the same site", async () => {
+    using bench: ToolBench = shared();
+    bench.permissions.automaticDecision = null;
+    const asking = bench.kit.actAsync(bench.call({}), SHARED, PageAction.Reading, async () => "private");
+    await bench.permissions.raised;
+    bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "next", url: `${MAIL}/inbox`, securityOrigin: MAIL } } });
+    bench.permissions.answerNext(PermissionDecision.AllowedOnce);
+    await expect(asking).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(bench.shares.find("page-1")?.allows(MAIL)).toBe(false);
+  });
+
+  it("never asks for an opaque document whose history names a web site", async () => {
+    using bench: ToolBench = shared();
+    bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "doc", url: `${MAIL}/inbox`, securityOrigin: "null" } } });
+    await expect(bench.kit.actAsync(bench.call({}), SHARED, PageAction.Reading, async () => "private")).rejects.toBeInstanceOf(TabNotSharedException);
+    expect(bench.permissions.requests).toEqual([]);
   });
 
   it("does none of the call's work when the person denies the site, and asks again on the next call", async () => {
@@ -104,11 +127,11 @@ describe("ToolKit in a shared tab", () => {
     expect(bench.shares.find("page-1")?.allows(MAIL)).toBe(false);
   });
 
-  it("asks nothing for a page without an origin of its own, and nothing before a navigation, which asks for the site it goes to", async () => {
+  it("refuses to read an opaque page and leaves a navigation to ask for its destination", async () => {
     using bench: ToolBench = shared();
     show(bench, "about:blank", "");
 
-    await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Reading, async () => null);
+    await expect(bench.kit.actAsync(bench.call({}), SHARED, PageAction.Reading, async () => null)).rejects.toBeInstanceOf(TabNotSharedException);
     show(bench, `${MAIL}/inbox`);
     await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Navigating, async () => null);
 
@@ -125,6 +148,54 @@ describe("ToolKit in a shared tab", () => {
     })).rejects.toBeInstanceOf(SiteNotSharedException);
   });
 
+  it("drops a wait result after a same-site document replacement", async () => {
+    using bench: ToolBench = shared();
+    await expect(bench.kit.actAsync(bench.call({}), SHARED, PageAction.Waiting, async () => {
+      bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "next", url: MAIL + "/inbox", securityOrigin: MAIL } } });
+      return "private";
+    })).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+  });
+
+  it("does not ask when the history entry belongs to a different document", async () => {
+    using bench: ToolBench = shared();
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: MAIL + "/other", title: "Different" }] });
+    await expect(bench.kit.actAsync(bench.call({}), SHARED, PageAction.Reading, async () => null)).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(bench.permissions.requests).toEqual([]);
+  });
+
+  it("does not carry a late answer over to a replacement share with the same recipient", async () => {
+    using bench: ToolBench = shared();
+    bench.permissions.automaticDecision = null;
+    const pending = bench.kit.actAsync(bench.call({}), SHARED, PageAction.Reading, async () => null);
+    await bench.permissions.raised;
+    bench.shares.end("page-1");
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+    bench.permissions.answerNext(PermissionDecision.AllowedOnce);
+    await expect(pending).rejects.toBeInstanceOf(TabNotSharedException);
+    expect(bench.shares.find("page-1")?.allows(MAIL)).toBe(false);
+  });
+
+  it("drops the result after the same recipient receives a replacement share during the read", async () => {
+    using bench: ToolBench = shared();
+    await expect(bench.kit.actAsync(bench.call({}), SHARED, PageAction.Waiting, async () => {
+      bench.shares.end("page-1");
+      bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+      const replacement = bench.shares.find("page-1");
+      if (!Object.isNull(replacement))
+        bench.shares.allow(replacement, MAIL);
+      return "private";
+    })).rejects.toBeInstanceOf(TabNotSharedException);
+  });
+
+  it("refuses an opaque destination before sending a permission card", async () => {
+    using bench: ToolBench = shared();
+    const call = bench.call({});
+    await expect(bench.kit.actAsync(call, SHARED, PageAction.Navigating, activity =>
+      bench.kit.allowSiteAsync(activity, call, SHARED, "browser:opaque", "about:blank", null,
+        new FrameFacts(MAIL + "/inbox", MAIL, "doc", "main", null)))).rejects.toBeInstanceOf(TabNotSharedException);
+    expect(bench.permissions.requests).toEqual([]);
+  });
+
   it("asks every acting request in the shared tab under its own action, with no allow kept for later", async () => {
     using bench: ToolBench = shared();
     bench.checkAs(ToolDescriptors.click);
@@ -137,7 +208,7 @@ describe("ToolKit in a shared tab", () => {
     });
 
     expect(bench.permissions.requests.at(-1)).toMatchObject({ action: "browser.clickInSharedTab", isAsking: true,
-      options: [PermissionOption.AllowOnce, PermissionOption.Deny, PermissionOption.DenyAlways], labels: {} });
+      requiresPerson: true, options: [PermissionOption.AllowOnce, PermissionOption.Deny], labels: {} });
   });
 });
 
@@ -151,6 +222,15 @@ describe("ToolKit.doneAsync in a shared tab", () => {
     bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "F1", loaderId: "L1", url, securityOrigin: new URL(url).origin } } });
     show(bench, url, "Statement for Ada");
   }
+
+  it("returns only the action status on an opaque landing and refuses history while loading", async () => {
+    using bench: ToolBench = shared();
+    landOn(bench, "about:blank");
+    const result = await bench.kit.doneAsync(bench.call({}), SHARED, "main", "Clicked", null, options(), async () => undefined);
+    expect([result.content.map(t => t.value), result.structured]).toEqual([["Clicked"], null]);
+    await expect(bench.kit.stillLoadingAsync(SHARED, options())).rejects.toBeInstanceOf(PageLoadingException);
+    expect(bench.methods).not.toContain("Page.getNavigationHistory");
+  });
 
   it("names a site the person hasn't allowed in the tab by its host alone, and reads no title there", async () => {
     using bench: ToolBench = shared();
@@ -179,15 +259,15 @@ describe("ToolKit.doneAsync in a shared tab", () => {
 });
 
 describe("ToolKit.inSharedTab", () => {
-  it("drops the allow kept for later where the person can allow once, and keeps a request's only allow with its words", () => {
+  it("removes persistent decisions without inventing a one-time grant", () => {
     const once: IPermissionRequest = ToolKit.request("browser.click", "Click", MAIL, [], ToolRisk.Medium, ToolKit.actingOptions(ToolRisk.Medium));
     const kept: IPermissionRequest = ToolKit.request("browser.navigate", "Leave", MAIL, [], ToolRisk.Medium,
       [PermissionOption.AllowAlways, PermissionOption.Deny, PermissionOption.DenyAlways], "Allow this site for the workspace");
 
     expect(ToolKit.inSharedTab(once))
       .toMatchObject({ action: "browser.clickInSharedTab", options: [PermissionOption.AllowOnce, PermissionOption.Deny], labels: {} });
-    expect(ToolKit.inSharedTab(kept)).toMatchObject({ action: "browser.navigateInSharedTab", options: kept.options,
-      labels: { [PermissionOption.AllowAlways]: "Allow this site for the workspace" } });
+    expect(ToolKit.inSharedTab(kept)).toMatchObject({ action: "browser.navigateInSharedTab", options: [PermissionOption.Deny],
+      requiresPerson: true, labels: {} });
   });
 
   it("keeps the words of taking it over, and reads a request without words as having none", () => {

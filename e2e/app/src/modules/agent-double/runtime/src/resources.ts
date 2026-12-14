@@ -16,6 +16,9 @@ export class Resources {
   public static readonly listenMethod: string = "agent-double.listen";
   public static readonly openToolEndpointMethod: string = "agent-double.openToolEndpoint";
   public static readonly pageOpeningEvent: string = "agent-double.pageOpening";
+  public static readonly joinTargetMethod: string = "agent-double.joinTarget";
+  public static readonly shareTargetsService: string = "browser.shareTargets";
+  public static readonly targetLabelField: string = "targetLabel";
   public static readonly shareTabMethod: string = "agent-double.shareTab";
   public static readonly tabSharingEvent: string = "agent-double.tabSharing";
   public static readonly showCardMethod: string = "agent-double.showCard";

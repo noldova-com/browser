@@ -42,6 +42,14 @@ describe("PageStops", () => {
     stops = new PageStops(t => published.push(t), t => released.push(t));
   });
 
+  it("stops the current member's call only when that member is unbound", () => {
+    const active = begin("page", "first");
+    stops.stopShare("page", "second");
+    expect(active.signal.aborted).toBe(false);
+    stops.stopShare("page", "first");
+    expect(active.signal.aborted).toBe(true);
+  });
+
   it("lets go of a control's view as the control ends, by a stop, a close, its session's end once its call ends, or another session, and knows the views it holds", () => {
     run("page-1", "session-1");
     run("page-2", "session-1");

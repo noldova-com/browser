@@ -7,7 +7,7 @@
  */
 
 import {
-  Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input,
+  Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input, linkedSignal,
   signal, untracked, viewChild
 } from "@angular/core";
 import { PageAction, type PageActivity, PageActivityState, type PageShare } from "@noldova/browser.protocol";
@@ -20,6 +20,7 @@ import { PaneState } from "../../enums/pane-state.ts";
 import type { OpenedPage } from "../../models/opened-page.ts";
 import type { PaneTab } from "../../models/pane-tab.ts";
 import type { RefusedPage } from "../../models/refused-page.ts";
+import { TargetRecipient } from "../../models/target-recipient.ts";
 import { MarkLayer } from "../../services/mark-layer.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import { Pages } from "../../services/pages.ts";
@@ -91,17 +92,21 @@ export class PageComponent {
     const activity: PageActivity | undefined = this.pages.activities().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(activity) ? null : activity;
   });
-  protected readonly share: Signal<PageShare | null> = computed(() => {
+  protected readonly stopFailure = Resources.stopFailure;
+  protected readonly stopFailureGlyph = Resources.pageErrorGlyph;
+  protected readonly share: Signal<PageShare | TargetRecipient | null> = computed(() => {
     const tab = this.tab();
-    const share: PageShare | undefined = this.pages.shares().get(this.instance());
+    const share = this.pages.targets.tabs().get(this.instance())?.recipient ?? this.pages.shares().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(share) ? null : share;
   });
+  private readonly stopSubject = computed(() => PageComponent.subjectOf(this.share()));
+  protected readonly failedStop = linkedSignal({ source: this.stopSubject, computation: (): boolean => false });
   // The host the shared tab shows, while the person lets the agent use that site.
   protected readonly sharedSite: Signal<string | null> = computed(() => {
     const tab = this.tab();
-    const share: PageShare | null = this.share();
+    const share = this.pages.shares().get(this.instance());
     this.version();
-    if (Object.isNull(tab) || Object.isNull(share))
+    if (Object.isNull(tab) || Object.isUndefined(share) || this.pages.targets.tabs().get(this.instance())?.recipient)
       return null;
     const url: URL | null = URL.parse(tab.controller.status.url);
     return !Object.isNull(url) && share.sites.includes(url.origin) ? url.host : null;
@@ -308,8 +313,11 @@ export class PageComponent {
     this.pages.stop(this.instance(), isTakingOver);
   }
 
-  protected stopSharing(): void {
-    this.pages.stopSharing(this.instance());
+  protected async stopSharingAsync(shown: PageShare | TargetRecipient | null): Promise<void> {
+    const subject = PageComponent.subjectOf(shown);
+    this.failedStop.set(false);
+    if (!await this.pages.stopSharingAsync(this.instance(), shown) && subject === this.stopSubject())
+      this.failedStop.set(true);
   }
 
   protected clearBrowsingData(tab: PaneTab): void {
@@ -325,6 +333,10 @@ export class PageComponent {
 
   protected close(): void {
     this.context.closeDocument(Resources.pageDocument, this.instance());
+  }
+
+  private static subjectOf(shown: PageShare | TargetRecipient | null): PageShare | string | null {
+    return shown instanceof TargetRecipient ? shown.shareId : shown;
   }
 
   private show(instance: string): void {

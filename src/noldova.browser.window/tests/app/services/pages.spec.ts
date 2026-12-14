@@ -193,18 +193,24 @@ describe("Pages", () => {
     const own: PaneTab = await openAsync("https://mail.test/", "links");
     const app: PaneTab = await openAsync("https://docs.test/");
 
+    expect(await pages.stopSharingAsync(own.id, null)).toBe(false);
+    expect(context.logs.pop()).toContain("ShareChangedException");
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readTargetShares
+      ? Promise.resolve(WindowContext.directTab(own.id)) : declared(method, parameters);
+    await pages.targets.refreshAsync();
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance: own.id, session: "session-1", agentName: "Scout", sites: [] }] });
     pages.share(own.id, "session-1", "Scout");
-    pages.stopSharing(own.id);
-    context.answerRequest = (method, parameters) => method === BrowserMethods.sharePage || method === BrowserMethods.stopSharing
+    expect(await pages.stopSharingAsync(own.id, pages.shares().get(own.id) ?? null)).toBe(true);
+    context.answerRequest = (method, parameters) => method === BrowserMethods.sharePage || method === BrowserMethods.stopTargetShare
       ? Promise.reject(new TypeError("Disconnected."))
       : declared(method, parameters);
     pages.share(own.id, "session-1", "Scout");
-    pages.stopSharing(own.id);
+    expect(await pages.stopSharingAsync(own.id, pages.shares().get(own.id) ?? null)).toBe(false);
     await vi.waitFor(() => expect(context.logs).toHaveLength(2));
 
     expect([pages.canShare(own.id), pages.canShare(app.id), pages.canShare("7c9e6679-7425-40de-944b-e07fc1f90ae7")]).toEqual([true, false, false]);
-    expect([requestsOf(BrowserMethods.sharePage)[0], requestsOf(BrowserMethods.stopSharing)[0]])
-      .toEqual([{ instance: own.id, session: "session-1", agentName: "Scout" }, { instance: own.id }]);
+    expect([requestsOf(BrowserMethods.sharePage)[0], requestsOf(BrowserMethods.stopTargetShare)[0]])
+      .toMatchObject([{ instance: own.id, session: "session-1", agentName: "Scout" }, { instance: own.id, session: "session-1" }]);
     expect(context.logs).toEqual(["The tab wasn't shared: TypeError.", "The tab's sharing may not have stopped: TypeError."]);
   });
 

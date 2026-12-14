@@ -13,7 +13,7 @@ import { BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, Loc
 import { QualifiedName, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
   type IWindowPartContext } from "@noldova/desktop.window";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../../resources.ts";
 import { AddressRefusal } from "../enums/address-refusal.ts";
@@ -26,6 +26,11 @@ import { PageInAnotherWindowException } from "../exceptions/page-in-another-wind
 import { PageOnOtherWorkspaceException } from "../exceptions/page-on-other-workspace.exception.ts";
 import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import { PagesInactiveException } from "../exceptions/pages-inactive.exception.ts";
+import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
+import type { TargetChoice } from "../models/target-choice.ts";
+import type { TargetRecipient } from "../models/target-recipient.ts";
+import type { TargetTab } from "../models/target-tab.ts";
+import { WindowTargets } from "./window-targets.ts";
 import type { AddressReading } from "../models/address-reading.ts";
 import { OpenedPage } from "../models/opened-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
@@ -81,6 +86,7 @@ export class Pages {
   private starting: PaneTab | null = null;
   private linkTabs: Promise<void> = Promise.resolve();
 
+  public readonly targets: WindowTargets;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
@@ -92,6 +98,7 @@ export class Pages {
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
+    this.targets = new WindowTargets(context, before => this.updateMarkers(this.sharing(), before));
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -397,8 +404,76 @@ export class Pages {
     this.request(BrowserMethods.sharePage, new PageShareRequest(instance, session, agentName).toJson(), Resources.formatNotShared);
   }
 
-  public stopSharing(instance: string): void {
-    this.request(BrowserMethods.stopSharing, new PageRequest(instance).toJson(), Resources.formatSharingNotStopped);
+  public async changeTargetAsync(tab: TargetTab, choice: TargetChoice): Promise<void> {
+    try {
+      await this.context.requestAsync(BrowserMethods.sharePageWithTarget, { ...tab.toJson(), targetId: choice.targetId, targetLabel: choice.targetLabel });
+    }
+    catch (error) {
+      this.context.log(Resources.formatNotShared(error));
+    }
+    await this.targets.refreshAsync();
+  }
+
+  public async stopSharingAsync(instance: string, shown: PageShare | TargetRecipient | null): Promise<boolean> {
+    try {
+      if (Object.isNull(shown))
+        throw new ShareChangedException();
+      let initial = this.stopRequest(instance);
+      if (!Pages.matchesShare(initial, shown)) {
+        if (!await this.targets.refreshAsync())
+          throw new ShareChangedException();
+        initial = this.stopRequest(instance);
+        if (!Pages.matchesShare(initial, shown))
+          throw new ShareChangedException();
+      }
+      if (await this.sendStopAsync(initial))
+        return true;
+      const refreshed = this.stopRequest(instance);
+      if (!Pages.matchesShare(refreshed, shown) || !await this.sendStopAsync(refreshed))
+        throw new ShareChangedException();
+      return true;
+    }
+    catch (error) {
+      this.context.log(Resources.formatSharingNotStopped(error));
+      return false;
+    }
+  }
+
+  public stopAction(instance: string): (() => Promise<void>) | null {
+    const request = this.stopRequest(instance);
+    if (Object.isNull(request))
+      return null;
+    return async () => {
+      if (!await this.sendStopAsync(request))
+        throw new ShareChangedException();
+    };
+  }
+
+  private stopRequest(instance: string): JsonObject | null {
+    const tab = this.targets.tabs().get(instance);
+    if (Object.isUndefined(tab))
+      return null;
+    if (!Object.isNull(tab.recipient))
+      return { ...tab.toJson(), shareId: tab.recipient.shareId };
+    const session = this.shares().get(instance)?.session;
+    return Object.isUndefined(session) ? null : { ...tab.toJson(), session };
+  }
+
+  private static matchesShare(request: JsonObject | null, shown: PageShare | TargetRecipient): request is JsonObject {
+    return !Object.isNull(request) && ("session" in shown ? request["session"] === shown.session : request["shareId"] === shown.shareId);
+  }
+
+  private async sendStopAsync(request: JsonObject): Promise<boolean> {
+    let result: JsonValue;
+    try {
+      result = await this.context.requestAsync(BrowserMethods.stopTargetShare, request);
+    }
+    finally {
+      await this.targets.refreshAsync();
+    }
+    if (!PageAnswers.isObject(result) || (result["outcome"] !== "stopped" && result["outcome"] !== "stale"))
+      throw new ShareChangedException();
+    return result["outcome"] === "stopped";
   }
 
   public canShare(instance: string): boolean {
@@ -407,7 +482,10 @@ export class Pages {
 
   public async readSharesAsync(): Promise<boolean> {
     try {
-      this.showShares(PageAnswers.readShares(await this.context.requestAsync(BrowserMethods.readShares, null)));
+      const before = this.sharing();
+      const shares = PageAnswers.readShares(await this.context.requestAsync(BrowserMethods.readShares, null));
+      if (this.sharing() === before)
+        this.showShares(shares);
       return true;
     }
     catch (error) {
@@ -440,6 +518,7 @@ export class Pages {
     this.stopShares();
     this.stopClearing();
     this.images.clear();
+    this.targets.close();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
@@ -691,6 +770,8 @@ export class Pages {
       return null;
     }
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
+    if (place.profileKey === Resources.linkProfile)
+      void this.targets.refreshAsync();
     this.noteShown();
     if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place.url);
@@ -902,15 +983,16 @@ export class Pages {
     const before: ReadonlyMap<string, PageShare> = this.sharing();
     const after: ReadonlyMap<string, PageShare> = new Map<string, PageShare>(shares.map(t => [t.instance, t]));
     this.sharing.set(after);
+    this.updateMarkers(before, this.targets.tabs());
+  }
+
+  private updateMarkers(before: ReadonlyMap<string, PageShare>, targets: ReadonlyMap<string, TargetTab>): void {
     for (const tab of this.shown.keys()) {
-      const was: PageShare | undefined = before.get(tab.id);
-      const now: PageShare | undefined = after.get(tab.id);
-      const wasShared: string | null = Object.isUndefined(was) ? null : was.agentName;
-      const isShared: string | null = Object.isUndefined(now) ? null : now.agentName;
-      if (wasShared === isShared)
-        continue;
-      this.context.updateDocument(Resources.pageDocument, tab.id,
-        { marker: Object.isUndefined(now) ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(now.agentName) } });
+      const was = targets.get(tab.id)?.recipient?.agentName ?? before.get(tab.id)?.agentName;
+      const now = this.targets.tabs().get(tab.id)?.recipient?.agentName ?? this.sharing().get(tab.id)?.agentName;
+      if (was !== now)
+        this.context.updateDocument(Resources.pageDocument, tab.id,
+          { marker: Object.isUndefined(now) ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(now) } });
     }
   }
 

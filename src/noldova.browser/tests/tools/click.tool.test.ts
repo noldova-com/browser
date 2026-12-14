@@ -132,6 +132,44 @@ describe("ClickTool", () => {
     tool = new ClickTool(bench.kit);
   });
 
+  function share(): void {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://shop.test/cart/", title: "Cart" }] });
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+  }
+
+  it("does not press a different hit target inside an approved shared control", async () => {
+    ShopPage.serve(bench, ShopPage.BUTTON_LABEL);
+    share();
+    const running = bench.runAsync(tool, bench.call({ reference: reference(ShopPage.FORM_BUTTON), tab: "page-1" }));
+    await expect(running).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(mouseEvents().some(t => t["type"] === "mousePressed")).toBe(false);
+  });
+
+  it("refuses a shared control outside the main document before asking to click", async () => {
+    share();
+    ShopPage.showDocument(bench, { root: { backendNodeId: 1, nodeName: "#document", baseURL: "https://shop.test/cart/", children: [] } });
+    await expect(bench.runAsync(tool, bench.call({ reference: reference(ShopPage.LINK), tab: "page-1" }))).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(bench.permissions.requests.map(t => t.action)).toEqual(["browser.useSignedInSite"]);
+    expect(mouseEvents()).toEqual([]);
+  });
+
+  it("does not click when the document changes while reviewing a shared link", async () => {
+    share();
+    const grant = bench.shares.find("page-1");
+    if (!Object.isNull(grant))
+      bench.shares.allow(grant, ShopPage.ORIGIN);
+    bench.permissions.automaticDecision = null;
+    const running = bench.runAsync(tool, bench.call({ reference: reference(ShopPage.LINK), tab: "page-1" }));
+    await bench.permissions.raised;
+    bench.surface.answer("Page.getFrameTree", { frameTree: { frame: {
+      id: "F1", loaderId: "L1", url: "https://shop.test/cart/#changed", securityOrigin: ShopPage.ORIGIN
+    } } });
+    bench.permissions.answerNext(PermissionDecision.AllowedOnce);
+    await expect(running).rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(mouseEvents()).toEqual([]);
+  });
+
   it("clicks a link within the site as medium risk, at the element's centre, and returns the URL after it", async () => {
     bench.failHearing();
     const result: ToolResult = await bench.runAsync(tool, bench.call({ reference: reference(ShopPage.LINK) }));

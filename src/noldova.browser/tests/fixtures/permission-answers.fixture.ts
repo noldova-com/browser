@@ -14,6 +14,7 @@ export interface IPendingRequest {
 }
 
 export class PermissionAnswers implements IPermissionAnswerer {
+  public readonly supportsPersonOnly: boolean = true;
   private readonly waiting: Set<IPendingRequest> = new Set();
   private markRaised: () => void = () => undefined;
   public readonly requests: IPermissionRequest[] = [];

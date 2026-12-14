@@ -20,6 +20,10 @@ export class ToolResults {
   }
 
   // `isLoaded` is false when a navigation the call started was still loading as the call ended.
+  public static status(message: string): ToolResult {
+    return new ToolResult([ToolContent.fromText(message, null)]);
+  }
+
   public static done(message: string, origin: string, page: ShownPage, element: ShownElement | null, isLoaded: boolean): ToolResult {
     const loading: readonly ToolContent[] = isLoaded ? [] : [ToolContent.fromText(Resources.stillLoading, null)];
     return new ToolResult([ToolContent.fromText(message, null), ...ToolResults.untrusted(origin, [ToolContent.fromText(Resources.formatUrl(page.url), origin)]),

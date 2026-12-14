@@ -10,7 +10,7 @@ import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageCl
   TypedAddressLeft, type TypedAddressRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
-  type PermissionRevocation, ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
+  ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
 import { TabNotPersonsException } from "./exceptions/tab-not-persons.exception.ts";
 import { PageHolders } from "./models/page-holders.ts";
@@ -23,6 +23,7 @@ import { Resources } from "./resources.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
 import { PageRequests } from "./services/page-requests.ts";
+import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
 import { WorkspaceOrigins } from "./services/workspace-origins.ts";
 import { BrowserTools } from "./tools/browser-tools.ts";
@@ -51,14 +52,20 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(shared);
       const cleared: EventChannel = context.declareEvent(BrowserEvents.iconsCleared);
       registrations.push(cleared);
-      const shares: TabShares = new TabShares(t => shared.publish(t));
+      const changed: EventChannel = context.declareEvent(BrowserEvents.targetSharesChanged);
+      registrations.push(changed);
+      const shares: TabShares = new TabShares(t => shared.publish(t), () => context.permissions.supportsPersonOnly === true,
+        (instance, session) => kit.stops.stopShare(instance, session),
+        () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }), id => context.tools.isSessionActive(id));
+      const targets: TargetTabs = new TargetTabs(context.webViews, holders, shares, context.log);
       const kit: ToolKit = new ToolKit(context.webViews, sessions, origins, shares, t => activities.publish(t),
         t => RuntimePart.recordAgent(pages, t, context.log), context.log);
+      registrations.unshift(shares);
+      context.publishService(Resources.shareTargetsService, shares.service);
       registrations.push(context.tools.onSessionEnded(t => {
         kit.stops.endSession(t);
         shares.endSession(t);
       }));
-      registrations.push(context.permissions.onRevoked(t => RuntimePart.revokeSite(t, kit)));
       registrations.push(kit.navigations);
       for (const tool of BrowserTools.create(kit))
         registrations.push(host.register(tool));
@@ -108,7 +115,7 @@ export class RuntimePart implements IRuntimePart {
           if (!holders.isHeldElsewhere(instance, t)) {
             pages.delete(instance);
             holders.letGo(instance);
-            shares.end(instance);
+            targets.release(instance);
             kit.stops.close(instance);
           }
           return null;
@@ -136,8 +143,10 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.letGoPage, {
         handleAsync: t => RuntimePart.answer(() => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
-          if (!holders.isHeldElsewhere(instance, t))
+          if (holders.isHeldBy(instance, t)) {
             holders.letGo(instance);
+            targets.release(instance);
+          }
           return null;
         })
       });
@@ -166,7 +175,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.sharePage, {
         handleAsync: t => RuntimePart.answer(() => {
           const request: PageShareRequest = PageRequests.readShare(RuntimePart.fromWindow(t).payload);
-          if (!context.webViews.list().some(u => u.pane.name.text === Resources.pageDocument && u.pane.instance === request.instance
+          if (!shares.canShare() || !context.webViews.list().some(u => u.pane.name.text === Resources.pageDocument && u.pane.instance === request.instance
             && u.profileKey === Resources.linkProfile))
             throw new TabNotPersonsException();
           const ended: TabShare | null = shares.share(request.instance, request.session, request.agentName);
@@ -179,7 +188,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.stopSharing, {
         handleAsync: t => RuntimePart.answer(() => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
-          if (!Object.isNull(shares.end(instance)))
+          if (Object.isNull(shares.find(instance)?.target) && !Object.isNull(shares.end(instance)))
             kit.stops.stop(instance, false);
           return null;
         })
@@ -190,9 +199,24 @@ export class RuntimePart implements IRuntimePart {
           return shares.toPayload();
         })
       });
+      context.registerMethod(BrowserMethods.readTargetShares, {
+        handleAsync: t => RuntimePart.answer(() => targets.read(RuntimePart.fromWindow(t)))
+      });
+      context.registerMethod(BrowserMethods.sharePageWithTarget, {
+        handleAsync: t => RuntimePart.answer(() => targets.change(RuntimePart.fromWindow(t), false))
+      });
+      context.registerMethod(BrowserMethods.stopTargetShare, {
+        handleAsync: t => RuntimePart.answer(() => targets.change(RuntimePart.fromWindow(t), true))
+      });
       context.registerMethod(BrowserMethods.readAppName, { handleAsync: () => RuntimePart.answer(() => ProductInfo.current.name) });
-      context.onClientClosed(t => holders.close(t));
-      this.stopEvents = context.webViews.onViewEvent(t => RuntimePart.follow(t, sessions, kit, origins, context.log));
+      context.onClientClosed(t => {
+        for (const instance of holders.close(t))
+          targets.release(instance);
+      });
+      this.stopEvents = context.webViews.onViewEvent(t => {
+        targets.follow(t);
+        RuntimePart.follow(t, sessions, kit, origins, context.log);
+      });
       for (const view of context.webViews.list()) {
         kit.letGoUnheld(view.id);
         void kit.navigations.followAsync(view.id);
@@ -243,21 +267,12 @@ export class RuntimePart implements IRuntimePart {
     }
   }
 
-  // A site the person no longer lets the chat use always is taken from every share, and the calls running in those tabs stop, so the next call
-  // there asks again.
-  private static revokeSite(revocation: PermissionRevocation, kit: ToolKit): void {
-    if (revocation.action !== Resources.useSignedInSiteAction || Object.isNull(revocation.subject))
-      return;
-    for (const share of kit.shares.forgetSite(revocation.subject))
-      kit.stops.stop(share.instance, false);
-  }
-
   // A shared tab whose page closed, such as with its window, ends its share.
   private static endClosedShares(kit: ToolKit): void {
     const open: ReadonlySet<string> = new Set(kit.webViews.list().flatMap(t => Object.isNull(t.pane.instance) ? [] : [t.pane.instance]));
     for (const share of kit.shares.list())
       if (!open.has(share.instance)) {
-        kit.shares.end(share.instance);
+        kit.shares.invalidateTab(share.instance);
         kit.stops.close(share.instance);
       }
   }

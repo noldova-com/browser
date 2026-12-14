@@ -5,14 +5,14 @@
   "description": "Shows web pages as documents in the app's window and lets the app's agents drive them.",
   "parts": ["runtime", "window"],
   "dependencies": {},
-  "noldovaDesktop": ">=0.0.52 <0.1.0",
+  "noldovaDesktop": ">=0.0.53 <0.1.0",
   "contributes": {
     "commands": ["browser.openPage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"],
     "documents": ["browser.page"],
-    "events": ["browser.pageActivity", "browser.pageShares", "browser.iconsCleared"],
+    "events": ["browser.pageActivity", "browser.pageShares", "browser.targetSharesChanged", "browser.iconsCleared"],
     "statusBarItems": ["browser.agentPages"],
     "settings": ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites", "browser.agentTools", "browser.localSites", "browser.popupSites"],
-    "methods": ["browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares"],
+    "methods": ["browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare"],
     "menus": ["browser.pageTabRow", "browser.pageShare"],
     "tools": [
       "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key", "browser_screenshot", "browser_console", "browser_wait_for", "browser_tabs"

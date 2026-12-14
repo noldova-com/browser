@@ -10,4 +10,5 @@ export class BrowserEvents {
   public static readonly pageActivity: string = "browser.pageActivity";
   public static readonly iconsCleared: string = "browser.iconsCleared";
   public static readonly pageShares: string = "browser.pageShares";
+  public static readonly targetSharesChanged: string = "browser.targetSharesChanged";
 }

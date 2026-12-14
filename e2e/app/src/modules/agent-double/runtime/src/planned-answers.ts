@@ -18,6 +18,7 @@ export class PlannedAnswers implements IPermissionAnswerer {
   // A question no test planned an answer for is denied, the double's safe default, so an unplanned request never goes ahead.
   private static readonly UNPLANNED_ANSWER: string = Resources.denyAnswer;
 
+  public readonly supportsPersonOnly: boolean = true;
   private readonly plans: Map<string, string[]> = new Map();
   private asked: AskedQuestion[] = [];
 

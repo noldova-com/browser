@@ -19,6 +19,7 @@ import { ArgumentTooLongException } from "../../src/exceptions/argument-too-long
 import { ArgumentsNotObjectException } from "../../src/exceptions/arguments-not-object.exception.ts";
 import { ExactlyOneArgumentException } from "../../src/exceptions/exactly-one-argument.exception.ts";
 import type { InvalidInputException } from "../../src/exceptions/invalid-input.exception.ts";
+import { ToolIdentityException } from "../../src/exceptions/tool-identity.exception.ts";
 import { UrlCredentialsException } from "../../src/exceptions/url-credentials.exception.ts";
 import { UrlInvalidException } from "../../src/exceptions/url-invalid.exception.ts";
 import { UrlSchemeException } from "../../src/exceptions/url-scheme.exception.ts";
@@ -45,6 +46,12 @@ describe("InputValidator", () => {
     expect(InputValidator.readObject({ url: "https://example.test" })).toEqual({ url: "https://example.test" });
     for (const value of [null, "text", 3, true, []])
       expectInvalid(() => InputValidator.readObject(value), ArgumentsNotObjectException, "The arguments must be an object.");
+  });
+
+  it("refuses a caller-supplied recipient or session before resolving any tab", () => {
+    for (const name of ["session", "sessionId", "targetId", "targetLabel", "shareId", "shareTargetId", "bindings"])
+      expectInvalid(() => InputValidator.readObject({ tab: "page", [name]: null }), ToolIdentityException,
+        "A browser tool cannot choose its session or sharing recipient.");
   });
 
   it("reads the one argument a call gives of a group, and refuses none or more than one", () => {

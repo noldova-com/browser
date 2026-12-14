@@ -34,7 +34,7 @@ export class AgentBarComponent {
   protected readonly compact: ButtonSize = ButtonSize.Compact;
   protected readonly name: Signal<string> = computed(() => {
     const activity: PageActivity | null = this.activity();
-    const share: PageShare | null = this.share();
+    const share: Pick<PageShare, "agentName"> | null = this.share();
     if (this.isIdle() && !Object.isNull(share))
       return Resources.formatSharedName(share.agentName);
     return Resources.formatAgentName(Object.isNull(activity) ? "" : activity.agentName);
@@ -52,7 +52,7 @@ export class AgentBarComponent {
   protected readonly phrase: Signal<string> = computed(() => this.isActing() ? Resources.agentActing : Resources.agentAsking);
 
   public readonly activity = input<PageActivity | null>(null);
-  public readonly share = input<PageShare | null>(null);
+  public readonly share = input<Pick<PageShare, "agentName"> | null>(null);
   // The host of the shared tab's site while the person lets the agent use it, or null.
   public readonly site = input<string | null>(null);
   public readonly tookOver = output<void>();

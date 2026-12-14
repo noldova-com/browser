@@ -440,7 +440,10 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.readyPage, { instance }),
       new MethodRequest(BrowserMethods.sharePage, { instance, session: "session-1", agentName: "Scout" }),
       new MethodRequest(BrowserMethods.stopSharing, { instance }),
-      new MethodRequest(BrowserMethods.readShares, null)
+      new MethodRequest(BrowserMethods.readShares, null),
+      new MethodRequest(BrowserMethods.readTargetShares, null),
+      new MethodRequest(BrowserMethods.sharePageWithTarget, null),
+      new MethodRequest(BrowserMethods.stopTargetShare, null)
     ];
 
     for (const { method, payload } of requests) {

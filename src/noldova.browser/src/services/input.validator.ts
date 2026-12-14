@@ -16,6 +16,7 @@ import { ArgumentTooLargeException } from "../exceptions/argument-too-large.exce
 import { ArgumentTooLongException } from "../exceptions/argument-too-long.exception.ts";
 import { ArgumentsNotObjectException } from "../exceptions/arguments-not-object.exception.ts";
 import { ExactlyOneArgumentException } from "../exceptions/exactly-one-argument.exception.ts";
+import { ToolIdentityException } from "../exceptions/tool-identity.exception.ts";
 import { UrlCredentialsException } from "../exceptions/url-credentials.exception.ts";
 import { UrlInvalidException } from "../exceptions/url-invalid.exception.ts";
 import { UrlSchemeException } from "../exceptions/url-scheme.exception.ts";
@@ -28,6 +29,8 @@ export class InputValidator {
   public static readObject(value: JsonValue): JsonObject {
     if (!JsonShapes.isObject(value))
       throw new ArgumentsNotObjectException();
+    if (Resources.identityFields.some(t => Object.hasOwn(value, t)))
+      throw new ToolIdentityException();
     return value;
   }
 
