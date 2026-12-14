@@ -108,7 +108,7 @@
     {
       "name": "browser.runScriptlets",
       "title": "Run scriptlets on pages",
-      "description": "Lets the filter lists run small scripts, which ship in one fixed version with this app's browser, on sites that fight ad blockers. Off leaves blocking and hiding on.",
+      "description": "Lets the filter lists run small scripts on sites that fight ad blockers. The app downloads one fixed version of them and checks it. Off leaves blocking and hiding on.",
       "type": {
         "kind": "Boolean"
       },

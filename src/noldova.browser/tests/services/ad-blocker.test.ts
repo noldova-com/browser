@@ -11,6 +11,7 @@ import type { JsonObject } from "@noldova/context.json";
 import { WebViewDocument, type WebViewInjection, WebViewRequest, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FilterText } from "../../src/models/filter-text.ts";
 import { FilterTexts } from "../../src/models/filter-texts.ts";
 import { AdBlockEngine } from "../../src/services/ad-block-engine.ts";
 import { AdBlocker } from "../../src/services/ad-blocker.ts";
@@ -26,7 +27,7 @@ class Bench {
   public readonly told: PageBlocking[] = [];
   public readonly blocker: AdBlocker;
   public readonly views: ScriptedViews = new ScriptedViews(["view-1", "view-2"]);
-  public engine: AdBlockEngine | null = AdBlockEngine.read(FilterCompiler.compile(new FilterTexts(["||ads.example^\n||own.example^$domain=frame.example\n##.ad-box\nnews.example##+js(mark, first)"], FilterServer.scriptlets)));
+  public engine: AdBlockEngine | null = AdBlockEngine.read(FilterCompiler.compile(new FilterTexts([new FilterText("||ads.example^\n||own.example^$domain=frame.example\n##.ad-box\nnews.example##+js(mark, first)")], FilterServer.scriptlets)));
 
   public constructor() {
     this.views.instances.set("view-1", "one");

@@ -73,13 +73,6 @@ describe("ScriptletArchive", () => {
     expect(server.requests).toEqual([]);
   });
 
-  it("has every scriptlet that needs trust under a name the trusted rules' pattern takes", () => {
-    const trusted: readonly string[] = Resources.scriptletSource.readIndex().scriptlets.filter(t => t.requiresTrust === true).flatMap(t => [t.name, ...t.aliases]);
-
-    expect(trusted.length).toBeGreaterThan(0);
-    expect(trusted.filter(t => `news.example##+js(${t.slice(0, -3)}, a)`.replace(Resources.trustedRulePattern, "") !== "")).toEqual([]);
-  });
-
   it("has an index whose names are each given once, whose dependencies it holds and whose places are in its files", () => {
     const { files, scriptlets }: ScriptletIndex = Resources.scriptletSource.readIndex();
     const names: readonly string[] = scriptlets.flatMap(t => [t.name, ...t.aliases]);

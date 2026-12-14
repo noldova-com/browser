@@ -8,6 +8,7 @@
 
 import { FilterDownloadException } from "../exceptions/filter-download.exception.ts";
 import type { FilterSource } from "../models/filter-source.ts";
+import { FilterText } from "../models/filter-text.ts";
 import { FilterTexts } from "../models/filter-texts.ts";
 import { Resources } from "../resources.ts";
 import { Download } from "./download.ts";
@@ -27,11 +28,10 @@ export class FilterDownloads {
     return new FilterTexts(lists, scriptlets);
   }
 
-  // Some scriptlets write what their rule says into a page, so uBlock Origin takes them only from its own lists, and so does this.
-  private static async readListAsync(source: FilterSource, signal: AbortSignal): Promise<string> {
+  private static async readListAsync(source: FilterSource, signal: AbortSignal): Promise<FilterText> {
     const text: string = new TextDecoder().decode(await Download.readAsync(source.url, "error", Resources.filterDownloadMilliseconds, signal));
     if (!Resources.filterListPattern.test(text))
       throw new FilterDownloadException(source.url, Resources.notFilterList);
-    return source.isTrusted ? text : text.replace(Resources.trustedRulePattern, "");
+    return new FilterText(text, source.isTrusted);
   }
 }

@@ -201,9 +201,11 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A list chooses which requests are blocked, which elements are hidden, and which scriptlets run on which sites, with which arguments.
   It never gives code: the scriptlets are one fixed version, the archive of one uBlock Origin release, refused when its SHA-256 differs from the one in this repository, so they change only with a release of Browser.
   The hash is checked at the download and again each time the kept archive is read, and the engine's file built from it stays in the module's work folder, which only the person's own account writes.
-  The scriptlets uBlock Origin marks as needing trust, which can write what a rule says into a page, run only for rules in its own lists, so EasyList and EasyPrivacy can't name them.
+  A rule's arguments reach the scriptlet as JSON data, whatever they hold, and are never joined into code; the filter engine's own way of writing the call, which does that, isn't used.
+  The scriptlets that need trust, which can write what a rule says into a page, run only for rules in uBlock Origin's own lists, so EasyList and EasyPrivacy can't name them: each rule is judged once it is whole, by the list it came from, and a list is untrusted unless its source says otherwise.
   The person can turn them off apart from the lists, with `browser.runScriptlets`.
-  The arguments reach a scriptlet as encoded text, and a rule whose style would load an address is left out.
+- A list's styles only hide elements or close the gap they leave: a fixed set of properties with plain values is allowed and every other rule is left out, as is one whose selector could end its rule, so no style loads an address.
+- The stored engine is named by the scriptlets' hash, their index and the version of these rules, so one that another version of Browser built is never used, even when no update succeeds.
 - A scriptlet runs in the page's own world, as the page's scripts do, sandboxed with them, so it can reach nothing of the app's or of the module's.
 - Whoever controls a list's host can leave ads in, break a page, restyle it, and choose among the fixed scriptlets, some of which change what a site's scripts read or what the site stores in the browser; that is the trust every ad blocker places in its lists, so the module takes only the widely used ones named in [ARCHITECTURE.md](ARCHITECTURE.md#ad-blocking), and a person turns it off in Settings.
 - Only the person changes `browser.blockAds`, `browser.runScriptlets` and `browser.unblockedSites`, in Settings or from Site details; no tool, page or agent output writes them.

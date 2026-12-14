@@ -46,14 +46,29 @@ export class Resources {
   });
   public static readonly scriptletHash: string = "sha256";
   public static readonly filterListPattern: RegExp = /^\uFEFF?(?:\[Adblock|!)/u;
-  public static readonly trustedRulePattern: RegExp = /^.*##(?:\+js|script:inject)\(\s*(?:trusted-|replace-node-text|rpnt|prevent-clipboard-write).*$/gmu;
-  public static readonly loadingStylePattern: RegExp = /:style\(.*(?:url\(|image-set\(|@import)/iu;
   public static readonly linePattern: RegExp = /\r?\n/u;
+  public static readonly conditionStart: string = "!#if ";
+  public static readonly conditionElse: string = "!#else";
+  public static readonly conditionEnd: string = "!#endif";
+  // What uBlock Origin itself answers on a desktop Chromium; every other name in a condition is false.
+  public static readonly filterEnvironment: Map<string, boolean> = new Map<string, boolean>([["env_chromium", true], ["ext_ublock", true], ["cap_user_stylesheet", true]]);
+  public static readonly scriptletEnding: string = ".js";
+  public static readonly trustedScriptletPrefix: string = "trusted-";
+  // Counts the changes to which rules the compiler takes, so an engine built before one isn't read after it.
+  public static readonly filterPolicyVersion: number = 1;
+  public static readonly unsafeSelectorPattern: RegExp = /[{}@]|\/\*/u;
+  public static readonly controlPattern: RegExp = /[\x00-\x1f\x7f]/u;
+  public static readonly selectorTextPattern: RegExp = /\\.|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/gu;
+  public static readonly selectorMarkPattern: RegExp = /[()[\]"'\\]/gu;
+  public static readonly hidingDeclarationPattern: RegExp = new RegExp(`^(?:${[
+    "display", "visibility", "opacity", "overflow(?:-[xy])?", "position", "top", "right", "bottom", "left",
+    "(?:min-|max-)?(?:width|height)", "(?:margin|padding)(?:-(?:top|right|bottom|left))?"
+  ].join("|")})\\s*:[\\w.%+ -]+(?:!\\s*important)?$`, "iu");
   public static readonly selectorNamePattern: RegExp = /([.#])((?:[\w-]|[^\x00-\x7f]|\\.)+)/gu;
   public static readonly classMark: string = ".";
   public static readonly filterFolder: string = "filters";
   public static readonly filterFilePrefix: string = "filters-";
-  public static readonly filterFilePattern: RegExp = /^filters-\d+\.bin$/u;
+  public static readonly filterFilePattern: RegExp = /^filters-\d+(?:-[\da-f]+)?\.bin$/u;
   public static readonly partialFilterFile: string = "partial.bin";
   public static readonly scriptletFile: string = "scriptlets.zip";
   public static readonly partialScriptletFile: string = "partial.zip";
@@ -975,8 +990,8 @@ export class Resources {
     return `The ad blocker's filter lists weren't updated, so the ones before stay: ${error}`;
   }
 
-  public static formatFilterFile(updatedAt: number): string {
-    return `${Resources.filterFilePrefix}${updatedAt}.bin`;
+  public static formatFilterFile(updatedAt: number, key: string): string {
+    return `${Resources.filterFilePrefix}${updatedAt}-${key}.bin`;
   }
 
   public static formatFilterWorker(extension: string): string {
@@ -984,7 +999,7 @@ export class Resources {
   }
 
   // Each scriptlet declares its own names, so each runs in a function of its own, and one that fails leaves the others.
-  public static formatScriptlet(script: string): string {
-    return `(function () { try { ${script}\n} catch {} })();`;
+  public static formatScriptlet(shared: readonly string[], body: string, values: string): string {
+    return `(function () { try { const scriptletGlobals = {};\n${shared.map(t => `${t};\n`).join("")}(${body}\n)(...${values}); } catch {} })();`;
   }
 }

@@ -9,6 +9,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { FilterDownloadException } from "../../src/exceptions/filter-download.exception.ts";
+import { FilterSource } from "../../src/models/filter-source.ts";
+import { FilterText } from "../../src/models/filter-text.ts";
 import type { FilterTexts } from "../../src/models/filter-texts.ts";
 import { Resources } from "../../src/resources.ts";
 import { FilterServer } from "../fixtures/filter-server.fixture.ts";
@@ -25,7 +27,7 @@ describe("FilterDownloads", () => {
 
     const texts: FilterTexts = await server.downloads(folder.path).readAsync(signal);
 
-    expect([texts.lists, texts.scriptlets]).toEqual([[server.list], expect.stringContaining("mark.js")]);
+    expect([texts.lists, texts.scriptlets]).toEqual([[new FilterText(server.list, true)], expect.stringContaining("mark.js")]);
     expect(server.requests.toSorted()).toEqual(["/list.txt", "/scriptlets.zip"]);
   });
 
@@ -44,15 +46,13 @@ describe("FilterDownloads", () => {
     await expect(server.downloads(folder.path).readAsync(signal)).rejects.toThrow("it is larger than the limit");
   });
 
-  it("drops the rules that name a trusted scriptlet from a list that may not name one", async () => {
+  it("gives each list's text whole with the trust of its source, which has none unless it says so", async () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
-    server.list = "! Title: Test\nnews.example##+js(mark, a)\nnews.example##+js(trusted-set, a)\nnews.example##script:inject(rpnt, a)\nnews.example##.ad\n";
 
-    const own: FilterTexts = await server.downloads(folder.path).readAsync(signal);
     const other: FilterTexts = await server.downloads(folder.path, "/list.txt", false).readAsync(signal);
 
-    expect([own.lists, other.lists]).toEqual([[server.list], ["! Title: Test\nnews.example##+js(mark, a)\n\n\nnews.example##.ad\n"]]);
+    expect([other.lists, new FilterSource("Test", "https://lists.example/").isTrusted]).toEqual([[new FilterText(server.list, false)], false]);
   });
 
   it("follows no redirect to a list, and stops with its signal", async () => {

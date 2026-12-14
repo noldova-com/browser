@@ -11,6 +11,7 @@ import { ShellClients, WebViewDocument, WebViewEventKind, WebViewRequest, WebVie
 import { type IWebViewFilter, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { FilterText } from "../src/models/filter-text.ts";
 import { FilterTexts } from "../src/models/filter-texts.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
 import { FilterDownloads } from "../src/services/filter-downloads.ts";
@@ -46,7 +47,7 @@ describe("RuntimePart, the ad blocker", () => {
 
   it("filters its views' pages with the lists an update brings, and turns on and off with its settings, without a restart", async () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
-    const read = vi.spyOn(FilterDownloads.prototype, "readAsync").mockResolvedValue(new FilterTexts(["||ads.example^"], FilterServer.scriptlets));
+    const read = vi.spyOn(FilterDownloads.prototype, "readAsync").mockResolvedValue(new FilterTexts([new FilterText("||ads.example^")], FilterServer.scriptlets));
     const context: BrowserContext = contextIn(folder);
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);

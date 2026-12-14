@@ -11,7 +11,7 @@ export class FilterSource {
   public readonly url: string;
   public readonly isTrusted: boolean;
 
-  public constructor(title: string, url: string, isTrusted: boolean) {
+  public constructor(title: string, url: string, isTrusted: boolean = false) {
     this.title = title;
     this.url = url;
     this.isTrusted = isTrusted;

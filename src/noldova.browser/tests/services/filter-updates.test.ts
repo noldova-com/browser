@@ -14,6 +14,7 @@ import { WebViewResourceType } from "@noldova/desktop.protocol";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { FilterText } from "../../src/models/filter-text.ts";
 import { FilterTexts } from "../../src/models/filter-texts.ts";
 import { Resources } from "../../src/resources.ts";
 import { FilterCompiler } from "../../src/services/filter-compiler.ts";
@@ -52,7 +53,7 @@ class Bench implements AsyncDisposable {
   }
 
   public async writeAsync(host: string, updatedAt: number): Promise<void> {
-    await this.store.writeAsync(FilterCompiler.compile(new FilterTexts([`||${host}^`], FilterServer.scriptlets)), updatedAt);
+    await this.store.writeAsync(FilterCompiler.compile(new FilterTexts([new FilterText(`||${host}^`)], FilterServer.scriptlets)), updatedAt);
   }
 
   public untilAsync(isDone: () => boolean): Promise<void> {
@@ -158,13 +159,16 @@ describe("FilterUpdates", () => {
     expect([kept, bench.server.requests.length]).toEqual([true, 3]);
   });
 
-  it("logs a folder it can't read and downloads the lists", async () => {
+  it("logs a folder it can't read, and the update that can't store there fails and brings no lists", async () => {
     await using bench: Bench = await Bench.createAsync();
     await writeFile(path.join(bench.folder.path, "filters"), "");
 
     await bench.updates.turnAsync(true);
+    await bench.untilAsync(() => bench.updates.state.hasFailed);
 
-    expect(writtenTo(bench.log)).toEqual([expect.stringContaining("The ad blocker's stored filter lists weren't read: ")]);
+    expect([bench.updates.engine, writtenTo(bench.log)]).toEqual([null, [
+      expect.stringContaining("The ad blocker's stored filter lists weren't read: "), expect.stringContaining("The ad blocker's filter lists weren't updated, so the ones before stay: ")
+    ]]);
   });
 
   it("stops an update that runs when it is disposed, quietly", async () => {

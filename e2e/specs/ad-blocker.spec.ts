@@ -113,3 +113,40 @@ test("a link that downloads a file from another site leaves the page its count, 
   await expect(app.window.getByRole("button", { name: "2 requests blocked on this page", exact: true })).toBeVisible();
   expect(site.adRequests).toBe(0);
 });
+
+test("a hostile list runs no code of its own, names no scriptlet that needs trust, loads nothing, and no older version's list comes back", async ({ app, servers }) => {
+  const spy = await servers.startAsync("spy.localhost", {});
+  const news = await servers.startAsync("news.localhost", {
+    "/": `<!doctype html><title>${TITLE}</title><p class="story">The story</p><p class="sponsor">Buy this</p><p class="promo">Buy that</p><p class="stale">More</p>`
+  });
+  const load = (name: string): string => `background: url(${spy.url(`/${name}`)}) !important`;
+  const values: readonly string[] = [
+    "${window.ran = true}", "a`+(window.ran = true)+`", "a`); window.ran = true; (`", "a'); window.ran = true; ('", "\\`+(window.ran = true)+\\`",
+    "%24%7Bwindow.ran = true%7D", "%60%2B(window.ran = true)%2B%60", "\\x24{window.ran = true}", "{{1}}$&", "%"
+  ];
+  const hostile: readonly string[] = [
+    ...values.map(t => `news.localhost##+js(keep, ${t}, last)`),
+    "news.localhost##+js(${window.ran = true}, a)",
+    "news.localhost##+js(write, a)", "news.localhost##+js(w, b)", "news.localhost##+js( \\", "    write, c)", "news.localhost##+js(wri \\", "    te, d)",
+    `news.localhost##body:style(${load("style")})`, `##body:style(${load("everywhere")})`, "news.localhost##.b:style(\\", "news.localhost##body:style( \\", `    ${load("escaped")})`,
+    "news.localhost##body:sty \\", `    le(${load("continued")})`, `news.localhost##.story:style(display: block; ${load("second")})`,
+    `news.localhost##.a{} body{${load("selector")}} .b`, `##.a{} body{${load("selector-everywhere")}} .b`, `news.localhost##@import url(${spy.url("/import")}); .b`,
+    "news.localhost##.sponsor", "news.localhost##+js(write, \\"
+  ];
+  await app.allowLocalSitesAsync([news.origin, spy.origin]);
+  await StoredFilters.writeAsync(app.dataDirectory, ["    e)", "news.localhost##.promo:style(display: none !important)", "news.localhost##+js(w, own)"], hostile);
+  await StoredFilters.writeStaleAsync(app.dataDirectory, ["news.localhost##.stale", "news.localhost##+js(keep, stale)"]);
+  await app.setSettingAsync("browser.blockAds", true);
+  await app.openPageAsync(news.url("/"));
+  await expect.poll(() => app.viewPages.listAsync(), { message: "The view never showed the news page." }).toEqual([new ViewPage(news.url("/"), TITLE)]);
+  await expect(app.window.getByRole("button", { name: "No requests blocked on this page", exact: true })).toBeVisible();
+  await app.window.getByRole("button", { name: "Reload", exact: true }).click();
+  const shown = "JSON.stringify(['story', 'sponsor', 'promo', 'stale'].map(t => document.querySelector(`.${t}`).checkVisibility()))";
+  const kept = "JSON.stringify([window.kept.filter(t => t[0] !== 'trusted').map(t => t[0]).sort(), window.kept.filter(t => t[0] === 'trusted'), typeof window.ran])";
+
+  await expect.poll(() => app.viewPages.runAtAsync(news.url("/"), shown).catch(String), { message: "The lists' own hiding didn't reach the page, or another did." })
+    .toBe("[true,false,false,true]");
+  expect(JSON.parse(String(await app.viewPages.runAtAsync(news.url("/"), kept)))).toEqual([values.toSorted(), [["trusted", "own"]], "undefined"]);
+  expect(await app.viewPages.runAtAsync(news.url("/"), "document.fonts.ready.then(() => getComputedStyle(document.body).backgroundImage)")).toBe("none");
+  expect(spy.pagePaths, "A list's rule loaded an address.").toEqual([]);
+});

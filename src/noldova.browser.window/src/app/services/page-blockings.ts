@@ -46,7 +46,7 @@ export class PageBlockings {
   public async turnAsync(url: string, isOn: boolean): Promise<void> {
     const site: string | null = PageBlockings.siteOf(url);
     const stored: JsonValue | undefined = this.context.readSetting(Resources.unblockedSitesSetting);
-    const text: string = typeof stored === "string" ? stored : "";
+    const text: string = Object.isString(stored) ? stored : "";
     if (!Object.isNull(site))
       await this.context.writeSettingAsync(Resources.unblockedSitesSetting, isOn ? SiteList.remove(text, url) : SiteList.append(text, site));
   }

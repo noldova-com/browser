@@ -6,11 +6,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { FilterText } from "./filter-text.ts";
+
 export class FilterTexts {
-  public readonly lists: readonly string[];
+  public readonly lists: readonly FilterText[];
   public readonly scriptlets: string;
 
-  public constructor(lists: readonly string[], scriptlets: string) {
+  public constructor(lists: readonly FilterText[], scriptlets: string) {
     this.lists = lists;
     this.scriptlets = scriptlets;
   }
