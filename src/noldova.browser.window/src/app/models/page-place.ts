@@ -10,7 +10,7 @@ export class PagePlace {
   public readonly profileKey: string;
   public readonly url: string;
 
-  public readonly image: string | null;
+  public image: string | null;
 
   public constructor(profileKey: string, url: string, image: string | null = null) {
     this.image = image;

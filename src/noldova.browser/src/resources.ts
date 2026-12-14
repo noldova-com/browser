@@ -398,6 +398,7 @@ export class Resources {
   public static readonly urlColumn: string = "url";
   public static readonly writePageStatement: string = "INSERT INTO pages (instance, profile_key, url, agent_name, image) VALUES (?, ?, ?, ?, ?) ON CONFLICT (instance) DO UPDATE SET "
     + "profile_key = excluded.profile_key, url = excluded.url, image = excluded.image, agent_name = COALESCE(excluded.agent_name, pages.agent_name)";
+  public static readonly clearImagesStatement: string = "UPDATE pages SET image = NULL WHERE profile_key = ? AND image IS NOT NULL";
   public static readonly deletePageStatement: string = "DELETE FROM pages WHERE instance = ?";
   public static readonly pageImageMigrationId: string = "add-page-image";
   public static readonly addPageImageColumn: string = "ALTER TABLE pages ADD COLUMN image TEXT";

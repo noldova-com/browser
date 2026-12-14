@@ -1187,7 +1187,50 @@ describe("Pages", () => {
     expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual({ instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/", image: live });
   });
 
+  it("clears saved icons in one workspace across visible, unopened and still restoring tabs", async () => {
+    const first = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const other = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    const late = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+    const image = "data:image/png;base64,iVBORw0KGgo=";
+    const tab = await openAsync("https://docs.example.com/");
+    viewOf(tab).emit(new ViewFaviconEvent(image));
+    context.openDocuments = [first, other];
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.readPage)
+        return declared(method, parameters);
+      const instance = PageRequest.fromJson(parameters).instance;
+      if (instance === late)
+        context.emit(BrowserEvents.iconsCleared, "workspace-1");
+      return Promise.resolve({ instance, profileKey: instance === other ? "workspace-2" : "workspace-1", url: "https://docs.example.com/", image });
+    };
+    await pages.reportOpenAsync();
+    context.openDocuments = [late];
+    context.emit(BrowserEvents.iconsCleared, null);
+    await pages.reportOpenAsync();
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.image)).map(t => [t.instance, t.update.image]))
+      .toEqual([[tab.id, null], [tab.id, image], [first, image], [other, image], [tab.id, null], [first, null]]);
+    loading(viewOf(tab), "https://docs.example.com/next", false);
+    expect(requestsOf(BrowserMethods.rememberPage).at(-1)).not.toHaveProperty("image");
+  });
+
   for (const command of [false, true]) {
+    it(`discards an icon cleared during a ${command ? "command" : "restored"} tab's claim`, async () => {
+      const instance = "0f8fad5b-d9cb-469f-a165-70867728950e";
+      const record = { instance, profileKey: "workspace-1", url: "https://docs.example.com/" };
+      context.answerRequest = (method, parameters) => {
+        if (method !== BrowserMethods.claimPage)
+          return declared(method, parameters);
+        context.emit(BrowserEvents.iconsCleared, record.profileKey);
+        return Promise.resolve({ agentName: null, isClaimed: true, isHere: true, record: { ...record, image: "data:image/png;base64,iVBORw0KGgo=" } });
+      };
+      if (command)
+        await pages.openAsync(record.profileKey, null, instance);
+      const tab = shownOf(await pages.showAsync(instance));
+      place(tab);
+      expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual(record);
+      expect(context.titles.filter(t => !Object.isUndefined(t.update.image)).at(-1)?.update.image).toBeNull();
+    });
+
     it(`keeps the saved icon until a ${command ? "command" : "restored"} tab reports no icon`, async () => {
       const instance = "0f8fad5b-d9cb-469f-a165-70867728950e";
       const image = "data:image/png;base64,iVBORw0KGgo=";

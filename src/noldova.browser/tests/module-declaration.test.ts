@@ -38,8 +38,8 @@ describe("module.json", () => {
       "browser.stopSharing", "browser.readShares"] } });
   });
 
-  it("declares the page activity and shared tabs events the runtime part publishes, and no other", async () => {
-    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares"] } });
+  it("declares the page activity, shared tabs and cleared icon events the runtime part publishes, and no other", async () => {
+    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.iconsCleared"] } });
   });
 });
 

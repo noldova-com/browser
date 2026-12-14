@@ -104,6 +104,18 @@ export declare class BrowserToolNames {
  */
 export declare class BrowserEvents {
   /**
+   * Tells every window which workspace cleared its saved tab images. The payload is the profile key.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const event: string = BrowserEvents.iconsCleared;
+   * ```
+   */
+  public static readonly iconsCleared: string;
+
+  /**
    * The event that tells every window what an agent does on a page document, from the moment its call reaches the page until the call ends.
    * It carries a {@link PageActivity} in its wire form; the last one of an activity has the state `Ended`.
    *

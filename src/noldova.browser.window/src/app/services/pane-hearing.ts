@@ -24,6 +24,8 @@ export class PaneHearing {
   private cancelled: string | null = null;
   private factor: number = 1;
   private image: string | null = null;
+  private imageAddress: string | null = null;
+  private hasImageReport: boolean = false;
 
   public constructor(changeStatus: (event: ViewEvent) => void) {
     this.changeStatus = changeStatus;
@@ -91,7 +93,8 @@ export class PaneHearing {
   }
 
   public showFavicon(image: string | null): void {
-    if (image !== this.image) {
+    if (!this.hasImageReport || image !== this.image) {
+      this.hasImageReport = true;
       this.image = image;
       for (const listener of [...this.faviconListeners])
         listener(image);
@@ -113,6 +116,10 @@ export class PaneHearing {
   }
 
   public show(event: ViewStateEvent): void {
+    if (this.imageAddress !== event.address) {
+      this.imageAddress = event.address;
+      this.hasImageReport = false;
+    }
     if (!event.isLoading)
       this.cancelled = null;
     this.changeStatus(event);

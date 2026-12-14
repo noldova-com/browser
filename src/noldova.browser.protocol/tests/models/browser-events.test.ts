@@ -16,6 +16,7 @@ describe("BrowserEvents", () => {
   });
 
   it("names the shared tabs' event under the module's id", () => {
+    expect(BrowserEvents.iconsCleared).toBe("browser.iconsCleared");
     expect(BrowserEvents.pageShares).toBe("browser.pageShares");
   });
 });

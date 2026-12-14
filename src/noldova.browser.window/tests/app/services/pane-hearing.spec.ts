@@ -139,7 +139,7 @@ describe("PaneHearing", () => {
     stop();
     hearing.showFavicon(icon);
 
-    expect([first, images, hearing.favicon]).toStrictEqual([null, [icon, null], icon]);
+    expect([first, images, hearing.favicon]).toStrictEqual([null, [null, icon, null], icon]);
   });
 
   it("stops every listener at clear", () => {

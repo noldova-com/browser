@@ -72,6 +72,8 @@ export class Pages {
   private readonly agentPages: AgentPages;
   private readonly popupSites: PopupSites;
   private readonly stopActivities: () => void;
+  private readonly images: Map<string, PagePlace> = new Map<string, PagePlace>();
+  private readonly stopClearing: () => void;
   private readonly stopShares: () => void;
   private readonly stopClosing: () => void;
   private isClosed: boolean = false;
@@ -95,9 +97,23 @@ export class Pages {
     this.popupSites = new PopupSites(context);
     this.stopActivities = context.onEvent(BrowserEvents.pageActivity, t => this.receiveActivity(t));
     this.stopShares = context.onEvent(BrowserEvents.pageShares, t => this.receiveShares(t));
+    this.stopClearing = context.onEvent(BrowserEvents.iconsCleared, profile => {
+      if (!Object.isString(profile))
+        return;
+      for (const showing of this.showing)
+        showing.clearedProfiles.add(profile);
+      for (const [instance, place] of this.images) {
+        if (place.profileKey !== profile)
+          continue;
+        place.image = null;
+        this.images.delete(instance);
+        this.context.updateDocument(Resources.pageDocument, instance, { image: null });
+      }
+    });
     this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
       this.markElsewhere(t, false);
       this.pending.delete(t);
+      this.images.delete(t);
       for (const page of this.shown.values())
         if (page.tab.id === t)
           page.stop();
@@ -125,7 +141,15 @@ export class Pages {
   public async openAsync(profileKey: string, url: string | null, picked: string | null): Promise<string> {
     if (Object.isNull(picked) || this.holds(picked))
       return this.open(profileKey, url, picked);
-    const claim: PageClaim = PageAnswers.readClaim(await this.context.requestAsync(BrowserMethods.claimPage, new PageRequest(picked).toJson()));
+    const showing: PageShowing = new PageShowing(picked);
+    this.showing.add(showing);
+    let claim: PageClaim;
+    try {
+      claim = PageAnswers.readClaim(await this.context.requestAsync(BrowserMethods.claimPage, new PageRequest(picked).toJson()));
+    }
+    finally {
+      this.showing.delete(showing);
+    }
     if (!claim.isClaimed)
       throw new PageInAnotherWindowException(picked);
     if (this.isClosed) {
@@ -136,11 +160,11 @@ export class Pages {
     const kept: PageRecord | null = claim.record;
     if (claim.isHere && !Object.isNull(kept) && kept.profileKey !== profileKey)
       throw new PageOnOtherWorkspaceException(picked, profileKey);
-    const keptUrl: string | null = Object.isNull(kept) || String.isNullOrEmpty(kept.url) ? null : kept.url;
     let opened: string;
     try {
       // A page this window restored comes forward as it is, at its kept address, whatever address the run names.
-      opened = this.open(profileKey, (Object.isNull(url) || claim.isHere) && kept?.profileKey === profileKey ? keptUrl : url, picked);
+      const restored: PagePlace | null = (Object.isNull(url) || claim.isHere) && kept?.profileKey === profileKey ? Pages.placeOf(kept, showing) : null;
+      opened = this.openAt(restored ?? new PagePlace(profileKey, url ?? ""), picked, null, false);
     }
     catch (error) {
       if (!claim.isHere)
@@ -196,6 +220,11 @@ export class Pages {
   }
 
   public open(profileKey: string, url: string | null, picked: string | null = null, opener: PaneTab | null = null, isBehind: boolean = false): string {
+    return this.openAt(new PagePlace(profileKey, url ?? ""), picked, opener, isBehind);
+  }
+
+  private openAt(next: PagePlace, picked: string | null, opener: PaneTab | null, isBehind: boolean): string {
+    const { profileKey, url } = next;
     const instance: string = picked ?? crypto.randomUUID();
     const shown: ShownPage | undefined = [...this.shown.values()].find(t => t.tab.id === instance);
     const place: PagePlace | undefined = Object.isUndefined(shown) ? this.pending.get(instance) ?? this.heldOpening(instance)?.place : shown.place;
@@ -205,15 +234,16 @@ export class Pages {
       this.context.openDocument(Resources.pageDocument, instance, Object.isUndefined(shown) ? Resources.formatTabTitle(place.url) : shown.tab.title, Pages.pageOptions);
       return instance;
     }
-    this.pending.set(instance, new PagePlace(profileKey, Object.isNull(url) ? "" : url));
+    this.pending.set(instance, next);
     this.closed.delete(instance);
     try {
-      this.context.openDocument(Resources.pageDocument, instance, Object.isNull(url) ? Resources.newTab : url, this.documentOptions(opener, isBehind));
+      this.context.openDocument(Resources.pageDocument, instance, String.isNullOrEmpty(url) ? Resources.newTab : url, this.documentOptions(opener, isBehind));
     }
     catch (error) {
       this.pending.delete(instance);
       throw error;
     }
+    this.trackImage(instance, next);
     if (!Object.isNull(opener))
       this.lastAsked.set(opener.id, instance);
     this.agentPages.openTabs([instance]);
@@ -245,7 +275,7 @@ export class Pages {
       this.agentPages.openTabs([instance]);
       if (!Object.isNull(claim.agentName))
         this.agentPages.noteAgent(instance, claim.agentName);
-      return await this.openViewAsync(instance, Pages.placeOf(claim.record), showing);
+      return await this.openViewAsync(instance, Pages.placeOf(claim.record, showing), showing);
     }
     // A run here may claim the page while its record is read, and then this window holds it.
     if (!Object.isNull(await this.readAsync(instance)) && !showing.isClosedMeanwhile && !this.holds(instance))
@@ -408,6 +438,8 @@ export class Pages {
     this.closed.clear();
     this.stopActivities();
     this.stopShares();
+    this.stopClearing();
+    this.images.clear();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
@@ -545,6 +577,7 @@ export class Pages {
   }
 
   private yieldPage(instance: string): void {
+    this.images.delete(instance);
     this.pending.delete(instance);
     this.agentPages.leaveTab(instance);
     this.opening.get(instance)?.take();
@@ -642,6 +675,7 @@ export class Pages {
     const pane: WebViewPane = new WebViewPane(QualifiedName.parse(Resources.pageDocument), instance);
     const opening: OpeningPage = new OpeningPage(place);
     this.opening.set(instance, opening);
+    this.trackImage(instance, place);
     const options: IWebViewOpenOptions = { name: Resources.formatBrowserStart(this.appName()) };
     const view: IWebViewHandle | null = await this.context.webViews.openAsync(pane, place.profileKey, options).catch((error: unknown) => {
       this.context.log(Resources.formatViewNotOpened(error));
@@ -695,13 +729,23 @@ export class Pages {
     this.firstLoads.delete(tab);
   }
 
+  private trackImage(instance: string, place: PagePlace): void {
+    if (Object.isNull(place.image))
+      this.images.delete(instance);
+    else
+      this.images.set(instance, place);
+  }
+
   private async restoreImageAsync(instance: string): Promise<void> {
     const showing: PageShowing = new PageShowing(instance);
     this.showing.add(showing);
     try {
       const record: PageRecord | null = await this.readAsync(instance);
-      if (record?.instance === instance && !Object.isUndefined(record.image) && !showing.isClosedMeanwhile && !this.isClosed && !this.holds(instance))
+      if (record?.instance === instance && !Object.isUndefined(record.image) && !showing.clearedProfiles.has(record.profileKey)
+        && !showing.isClosedMeanwhile && !this.isClosed && !this.holds(instance)) {
+        this.trackImage(instance, new PagePlace(record.profileKey, record.url, record.image));
         this.context.updateDocument(Resources.pageDocument, instance, { image: record.image });
+      }
     }
     catch (error) {
       this.context.log(Resources.formatImageNotRead(error));
@@ -726,8 +770,8 @@ export class Pages {
     }
   }
 
-  private static placeOf(record: PageRecord | null): PagePlace | null {
-    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, record.image);
+  private static placeOf(record: PageRecord | null, showing: PageShowing): PagePlace | null {
+    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image);
   }
 
   private follow(tab: PaneTab, place: PagePlace): () => void {
@@ -735,9 +779,12 @@ export class Pages {
     let url: string = place.url;
     let clearWorking: (() => void) | null = null;
     let shownStatus: IDocumentStatus | null = null;
-    let image: string | null = tab.controller.favicon ?? place.image;
-    const remember = (): void => this.request(BrowserMethods.rememberPage, new PageRecord(tab.id, place.profileKey, url, image ?? undefined).toJson(), Resources.formatNotKept);
-    const showImage = (): void => this.context.updateDocument(Resources.pageDocument, tab.id, { image });
+    place.image = tab.controller.favicon ?? place.image;
+    const remember = (): void => this.request(BrowserMethods.rememberPage, new PageRecord(tab.id, place.profileKey, url, place.image ?? undefined).toJson(), Resources.formatNotKept);
+    const showImage = (): void => {
+      this.trackImage(tab.id, place);
+      this.context.updateDocument(Resources.pageDocument, tab.id, { image: place.image });
+    };
     remember();
     const showStatus = (status: PaneStatus): void => {
       const next: IDocumentStatus | null = Pages.statusOf(status, this.appName());
@@ -773,8 +820,8 @@ export class Pages {
       }
       showStatus(status);
       if (status.url !== url && !String.isNullOrEmpty(status.url)) {
-        if (!Object.isNull(image) && URL.parse(status.url)?.origin !== URL.parse(url)?.origin) {
-          image = null;
+        if (!Object.isNull(place.image) && URL.parse(status.url)?.origin !== URL.parse(url)?.origin) {
+          place.image = null;
           showImage();
         }
         url = status.url;
@@ -793,7 +840,7 @@ export class Pages {
     const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, event));
     showImage();
     const stopImage: () => void = tab.controller.onFavicon(next => {
-      image = next;
+      place.image = next;
       showImage();
       remember();
     });

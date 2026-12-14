@@ -1506,7 +1506,7 @@ export declare class PaneController {
   public onZoom(listener: (factor: number) => void): () => void;
 
   /**
-   * Tells the listener of each change of the page's icon, once each, without a change of status, until it stops listening or the controller closes.
+   * Tells the listener the first icon report for each address and each change after it, without a change of status, until it stops listening or the controller closes.
    *
    * @param listener Called with the new icon as a `data:image` URL, or null for none.
    * @returns The function that stops it listening.
@@ -1978,7 +1978,7 @@ export declare class PaneHearing {
   public onZoom(listener: (factor: number) => void): () => void;
 
   /**
-   * Tells the listener of each change of the page's icon, once each, until it stops listening or the hearing is cleared.
+   * Tells the listener the first icon report for each address and each change after it, until it stops listening or the hearing is cleared.
    *
    * @param listener Called with each icon, or null for none.
    * @returns The function that stops it listening.
@@ -2083,7 +2083,7 @@ export declare class PaneHearing {
   public zoomTo(factor: number): number;
 
   /**
-   * Keeps the page's new icon and tells each icon listener of it, once: an icon equal to the one kept tells none.
+   * Reports the first icon for each address, including null, and suppresses duplicates after that.
    *
    * @param image The new icon as a `data:image` URL, or null for none.
    * @example

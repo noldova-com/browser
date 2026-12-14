@@ -7,6 +7,7 @@
  */
 
 export class PageShowing {
+  public readonly clearedProfiles: Set<string> = new Set<string>();
   private isClosed: boolean = false;
 
   public readonly instance: string;

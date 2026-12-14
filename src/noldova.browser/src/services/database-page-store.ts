@@ -52,6 +52,10 @@ export class DatabasePageStore {
       this.pendingAgents.set(instance, agentName);
   }
 
+  public clearImages(profileKey: string): void {
+    this.database.run(Resources.clearImagesStatement, profileKey);
+  }
+
   public delete(instance: string): void {
     this.database.run(Resources.deletePageStatement, instance);
     this.pendingAgents.delete(instance);

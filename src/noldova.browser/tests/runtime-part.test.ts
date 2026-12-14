@@ -415,6 +415,7 @@ describe("RuntimePart", () => {
     await requestAsync(context, BrowserMethods.rememberPage, other);
     expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" })).toBeNull();
     expect(surface.clearedProfiles).toEqual(["workspace-1"]);
+    expect(context.events.get(BrowserEvents.iconsCleared)).toEqual(["workspace-1"]);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance })).toEqual(record);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance: other.instance })).toEqual(other);
   });

@@ -49,6 +49,8 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(activities);
       const shared: EventChannel = context.declareEvent(BrowserEvents.pageShares);
       registrations.push(shared);
+      const cleared: EventChannel = context.declareEvent(BrowserEvents.iconsCleared);
+      registrations.push(cleared);
       const shares: TabShares = new TabShares(t => shared.publish(t));
       const kit: ToolKit = new ToolKit(context.webViews, sessions, origins, shares, t => activities.publish(t),
         t => RuntimePart.recordAgent(pages, t, context.log), context.log);
@@ -141,7 +143,10 @@ export class RuntimePart implements IRuntimePart {
       });
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
-          await context.webViews.clearProfileAsync(PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload).profileKey);
+          const profileKey: string = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload).profileKey;
+          await context.webViews.clearProfileAsync(profileKey);
+          pages.clearImages(profileKey);
+          cleared.publish(profileKey);
           return null;
         }
       });
