@@ -108,10 +108,56 @@ describe("TypeTool", () => {
     await bench.runAsync(tool, bench.call({ reference: reference(ShopPage.SEARCH), text: "red shoes", tab: "page-1" }));
 
     expect(bench.permissions.requests.map(t => [t.action, t.options])).toEqual([
-      ["browser.useSignedInSite", [PermissionOption.AllowOnce, PermissionOption.AllowAlways, PermissionOption.Deny, PermissionOption.DenyAlways]],
+      ["browser.useSignedInSite", [PermissionOption.AllowOnce, PermissionOption.Deny]],
       ["browser.typeInSharedTab", [PermissionOption.AllowOnce, PermissionOption.Deny]]
     ]);
     expect([sent("DOM.focus"), sent("Input.insertText")]).toEqual([[{ backendNodeId: ShopPage.SEARCH }], [{ text: "red shoes" }]]);
+  });
+
+  it("asks again when the same shared field changes its accessible name at the same risk", async () => {
+    share();
+    bench.surface.answerWith("Accessibility.getPartialAXTree", () => ({
+      nodes: [{ nodeId: "search", backendDOMNodeId: ShopPage.SEARCH, role: { value: "searchbox" },
+        name: { value: bench.permissions.requests.length < 2 ? "Search" : "Publish" } }]
+    }));
+    await bench.runAsync(tool, bench.call({ reference: reference(ShopPage.SEARCH), text: "red shoes", tab: "page-1" }));
+
+    expect(bench.permissions.requests).toHaveLength(3);
+    expect(bench.permissions.requests[1]?.title).toContain("Search");
+    expect(bench.permissions.requests[2]?.title).toContain("Publish");
+    expect(sent("Input.insertText")).toEqual([{ text: "red shoes" }]);
+  });
+
+  it("sends nothing if the same shared field changes again after the second decision", async () => {
+    share();
+    bench.surface.answerWith("Accessibility.getPartialAXTree", () => ({
+      nodes: [{ nodeId: "search", backendDOMNodeId: ShopPage.SEARCH, role: { value: "searchbox" },
+        name: { value: `Search ${bench.permissions.requests.length}` } }]
+    }));
+    await expect(bench.runAsync(tool, bench.call({ reference: reference(ShopPage.SEARCH), text: "red shoes", tab: "page-1" })))
+      .rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(bench.permissions.requests).toHaveLength(3);
+    expect(sent("DOM.focus")).toEqual([]);
+    expect(sent("Input.insertText")).toEqual([]);
+  });
+
+  it("rechecks the shared field and its focus before submitting", async () => {
+    share();
+    await bench.runAsync(tool, bench.call({ reference: reference(ShopPage.SEARCH), text: "red shoes", submit: true, tab: "page-1" }));
+    expect(sent("Input.dispatchKeyEvent").map(t => t["type"])).toEqual(["keyDown", "keyUp"]);
+  });
+
+  it("does not type after focus changes the approved field's label", async () => {
+    share();
+    bench.surface.answerWith("DOM.focus", () => {
+      bench.surface.answer("Accessibility.getPartialAXTree", {
+        nodes: [{ nodeId: "search", backendDOMNodeId: ShopPage.SEARCH, role: { value: "searchbox" }, name: { value: "Publish" } }]
+      });
+      return {};
+    });
+    await expect(bench.runAsync(tool, bench.call({ reference: reference(ShopPage.SEARCH), text: "red shoes", tab: "page-1" })))
+      .rejects.toBeInstanceOf(PageChangedAfterGrantException);
+    expect(sent("Input.insertText")).toEqual([]);
   });
 
   it("marks a secret field as one for the app, and never gives it the typed text", async () => {

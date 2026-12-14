@@ -131,6 +131,18 @@ export declare class BrowserEvents {
    * ```
    */
   public static readonly pageShares: string;
+
+  /**
+   * Invalidate target snapshots without broadcasting any tab metadata.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserEvents.targetSharesChanged;
+   * ```
+   */
+  public static readonly targetSharesChanged: string;
 }
 
 /**
@@ -378,6 +390,42 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly readShares: string;
+
+  /**
+   * Stop the observed tab generation with its target share id or direct session id.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.stopTargetShare;
+   * ```
+   */
+  public static readonly stopTargetShare: string;
+
+  /**
+   * Assign an open tab to a registered target at the observed generation.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.sharePageWithTarget;
+   * ```
+   */
+  public static readonly sharePageWithTarget: string;
+
+  /**
+   * Read the target recipients of tabs held by the calling window.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.readTargetShares;
+   * ```
+   */
+  public static readonly readTargetShares: string;
 }
 
 /**

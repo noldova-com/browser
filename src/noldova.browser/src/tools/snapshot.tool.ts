@@ -63,7 +63,7 @@ export class SnapshotTool implements IBrowserTool {
       const read: SnapshotRead | null = await this.kit.readSettledAsync(page.viewId, options.deadline - Resources.readMarginMilliseconds, options.signal,
         () => this.readAsync(call.session, page.viewId, isInteractive, depth, part, options));
       if (Object.isNull(read))
-        return this.kit.stillLoadingAsync(page.viewId, options);
+        return this.kit.stillLoadingAsync(page, options);
       const frame: FrameFacts = read.frame;
       const snapshot: PageSnapshot = read.snapshot;
       this.kit.sessions.dropReferences(page.viewId);

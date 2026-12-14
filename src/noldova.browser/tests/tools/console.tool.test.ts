@@ -10,6 +10,7 @@ import { WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
 import type { ToolResult } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PageLoadingException } from "../../src/exceptions/page-loading.exception.ts";
 import { ArgumentNotIndexException } from "../../src/exceptions/argument-not-index.exception.ts";
 import { ArgumentNotOneOfException } from "../../src/exceptions/argument-not-one-of.exception.ts";
 import { ConsoleCursorRefusedException } from "../../src/exceptions/console-cursor-refused.exception.ts";
@@ -59,6 +60,17 @@ describe("ConsoleTool", () => {
       return {};
     });
     tool = new ConsoleTool(bench.kit);
+  });
+
+  it("withholds history on a shared tab when the document cannot settle", async () => {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+    const share = bench.shares.find("page-1");
+    if (!Object.isNull(share))
+      bench.shares.allow(share, "https://shop.test");
+    vi.spyOn(bench.kit, "readSettledAsync").mockResolvedValue(null);
+    await expect(bench.runAsync(tool, bench.call({ tab: "page-1" }))).rejects.toBeInstanceOf(PageLoadingException);
+    expect(bench.methods).not.toContain("Page.getNavigationHistory");
   });
 
   it("starts the pane's console on its first read, hearing what the page logged before, and gives the entries as the page's content", async () => {
@@ -236,6 +248,10 @@ ${TIME} error exception: TypeError: x`]);
       logFrom("Cart loaded", 1);
       logFrom("Ad shown", 2);
       logFrom("Card frame ready", 3);
+      bench.surface.emitProtocolEvent(ToolBench.VIEW, "Runtime.executionContextDestroyed", { executionContextId: 3 });
+      logFrom("Late from a destroyed frame", 3);
+      context(4, "null");
+      logFrom("Sandboxed", 4);
       log("Nobody's");
       bench.surface.emitProtocolEvent(ToolBench.VIEW, "Log.entryAdded", { entry: { source: "network", level: "error", text: "Failed", timestamp: AT } });
       return {};
@@ -244,9 +260,9 @@ ${TIME} error exception: TypeError: x`]);
     const result: ToolResult = await bench.runAsync(tool, bench.call({ tab: "page-1" }));
 
     expect(texts(result).slice(0, 1).concat(texts(result).slice(2))).toEqual([
-      ["3 console entries; the next cursor is 5.", null],
-      [`${TIME} info console: Cart loaded\n${TIME} info console: Card frame ready\n${TIME} error network: Failed`, "https://shop.test"],
-      ["2 entries from sites the person hasn't allowed in this tab, or from frames of them, were left out.", null]
+      ["2 console entries; the next cursor is 7.", null],
+      [`${TIME} info console: Cart loaded\n${TIME} info console: Card frame ready`, "https://shop.test"],
+      ["5 entries from sites the person hasn't allowed in this tab, or from frames of them, were left out.", null]
     ]);
   });
 

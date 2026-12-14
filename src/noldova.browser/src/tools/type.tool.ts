@@ -22,7 +22,6 @@ import type { ElementReference } from "../models/element-reference.ts";
 import type { FrameFacts } from "../models/frame-facts.ts";
 import type { KeyPress } from "../models/key-press.ts";
 import type { SessionPage } from "../models/session-page.ts";
-import type { ShownElement } from "../models/shown-element.ts";
 import { ToolDescriptors } from "../models/tool-descriptors.ts";
 import { ToolKit } from "../models/tool-kit.ts";
 import { Resources } from "../resources.ts";
@@ -51,29 +50,29 @@ export class TypeTool implements IBrowserTool {
       const options: CallOptions = ToolKit.optionsFor(activity, call, progress, true);
       const frame: FrameFacts = await this.kit.readActingFrameAsync(page.viewId, options);
       const element: ElementReference = await this.kit.findReferencedNodeAsync(call.session, reference, page.viewId, frame.documentId, options);
-      const facts: ElementFacts = await this.kit.readElementAsync(page.viewId, element.backendNodeId, options);
-      const shown: ShownElement = await this.kit.readShownElementAsync(page.viewId, element.backendNodeId, facts, options);
-      if (page.isShared && RiskClassifier.isSecretField(facts.path))
-        throw new SecretInSharedTabException();
-      const risk: ToolRisk = RiskClassifier.classifyTyping(facts.path, isSubmitting, facts.form);
-      const details: IPermissionDetail[] = [PermissionCards.page(frame.url, facts.page.title), ...PermissionCards.element(facts, shown),
-        PermissionCards.typed(text, risk === ToolRisk.High)];
-      if (isSubmitting)
-        details.push({ label: Resources.submitLabel, kind: PermissionDetailKind.Text, value: Resources.submitValue });
-      if (isSubmitting && RiskClassifier.submitsEnter(facts.path))
-        details.push(...PermissionCards.sends(facts));
-      // A field with no quads can still take the focus and the text; one the engine doesn't lay out, such as one under display: none, can't.
-      const box: PageBox | null = await this.kit.readBoxAsync(page.viewId, element.backendNodeId, options, () => new FieldNotVisibleException());
-      if (!Object.isNull(box))
-        activity.aim(box, null);
-      const request: IPermissionRequest = ToolKit.request(Resources.typeAction, PermissionCards.typeTitle(facts, shown, isSubmitting, frame.origin), frame.origin, details, risk,
-        ToolKit.actingOptions(risk, !isSubmitting));
-      await this.kit.followAsync(activity, element, request, options, () => this.kit.askAsync(activity, call, request, progress, async () => {
-          const handing: CallOptions = ToolKit.handingOver(options);
-          await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, handing);
-          await this.kit.calls.sendAsync(page.viewId, Resources.focusMethod, { backendNodeId: element.backendNodeId }, handing);
-        }));
-      await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, options);
+      const { facts, shown, risk } = await this.kit.approveElementAsync(call, page, frame, element, options, async (facts, shown) => {
+        if (page.isShared && RiskClassifier.isSecretField(facts.path))
+          throw new SecretInSharedTabException();
+        const risk: ToolRisk = RiskClassifier.classifyTyping(facts.path, isSubmitting, facts.form);
+        const details: IPermissionDetail[] = [PermissionCards.page(frame.url, facts.page.title), ...PermissionCards.element(facts, shown),
+          PermissionCards.typed(text, risk === ToolRisk.High)];
+        if (isSubmitting)
+          details.push({ label: Resources.submitLabel, kind: PermissionDetailKind.Text, value: Resources.submitValue });
+        if (isSubmitting && RiskClassifier.submitsEnter(facts.path))
+          details.push(...PermissionCards.sends(facts));
+        // A field with no quads can still take the focus and the text; one the engine doesn't lay out, such as one under display: none, can't.
+        const box: PageBox | null = await this.kit.readBoxAsync(page.viewId, element.backendNodeId, options, () => new FieldNotVisibleException());
+        if (!Object.isNull(box))
+          activity.aim(box, null);
+        const request: IPermissionRequest = ToolKit.request(Resources.typeAction, PermissionCards.typeTitle(facts, shown, isSubmitting, frame.origin), frame.origin, details, risk,
+          ToolKit.actingOptions(risk, !isSubmitting));
+        await this.kit.followAsync(activity, element, request, options, () => this.kit.askAsync(activity, call, request, progress, async () => {
+            const handing: CallOptions = ToolKit.handingOver(options);
+            await this.kit.confirmDocumentAsync(page.viewId, frame.documentId, handing);
+            await this.kit.calls.sendAsync(page.viewId, Resources.focusMethod, { backendNodeId: element.backendNodeId }, handing);
+          }));
+        return risk;
+      });
 
       const classify = (now: ElementFacts): ToolRisk => RiskClassifier.classifyTyping(now.path, isSubmitting, now.form);
       await this.kit.calls.sendAsync(page.viewId, Resources.focusMethod, { backendNodeId: element.backendNodeId }, options);
@@ -81,6 +80,8 @@ export class TypeTool implements IBrowserTool {
       const isSelected: boolean = await this.kit.selectFieldAsync(page.viewId, element.backendNodeId, options);
       // The focus is checked after the selection, right before the text. The selection's select and selectionchange events fire at the next
       // animation frame, so their handlers usually run after this check, in the window that remains, and it catches them only when a frame came first.
+      if (page.isShared)
+        await this.kit.confirmSharedElementAsync(call, page, frame, element, facts, shown, options);
       await this.kit.confirmFocusAsync(page.viewId, element.backendNodeId, facts, risk, classify, options);
       const deleting: KeyPress = KeyEvents.press(Resources.deleteKey, 0);
       if (text !== "")
@@ -93,6 +94,10 @@ export class TypeTool implements IBrowserTool {
         if (!isSubmitting)
           return;
         await this.kit.confirmRiskAsync(page.viewId, element.backendNodeId, facts, risk, classify, options, () => new NotSubmittedException());
+        if (page.isShared) {
+          await this.kit.confirmSharedElementAsync(call, page, frame, element, facts, shown, options);
+          await this.kit.confirmFocusAsync(page.viewId, element.backendNodeId, facts, risk, classify, options);
+        }
         const keys: KeyPress = KeyEvents.press(Resources.enterKey, 0);
         await this.kit.calls.pressAsync(page.viewId, Resources.dispatchKeyEventMethod, keys.down, keys.up, ViewCalls.holding(options));
       });

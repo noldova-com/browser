@@ -22,6 +22,10 @@ export class PageHolders {
     return new PageClaim(true, isHere);
   }
 
+  public isHeldBy(instance: string, request: RequestContext): boolean {
+    return this.holders.get(instance)?.isOf(request) === true;
+  }
+
   public isHeldElsewhere(instance: string, request: RequestContext): boolean {
     const holder: PageHolder | undefined = this.holders.get(instance);
     return holder !== undefined && !holder.isOf(request);
@@ -31,9 +35,13 @@ export class PageHolders {
     this.holders.delete(instance);
   }
 
-  public close(closure: ClientClosure): void {
+  public close(closure: ClientClosure): readonly string[] {
+    const released: string[] = [];
     for (const [instance, holder] of this.holders)
-      if (holder.isClosedBy(closure))
+      if (holder.isClosedBy(closure)) {
         this.holders.delete(instance);
+        released.push(instance);
+      }
+    return released;
   }
 }

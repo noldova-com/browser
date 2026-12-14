@@ -59,6 +59,15 @@ describe("PermissionGate", () => {
     }
   });
 
+  it("refuses remembered and persistent approvals for a person-only action", async () => {
+    for (const outcome of [new PermissionOutcome(PermissionDecision.AllowedOnce, true), new PermissionOutcome(PermissionDecision.AllowedAlways)]) {
+      const permissions: IToolCallPermissions = { requestAsync: async () => outcome };
+      const request: IPermissionRequest = { ...REQUEST, requiresPerson: true, options: [PermissionOption.AllowOnce, PermissionOption.Deny], labels: {} };
+
+      await expect(new PermissionGate().askAsync(call(permissions), request, new ActionProgress(() => undefined))).rejects.toThrow(PermissionDeniedException);
+    }
+  });
+
   it("marks the call granted only when the action is allowed", async () => {
     const allowing: PermissionAnswers = new PermissionAnswers();
     allowing.automaticDecision = PermissionDecision.AllowedOnce;

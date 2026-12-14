@@ -42,6 +42,10 @@ export class PermissionCards {
     return Resources.formatUseSiteTitle(name === "" ? Resources.someTeammate : name, Resources.formatHost(origin));
   }
 
+  public static audience(notice: string): IPermissionDetail {
+    return PermissionCards.text(Resources.targetNoticeLabel, notice);
+  }
+
   public static signIns(): IPermissionDetail {
     return PermissionCards.text(Resources.signInsLabel, Resources.signInsValue);
   }

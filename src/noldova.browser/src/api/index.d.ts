@@ -6,7 +6,62 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { IRuntimePart, IRuntimePartContext, Migration, RegistrationException } from "@noldova/desktop.runtime";
+import type { IRuntimePart, IRuntimePartContext, Migration, RegistrationException, ToolSession } from "@noldova/desktop.runtime";
+
+/** A plain-text name for the recipient. */
+export interface IShareTargetName {
+  readonly targetLabel: string;
+}
+
+/** The host supplies the name and a complete explanation of who receives site access. */
+export interface IShareTargetOptions {
+  readonly targetLabel: string;
+  readonly audienceNotice: string;
+}
+
+/** A single grant on a tab. Stop must match both fields. */
+export interface IShareReference {
+  readonly instance: string;
+  readonly shareId: string;
+}
+
+/** A live grant. The host is null while the committed address is unknown. */
+export interface ITargetShare {
+  readonly instance: string;
+  readonly shareId: string;
+  readonly host: string | null;
+}
+
+/** All current grants for this recipient in one runtime epoch. */
+export interface IShareSnapshot {
+  readonly epoch: string;
+  readonly revision: number;
+  readonly shares: readonly ITargetShare[];
+}
+
+/** A stale request leaves the current grant untouched. */
+export interface IShareStop {
+  readonly outcome: "stopped" | "stale";
+  readonly revision: number;
+}
+
+/** A runtime-only capability. Bind the original Desktop session with its shareTargetId binding before serving calls. */
+export interface IShareTarget {
+  readonly targetId: string;
+  rename(name: IShareTargetName): void;
+  bind(session: ToolSession): void;
+  unbind(session: ToolSession): void;
+  read(): IShareSnapshot;
+  subscribe(listener: (snapshot: IShareSnapshot) => void): () => void;
+  stop(reference: IShareReference): IShareStop;
+  dispose(): void;
+}
+
+/** The optional browser.shareTargets runtime service. Each registration creates an independent recipient. */
+export interface IShareTargets {
+  readonly version: 1;
+  register(options: IShareTargetOptions): IShareTarget;
+}
 
 /**
  * The runtime part's limits on what a tool takes and returns, each below Noldova Desktop's own time and size limits.

@@ -31,6 +31,7 @@ export class AskedQuestion {
       options: [...request.options],
       details: request.details.map(t => ({ label: t.label, value: t.value })),
       labels: {
+        allowOnce: request.labels?.[PermissionOption.AllowOnce] ?? null,
         allowAlways: request.labels?.[PermissionOption.AllowAlways] ?? null,
         takeOver: request.labels?.[PermissionOption.TakeOver] ?? null
       },

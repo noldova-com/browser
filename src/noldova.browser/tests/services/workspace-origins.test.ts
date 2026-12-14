@@ -10,6 +10,7 @@ import { TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.prot
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { TypedRedirectAfterAgentException } from "../../src/exceptions/typed-redirect-after-agent.exception.ts";
+import { AddressRefusedException } from "../../src/exceptions/address-refused.exception.ts";
 import { TypedRedirectPageNotOpenException } from "../../src/exceptions/typed-redirect-page-not-open.exception.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { WorkspaceOrigins } from "../../src/services/workspace-origins.ts";
@@ -231,6 +232,11 @@ describe("WorkspaceOrigins", () => {
 
     expect(whileHeld).toBe(0);
     expect(surface.allowedOrigins.get("view-2")).toEqual(["https://docs.example", "http://localhost:3000", "https://example.com"]);
+  });
+
+  it("rechecks workspace policy before temporarily allowing a shared navigation", async () => {
+    await expect(origins.passSharedAsync("view-1", "links", "file:///example")).rejects.toBeInstanceOf(AddressRefusedException);
+    expect(origins.isPassing("view-1")).toBe(false);
   });
 
   it("lets a page's view alone follow a typed address's redirect, keeps nothing, and gives it back its workspace's origins once the load ends", async () => {

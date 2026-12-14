@@ -10,6 +10,8 @@ import { PageShare, PageShares } from "@noldova/browser.protocol";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { TabShare } from "../../src/models/tab-share.ts";
+import { ShareRequestInvalidException } from "../../src/exceptions/share-request-invalid.exception.ts";
+import type { IShareTarget } from "../../src/interfaces/i-share-target.ts";
 import { TabShares } from "../../src/models/tab-shares.ts";
 import type { JsonObject } from "../../src/types/json-value.ts";
 
@@ -21,7 +23,7 @@ describe("TabShares", () => {
 
   beforeEach(() => {
     published = [];
-    shares = new TabShares(t => published.push(t));
+    shares = new TabShares(t => published.push(t), () => true, () => undefined, () => undefined, () => true);
   });
 
   function shareOf(instance: string): TabShare {
@@ -35,6 +37,67 @@ describe("TabShares", () => {
     const last: JsonObject | undefined = published.at(-1);
     return Object.isUndefined(last) ? undefined : PageShares.fromJson(last);
   }
+
+  it("rejects missing or misleading recipient text and an unsupported host", () => {
+    for (const text of ["", "  ", "name\nother", "name\u202e", "a".repeat(2001)]) {
+      expect(() => shares.service.register({ targetLabel: text, audienceNotice: "All members" })).toThrow(ShareRequestInvalidException);
+      expect(() => shares.service.register({ targetLabel: "Group", audienceNotice: text })).toThrow(ShareRequestInvalidException);
+    }
+    const unsupported: TabShares = new TabShares(() => undefined, () => false, () => undefined, () => undefined, () => true);
+    expect(() => unsupported.service.register({ targetLabel: "Group", audienceNotice: "All members" })).toThrow(ShareRequestInvalidException);
+  });
+
+  it("retires old selections even for an unshared tab and isolates a disconnected listener", () => {
+    const target = shares.service.register({ targetLabel: "Group", audienceNotice: "All members" });
+    let calls = 0;
+    target.subscribe(() => {
+      calls++;
+      throw new Error("Disconnected");
+    });
+    shares.invalidateTab("page-a");
+    expect(() => shares.select("page-a", 0, target.targetId, "Group")).toThrow(ShareRequestInvalidException);
+    shares.select("page-a", 1, target.targetId, "Group");
+    shares.invalidateTab("page-a");
+    expect(calls).toBe(1);
+    expect(target.read().shares).toEqual([]);
+  });
+
+  it("assigns fresh generations through repeated tab turnover", () => {
+    const target = shares.service.register({ targetLabel: "Group", audienceNotice: "All members" });
+    const first = shares.generation("page-a");
+    for (let index = 0; index < 100; index++) {
+      shares.endSession(`unrelated-${index}`);
+      shares.invalidateTab("page-a");
+      const next = shares.generation("page-a");
+      expect(next).toBeGreaterThan(first);
+      expect(shares.generation("page-a")).toBe(next);
+    }
+    expect(() => shares.select("page-a", first, target.targetId, "Group")).toThrow(ShareRequestInvalidException);
+  });
+
+  it("checks the generation on transfer and never lets an old Stop remove a replacement with the same name", () => {
+    const first: IShareTarget = shares.service.register({ targetLabel: "Group", audienceNotice: "All members" });
+    const next: IShareTarget = shares.service.register({ targetLabel: "Group", audienceNotice: "Other members" });
+    expect(first.targetId).not.toBe(next.targetId);
+    shares.share("page-a", "session-1", "Scout");
+    const generation: number = shares.generation("page-a");
+    expect(() => shares.select("page-a", generation, first.targetId, "Old name")).toThrow(ShareRequestInvalidException);
+    const old: TabShare = shares.select("page-a", generation, first.targetId, "Group");
+    shares.allow(old, MAIL);
+    expect(sent()).toEqual(new PageShares([]));
+    expect(() => shares.select("page-a", generation, next.targetId, "Group")).toThrow(ShareRequestInvalidException);
+    expect(shares.select("page-a", shares.generation("page-a"), first.targetId, "Group")).toBe(old);
+    const replacement: TabShare = shares.select("page-a", shares.generation("page-a"), next.targetId, "Group");
+    expect(replacement.allows(MAIL)).toBe(false);
+    expect(first.stop(old).outcome).toBe("stale");
+    expect(next.stop(old).outcome).toBe("stale");
+    expect(next.stop(replacement).outcome).toBe("stopped");
+    expect(next.stop(replacement).outcome).toBe("stale");
+    expect(() => shares.select("page-a", generation, first.targetId, "Group")).toThrow(ShareRequestInvalidException);
+    first.dispose();
+    first.dispose();
+    expect(() => first.rename({ targetLabel: "Retired" })).toThrow(ShareRequestInvalidException);
+  });
 
   it("shares a tab with one session, finds it by the tab and lists it for the session, publishing every share", () => {
     expect(shares.share("page-a", "session-1", "Scout")).toBeNull();
@@ -89,15 +152,12 @@ describe("TabShares", () => {
     expect(published).toHaveLength(count);
   });
 
-  it("takes a site from every share that had it, answers those shares, and publishes only when one had it", () => {
+  it("requires a new approval after the same session shares the tab again", () => {
     shares.share("page-a", "session-1", "Scout");
-    shares.share("page-b", "session-2", "Ada");
     shares.allow(shareOf("page-a"), MAIL);
+    shares.end("page-a");
+    shares.share("page-a", "session-1", "Scout");
 
-    expect(shares.forgetSite(MAIL).map(t => t.instance)).toEqual(["page-a"]);
-    expect(shares.find("page-a")?.allows(MAIL)).toBe(false);
-    const count: number = published.length;
-    expect(shares.forgetSite(MAIL)).toEqual([]);
-    expect(published).toHaveLength(count);
+    expect(shareOf("page-a").allows(MAIL)).toBe(false);
   });
 });
