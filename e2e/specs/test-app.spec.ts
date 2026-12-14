@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { stat } from "node:fs/promises";
 import path from "node:path";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -46,5 +47,12 @@ test.describe("the test app", () => {
     await expect.poll(() => app.viewPages.downloadSessionsAsync(), { message: "The restored page's session doesn't download to the app's own folder." })
       .toEqual([new DownloadSession(site.url("/"), true)]);
     expect([folder, await app.viewPages.downloadsFolderAsync()], "The app's downloads folder isn't its own.").toEqual([own, own]);
+  });
+
+  test("the fixture points to the running app's data folder before and after restart", async ({ app }) => {
+    const discovery = path.join(app.dataDirectory, "discovery", "runtime.json");
+    expect((await stat(discovery)).isFile(), "The running app did not publish discovery in the fixture’s data folder.").toBe(true);
+    await app.restartAsync();
+    expect((await stat(discovery)).isFile(), "The restarted app used a different data folder.").toBe(true);
   });
 });

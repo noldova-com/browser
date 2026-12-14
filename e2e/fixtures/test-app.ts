@@ -16,6 +16,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 import { JsonReader, type JsonValue } from "@noldova/context.json";
+import { WindowsElevation } from "@noldova/desktop.runtime";
 import { type ElectronApplication, type Page, type TestInfo, _electron, expect } from "playwright/test";
 
 import { AnswerLimit } from "./answer-limit.ts";
@@ -68,6 +69,7 @@ export class TestApp {
   public static readonly PROFILE_KEY: string = "e2e";
   private static readonly DISCONNECTED: string = "Disconnected";
   private static readonly FOLDER_PREFIX: string = "browser-e2e-";
+  private static readonly ELEVATED_SUFFIX: string = "-elevated";
   private static readonly DOWNLOADS_FOLDER: string = "downloads";
   private static readonly LOGS_FOLDER: string = "logs";
   private static readonly OUTPUT_NAME: string = "main-process-output.txt";
@@ -77,16 +79,18 @@ export class TestApp {
 
   public readonly dataDirectory: string;
   public readonly deviceDirectory: string;
+  private readonly launchDirectory: string;
   private readonly settings: readonly LaunchSetting[];
   private readonly testInfo: TestInfo;
   private readonly output: string[] = [];
   private readonly viewLog: string[] = [];
   private run: AppRun;
 
-  private constructor(run: AppRun, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], testInfo: TestInfo) {
+  private constructor(run: AppRun, launchDirectory: string, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], testInfo: TestInfo) {
     this.run = run;
     this.testInfo = testInfo;
     this.settings = settings;
+    this.launchDirectory = launchDirectory;
     this.dataDirectory = dataDirectory;
     this.deviceDirectory = deviceDirectory;
     this.listen(run);
@@ -110,7 +114,8 @@ export class TestApp {
 
   public static async launchAsync(testInfo: TestInfo, dataFiles: Readonly<Record<string, string>>, settings: readonly LaunchSetting[]): Promise<TestApp> {
     const root = await mkdtemp(path.join(tmpdir(), TestApp.FOLDER_PREFIX));
-    const dataDirectory = path.join(root, "data");
+    const launchDirectory = path.join(root, "data");
+    const dataDirectory = (WindowsElevation.create()?.isElevated() ?? false) ? `${launchDirectory}${TestApp.ELEVATED_SUFFIX}` : launchDirectory;
     const deviceDirectory = path.join(root, "device");
     await mkdir(dataDirectory);
     await mkdir(deviceDirectory);
@@ -121,7 +126,7 @@ export class TestApp {
     for (const setting of settings)
       testInfo.annotations.push({ type: "launch setting", description: `${setting.arguments.join(" ")}: ${setting.reason}` });
     testInfo.annotations.push({ type: "launch setting", description: `app.setPath("downloads", ${TestApp.DOWNLOADS_FOLDER}): ${LaunchSettings.DOWNLOADS_FOLDER_REASON}` });
-    return new TestApp(await TestApp.startAsync(dataDirectory, deviceDirectory, settings, []), dataDirectory, deviceDirectory, settings, testInfo);
+    return new TestApp(await TestApp.startAsync(launchDirectory, deviceDirectory, settings, []), launchDirectory, dataDirectory, deviceDirectory, settings, testInfo);
   }
 
   private static async startAsync(dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], carried: readonly ViewRequest[]): Promise<AppRun> {
@@ -157,7 +162,7 @@ export class TestApp {
     const carried = await this.viewRequests.takeAsync();
     this.viewLog.push(...await this.viewPages.takeLogAsync());
     await this.quitAsync();
-    this.run = await TestApp.startAsync(this.dataDirectory, this.deviceDirectory, this.settings, carried);
+    this.run = await TestApp.startAsync(this.launchDirectory, this.deviceDirectory, this.settings, carried);
     this.listen(this.run);
     await this.waitForStartAsync();
   }
