@@ -128,7 +128,7 @@ describe("PaneHearing", () => {
     expect(changes).toStrictEqual([REFUSED, loading, REFUSED, loaded, FAILED_REFUSED]);
   });
 
-  it("keeps the page's icon from none and tells the icon listeners of each change once, until they stop listening", () => {
+  it("passes on every document's icon report, including an initial null and equal images, until listeners stop", () => {
     const icon: string = "data:image/png;base64,iVBORw0KGgo=";
     const images: (string | null)[] = [];
     const stop: () => void = hearing.onFavicon(t => images.push(t));
@@ -139,7 +139,7 @@ describe("PaneHearing", () => {
     stop();
     hearing.showFavicon(icon);
 
-    expect([first, images, hearing.favicon]).toStrictEqual([null, [null, icon, null], icon]);
+    expect([first, images, hearing.favicon]).toStrictEqual([null, [null, icon, icon, null], icon]);
   });
 
   it("stops every listener at clear", () => {
