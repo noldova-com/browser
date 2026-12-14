@@ -30,16 +30,20 @@ export class FilterDownloads {
   // A list that can't be downloaded keeps its last good text, or is left out when it has none, so one host never holds the others back.
   public async readAsync(signal: AbortSignal): Promise<FilterDownloaded> {
     const [scriptlets, ...downloads] = await Promise.all([this.scriptlets.readAsync(signal), ...this.lists.map(t => FilterDownloads.downloadAsync(t, signal))]);
-    const failures: readonly unknown[] = downloads.filter(t => !Object.isString(t));
+    const failures: readonly string[] = downloads.filter(t => !Object.isString(t)).map(String);
     if (failures.length === downloads.length)
-      throw failures[0];
+      throw new AggregateError(failures, failures.join(" "));
     const texts: readonly (FilterText | null)[] = await Promise.all(this.lists.map((t, at) => this.settleAsync(t, downloads[at])));
-    return new FilterDownloaded(new FilterTexts(texts.filter(t => !Object.isNull(t)), scriptlets), failures.map(String));
+    const downloaded: ReadonlyMap<string, string> = new Map<string, string>(this.lists.flatMap((t, at) => Object.isString(downloads[at]) ? [[t.url, downloads[at]]] : []));
+    return new FilterDownloaded(new FilterTexts(texts.filter(t => !Object.isNull(t)), scriptlets), downloaded, failures);
+  }
+
+  // Called once an engine was built from the texts, so one that can't be built from never takes a good one's place.
+  public async keepAsync({ downloaded }: FilterDownloaded): Promise<void> {
+    await Promise.all([...downloaded].map(([url, text]) => this.kept.writeAsync(url, text)));
   }
 
   private async settleAsync(source: FilterSource, downloaded: unknown): Promise<FilterText | null> {
-    if (Object.isString(downloaded))
-      await this.kept.writeAsync(source.url, downloaded);
     const text: string | null = Object.isString(downloaded) ? downloaded : await this.kept.readAsync(source.url);
     return Object.isNull(text) ? null : new FilterText(text, source.isTrusted);
   }

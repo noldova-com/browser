@@ -88,7 +88,7 @@ export class FilterServer implements AsyncDisposable {
 
   private address(path: string): string {
     const address: AddressInfo | string | null = this.server.address();
-    if (address === null || typeof address === "string")
+    if (Object.isNull(address) || Object.isString(address))
       throw new TypeError("The server isn't listening.");
     return `http://127.0.0.1:${address.port}${path}`;
   }

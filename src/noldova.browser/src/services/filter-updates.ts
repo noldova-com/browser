@@ -87,8 +87,11 @@ export class FilterUpdates implements Disposable {
   private async runAsync(): Promise<void> {
     const { signal } = this.closing;
     try {
-      const { texts, failures }: FilterDownloaded = await this.downloads.readAsync(signal);
-      this.stored = await this.store.writeAsync(await FilterCompilation.runAsync(texts, signal), Date.now(), failures.length === 0);
+      const downloaded: FilterDownloaded = await this.downloads.readAsync(signal);
+      const { texts, failures }: FilterDownloaded = downloaded;
+      const bytes: Uint8Array = await FilterCompilation.runAsync(texts, signal);
+      await this.downloads.keepAsync(downloaded);
+      this.stored = await this.store.writeAsync(bytes, Date.now(), failures.length === 0);
       this.hasFailed = !this.stored.isWhole;
       if (this.hasFailed)
         this.log.write(Resources.formatFiltersPartlyUpdated(failures.join(" ")));

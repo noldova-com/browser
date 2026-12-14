@@ -365,6 +365,7 @@ The module blocks ads and trackers on every page, the person's and the teammates
   A worker thread builds the engine from them and collects the classes and ids its hiding rules go by, and their bytes go into a file of their own in the module's work folder, `filters`, put in place by a rename, before the engine in use is replaced.
   The file's name holds its time and a key made of the scriptlets' hash, their index and `filterPolicyVersion`, and `-partial` when a list was missed, so the next start tries again within the hour too; a file with another key is never read, so after a version that changes one of them pages load unblocked until the first update is done.
   An update that no list comes with, or that fails at another step, leaves the engine before it in use.
+  A downloaded text is kept only once an engine was built from it, and an update whose missing list has a kept text that can't be read fails, so a list in use is never dropped by accident.
   Either way the log names each list's address and the reason, and the Filter lists page says it.
   No page waits for the lists: until the first download is done, pages load unblocked, and the shield says so.
 - **Judging:** the runtime part registers one filter with Noldova Desktop's `webViews.registerFilter`, as `webViews.json`'s `filter` declares, and answers each request of the module's views from memory, with no wait.

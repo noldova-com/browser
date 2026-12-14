@@ -22,7 +22,7 @@ export class SelectorReader {
 
   public static takes(selector: string): boolean {
     const reader: SelectorReader = new SelectorReader(selector);
-    return reader.readList(0, false) && reader.at === selector.length;
+    return !Resources.selectorLookalikePattern.test(selector) && reader.readList(0, false) && reader.at === selector.length;
   }
 
   private readList(depth: number, isRelative: boolean): boolean {
@@ -53,7 +53,7 @@ export class SelectorReader {
   private readElement(depth: number): boolean {
     const start: number = this.at;
     if (!this.takeText("*"))
-      this.take(Resources.selectorWordPattern);
+      this.take(Resources.selectorElementPattern);
     while ([".", "#", "[", ":"].includes(this.mark) && !this.selector.startsWith("::", this.at))
       if (!this.readTrait(depth))
         return false;

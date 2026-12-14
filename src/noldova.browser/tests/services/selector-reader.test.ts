@@ -15,7 +15,7 @@ const ADDRESS: string = "{}body{background: url(//spy.example/a)}c{";
 describe("SelectorReader", () => {
   it.each([
     ".ad", "#ad", "div", "*", "ins.adsbygoogle", "div#a.b.c", ".-a", ".--a", "._1", ".广告", ".💰", " .a ", ".a , .b", ".a .b>.c + .d~.e", ".a > .b",
-    "[href]", "[ data-a ]", "a[href=\"b\"]", "a[href='b']", "a[href=b]", "a[href^=\"//ads.example/\"]", "a[href *= 'url(' i]", "[a~=b][a|=b][a$=b s]", "[style=\"a{b}/*@\"]", "[a=\"\\\"(\"]", "[a='[\\'']", "[a=\"\"]", ".a-->.b", ".-- > .b",
+    "[href]", "[ data-a ]", "a[href=\"b\"]", "a[href='b']", "a[href=b]", "a[href^=\"//ads.example/\"]", "a[href *= 'url(' i]", "[a~=b][a|=b][a$=b I]", "[style=\"a{b}/*@\"]", "[a=\"\\\"(\"]", "[a='[\\'']", "[a=\"\"]", ".a-->.b", ".-- > .b",
     ".a\\(", ".a\\:b", ".\\31 0", ".\\31\\32", ".a\\,b", ".curl\\(", ".url", "url", "url .a", ".a\\\"b",
     ".a:hover", ".a:FIRST-child", ".a:not(.b)", ".a:not(.b, [c])", ".a:not(:is(.b .c, :where(d)))", ".a:nth-child(2n + 1)", ".a:nth-last-of-type( odd )", ".a:nth-child(-n+3):not(.b)", "a:nth-of-type(3)",
     ".a:has(> .b)", ".a:has(+ .b, ~ .c, .d > e)", ".a:has(.b:not(.c)):has(.d)", ".a:not(:has(.b))", ".a::before", ".a:hover::AFTER , .b"
@@ -38,7 +38,9 @@ describe("SelectorReader", () => {
     ".a{}", ".a{", ".a}", `.a${ADDRESS}`, ".a;", "@import url(//spy.example/a); .b", "@font-face", ".a{display: none}",
     ".a:not(.b", ".a)", ".a(b)", ".a:not(.b))", ".a[b", ".a]", ".a[b)]", ".a(]", ".a:not([b)]",
     "", " ", ",", ".a,", ",.a", ".a,,.b", ".", "#", ".a..b", ".1a", ".-1", ".-", "#-", "> .a", ".a >", ".a > > .b", "a*", "**", ".a\tb", ".a\rbody", ".a\u0000", ".a%", "a|b", "$a", "!a", ".a!", "&", ".a &",
-    "[]", "[=a]", "[a=]", "[a=1]", "[a==b]", "[a=b c]", "[a=b i s]", "[a=\"b\" x]", "[a!=b]", "[a]b", "[a:b]",
+    "[]", "[=a]", "[a=]", "[a=1]", "[a==b]", "[a=b c]", "[a=b i s]", "[a=\"b\" s]", "[a=b S]", "[a=\"b\" x]", "[a!=b]", "[a]b", "[a:b]",
+    "--x", "--x:hover", "--x.a", ".a, --x:hover", ".a > --x", ".a:not(--x)", "\\--x:hover", "-\\-x:hover", "\\2d -x:hover", "-\\2d x:hover", "\\2d\\2d x:hover",
+    ".a:focu\u017f", ".a:lin\u212a", ".a:i\u017f(.b)", ".a:ha\u017f(.b)", ".a::after\u017f", ".a::\u017felection", ".a:la\u017ft-child",
     ":", ".a:", ".a: hover", ".a:hover(", ".a:hover()", ".a:hovers", ".a:hove\\72", ".a:unknown", ".a:unknown(b)", ".a:contains(b)", ".a:has-text(b)", ".a:style(b)", ".a:not", ".a:not()", ".a:not(> .b)", ".a:lang(en)",
     ".a:nth-child()", ".a:nth-child(a)", ".a:nth-child(2n+)", ".a:nth-child(2n of .b)", ".a:nth-child(url(b))", ".a:nth-child(1",
     ".a:has()", ".a:has(>)", ".a:has(.b:has(.c))", ".a:has(:not(:has(.c)))", ".a::unknown", ".a::before.b", ".a::before .b", ".a::before:hover", ".a::before(b)", ".a:not(::before)", "::", ".a::"

@@ -56,17 +56,22 @@ export class Resources {
   public static readonly trustedScriptletPrefix: string = "trusted-";
   // Counts the changes to which rules the compiler takes, so an engine built before one isn't read after it.
   public static readonly filterPolicyVersion: number = 3;
+  public static readonly missingFileCode: string = "ENOENT";
   public static readonly noStandIn: string = "none";
   // The engine's own bits of a network rule, which it doesn't export: every kind of request but a script, `important`, `redirect` and `redirect-rule`; and an exception's.
   public static readonly standInRuleBits: number = 0x6010_3df3;
   public static readonly exceptionRuleBit: number = 0x0800_0000;
   // The parts of a selector that are taken. Only a space parts them: any other blank, a comment and every other character is refused.
   public static readonly selectorWordPattern: RegExp = /(?!-?\d|-->|-(?:[^\w\\\x80-\u{10ffff}-]|$))(?:[\w-]|[\x80-\u{10ffff}]|\\(?:[\da-f]{1,6} ?|[^\x00-\x1f\x7f\da-f]))+/iuy;
+  // A name that starts with `--`, also by an escape, makes the page read a rule as a property of its own and drop it, so no element's does.
+  public static readonly selectorElementPattern: RegExp = new RegExp(`(?!-?[\\\\-])${Resources.selectorWordPattern.source}`, "iuy");
+  // The letters JavaScript reads as an `s` and a `k` when it ignores case, which a style sheet doesn't.
+  public static readonly selectorLookalikePattern: RegExp = /[\u017f\u212a]/u;
   public static readonly selectorTextPattern: RegExp = /"(?:[^"\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*"|'(?:[^'\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*'/uy;
   public static readonly selectorBlankPattern: RegExp = / +/uy;
   public static readonly selectorCombinatorPattern: RegExp = /[>+~]/uy;
   public static readonly selectorComparisonPattern: RegExp = /[~|^$*]?=/uy;
-  public static readonly selectorCaseFlagPattern: RegExp = /[is](?= *\])/iuy;
+  public static readonly selectorCaseFlagPattern: RegExp = /i(?= *\])/iuy;
   public static readonly selectorStatePattern: RegExp = new RegExp(`:(?:${[
     "active", "any-link", "checked", "default", "defined", "disabled", "empty", "enabled", "first-child", "first-of-type", "focus", "focus-visible", "focus-within", "fullscreen", "hover",
     "in-range", "indeterminate", "invalid", "last-child", "last-of-type", "link", "modal", "only-child", "only-of-type", "optional", "out-of-range", "placeholder-shown", "popover-open",

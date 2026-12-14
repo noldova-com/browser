@@ -20,8 +20,16 @@ export class KeptFilterTexts {
     this.readFolderAsync = readFolderAsync;
   }
 
+  // Only a text that was never kept is missing. One that can't be read now is an error, so no update goes on without its list.
   public async readAsync(url: string): Promise<string | null> {
-    return readFile(await this.locateAsync(url), "utf8").catch(() => null);
+    try {
+      return await readFile(await this.locateAsync(url), "utf8");
+    }
+    catch (error: unknown) {
+      if (error instanceof Error && "code" in error && error.code === Resources.missingFileCode)
+        return null;
+      throw error;
+    }
   }
 
   public async writeAsync(url: string, text: string): Promise<void> {

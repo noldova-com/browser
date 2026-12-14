@@ -12,11 +12,12 @@ import path from "node:path";
 import { FilterLists } from "@noldova/browser.protocol";
 import { WebViewResourceType } from "@noldova/desktop.protocol";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { FilterText } from "../../src/models/filter-text.ts";
 import { FilterTexts } from "../../src/models/filter-texts.ts";
 import { Resources } from "../../src/resources.ts";
+import { FilterCompilation } from "../../src/services/filter-compilation.ts";
 import { FilterCompiler } from "../../src/services/filter-compiler.ts";
 import { FilterStore } from "../../src/services/filter-store.ts";
 import { FilterUpdates } from "../../src/services/filter-updates.ts";
@@ -181,6 +182,21 @@ describe("FilterUpdates", () => {
     await running;
 
     expect([bench.updates.engine, writtenTo(bench.log), bench.states.length]).toEqual([null, [], 1]);
+  });
+
+  it("keeps the engine in use and the good texts when no engine can be built from what was downloaded", async () => {
+    await using bench: Bench = await Bench.createAsync();
+    await bench.updates.updateAsync();
+    bench.server.list = "! Title: Test\n||broken.example^\n";
+    const building: MockInstance = vi.spyOn(FilterCompilation, "runAsync").mockRejectedValueOnce(new RangeError("no engine"));
+
+    await bench.updates.updateAsync();
+    const failed: readonly unknown[] = [bench.blocks("ads.example"), bench.updates.state.hasFailed];
+    building.mockRestore();
+    bench.server.status = 503;
+    await bench.updates.updateAsync();
+
+    expect([failed, bench.blocks("ads.example"), bench.blocks("broken.example")]).toEqual([[true, true], true, false]);
   });
 
   it("updates the other lists when one can't be reached, says so, and tries again within the hour, also after a restart", async () => {

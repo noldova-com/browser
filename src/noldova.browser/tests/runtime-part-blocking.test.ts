@@ -48,7 +48,7 @@ describe("RuntimePart, the ad blocker", () => {
 
   it("filters its views' pages with the lists an update brings, and turns on and off with its settings, without a restart", async () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
-    const read = vi.spyOn(FilterDownloads.prototype, "readAsync").mockResolvedValue(new FilterDownloaded(new FilterTexts([new FilterText("||ads.example^")], FilterServer.scriptlets), []));
+    const read = vi.spyOn(FilterDownloads.prototype, "readAsync").mockResolvedValue(new FilterDownloaded(new FilterTexts([new FilterText("||ads.example^")], FilterServer.scriptlets), new Map<string, string>(), []));
     const context: BrowserContext = contextIn(folder);
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);

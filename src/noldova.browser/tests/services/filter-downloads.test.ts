@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mkdir, readdir, rm } from "node:fs/promises";
+import path from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { FilterDownloadException } from "../../src/exceptions/filter-download.exception.ts";
 import type { FilterDownloaded } from "../../src/models/filter-downloaded.ts";
 import { FilterSource } from "../../src/models/filter-source.ts";
 import { FilterText } from "../../src/models/filter-text.ts";
@@ -36,7 +38,7 @@ describe("FilterDownloads", () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
 
     server.status = 503;
-    await expect(server.downloads(folder.path).readAsync(signal)).rejects.toThrow(FilterDownloadException);
+    await expect(server.downloads(folder.path).readAsync(signal)).rejects.toThrow("/list.txt wasn't downloaded: the server answered 503");
     server.status = 200;
     server.list = "<!doctype html><p>Sign in to this network</p>";
     await expect(server.downloads(folder.path).readAsync(signal)).rejects.toThrow("it isn't a filter list");
@@ -69,7 +71,7 @@ describe("FilterDownloads", () => {
     server.lists.set("/other.txt", "! First\n");
     const good: string = server.list;
     const readAsync = (): Promise<FilterDownloaded> => server.twoDownloads(folder.path).readAsync(signal);
-    await readAsync();
+    await server.twoDownloads(folder.path).keepAsync(await readAsync());
 
     server.lists.set("/other.txt", "! Second\n");
     server.status = 503;
@@ -93,6 +95,36 @@ describe("FilterDownloads", () => {
     server.lists.clear();
 
     expect([texts.lists, failures.length]).toEqual([[new FilterText("! First\n")], 1]);
-    await expect(server.twoDownloads(folder.path).readAsync(signal)).rejects.toThrow("/list.txt wasn't downloaded: the server answered 503");
+    await expect(server.twoDownloads(folder.path).readAsync(signal)).rejects.toThrow(/\/list\.txt wasn't downloaded: the server answered 503.*\/other\.txt wasn't downloaded: /u);
+  });
+
+  it("keeps a text only when it is told to, so one no engine was built from never comes back", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+    server.lists.set("/other.txt", "! First\n");
+    const good: string = server.list;
+    const readAsync = (): Promise<FilterDownloaded> => server.twoDownloads(folder.path).readAsync(signal);
+    await server.twoDownloads(folder.path).keepAsync(await readAsync());
+
+    server.list = "! Title: Broken\n";
+    const broken: FilterDownloaded = await readAsync();
+    server.status = 503;
+
+    expect([broken.texts.lists[0]?.text, (await readAsync()).texts.lists[0]?.text]).toEqual(["! Title: Broken\n", good]);
+  });
+
+  it("fails when a list's host is down and its kept text can't be read, instead of going on without the list", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+    server.lists.set("/other.txt", "! First\n");
+    await server.twoDownloads(folder.path).keepAsync(await server.twoDownloads(folder.path).readAsync(signal));
+    const kept: string = path.join(folder.path, Resources.filterFolder);
+    for (const name of (await readdir(kept)).filter(t => t.startsWith("list-"))) {
+      await rm(path.join(kept, name));
+      await mkdir(path.join(kept, name));
+    }
+    server.status = 503;
+
+    await expect(server.twoDownloads(folder.path).readAsync(signal)).rejects.toThrow(/EISDIR|EPERM|EACCES/u);
   });
 });
