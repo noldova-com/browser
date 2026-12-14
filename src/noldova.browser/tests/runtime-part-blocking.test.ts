@@ -56,6 +56,7 @@ describe("RuntimePart, the ad blocker", () => {
     context.changeSetting("browser.blockAds", true);
     const updated: JsonValue = await requestAsync(context, BrowserMethods.updateFilterLists);
     await filter?.injectAsync?.(new WebViewDocument("view-1", "https://news.example/"));
+    context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", url: "https://news.example/" } });
     const on: readonly unknown[] = [filter?.judge(REQUEST), await requestAsync(context, BrowserMethods.readBlocking, { instance: INSTANCE })];
     context.changeSetting("browser.unblockedSites", "news.example");
     const site: WebViewVerdict | Promise<WebViewVerdict> | undefined = filter?.judge(REQUEST);
@@ -80,6 +81,7 @@ describe("RuntimePart, the ad blocker", () => {
     await part.activateAsync(context);
 
     await filterOf(context)?.injectAsync?.(new WebViewDocument("view-1", "https://news.example/"));
+    context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", url: "https://news.example/" } });
     await vi.waitFor(() => expect(context.events.get(BrowserEvents.pageBlocking)).toEqual([{ instance: INSTANCE, state: "Off", count: 0, hosts: [] }]));
     await part.deactivateAsync();
   });

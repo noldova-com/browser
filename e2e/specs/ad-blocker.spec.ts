@@ -90,3 +90,26 @@ test("blocks a page's ads and leaves the rest of it, and the shield turns blocki
   await expectStateAsync(app, site, BLOCKED, "The site turned on again still showed its ad.");
   expect(site.adRequests).toBe(3);
 });
+
+test("a link that downloads a file from another site leaves the page its count, its shield and its blocking, though that site is turned off", async ({ app, servers }) => {
+  const site = await NewsSite.startAsync(servers);
+  site.ads.serve("/late.js", "window.late = true;", { "content-type": "text/javascript" });
+  const files = await servers.startAsync("files.localhost", {});
+  files.serve("/report.bin", "report", { "content-type": "application/octet-stream", "content-disposition": "attachment; filename=report.bin" });
+  await app.allowLocalSitesAsync([site.news.origin, site.ads.origin, files.origin]);
+  await StoredFilters.writeAsync(app.dataDirectory, RULES);
+  await app.setSettingAsync("browser.unblockedSites", "files.localhost");
+  await app.setSettingAsync("browser.blockAds", true);
+  await app.openPageAsync(site.news.url("/"));
+  await expectStateAsync(app, site, BLOCKED, "The page's ad wasn't blocked before the download.");
+  await expect(app.window.getByRole("button", { name: "1 request blocked on this page", exact: true })).toBeVisible();
+
+  await app.viewPages.runAtAsync(site.news.url("/"), `location.href = ${JSON.stringify(files.url("/report.bin"))}; null`);
+  await expect.poll(() => files.pagePaths).toEqual(["/report.bin"]);
+  const late = "new Promise(resolve => { const ad = document.createElement('script'); ad.onload = () => resolve('loaded'); ad.onerror = () => resolve('blocked'); "
+    + `ad.src = ${JSON.stringify(site.ads.url("/late.js"))}; document.head.append(ad); })`;
+
+  expect(await app.viewPages.runAtAsync(site.news.url("/"), late)).toBe("blocked");
+  await expect(app.window.getByRole("button", { name: "2 requests blocked on this page", exact: true })).toBeVisible();
+  expect(site.adRequests).toBe(0);
+});

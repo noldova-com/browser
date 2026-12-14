@@ -8,11 +8,14 @@
 
 import { BlockingState, PageBlocking, SiteList } from "@noldova/browser.protocol";
 import { type WebViewDocument, type WebViewInjection, type WebViewRequest, WebViewVerdict } from "@noldova/desktop.protocol";
-import type { IModuleSettings, IRuntimeWebViews, IWebViewFilter } from "@noldova/desktop.runtime";
+import type { IModuleSettings, IRuntimeWebViews, IWebViewFilter, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
 import { BlockedPage } from "../models/blocked-page.ts";
 import { Resources } from "../resources.ts";
+import type { JsonValue } from "../types/json-value.ts";
 import type { AdBlockEngine } from "./ad-block-engine.ts";
+import { JsonShapes } from "./json-shapes.ts";
+import { NavigationEvents } from "./navigation-events.ts";
 
 export class AdBlocker implements IWebViewFilter, Disposable {
   private readonly webViews: IRuntimeWebViews;
@@ -20,6 +23,9 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   private readonly readEngine: () => AdBlockEngine | null;
   private readonly publish: (blocking: PageBlocking) => void;
   private readonly pages: Map<string, BlockedPage> = new Map<string, BlockedPage>();
+  // The page each view asked for last, which becomes its page only once the engine shows it: a download or an answer with no content never does.
+  private readonly loads: Map<string, BlockedPage> = new Map<string, BlockedPage>();
+  private readonly stops: Map<string, () => void> = new Map<string, () => void>();
   private readonly changed: Set<string> = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
   private isOn: boolean = false;
@@ -39,24 +45,18 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   }
 
   public judge(request: WebViewRequest): WebViewVerdict {
-    const page: BlockedPage | undefined = this.pages.get(request.viewId);
-    const pageUrl: string = request.pageOrigin === Resources.opaqueOrigin ? page?.url ?? "" : request.pageOrigin;
     const engine: AdBlockEngine | null = this.readEngine();
-    if (Object.isNull(engine) || this.stateOf(pageUrl) !== BlockingState.On)
+    if (Object.isNull(engine) || !this.readPageUrls(request).every(t => this.stateOf(t) === BlockingState.On && engine.blocks(request.url, request.resourceType, AdBlocker.sourceOf(request, t))))
       return WebViewVerdict.Allow;
-    const { frameOrigin } = request;
-    if (!engine.blocks(request.url, request.resourceType, Object.isNull(frameOrigin) || frameOrigin === Resources.opaqueOrigin ? pageUrl : frameOrigin))
-      return WebViewVerdict.Allow;
-    if (!Object.isUndefined(page)) {
+    for (const page of this.findPages(request))
       page.add(new URL(request.url).hostname);
-      this.tellSoon(request.viewId);
-    }
+    this.tellSoon(request.viewId);
     return WebViewVerdict.Block;
   }
 
   public injectAsync(document: WebViewDocument): Promise<WebViewInjection | null> {
-    this.pages.set(document.viewId, new BlockedPage(document.url));
-    this.tellSoon(document.viewId);
+    this.follow(document.viewId);
+    this.loads.set(document.viewId, new BlockedPage(document.url));
     return Promise.resolve(this.stateOf(document.url) === BlockingState.On ? this.readEngine()?.injectionFor(document.url, this.hasScriptlets) ?? null : null);
   }
 
@@ -78,6 +78,9 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   }
 
   public forget(viewId: string): void {
+    this.stops.get(viewId)?.();
+    this.stops.delete(viewId);
+    this.loads.delete(viewId);
     this.pages.delete(viewId);
     this.changed.delete(viewId);
   }
@@ -86,6 +89,55 @@ export class AdBlocker implements IWebViewFilter, Disposable {
     if (!Object.isNull(this.timer))
       clearTimeout(this.timer);
     this.timer = null;
+    for (const stop of this.stops.values())
+      stop();
+    this.stops.clear();
+  }
+
+  private follow(viewId: string): void {
+    if (!this.stops.has(viewId))
+      this.stops.set(viewId, this.webViews.relay.onProtocolEvent(viewId, t => this.notePage(viewId, t)));
+  }
+
+  private notePage(viewId: string, event: WebViewProtocolEvent): void {
+    const frame: JsonValue | undefined = event.params[Resources.frameField];
+    if (Object.isNull(NavigationEvents.mainCommitOf(event)) || !JsonShapes.isObject(frame))
+      return;
+    const url: JsonValue | undefined = frame[Resources.unreachableUrlField] ?? frame[Resources.urlField];
+    if (!Object.isString(url))
+      return;
+    const load: BlockedPage | undefined = this.loads.get(viewId);
+    this.loads.delete(viewId);
+    this.pages.set(viewId, !Object.isUndefined(load) && AdBlocker.withoutFragment(load.url) === url ? load : new BlockedPage(url));
+    this.tellSoon(viewId);
+  }
+
+  // The page a request belongs to: one the engine can't name yet is the shown page's or the loading one's, so it is blocked only where both would be.
+  private readPageUrls(request: WebViewRequest): readonly string[] {
+    if (request.pageOrigin !== Resources.opaqueOrigin)
+      return [request.pageOrigin];
+    const known: readonly BlockedPage[] = this.listPages(request.viewId);
+    return known.length === 0 ? [""] : known.map(t => t.url);
+  }
+
+  // The pages that count a blocked request: the loading page counts its site's requests too, since the first ones can come before the engine's word that it shows.
+  private findPages(request: WebViewRequest): readonly BlockedPage[] {
+    const known: readonly BlockedPage[] = this.listPages(request.viewId);
+    const own: readonly BlockedPage[] = known.filter(t => new URL(t.url).origin === request.pageOrigin);
+    return own.length === 0 ? known.slice(0, 1) : own;
+  }
+
+  // The page the view shows, then the one that loads, as far as it has them.
+  private listPages(viewId: string): readonly BlockedPage[] {
+    return [this.pages.get(viewId), this.loads.get(viewId)].filter(t => !Object.isUndefined(t));
+  }
+
+  private static sourceOf(request: WebViewRequest, pageUrl: string): string {
+    return Object.isNull(request.frameOrigin) || request.frameOrigin === Resources.opaqueOrigin ? pageUrl : request.frameOrigin;
+  }
+
+  private static withoutFragment(url: string): string {
+    return url.split("#", 1).join("");
   }
 
   private stateOf(url: string): BlockingState {

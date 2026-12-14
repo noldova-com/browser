@@ -7,6 +7,7 @@
  */
 
 import { BlockingState, type PageBlocking } from "@noldova/browser.protocol";
+import type { JsonObject } from "@noldova/context.json";
 import { WebViewDocument, type WebViewInjection, WebViewRequest, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -24,12 +25,12 @@ class Bench {
   public readonly context: BrowserContext;
   public readonly told: PageBlocking[] = [];
   public readonly blocker: AdBlocker;
+  public readonly views: ScriptedViews = new ScriptedViews(["view-1", "view-2"]);
   public engine: AdBlockEngine | null = AdBlockEngine.read(FilterCompiler.compile(new FilterTexts(["||ads.example^\n||own.example^$domain=frame.example\n##.ad-box\nnews.example##+js(mark, first)"], FilterServer.scriptlets)));
 
   public constructor() {
-    const views: ScriptedViews = new ScriptedViews(["view-1", "view-2"]);
-    views.instances.set("view-1", "one");
-    this.context = new BrowserContext(views);
+    this.views.instances.set("view-1", "one");
+    this.context = new BrowserContext(this.views);
     this.context.settingValues.set("browser.blockAds", true);
     this.blocker = new AdBlocker(this.context.webViews, this.context.settings, () => this.engine, t => this.told.push(t));
   }
@@ -38,8 +39,24 @@ class Bench {
     return this.blocker.judge(new WebViewRequest(view, url, WebViewResourceType.Script, pageOrigin, frameOrigin));
   }
 
-  public openAsync(url: string = `${PAGE}/story`, view: string = "view-1"): Promise<WebViewInjection | null> {
+  public async openAsync(url: string = `${PAGE}/story`, view: string = "view-1"): Promise<WebViewInjection | null> {
+    const injection: WebViewInjection | null = await this.loadAsync(url, view);
+    this.show({ url }, view);
+    return injection;
+  }
+
+  // Asks for a page the engine doesn't show yet, or never does, as for a download.
+  public loadAsync(url: string, view: string = "view-1"): Promise<WebViewInjection | null> {
     return this.blocker.injectAsync(new WebViewDocument(view, url));
+  }
+
+  public show(frame: JsonObject, view: string = "view-1"): void {
+    this.views.emitProtocolEvent(view, "Page.frameNavigated", { frame: { id: "F1", ...frame } });
+  }
+
+  public get shown(): readonly unknown[] {
+    const { state, count } = this.blocker.read("one");
+    return [state, count];
   }
 
   public change(name: string, value: string | boolean): void {
@@ -107,7 +124,62 @@ describe("AdBlocker", () => {
       .toEqual([[false, WebViewVerdict.Allow, BlockingState.Off], [true, WebViewVerdict.Allow, BlockingState.NoLists, null]]);
   });
 
-  it("judges a page the engine hasn't shown yet by the page that loads, and a frame by its own origin", async () => {
+  it("keeps a page's count, state and blocking when a load of a site turned off shows no page, and counts a new page's first requests once it shows", async () => {
+    const bench: Bench = new Bench();
+    bench.change("browser.unblockedSites", "files.example");
+    await bench.openAsync();
+    bench.judge("https://ads.example/a.js");
+    await bench.loadAsync("https://files.example/report.bin");
+    const kept: readonly unknown[] = [bench.shown, bench.judge("https://ads.example/b.js"), bench.shown];
+    await bench.loadAsync("https://blog.example/post");
+    const early: readonly unknown[] = [bench.judge("https://ads.example/c.js", "https://blog.example"), bench.shown];
+    bench.show({ url: "https://blog.example/post" });
+    const next: readonly unknown[] = bench.shown;
+    await bench.loadAsync("https://blog.example/post#part");
+    bench.judge("https://ads.example/d.js", "https://blog.example");
+    const reloading: readonly unknown[] = bench.shown;
+    bench.show({ url: "https://blog.example/post" });
+
+    expect([kept, early, next, reloading, bench.shown]).toEqual([
+      [[BlockingState.On, 1], WebViewVerdict.Block, [BlockingState.On, 2]], [WebViewVerdict.Block, [BlockingState.On, 2]], [BlockingState.On, 1], [BlockingState.On, 2], [BlockingState.On, 1]
+    ]);
+  });
+
+  it("follows the page the view really shows: one it never asked for, one that failed, and no frame, other event or page without an address", async () => {
+    const bench: Bench = new Bench();
+    bench.change("browser.unblockedSites", "files.example");
+    await bench.openAsync();
+    bench.show({ url: "https://files.example/", parentId: "F0" });
+    bench.show({});
+    bench.views.emitProtocolEvent("view-1", "Page.loadEventFired", {});
+    const same: readonly unknown[] = bench.shown;
+    bench.show({ url: "https://files.example/" });
+    const back: readonly unknown[] = bench.shown;
+    await bench.loadAsync(`${PAGE}/gone`);
+    bench.judge("https://ads.example/a.js", "null", null);
+    bench.judge("https://ads.example/a.js");
+    bench.show({ url: "chrome-error://chromewebdata/", unreachableUrl: `${PAGE}/gone` });
+
+    expect([same, back, bench.shown]).toEqual([[BlockingState.On, 0], [BlockingState.SiteOff, 0], [BlockingState.On, 1]]);
+  });
+
+  it("blocks a request of a page the engine can't name only where the page shown and the one that loads would both block it", async () => {
+    const bench: Bench = new Bench();
+    bench.change("browser.unblockedSites", "files.example");
+    const judge = (): WebViewVerdict => bench.judge("https://ads.example/a.js", "null", null);
+    await bench.loadAsync(`${PAGE}/story`);
+    const first: readonly unknown[] = [judge(), bench.shown];
+    bench.show({ url: `${PAGE}/story` });
+    const counted: readonly unknown[] = bench.shown;
+    await bench.loadAsync("https://files.example/");
+    const leaving: WebViewVerdict = judge();
+    bench.show({ url: "https://files.example/" });
+    await bench.loadAsync(`${PAGE}/story`);
+
+    expect([first, counted, leaving, judge()]).toEqual([[WebViewVerdict.Block, [BlockingState.On, 0]], [BlockingState.On, 1], WebViewVerdict.Allow, WebViewVerdict.Allow]);
+  });
+
+  it("judges a page the engine hasn't named yet by the page it knows, and a frame by its own origin", async () => {
     const bench: Bench = new Bench();
     bench.change("browser.unblockedSites", "news.example");
     await bench.openAsync();
@@ -134,6 +206,7 @@ describe("AdBlocker", () => {
     bench.blocker[Symbol.dispose]();
     vi.runAllTimers();
 
+    expect(bench.views.protocolListenerCount).toBe(0);
     expect([told, bench.told.length, bench.blocker.read("none").toJson()]).toEqual([[["one", "On"], ["one", "Off"]], 2, { instance: "none", state: "Off", count: 0, hosts: [] }]);
   });
 });

@@ -357,6 +357,8 @@ The module blocks ads and trackers on every page, the person's and the teammates
   No page waits for the lists: until the first download is done, pages load unblocked, and the shield says so.
 - **Judging:** the runtime part registers one filter with Noldova Desktop's `webViews.registerFilter`, as `webViews.json`'s `filter` declares, and answers each request of the module's views from memory, with no wait.
   It judges a request by the address, the kind of request, and the frame that asked, or the page for a frame with no origin of its own; a page's own address is never blocked.
+  Noldova Desktop asks for a page's styles and scriptlets before it knows whether the load shows a page, so the view's page changes only once the engine's `Page.frameNavigated` says that its main frame shows the new one; a link that downloads a file, an answer with no content or a load the person stops leaves the page its count, its shield and its blocking.
+  A request whose page the engine can't name yet is blocked only where both the page shown and the one that loads would block it.
 - **Hiding and scriptlets:** before a page's own scripts run, the filter gives the styles that hide the page's ad boxes and the scriptlets the lists name for its site.
   The styles hold every hiding rule that goes by a class or an id, since nothing of the module's reads the page to choose among them, so a rule with another selector that isn't for a site is in them too.
   Each scriptlet runs in a function of its own, and its arguments are text the engine encodes, so a list can name a scriptlet and never give code; Settings' Run scriptlets on pages, `browser.runScriptlets`, turns them off and leaves blocking and hiding on; a rule whose style would load an address is left out.
