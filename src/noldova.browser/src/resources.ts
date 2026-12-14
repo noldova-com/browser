@@ -6,18 +6,83 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readFileSync } from "node:fs";
+
+import type { RequestType } from "@ghostery/adblocker";
 import { TypedAddressRefusal } from "@noldova/browser.protocol";
+import { WebViewResourceType } from "@noldova/desktop.protocol";
 
 import { ConsoleLevel } from "./enums/console-level.ts";
 import { MouseButton } from "./enums/mouse-button.ts";
 import { BrowserLimits } from "./models/browser-limits.ts";
+import { FilterSource } from "./models/filter-source.ts";
 import { KeyDefinition } from "./models/key-definition.ts";
 import { ScreenshotEncoding } from "./models/screenshot-encoding.ts";
+import type { ScriptletIndex } from "./models/scriptlet-index.ts";
+import { ScriptletSource } from "./models/scriptlet-source.ts";
 import type { AllowedMethod } from "./types/allowed-method.ts";
 import type { CommandParams } from "./types/command-params.ts";
 import type { JsonObject } from "./types/json-value.ts";
 
 export class Resources {
+  public static readonly blockAdsSetting: string = "browser.blockAds";
+  public static readonly runScriptletsSetting: string = "browser.runScriptlets";
+  public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
+  public static readonly filterSources: readonly FilterSource[] = [
+    new FilterSource("EasyList", "https://easylist.to/easylist/easylist.txt", false),
+    new FilterSource("EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", false),
+    new FilterSource("uBlock filters", "https://ublockorigin.github.io/uAssets/filters/filters.min.txt", true),
+    new FilterSource("uBlock filters: Privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.min.txt", true),
+    new FilterSource("uBlock filters: Badware risks", "https://ublockorigin.github.io/uAssets/filters/badware.min.txt", true),
+    new FilterSource("uBlock filters: Unbreak", "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt", true),
+    new FilterSource("uBlock filters: Quick fixes", "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt", true)
+  ];
+  public static readonly scriptletSource: ScriptletSource = new ScriptletSource([
+    "https://addons.mozilla.org/firefox/downloads/file/5316374/ublock_origin-1.77.4.xpi",
+    "https://github.com/gorhill/uBlock/releases/download/1.77.4/uBlock0_1.77.4.firefox.signed.xpi"
+  ], "5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a", () => {
+    const index: ScriptletIndex = JSON.parse(readFileSync(new URL("../scriptlets.json", import.meta.url), "utf8"));
+    return index;
+  });
+  public static readonly scriptletHash: string = "sha256";
+  public static readonly filterListPattern: RegExp = /^\uFEFF?(?:\[Adblock|!)/u;
+  public static readonly trustedRulePattern: RegExp = /^.*##(?:\+js|script:inject)\(\s*(?:trusted-|replace-node-text|rpnt|prevent-clipboard-write).*$/gmu;
+  public static readonly loadingStylePattern: RegExp = /:style\(.*(?:url\(|image-set\(|@import)/iu;
+  public static readonly linePattern: RegExp = /\r?\n/u;
+  public static readonly selectorNamePattern: RegExp = /([.#])((?:[\w-]|[^\x00-\x7f]|\\.)+)/gu;
+  public static readonly classMark: string = ".";
+  public static readonly filterFolder: string = "filters";
+  public static readonly filterFilePrefix: string = "filters-";
+  public static readonly filterFilePattern: RegExp = /^filters-\d+\.bin$/u;
+  public static readonly partialFilterFile: string = "partial.bin";
+  public static readonly scriptletFile: string = "scriptlets.zip";
+  public static readonly partialScriptletFile: string = "partial.zip";
+  public static readonly scriptletDownloadMilliseconds: number = 300_000;
+  public static readonly filterDownloadMilliseconds: number = 60_000;
+  public static readonly filterUpdateMilliseconds: number = 86_400_000;
+  public static readonly filterRetryMilliseconds: number = 3_600_000;
+  public static readonly maximumFilterBytes: number = 16_777_216;
+  public static readonly maximumInjectionLength: number = 1_048_576;
+  public static readonly maximumBlockedHosts: number = 50;
+  public static readonly blockingEventMilliseconds: number = 250;
+  public static readonly notFilterList: string = "it isn't a filter list";
+  public static readonly filterListTooLarge: string = "it is larger than the limit";
+  public static readonly scriptletsDiffer: string = "it isn't the file this version takes";
+  public static readonly filtersNotCompiled: string = "The thread that reads the filter lists ended without an answer.";
+  public static readonly engineResourceTypes: Readonly<Record<WebViewResourceType, RequestType>> = {
+    [WebViewResourceType.SubFrame]: "subFrame",
+    [WebViewResourceType.Stylesheet]: "stylesheet",
+    [WebViewResourceType.Script]: "script",
+    [WebViewResourceType.Image]: "image",
+    [WebViewResourceType.Font]: "font",
+    [WebViewResourceType.Object]: "object",
+    [WebViewResourceType.Xhr]: "xhr",
+    [WebViewResourceType.Ping]: "ping",
+    [WebViewResourceType.CspReport]: "cspReport",
+    [WebViewResourceType.Media]: "media",
+    [WebViewResourceType.WebSocket]: "webSocket",
+    [WebViewResourceType.Other]: "other"
+  };
   public static readonly consoleLevelNames: Readonly<Record<ConsoleLevel, string>> = {
     [ConsoleLevel.Debug]: "debug",
     [ConsoleLevel.Info]: "info",
@@ -892,5 +957,34 @@ export class Resources {
 
   public static formatDigitCode(digit: string): string {
     return `Digit${digit}`;
+  }
+
+  public static formatHttpStatus(status: number): string {
+    return `the server answered ${status}`;
+  }
+
+  public static formatFilterDownloadFailed(url: string, reason: string): string {
+    return `${url} wasn't downloaded: ${reason}.`;
+  }
+
+  public static formatFiltersNotRead(error: string): string {
+    return `The ad blocker's stored filter lists weren't read: ${error}`;
+  }
+
+  public static formatFiltersNotUpdated(error: string): string {
+    return `The ad blocker's filter lists weren't updated, so the ones before stay: ${error}`;
+  }
+
+  public static formatFilterFile(updatedAt: number): string {
+    return `${Resources.filterFilePrefix}${updatedAt}.bin`;
+  }
+
+  public static formatFilterWorker(extension: string): string {
+    return `./filter-compiler.worker${extension}`;
+  }
+
+  // Each scriptlet declares its own names, so each runs in a function of its own, and one that fails leaves the others.
+  public static formatScriptlet(script: string): string {
+    return `(function () { try { ${script}\n} catch {} })();`;
   }
 }

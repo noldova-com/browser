@@ -1,0 +1,21 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<p class="intro">{{ resources.filterListsDescription }}</p>
+@if (lists(); as lists) {
+  <ul class="lists">
+    @for (title of lists.titles; track title) {
+      <li class="list">{{ title }}</li>
+    }
+  </ul>
+  <div class="update" [attr.data-setting]="resources.updateListsRow">
+    <span class="when">{{ when() }}</span>
+    <button type="button" nol-button [variant]="secondary" [disabled]="lists.isUpdating" (click)="update()">{{ lists.isUpdating ? resources.updatingLists : resources.updateLists }}</button>
+  </div>
+}
+<p class="failure" role="status">{{ failure() }}</p>

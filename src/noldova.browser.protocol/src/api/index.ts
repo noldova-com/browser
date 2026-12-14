@@ -7,21 +7,25 @@
  */
 
 export { AddressKind } from "../enums/address-kind.ts";
+export { BlockingState } from "../enums/blocking-state.ts";
 export { PageAction } from "../enums/page-action.ts";
 export { PageActivityState } from "../enums/page-activity-state.ts";
 export { TypedAddressAnswerKind } from "../enums/typed-address-answer-kind.ts";
 export { TypedAddressRefusal } from "../enums/typed-address-refusal.ts";
 export { AddressKinds } from "../models/address-kinds.ts";
 export { AddressLimits } from "../models/address-limits.ts";
+export { BlockedHost } from "../models/blocked-host.ts";
 export { BrowserEvents } from "../models/browser-events.ts";
 export { BrowserMethods } from "../models/browser-methods.ts";
 export { BrowserToolNames } from "../models/browser-tool-names.ts";
 export { BrowsingDataRequest } from "../models/browsing-data-request.ts";
+export { FilterLists } from "../models/filter-lists.ts";
 export { HeldPages } from "../models/held-pages.ts";
 export { LocalSites } from "../models/local-sites.ts";
 export { OpenPagesRequest } from "../models/open-pages-request.ts";
 export { PageActivity } from "../models/page-activity.ts";
 export { PageAgent } from "../models/page-agent.ts";
+export { PageBlocking } from "../models/page-blocking.ts";
 export { PageBox } from "../models/page-box.ts";
 export { ElementFactsScript } from "../models/element-facts-script.ts";
 export { PageChangeScript } from "../models/page-change-script.ts";
@@ -34,6 +38,7 @@ export { PageShare } from "../models/page-share.ts";
 export { PageShareRequest } from "../models/page-share-request.ts";
 export { PageShares } from "../models/page-shares.ts";
 export { PageStopRequest } from "../models/page-stop-request.ts";
+export { SiteList } from "../models/site-list.ts";
 export { TypedAddressAllowed } from "../models/typed-address-allowed.ts";
 export { TypedAddressLeft } from "../models/typed-address-left.ts";
 export { TypedAddressRefused } from "../models/typed-address-refused.ts";

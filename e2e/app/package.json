@@ -29,6 +29,9 @@
       "releaseRepository": "noldova-com/browser",
       "permissionsModule": "agent-double"
     },
+    "settingDefaults": {
+      "browser.blockAds": false
+    },
     "supportedTargets": [],
     "signedPlatforms": [
       "windows",
@@ -52,6 +55,7 @@
     "desktop-tools": "noldova-desktop-build desktop-tools"
   },
   "dependencies": {
+    "@ghostery/adblocker": "2.20.3",
     "@noldova/context.collections": "0.0.20",
     "@noldova/context.core": "0.0.20",
     "@noldova/context.exceptions": "0.0.20",

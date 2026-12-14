@@ -997,6 +997,12 @@ export declare const RefusedRequest: {
    * event names; value `"PopupSites"`.
    */
   readonly PopupSites: "PopupSites";
+
+  /**
+   * Whether ads are blocked on the page's site, when Settings didn't take the person's choice; the pane's own, which no `RequestRefused`
+   * event names; value `"UnblockedSites"`.
+   */
+  readonly UnblockedSites: "UnblockedSites";
 };
 
 /**

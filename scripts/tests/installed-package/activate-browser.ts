@@ -65,7 +65,8 @@ context.database.answer("transaction", <T>(action: () => T): T => {
 });
 const declared: JsonReader = JsonReader.parse(readFileSync(path.join(process.cwd(), Resources.modulesFolder, ...Resources.modulePackageName.split("/"), Resources.settingsFile), "utf8"));
 const defaults: ReadonlyMap<string, JsonValue> = new Map(declared.readObjectArray(Resources.settingsField).map(t => [t.readString(Resources.nameField), t.readValue(Resources.defaultField)]));
-context.settings.answer("read", name => defaults.get(name) ?? null);
+// Blocking stays off here, as turned on it would download its filter lists.
+context.settings.answer("read", name => name === Resources.blockAdsSetting ? false : defaults.get(name) ?? null);
 context.answer("publishService", () => undefined);
 context.answer("registerMethod", (name, handler) => void methods.set(name, handler));
 context.answer("declareEvent", () => new EventChannel(() => undefined, () => undefined));

@@ -6,10 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SiteList } from "@noldova/browser.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
-import { SiteList } from "../models/site-list.ts";
 import { SiteSetting } from "./site-setting.ts";
 
 export class PopupSites {

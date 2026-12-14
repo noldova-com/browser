@@ -23,6 +23,7 @@ import { ViewRequestRefusalEvent } from "../../../src/app/models/view-request-re
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { ViewZoomEvent } from "../../../src/app/models/view-zoom-event.ts";
 import { WebViewEventReader } from "../../../src/app/services/web-view-event-reader.ts";
+import { Resources } from "../../../src/resources.ts";
 import { WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
 
 describe("WebViewEventReader", () => {
@@ -59,7 +60,7 @@ describe("WebViewEventReader", () => {
     const requests: string[] = ["download", "newWindow", "permission", "fileChooser", "authentication", "certificate", "nestedView"];
 
     expect(requests.map(t => WebViewEventReader.read(event(WebViewEventKind.RequestRefused, { request: t, origin: "https://one.example" }))))
-      .toStrictEqual(Object.values(RefusedRequest).filter(t => t !== RefusedRequest.PopupSites).map(t => new ViewRequestRefusalEvent(t, "https://one.example")));
+      .toStrictEqual(Object.values(RefusedRequest).filter(t => !Resources.settingRequests.includes(t)).map(t => new ViewRequestRefusalEvent(t, "https://one.example")));
   });
 
   it("reads a new window the page asked for, with whether the person's input asked and the origin that asked, if any", () => {

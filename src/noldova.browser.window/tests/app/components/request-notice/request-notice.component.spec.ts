@@ -18,6 +18,7 @@ import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
 import { ViewRequestRefusalEvent } from "../../../../src/app/models/view-request-refusal-event.ts";
 import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { FakeWebView, FakeWebViews } from "../../../fixtures/fake-web-views.fixture.ts";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
 import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
@@ -68,7 +69,7 @@ describe("RequestNoticeComponent", () => {
 
   // The pane's own refusal comes from the window part, never from a view's event.
   async function refuseAsync(request: RefusedRequest): Promise<void> {
-    if (request === RefusedRequest.PopupSites)
+    if (Resources.settingRequests.includes(request))
       fixture.componentInstance.controller().refuseRequest(request);
     else
       view.emit(new ViewRequestRefusalEvent(request, "https://one.example"));
@@ -116,7 +117,7 @@ describe("RequestNoticeComponent", () => {
     for (const request of Object.values(RefusedRequest)) {
       await refuseAsync(request);
       const [glyph, message, buttons] = shown();
-      expect(buttons).toEqual(request === RefusedRequest.PopupSites ? [] : ["Open in external browser"]);
+      expect(buttons).toEqual(Resources.settingRequests.includes(request) ? [] : ["Open in external browser"]);
       notices.push([glyph, message]);
     }
 
@@ -128,7 +129,8 @@ describe("RequestNoticeComponent", () => {
       ["key_off", "Sign-in dialogs aren't available in Fixture App's browser yet."],
       ["gpp_bad", "This page's certificate wasn't accepted, so Fixture App's browser didn't open it."],
       ["web_asset_off", "Pages shown inside other pages aren't available in Fixture App's browser yet."],
-      ["block", "Settings didn't add this site to Allow pop-ups, so Fixture App's browser still blocks its pop-ups."]
+      ["block", "Settings didn't add this site to Allow pop-ups, so Fixture App's browser still blocks its pop-ups."],
+      ["shield", "Settings didn't save whether ads are blocked on this site, so nothing changed."]
     ]);
     await refuseAsync(RefusedRequest.Download);
     find("button").click();

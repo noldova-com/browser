@@ -27,4 +27,7 @@ export class BrowserMethods {
   public static readonly readTargetShares: string = "browser.readTargetShares";
   public static readonly sharePageWithTarget: string = "browser.sharePageWithTarget";
   public static readonly stopTargetShare: string = "browser.stopTargetShare";
+  public static readonly readBlocking: string = "browser.readBlocking";
+  public static readonly readFilterLists: string = "browser.readFilterLists";
+  public static readonly updateFilterLists: string = "browser.updateFilterLists";
 }

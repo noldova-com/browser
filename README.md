@@ -66,6 +66,7 @@ These end-to-end tests need the operating system's foreground focus, so they run
 |---|---|---|
 | `**/tests/**` | The root's `vitest.config.ts` | The tests themselves, not production code. |
 | `src/*.window/**` | The root's `vitest.config.ts` | The window part's specs measure it through Angular's unit-test builder, to the same 100%; the root's suite doesn't run them. |
+| `src/noldova.browser/src/services/filter-compiler.worker.ts` | The root's `vitest.config.ts` | The worker thread's entry, which runs in a thread of its own that the coverage doesn't see; `filter-compilation.test.ts` runs it, and all it calls is in `filter-compiler.ts`, which is measured. |
 | `src/**/*.d.ts` | `src/noldova.browser.window/angular.json` | The window part's hand-written declarations of its API, which hold no code to run. |
 | The compiler's development-mode class-metadata calls | `scripts/angular/class-metadata-coverage.ts`, which `src/noldova.browser.window/vitest.config.ts` adds | Code Angular's compiler adds, which runs only in development mode; the plugin marks the calls and reports how many it left out. |
 
@@ -145,6 +146,8 @@ A failed release runs again whole, as a new run, which builds and checks the arc
 
 Browser is licensed under the [MIT License](LICENSE).
 Its third-party packages keep their own licenses, which their packages carry.
+The ad blocker's engine, [`@ghostery/adblocker`](https://github.com/ghostery/adblocker) and the packages it is built from, is under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) and used unchanged; `src/noldova.browser/package.json` links its source.
+The filter lists, and the scriptlets of [uBlock Origin](https://github.com/gorhill/uBlock), under the GPL-3.0, are downloaded while the app runs, stay under their authors' own licenses, and ship with no package.
 
 Angular, Chromium, GitHub, Linux, macOS, npm, Playwright, Vitest, Windows and the other product names used here are names of their owners.
 

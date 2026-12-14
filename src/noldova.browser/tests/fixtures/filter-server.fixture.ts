@@ -1,0 +1,82 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { deflateRawSync } from "node:zlib";
+
+import { FilterSource } from "../../src/models/filter-source.ts";
+import type { ScriptletIndex } from "../../src/models/scriptlet-index.ts";
+import { ScriptletSource } from "../../src/models/scriptlet-source.ts";
+import { FilterDownloads } from "../../src/services/filter-downloads.ts";
+import { ScriptletArchive } from "../../src/services/scriptlet-archive.ts";
+
+// Serves one filter list and the scriptlets over HTTP, as their hosts do, with what each test puts there.
+export class FilterServer implements AsyncDisposable {
+  public static readonly scriptlets: string = JSON.stringify({
+    redirects: [],
+    scriptlets: [{ name: "mark.js", aliases: [], body: "function (name) { globalThis[name] = true; }", dependencies: [] }]
+  });
+  public static readonly archive: Buffer = FilterServer.pack();
+  public static readonly index: ScriptletIndex = {
+    files: [{ path: "js/resources/mark.js", offset: 4, length: FilterServer.archive.length - 4 }],
+    scriptlets: [{ name: "mark.js", aliases: ["m.js"], dependencies: [], world: "ISOLATED", requiresTrust: true, file: 0, start: 7, end: 51 }]
+  };
+  public readonly requests: string[] = [];
+  public list: string = "! Title: Test\n||ads.example^\n";
+  public archive: Buffer = FilterServer.archive;
+  public archiveStatus: number = 200;
+  public status: number = 200;
+  private readonly server: Server = createServer((request, response) => {
+    this.requests.push(String(request.url));
+    if (request.url === "/moved.txt")
+      response.writeHead(302, { location: "/list.txt" }).end();
+    else if (request.url === "/old.zip")
+      response.writeHead(302, { location: "/scriptlets.zip" }).end();
+    else if (request.url?.endsWith(".zip") === true)
+      response.writeHead(this.archiveStatus).end(this.archive);
+    else
+      response.writeHead(this.status).end(this.list);
+  });
+
+  public static async startAsync(): Promise<FilterServer> {
+    const started: FilterServer = new FilterServer();
+    started.server.listen(0, "127.0.0.1");
+    await once(started.server, "listening");
+    return started;
+  }
+
+  public downloads(folder: string, list: string = "/list.txt", isTrusted: boolean = true): FilterDownloads {
+    return new FilterDownloads([new FilterSource("Test", this.address(list), isTrusted)], this.scriptletArchive(folder, "/scriptlets.zip"));
+  }
+
+  public scriptletArchive(folder: string, ...paths: readonly string[]): ScriptletArchive {
+    const hash: string = createHash("sha256").update(FilterServer.archive).digest("hex");
+    return new ScriptletArchive(new ScriptletSource(paths.map(t => this.address(t)), hash, () => FilterServer.index), () => Promise.resolve(folder));
+  }
+
+  public async [Symbol.asyncDispose](): Promise<void> {
+    this.server.closeAllConnections();
+    this.server.close();
+    await once(this.server, "close");
+  }
+
+  // Stands for the archive: some bytes before the one compressed file, whose function starts after other text.
+  private static pack(): Buffer {
+    return Buffer.concat([Buffer.from("PK.."), deflateRawSync("export function (name) { globalThis[name] = true; }\nafter();")]);
+  }
+
+  private address(path: string): string {
+    const address: AddressInfo | string | null = this.server.address();
+    if (address === null || typeof address === "string")
+      throw new TypeError("The server isn't listening.");
+    return `http://127.0.0.1:${address.port}${path}`;
+  }
+}

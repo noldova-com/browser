@@ -8,7 +8,7 @@
 
 import { Component, ErrorHandler, type Signal, type WritableSignal, signal, viewChild } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { TypedAddressRefusal } from "@noldova/browser.protocol";
+import { BlockedHost, BlockingState, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { WebViewNavigation } from "@noldova/desktop.protocol";
 import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
@@ -30,7 +30,7 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
   imports: [PaneToolbarComponent],
   template: `<div class="frame" style="margin-top: 20rem" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [openLink]="openLink()" noticeId="notice-1" refusalId="refusal-1" [shownAddress]="shownAddress()" (addressEntered)="entered.push($event)"
     (entryLeft)="left = left + 1" (clearBrowsingData)="cleared = cleared + 1" (findRequested)="findings = findings + 1" (popupOpened)="opened.push($event)"
-    (popupsAllowed)="allowed.push($event)" /></div>
+    (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" /></div>
     <div class="probe" style="background: var(--nol-input); border: 1px solid var(--nol-input-border); color: var(--nol-text-strong); outline: 1px solid var(--nol-accent)"></div>
     <div class="muted" style="color: var(--nol-text-muted); border-radius: var(--nol-radius-small); height: var(--nol-field-height)"></div>
     <div class="error" style="border: 1px solid var(--nol-error)"></div><h2 id="refusal-1">This workspace doesn't allow refused.example</h2>`
@@ -40,6 +40,8 @@ class HostComponent {
   public readonly controller: WritableSignal<PaneController> = signal(new PaneController(null));
   public readonly openLink: WritableSignal<((url: string) => Promise<void>) | null> = signal(null);
   public readonly shownAddress: WritableSignal<string | null> = signal(null);
+  public readonly blocking: WritableSignal<PageBlocking | null> = signal(null);
+  public readonly turned: boolean[] = [];
   public readonly entered: string[] = [];
   public readonly opened: string[] = [];
   public readonly allowed: string[] = [];
@@ -1357,6 +1359,81 @@ describe("PaneToolbarComponent", () => {
     await showAsync(state("https://one.example/"));
 
     expect([hidden, element.querySelector(".nol-browser-toolbar-mark")]).toEqual([false, null]);
+  });
+
+  async function blockAsync(state: BlockingState, count: number = 0, hosts: readonly BlockedHost[] = []): Promise<void> {
+    fixture.componentInstance.blocking.set(new PageBlocking("page", state, count, hosts));
+    await fixture.whenStable();
+  }
+
+  function details(): HTMLElement | null {
+    return document.querySelector<HTMLElement>(".nol-browser-site-details");
+  }
+
+  async function openDetailsAsync(shield: HTMLElement): Promise<HTMLElement> {
+    shield.click();
+    return vi.waitFor(() => {
+      const opened: HTMLElement | null = details();
+      expect(opened).not.toBeNull();
+      return opened as HTMLElement;
+    });
+  }
+
+  it("shows the shield at the field's end with the count of blocked requests, and opens the site's details, whose switch asks to turn blocking off", async () => {
+    await loadAsync("https://www.news.example/story");
+    await blockAsync(BlockingState.On);
+    const none: string | null = find(".nol-browser-toolbar-blocking").getAttribute("aria-label");
+    await blockAsync(BlockingState.On, 1207, [new BlockedHost("ads.example", 1207)]);
+    const shield: HTMLButtonElement = button("1,207 requests blocked on this page");
+    const opened: HTMLElement = await openDetailsAsync(shield);
+
+    expect([none, shield.textContent?.trim(), shield.parentElement === find(".nol-browser-toolbar-address"), opened.getAttribute("aria-label"), opened.textContent?.includes("news.example")])
+      .toEqual(["No requests blocked on this page", "shield", true, "Site details", true]);
+    opened.querySelector<HTMLInputElement>("nol-switch input")?.click();
+    expect(fixture.componentInstance.turned).toEqual([false]);
+  });
+
+  it("closes the site's details from their Close button", async () => {
+    await loadAsync("https://news.example/");
+    await blockAsync(BlockingState.On);
+    const opened: HTMLElement = await openDetailsAsync(button("No requests blocked on this page"));
+
+    opened.querySelector<HTMLButtonElement>("button[aria-label='Close site details']")?.click();
+
+    await vi.waitFor(() => expect(details()).toBeNull());
+  });
+
+  it("crosses the shield on a site blocking is off on and while there are no lists yet", async () => {
+    await loadAsync("https://news.example/");
+    await blockAsync(BlockingState.NoLists);
+    const waiting: readonly unknown[] = [find(".nol-browser-toolbar-blocking").getAttribute("aria-label"), find(".nol-browser-toolbar-blocking").textContent?.trim()];
+    await blockAsync(BlockingState.SiteOff);
+
+    expect([waiting, button("Ads and trackers aren't blocked on this site").textContent?.trim()])
+      .toEqual([["Nothing is blocked until the filter lists are downloaded", "remove_moderator"], "remove_moderator"]);
+  });
+
+  it("shows no shield while Settings turns blocking off, before a page loads, or for a page without a site", async () => {
+    await blockAsync(BlockingState.On);
+    const shown: boolean[] = [element.querySelector(".nol-browser-toolbar-blocking") !== null];
+    await loadAsync("http://[::1]:4173/");
+    shown.push(element.querySelector(".nol-browser-toolbar-blocking") !== null);
+    await loadAsync("https://news.example/");
+    shown.push(element.querySelector(".nol-browser-toolbar-blocking") !== null);
+    await blockAsync(BlockingState.Off);
+    shown.push(element.querySelector(".nol-browser-toolbar-blocking") !== null);
+
+    expect(shown).toEqual([false, false, true, false]);
+  });
+
+  it("moves the shield beside More on the narrow row, where it opens the same details", async () => {
+    await loadAsync("https://news.example/");
+    await blockAsync(BlockingState.On, 1);
+    await sizeAsync(10);
+
+    const opened: HTMLElement = await openDetailsAsync(find(".nol-browser-toolbar-blocking-mark"));
+
+    expect([element.querySelector(".nol-browser-toolbar-blocking"), opened.textContent?.includes("1 request blocked on this page")]).toEqual([null, true]);
   });
 
   function popupItems(): HTMLButtonElement[] {

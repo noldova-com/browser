@@ -37,7 +37,8 @@ export default defineConfig({
       ],
       exclude: [
         "**/tests/**",
-        "src/*.window/**"
+        "src/*.window/**",
+        "src/noldova.browser/src/services/filter-compiler.worker.ts"
       ],
       reporter: [
         ["text", { skipEmpty: true }],

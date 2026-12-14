@@ -10,7 +10,6 @@ import { Component, ElementRef, type Signal, type WritableSignal, computed, effe
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
-import { RefusedRequest } from "../../enums/refused-request.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
 import { RequestNotice } from "../../models/request-notice.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
@@ -40,7 +39,7 @@ export class RequestNoticeComponent {
     return status.refusedRequest === null
       ? null
       : new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.appName()),
-        status.refusedRequest === RefusedRequest.PopupSites ? null : Resources.openExternal);
+        Resources.settingRequests.includes(status.refusedRequest) ? null : Resources.openExternal);
   });
 
   public readonly controller = input.required<PaneController>();

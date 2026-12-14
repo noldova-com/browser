@@ -1,0 +1,44 @@
+/*
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-popover-preferred-width: 25rem;
+
+  display: grid;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-3);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nol-space-3);
+}
+
+.site {
+  color: var(--nol-text-strong);
+}
+
+.blocking {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nol-space-1) var(--nol-space-3);
+}
+
+.detail {
+  grid-column: 1;
+}
+
+.note {
+  margin: 0;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+}

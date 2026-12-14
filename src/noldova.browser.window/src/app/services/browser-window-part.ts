@@ -8,10 +8,11 @@
 
 import type { PageShare, PageShareRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandContribution, ContentPadding, DocumentContribution, type IWindowPart, type IWindowPartContext } from "@noldova/desktop.window";
+import { CommandContribution, ContentPadding, DocumentContribution, type IWindowPart, type IWindowPartContext, SettingsPageContribution, SettingsRow } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
 import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
+import { FilterListUpdates } from "./filter-list-updates.ts";
 import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
 import { OpenPageArguments } from "./open-page-arguments.ts";
@@ -21,6 +22,7 @@ import { ShareTabArguments } from "./share-tab-arguments.ts";
 
 export class BrowserWindowPart implements IWindowPart {
   private pages: Pages | null = null;
+  private updates: FilterListUpdates | null = null;
 
   public readonly moduleId: string = Resources.moduleId;
 
@@ -77,6 +79,11 @@ export class BrowserWindowPart implements IWindowPart {
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.popupSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.localSitesSetting, t => LocalSiteCheck.check(t));
+    context.provideSettingCheck(Resources.unblockedSitesSetting, t => LinkPlaces.checkSites(t));
+    this.updates = new FilterListUpdates(context);
+    context.registerSettingsPage(new SettingsPageContribution(Resources.filterListsPage,
+      () => import("../components/filter-lists/filter-lists.component.ts").then(t => t.FilterListsComponent)));
+    context.setSettingsRows(Resources.filterListsPage, [new SettingsRow(Resources.updateListsRow, Resources.filterListsTitle, Resources.filterListsDescription)]);
     this.pages = pages;
     void pages.reportOpenAsync();
     return Promise.resolve();
@@ -123,6 +130,8 @@ export class BrowserWindowPart implements IWindowPart {
   public deactivateAsync(): Promise<void> {
     if (!Object.isNull(this.pages))
       this.pages.close();
+    this.updates?.close();
+    this.updates = null;
     this.pages = null;
     return Promise.resolve();
   }

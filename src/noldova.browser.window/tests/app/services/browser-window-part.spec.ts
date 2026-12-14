@@ -10,10 +10,11 @@ import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import { type CommandContribution, ContentPadding, type IInAppBrowser, LinkPlace } from "@noldova/desktop.window";
+import { type CommandContribution, ContentPadding, type IInAppBrowser, LinkPlace, type SettingsPageContribution } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { FilterListsComponent } from "../../../src/app/components/filter-lists/filter-lists.component.ts";
 import { PageComponent } from "../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { OpenPageArgumentsInvalidException } from "../../../src/app/exceptions/open-page-arguments-invalid.exception.ts";
@@ -59,6 +60,16 @@ describe("BrowserWindowPart", () => {
     expect(await present(context.documents[0], "page document").loadComponent()).toBe(PageComponent);
     expect(Pages.of(context)).toBeInstanceOf(Pages);
     expect(await part.reconnectAsync()).toBe(true);
+  });
+
+  it("registers Settings' Filter lists page", async () => {
+    const context: WindowContext = new WindowContext();
+    const register = vi.spyOn(context, "registerSettingsPage");
+
+    await new BrowserWindowPart().activateAsync(context);
+
+    const pages: readonly SettingsPageContribution[] = register.mock.calls.map(([page]) => page);
+    expect([pages.map(t => t.name), await pages[0]?.loadComponent()]).toEqual([["browser.filterLists"], FilterListsComponent]);
   });
 
   it("shows each page's calls as the runtime answers them when it starts again, and none of the run that ended", async () => {
@@ -127,16 +138,16 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const check: SettingCheck = checkOf(context, "browser.systemSites");
 
-    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites"]);
+    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites", "browser.unblockedSites"]);
     expect([check(""), check("code.example, *.example.org"), check("https://example.com, http://code.example/team")]).toEqual([null, null, null]);
     expect(check("code.example, code example")).toBe("\"code example\" isn't a host. Enter hosts separated by commas, such as example.com.");
     expect(check("https://, code.example, 1.2.3.256")).toBe("\"https://\", \"1.2.3.256\" aren't hosts. Enter hosts separated by commas, such as example.com.");
   });
 
-  it("checks browser.popupSites as it does browser.systemSites, refusing an entry that isn't a host by naming it", async () => {
+  it.each(["browser.popupSites", "browser.unblockedSites"])("checks %s as it does browser.systemSites, refusing an entry that isn't a host by naming it", async setting => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
-    const check: SettingCheck = checkOf(context, "browser.popupSites");
+    const check: SettingCheck = checkOf(context, setting);
 
     expect([check(""), check("docs.example.com, https://code.example/team"), check("code.example, code example")])
       .toEqual([null, null, "\"code example\" isn't a host. Enter hosts separated by commas, such as example.com."]);

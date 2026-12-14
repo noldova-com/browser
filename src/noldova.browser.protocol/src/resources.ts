@@ -31,18 +31,31 @@ export class Resources {
   public static readonly webSchemes: readonly string[] = ["http:", "https:"];
   public static readonly wildcardPattern: RegExp = /[*%]/u;
   public static readonly emptyLabelPattern: RegExp = /^\.|\.\./u;
+  public static readonly siteJoiner: string = ", ";
+  public static readonly leadingWildcardPattern: RegExp = /^([^:/?#]+:\/\/)?\*\./u;
+  public static readonly wildcardReplacement: string = "$1";
+  public static readonly trailingDotPattern: RegExp = /\.$/u;
+  public static readonly schemeSeparator: string = "://";
+  public static readonly hostTextPattern: RegExp = /^[^\s/\\:@?#[\]%*]+$/u;
+  public static readonly emptyLabel: string = "..";
+  public static readonly defaultScheme: string = "https://";
   public static readonly actionField: string = "action";
   public static readonly activityField: string = "activity";
   public static readonly agentNameField: string = "agentName";
   public static readonly agentsField: string = "agents";
   public static readonly boxField: string = "box";
+  public static readonly countField: string = "count";
+  public static readonly hasFailedField: string = "hasFailed";
   public static readonly heightField: string = "height";
+  public static readonly hostField: string = "host";
+  public static readonly hostsField: string = "hosts";
   public static readonly instanceField: string = "instance";
   public static readonly instancesField: string = "instances";
   public static readonly isClaimedField: string = "isClaimed";
   public static readonly isHandedOverField: string = "isHandedOver";
   public static readonly isHereField: string = "isHere";
   public static readonly isTakingOverField: string = "isTakingOver";
+  public static readonly isUpdatingField: string = "isUpdating";
   public static readonly kindField: string = "kind";
   public static readonly originField: string = "origin";
   public static readonly pointField: string = "point";
@@ -55,6 +68,8 @@ export class Resources {
   public static readonly sharesField: string = "shares";
   public static readonly sitesField: string = "sites";
   public static readonly stateField: string = "state";
+  public static readonly titlesField: string = "titles";
+  public static readonly updatedAtField: string = "updatedAt";
   public static readonly urlField: string = "url";
   public static readonly widthField: string = "width";
   public static readonly xField: string = "x";
@@ -68,6 +83,18 @@ export class Resources {
 
   public static formatFieldPath(parent: string, name: string): string {
     return `${parent}${Resources.fieldPathSeparator}${name}`;
+  }
+
+  public static formatDefaultSchemeAddress(entry: string): string {
+    return `${Resources.defaultScheme}${entry}`;
+  }
+
+  public static formatHostAddress(host: string): string {
+    return `${Resources.defaultScheme}${host}/`;
+  }
+
+  public static formatSubdomainSuffix(host: string): string {
+    return `${Resources.ipv4PartSeparator}${host}`;
   }
 
   public static formatHexPiece(piece: string): string {

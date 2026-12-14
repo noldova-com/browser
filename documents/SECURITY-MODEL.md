@@ -32,7 +32,7 @@ The base's web views, as its `WEB-VIEWS.md` sets them, guarantee:
 - Each view's WebRTC IP handling policy is `disable_non_proxied_udp`, so a page can neither learn local addresses nor send direct UDP.
 - The teammate's mark the window draws lies in the view's layer, an element of the window's page that the page in the view can't read or reach and that takes no pointer.
 
-Besides the partition, the module writes only its database: each workspace's allowed origins, and each open page's workspace, last address and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document.
+Besides the partition, the module writes only its database: each workspace's allowed origins, and each open page's workspace, last address and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document; and the ad blocker's filter lists, in its work folder.
 Page content, page text, console messages and screenshots never go to a file.
 
 ## Denied by default
@@ -193,6 +193,21 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 
 - Clear browsing data… asks the person in a dialog first, and only Clear has the runtime part clear the workspace's partition through the base, which removes its cookies, storage and cache and ends every pending request.
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
+
+### Ad blocking
+
+- The ad blocker only takes away: a request it lets through still meets every check above, and no list can allow an origin, an address or a request that these refuse.
+- The filter lists and the scriptlets' archive are data from other hosts: they come over HTTPS from fixed addresses, with no cookie, and the requests name neither the person nor the app; no redirect to a list is followed, and one to the archive is, since only its hash decides whether it is taken.
+- A list chooses which requests are blocked, which elements are hidden, and which scriptlets run on which sites, with which arguments.
+  It never gives code: the scriptlets are one fixed version, the archive of one uBlock Origin release, refused when its SHA-256 differs from the one in this repository, so they change only with a release of Browser.
+  The hash is checked at the download and again each time the kept archive is read, and the engine's file built from it stays in the module's work folder, which only the person's own account writes.
+  The scriptlets uBlock Origin marks as needing trust, which can write what a rule says into a page, run only for rules in its own lists, so EasyList and EasyPrivacy can't name them.
+  The person can turn them off apart from the lists, with `browser.runScriptlets`.
+  The arguments reach a scriptlet as encoded text, and a rule whose style would load an address is left out.
+- A scriptlet runs in the page's own world, as the page's scripts do, sandboxed with them, so it can reach nothing of the app's or of the module's.
+- Whoever controls a list's host can leave ads in, break a page, restyle it, and choose among the fixed scriptlets, some of which change what a site's scripts read or what the site stores in the browser; that is the trust every ad blocker places in its lists, so the module takes only the widely used ones named in [ARCHITECTURE.md](ARCHITECTURE.md#ad-blocking), and a person turns it off in Settings.
+- Only the person changes `browser.blockAds`, `browser.runScriptlets` and `browser.unblockedSites`, in Settings or from Site details; no tool, page or agent output writes them.
+- The blocked hosts and counts stay in memory, reach only the app's own windows, and never go to a log or a tool result.
 
 ### Blocked origins
 
@@ -527,6 +542,7 @@ A change to any of these is risky in review:
 - what a tool result returns to the agent, such as new page data, cookies, storage, headers or field values;
 - file paths, downloads or uploads;
 - what logs keep;
+- the filter lists' addresses, the scriptlets' addresses, SHA-256 or index, the engine's version, or what a list's rule may put in a page;
 - a new tool;
 - a dependency on a DevTools-protocol or browser-automation library, since the module's own code drives the view through the base.
 

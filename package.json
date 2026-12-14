@@ -17,6 +17,9 @@
     "test:e2e:prepare": "node e2e/prepare-app.ts",
     "test:timing": "node scripts/timing/timing-check.ts"
   },
+  "dependencies": {
+    "@ghostery/adblocker": "2.20.3"
+  },
   "devDependencies": {
     "@angular/build": "22.2.6",
     "@angular/cdk": "22.3.3",

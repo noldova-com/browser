@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AddressKind, AddressKinds, PageAction, type PageActivity, PageActivityState, TypedAddressRefusal } from "@noldova/browser.protocol";
+import { AddressKind, AddressKinds, type BlockedHost, BlockingState, PageAction, type PageActivity, PageActivityState, type PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
 
 import { AddressRefusal } from "./app/enums/address-refusal.ts";
@@ -46,6 +46,29 @@ export class Resources {
   public static readonly systemSitesSetting: string = "browser.systemSites";
   public static readonly localSitesSetting: string = "browser.localSites";
   public static readonly popupSitesSetting: string = "browser.popupSites";
+  public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
+  public static readonly filterListsPage: string = "browser.filterLists";
+  public static readonly wwwPrefix: string = "www.";
+  public static readonly updateListsRow: string = "browser.filterLists.update";
+  public static readonly filterListsTitle: string = "Filter lists";
+  public static readonly filterListsDescription: string = "Block ads and trackers works from these lists and updates them once a day.";
+  public static readonly updateLists: string = "Update now";
+  public static readonly updatingLists: string = "Updating…";
+  public static readonly listsNeverUpdated: string = "Not downloaded yet";
+  public static readonly listsNotUpdated: string = "The last update failed, so the lists before it stay in use. Check the connection and update again.";
+  public static readonly listsNotDownloaded: string = "The lists couldn't be downloaded, so nothing is blocked yet. Check the connection and update again.";
+  public static readonly blockingGlyph: IconName = "shield";
+  public static readonly blockingOffGlyph: IconName = "remove_moderator";
+  public static readonly nothingBlocked: string = "No requests blocked on this page";
+  public static readonly mostNamedHosts: number = 3;
+  public static readonly siteNotBlocked: string = "Ads and trackers aren't blocked on this site";
+  public static readonly siteDetails: string = "Site details";
+  public static readonly closeSiteDetails: string = "Close site details";
+  public static readonly blockAds: string = "Block ads and trackers";
+  public static readonly httpsAddress: string = "HTTPS address";
+  public static readonly httpAddress: string = "HTTP address";
+  public static readonly noFilterLists: string = "Nothing is blocked until the filter lists are downloaded";
+  public static readonly blockingReloads: string = "Changing this setting reloads the page.";
   public static readonly linkProfile: string = "links";
   public static readonly openPageArguments: string = "browser.openPage needs { profileKey?, url?, instance? }: a profile key of lowercase letters, digits and hyphens other than links, or none for the person's own browsing, the address as text, and the instance as a lowercase UUID, with a profile key.";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/u;
@@ -59,6 +82,8 @@ export class Resources {
   public static readonly appNameAnswer: string = "The runtime part's app name isn't one.";
   public static readonly pageActivitiesAnswer: string = "The runtime part's answer to the pages' activities isn't one.";
   public static readonly pageShares: string = "The runtime part's shared tabs aren't in the expected form.";
+  public static readonly pageBlocking: string = "The runtime part's account of what the ad blocker did on a page isn't in the expected form.";
+  public static readonly filterLists: string = "The runtime part's state of the filter lists isn't in the expected form.";
   public static readonly pageActivityEvent: string = "The runtime part's activity event isn't one.";
   public static readonly answerRootPath: string = "$";
   public static readonly paneUnavailable: string = "The pane has no embedded view, or the host closed it.";
@@ -144,7 +169,7 @@ export class Resources {
   public static readonly nextMatch: string = "Next match";
   public static readonly nextMatchGlyph: IconName = "keyboard_arrow_down";
   public static readonly closeFind: string = "Close find";
-  public static readonly closeFindGlyph: IconName = "close";
+  public static readonly closeGlyph: IconName = "close";
   public static readonly noMatches: string = "No matches";
   public static readonly findTimedOut: string = "The search took too long";
   public static readonly findEnded: string = "The search stopped";
@@ -198,8 +223,10 @@ export class Resources {
     [RefusedRequest.Authentication]: "key_off",
     [RefusedRequest.Certificate]: "gpp_bad",
     [RefusedRequest.NestedView]: "web_asset_off",
-    [RefusedRequest.PopupSites]: "block"
+    [RefusedRequest.PopupSites]: "block",
+    [RefusedRequest.UnblockedSites]: "shield"
   };
+  public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites];
   public static readonly refusedAddressGlyph: IconName = "error";
   public static readonly popupBlocked: string = "Pop-up blocked";
   public static readonly popupBlockedGlyph: IconName = "open_in_new_off";
@@ -239,15 +266,6 @@ export class Resources {
   public static readonly localName: string = "localhost";
   public static readonly hostLabelSeparator: string = ".";
   public static readonly ipv6Opening: string = "[";
-  public static readonly siteSeparator: string = ",";
-  public static readonly siteJoiner: string = ", ";
-  public static readonly siteSchemes: readonly string[] = [Resources.insecureScheme, Resources.secureScheme];
-  public static readonly wildcardPattern: RegExp = /^([^:/?#]+:\/\/)?\*\./u;
-  public static readonly wildcardReplacement: string = "$1";
-  public static readonly trailingDotPattern: RegExp = /\.$/u;
-  public static readonly schemeSeparator: string = "://";
-  public static readonly hostTextPattern: RegExp = /^[^\s/\\:@?#[\]%*]+$/u;
-  public static readonly emptyLabel: string = "..";
   private static readonly loadFailures: ReadonlyMap<string, string> = new Map<string, string>([
     ["ERR_NAME_NOT_RESOLVED", "The server couldn't be found (DNS)."],
     ["ERR_CONNECTION_REFUSED", "The server refused the connection."],
@@ -273,7 +291,8 @@ export class Resources {
     [RefusedRequest.Authentication]: t => `Sign-in dialogs aren't available in ${t} yet.`,
     [RefusedRequest.Certificate]: t => `This page's certificate wasn't accepted, so ${t} didn't open it.`,
     [RefusedRequest.NestedView]: t => `Pages shown inside other pages aren't available in ${t} yet.`,
-    [RefusedRequest.PopupSites]: t => `Settings didn't add this site to Allow pop-ups, so ${t} still blocks its pop-ups.`
+    [RefusedRequest.PopupSites]: t => `Settings didn't add this site to Allow pop-ups, so ${t} still blocks its pop-ups.`,
+    [RefusedRequest.UnblockedSites]: () => "Settings didn't save whether ads are blocked on this site, so nothing changed."
   };
 
   // The pane names the module as the app's browser wherever it speaks of it, or as this browser while the app's name is unknown.
@@ -536,6 +555,36 @@ export class Resources {
     return `The sites that always open in the system's browser ignore the entries that aren't hosts, at ${places.join(", ")} in the list.`;
   }
 
+  public static formatBlockingNotRead(error: unknown): string {
+    return `What the ad blocker did on a page wasn't read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatBlockingNotTurned(error: unknown): string {
+    return `Whether ads are blocked on a site wasn't saved: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatFilterListsNotRead(error: unknown): string {
+    return `The filter lists' state wasn't read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatBlockedHosts(hosts: readonly BlockedHost[]): string {
+    const named: string = hosts.slice(0, Resources.mostNamedHosts).map(t => `${t.host} (${t.count.toLocaleString("en-US")})`).join(", ");
+    return hosts.length > Resources.mostNamedHosts ? `${named} and more` : named;
+  }
+
+  public static formatBlocking(blocking: PageBlocking | null): string {
+    if (blocking?.state === BlockingState.SiteOff)
+      return Resources.siteNotBlocked;
+    if (blocking?.state === BlockingState.NoLists)
+      return Resources.noFilterLists;
+    const count: number = blocking?.count ?? 0;
+    return count === 0 ? Resources.nothingBlocked : `${count.toLocaleString("en-US")} ${count === 1 ? "request" : "requests"} blocked on this page`;
+  }
+
+  public static formatListsUpdated(updatedAt: number): string {
+    return `Updated ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(updatedAt)}`;
+  }
+
   public static formatIgnoredPopupSites(places: readonly number[]): string {
     return `The sites allowed to open pop-ups ignore the entries that aren't hosts, at ${places.join(", ")} in the list.`;
   }
@@ -550,16 +599,8 @@ export class Resources {
     return `${named} ${entries.length === 1 ? "isn't a site's address" : "aren't sites' addresses"} on this computer or network. Enter addresses with http:// or https://, as localhost or an IP address, and no path, separated by commas, such as http://localhost:4173; for a server on 0.0.0.0, enter http://127.0.0.1:<port>.`;
   }
 
-  public static formatSubdomainSuffix(host: string): string {
-    return `.${host}`;
-  }
-
   public static formatDefaultSchemeAddress(entry: string): string {
     return `${Resources.defaultScheme}${entry}`;
-  }
-
-  public static formatHostAddress(host: string): string {
-    return `${Resources.defaultScheme}${host}/`;
   }
 
   public static formatLoaded(page: string): string {
