@@ -55,6 +55,9 @@ export class Resources {
   public static readonly sharesField: string = "shares";
   public static readonly sitesField: string = "sites";
   public static readonly stateField: string = "state";
+  public static readonly imageField: string = "image";
+  public static readonly imageLimit: number = 21_870;
+  public static readonly imagePattern: RegExp = /^data:image\/png;base64,iVBORw0KGgo(?:=|[A-Za-z0-9+/](?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?)$/u;
   public static readonly urlField: string = "url";
   public static readonly widthField: string = "width";
   public static readonly xField: string = "x";

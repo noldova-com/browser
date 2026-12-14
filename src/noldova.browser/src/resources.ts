@@ -400,12 +400,16 @@ export class Resources {
   public static readonly insertOriginStatement: string = "INSERT INTO allowed_origins (profile_key, origin, position) VALUES (?, ?, ?)";
   public static readonly pagesMigrationId: string = "create-pages";
   public static readonly createPagesTable: string = "CREATE TABLE pages (instance TEXT NOT NULL PRIMARY KEY, profile_key TEXT NOT NULL, url TEXT NOT NULL) STRICT";
-  public static readonly readPageStatement: string = "SELECT profile_key, url FROM pages WHERE instance = ?";
+  public static readonly readPageStatement: string = "SELECT profile_key, url, image FROM pages WHERE instance = ?";
   public static readonly profileKeyColumn: string = "profile_key";
   public static readonly urlColumn: string = "url";
-  public static readonly writePageStatement: string = "INSERT INTO pages (instance, profile_key, url, agent_name) VALUES (?, ?, ?, ?) ON CONFLICT (instance) DO UPDATE SET "
-    + "profile_key = excluded.profile_key, url = excluded.url, agent_name = COALESCE(excluded.agent_name, pages.agent_name)";
+  public static readonly writePageStatement: string = "INSERT INTO pages (instance, profile_key, url, agent_name, image) VALUES (?, ?, ?, ?, ?) ON CONFLICT (instance) DO UPDATE SET "
+    + "profile_key = excluded.profile_key, url = excluded.url, image = excluded.image, agent_name = COALESCE(excluded.agent_name, pages.agent_name)";
+  public static readonly clearImagesStatement: string = "UPDATE pages SET image = NULL WHERE profile_key = ? AND image IS NOT NULL";
   public static readonly deletePageStatement: string = "DELETE FROM pages WHERE instance = ?";
+  public static readonly pageImageMigrationId: string = "add-page-image";
+  public static readonly addPageImageColumn: string = "ALTER TABLE pages ADD COLUMN image TEXT";
+  public static readonly imageColumn: string = "image";
   public static readonly pageAgentMigrationId: string = "add-page-agent";
   public static readonly addPageAgentColumn: string = "ALTER TABLE pages ADD COLUMN agent_name TEXT";
   public static readonly readPageAgentStatement: string = "SELECT agent_name FROM pages WHERE instance = ?";

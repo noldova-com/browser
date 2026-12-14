@@ -13,7 +13,7 @@ It is licensed under the [MIT License](https://github.com/noldova-com/browser/bl
 
 - **Tools:** `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console`, `browser_wait_for` and `browser_tabs`, each judged for risk and asked of the person through Noldova Desktop's permission requests.
 - **Methods:** the twenty `browser.*` methods in `module.json`, which the window part calls for typed addresses, its pages, shared tabs, browsing data and the app's name.
-- **Events:** `browser.pageActivity`, what an agent is doing on a page, `browser.pageShares` for direct session shares and `browser.targetSharesChanged` for changes to registered recipients.
+- **Events:** `browser.pageActivity`, what an agent is doing on a page, `browser.pageShares` for direct session shares, `browser.targetSharesChanged` for changes to registered recipients and `browser.iconsCleared` for the workspace whose tab icons were cleared.
 - **Service:** `browser.shareTargets` version 1 lets the app register a recipient and bind successive tool sessions to its shared tabs.
 - **Settings:** `browser.linkClick`, `browser.linkMiddleClick` and `browser.systemSites` on the Browser page's Links group, `browser.agentTools` on its Agents group and `browser.localSites` on its Sites group, as `settings.json` declares them.
 - **Window:** the `browser.page` document, the `browser.openPage`, `browser.newPage`, `browser.shareTab` and `browser.stopSharingTab` commands, the page's tab row place `browser.pageTabRow`, which `menus.json` declares with `browser.newPage` and the submenu `browser.pageShare` in it, where the app adds a row for each session or registered recipient, and the `browser.agentPages` status-bar item, which says how many pages each agent has open in the window.
@@ -24,7 +24,7 @@ It is licensed under the [MIT License](https://github.com/noldova-com/browser/bl
 The runtime part's migrations make two tables in the module's database:
 
 - `allowed_origins`: each workspace's allowed origins, by `profile_key`, in their `position` order;
-- `pages`: each open page's `instance`, its workspace's `profile_key` and its `url`, so a page opens again where it was, and `agent_name`, the agent whose call last acted on it, which the migration `add-page-agent` adds.
+- `pages`: each open page's `instance`, its workspace's `profile_key` and its `url`, so a page opens again where it was, and `agent_name`, the agent whose call last acted on it, which the migration `add-page-agent` adds. The migration `add-page-image` adds a nullable `image` for the last tab icon.
 
 ## Behaviour
 
