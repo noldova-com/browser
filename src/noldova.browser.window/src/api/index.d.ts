@@ -380,8 +380,8 @@ export declare class ViewKeyEvent extends ViewEvent {
  * The page's new icon, which its tab shows as its image, or none.
  *
  * @remarks
- * The pane reads it from Noldova Desktop's `Favicon` web view event, which only the window part gets and which comes when the icon changes, after a
- * navigation or when the page changes it; an image that isn't a `data:image` URL, which the tab couldn't draw, is read as no event.
+ * The pane reads it from Noldova Desktop's `Favicon` web view event, which only the window part gets. Desktop reports each document's
+ * first result and subsequent changes. The pane ignores images without a `data:image` URL.
  */
 export declare class ViewFaviconEvent extends ViewEvent {
   /**
@@ -1512,7 +1512,7 @@ export declare class PaneController {
   public onZoom(listener: (factor: number) => void): () => void;
 
   /**
-   * Tells the listener of each change of the page's icon, once each, without a change of status, until it stops listening or the controller closes.
+   * Tells the listener each icon report from Desktop, including equal images across documents, without a change of status, until it stops listening or the controller closes.
    *
    * @param listener Called with the new icon as a `data:image` URL, or null for none.
    * @returns The function that stops it listening.
@@ -1984,7 +1984,7 @@ export declare class PaneHearing {
   public onZoom(listener: (factor: number) => void): () => void;
 
   /**
-   * Tells the listener of each change of the page's icon, once each, until it stops listening or the hearing is cleared.
+   * Tells the listener each icon report from Desktop, including equal images across documents, until it stops listening or the hearing is cleared.
    *
    * @param listener Called with each icon, or null for none.
    * @returns The function that stops it listening.
@@ -2089,7 +2089,7 @@ export declare class PaneHearing {
   public zoomTo(factor: number): number;
 
   /**
-   * Keeps the page's new icon and tells each icon listener of it, once: an icon equal to the one kept tells none.
+   * Forwards each report, including null for no icon and equal images from successive documents.
    *
    * @param image The new icon as a `data:image` URL, or null for none.
    * @example

@@ -495,7 +495,7 @@ describe("PaneController", () => {
     controller.close();
     view.emit(new ViewFaviconEvent(null));
 
-    expect([first, heard, controller.favicon, controller.status.state]).toEqual([null, [icon], icon, PaneState.Empty]);
+    expect([first, heard, controller.favicon, controller.status.state]).toEqual([null, [icon, icon], icon, PaneState.Empty]);
   });
 
   it("is unavailable without a view, and refuses to navigate, move, reload, stop, zoom or find, ending no search", async () => {

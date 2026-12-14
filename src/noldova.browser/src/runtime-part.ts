@@ -38,7 +38,8 @@ export class RuntimePart implements IRuntimePart {
   private registrations: readonly Disposable[] = [];
   private stopEvents: (() => void) | null = null;
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
-  public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration];
+  public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
+    DatabasePageStore.imageMigration];
 
   public activateAsync(context: IRuntimePartContext): Promise<void> {
     const sessions: SessionStates = new SessionStates();
@@ -54,6 +55,8 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(activities);
       const shared: EventChannel = context.declareEvent(BrowserEvents.pageShares);
       registrations.push(shared);
+      const cleared: EventChannel = context.declareEvent(BrowserEvents.iconsCleared);
+      registrations.push(cleared);
       const changed: EventChannel = context.declareEvent(BrowserEvents.targetSharesChanged);
       registrations.push(changed);
       const blocking: EventChannel = context.declareEvent(BrowserEvents.pageBlocking);
@@ -175,7 +178,10 @@ export class RuntimePart implements IRuntimePart {
       });
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
-          await context.webViews.clearProfileAsync(PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload).profileKey);
+          const profileKey: string = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload).profileKey;
+          await context.webViews.clearProfileAsync(profileKey);
+          pages.clearImages(profileKey);
+          cleared.publish(profileKey);
           return null;
         }
       });

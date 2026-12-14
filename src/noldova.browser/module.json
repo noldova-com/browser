@@ -5,11 +5,11 @@
   "description": "Shows web pages as documents in the app's window and lets the app's agents drive them.",
   "parts": ["runtime", "window"],
   "dependencies": {},
-  "noldovaDesktop": ">=0.0.53 <0.1.0",
+  "noldovaDesktop": ">=0.0.55 <0.1.0",
   "contributes": {
     "commands": ["browser.openPage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"],
     "documents": ["browser.page"],
-    "events": ["browser.pageActivity", "browser.pageShares", "browser.targetSharesChanged", "browser.pageBlocking", "browser.filterListsChanged"],
+    "events": ["browser.pageActivity", "browser.pageShares", "browser.targetSharesChanged", "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared"],
     "statusBarItems": ["browser.agentPages"],
     "settings": ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites", "browser.agentTools", "browser.localSites", "browser.popupSites", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites"],
     "settingsPages": ["browser.filterLists"],

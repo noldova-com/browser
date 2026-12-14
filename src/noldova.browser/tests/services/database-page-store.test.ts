@@ -13,16 +13,17 @@ import { DatabasePageStore } from "../../src/services/database-page-store.ts";
 import { SqliteModuleDatabase } from "../fixtures/desktop-fakes.fixture.ts";
 
 describe("DatabasePageStore", () => {
+  const migrations = [...DatabasePageStore.migrations, DatabasePageStore.imageMigration];
   const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
   it("reads no record for an instance it never kept", () => {
-    using database: SqliteModuleDatabase = new SqliteModuleDatabase(DatabasePageStore.migrations);
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
 
     expect(new DatabasePageStore(database).read(instance)).toBeNull();
   });
 
   it("keeps each instance's workspace and address, a later write replaces them, and another store on the database reads them", () => {
-    using database: SqliteModuleDatabase = new SqliteModuleDatabase(DatabasePageStore.migrations);
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
     const store: DatabasePageStore = new DatabasePageStore(database);
     const other: string = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
@@ -34,8 +35,22 @@ describe("DatabasePageStore", () => {
     expect(store.read(other)).toEqual({ instance: other, profileKey: "workspace-2", url: "https://status.example.com/" });
   });
 
+  it("restores only the tab's own image and removes it on replacement or deletion", () => {
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
+    const store: DatabasePageStore = new DatabasePageStore(database);
+    const page: PageRecord = new PageRecord(instance, "workspace-1", "https://docs.example.com/", "data:image/png;base64,iVBORw0KGgo=");
+    store.write(page);
+    const restored: DatabasePageStore = new DatabasePageStore(database);
+    expect(restored.read(instance)?.image).toBe(page.image);
+    restored.write(new PageRecord(instance, "workspace-1", "https://other.example.com/"));
+    expect(restored.read(instance)?.image).toBeUndefined();
+    restored.write(page);
+    restored.delete(instance);
+    expect(restored.read(instance)).toBeNull();
+  });
+
   it("forgets a deleted instance and keeps the others, and deleting one it doesn't keep does nothing", () => {
-    using database: SqliteModuleDatabase = new SqliteModuleDatabase(DatabasePageStore.migrations);
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
     const store: DatabasePageStore = new DatabasePageStore(database);
     const other: string = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
     store.write(new PageRecord(instance, "workspace-1", ""));
@@ -48,7 +63,7 @@ describe("DatabasePageStore", () => {
   });
 
   it("records the agent whose call last acted on a kept page, keeps it through a later write of the record, and records none for a page it doesn't keep", () => {
-    using database: SqliteModuleDatabase = new SqliteModuleDatabase(DatabasePageStore.migrations);
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
     const store: DatabasePageStore = new DatabasePageStore(database);
     const other: string = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
     store.write(new PageRecord(instance, "workspace-1", ""));
@@ -63,7 +78,7 @@ describe("DatabasePageStore", () => {
   });
 
   it("keeps the agent of a call that acts before the page's record is written, and writes it with the record, but not after the page is deleted", () => {
-    using database: SqliteModuleDatabase = new SqliteModuleDatabase(DatabasePageStore.migrations);
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
     const store: DatabasePageStore = new DatabasePageStore(database);
     const other: string = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
@@ -79,9 +94,9 @@ describe("DatabasePageStore", () => {
   });
 
   it("adds the agent to the records an earlier version kept, with none recorded", () => {
-    using database: SqliteModuleDatabase = new SqliteModuleDatabase(DatabasePageStore.migrations.slice(0, 1));
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations.slice(0, 1));
     database.run("INSERT INTO pages (instance, profile_key, url) VALUES (?, ?, ?)", instance, "workspace-1", "");
-    for (const statement of DatabasePageStore.migrations.slice(1).flatMap(t => t.statements))
+    for (const statement of migrations.slice(1).flatMap(t => t.statements))
       database.run(statement);
 
     expect([new DatabasePageStore(database).readAgent(instance), new DatabasePageStore(database).read(instance)])

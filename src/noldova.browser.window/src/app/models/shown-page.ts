@@ -10,13 +10,20 @@ import type { PagePlace } from "./page-place.ts";
 import type { PaneTab } from "./pane-tab.ts";
 
 export class ShownPage {
+  private stopFollowing: (() => void) | null;
+
   public readonly tab: PaneTab;
   public readonly place: PagePlace;
-  public readonly stop: () => void;
 
   public constructor(tab: PaneTab, place: PagePlace, stop: () => void) {
     this.tab = tab;
     this.place = place;
-    this.stop = stop;
+    this.stopFollowing = stop;
+  }
+
+  public stop(): void {
+    const stop = this.stopFollowing;
+    this.stopFollowing = null;
+    stop?.();
   }
 }

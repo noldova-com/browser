@@ -39,9 +39,9 @@ describe("module.json", () => {
       "browser.readFilterLists", "browser.updateFilterLists"] } });
   });
 
-  it("declares the page activity, shared tabs and ad blocker events the runtime part publishes, and no other", async () => {
+  it("declares the page activity, shared tabs, ad blocker and cleared icon events the runtime part publishes, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.targetSharesChanged",
-      "browser.pageBlocking", "browser.filterListsChanged"] } });
+      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared"] } });
   });
 });
 

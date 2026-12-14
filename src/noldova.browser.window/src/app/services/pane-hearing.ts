@@ -91,11 +91,9 @@ export class PaneHearing {
   }
 
   public showFavicon(image: string | null): void {
-    if (image !== this.image) {
-      this.image = image;
-      for (const listener of [...this.faviconListeners])
-        listener(image);
-    }
+    this.image = image;
+    for (const listener of [...this.faviconListeners])
+      listener(image);
   }
 
   public refuse(event: ViewRefusalEvent): void {

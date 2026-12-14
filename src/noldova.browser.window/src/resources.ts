@@ -498,6 +498,10 @@ export class Resources {
     return `The window's open pages weren't held, so another window may open one of them too: ${Resources.kindOf(error)}.`;
   }
 
+  public static formatImageNotRead(error: unknown): string {
+    return `The saved tab icon couldn't be read: ${Resources.kindOf(error)}.`;
+  }
+
   public static formatOpenPagesNotRead(error: unknown): string {
     return `The window's open pages weren't read, so another window may open one of them too: ${Resources.kindOf(error)}.`;
   }

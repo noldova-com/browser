@@ -21,6 +21,14 @@ describe("PageRecord", () => {
       .toEqual([expect.any(PageRecord), [INSTANCE, "folder-1", ""], { instance: INSTANCE, profileKey: "folder-1", url: "" }]);
   });
 
+  it("round trips the tab's PNG but discards external URLs, malformed data and oversized images", () => {
+    const page = { instance: INSTANCE, profileKey: "folder-1", url: "https://docs.example.com/" };
+    const image: string = "data:image/png;base64,iVBORw0KGgo=";
+    expect(PageRecord.fromJson({ ...page, image }).toJson()).toEqual({ ...page, image });
+    for (const invalid of ["https://other.example.com/icon", "data:image/png;base64,xxxx", image + "AAAA", image.slice(0, -1) + "A".repeat(21_849)])
+      expect(PageRecord.fromJson({ ...page, image: invalid }).toJson()).toEqual(page);
+  });
+
   it.each([
     ["instance", { profileKey: "folder-1", url: "" }],
     ["profileKey", { instance: INSTANCE, url: "" }],
