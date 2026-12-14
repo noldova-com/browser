@@ -1254,6 +1254,29 @@ describe("Pages", () => {
     });
   }
 
+  it("keeps a restored tab's icon while offline until a successful reload reports no icon", async () => {
+    const instance = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const image = "data:image/png;base64,iVBORw0KGgo=";
+    const record = { instance, profileKey: "workspace-1", url: "https://docs.example.com/", image };
+    context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+      ? Promise.resolve({ agentName: null, isClaimed: true, isHere: true, record }) : declared(method, parameters);
+    const tab = shownOf(await pages.showAsync(instance));
+    place(tab);
+    const view = viewOf(tab);
+    loading(view, record.url, true);
+    view.emit(new ViewLoadFailureEvent(record.url, -106, "ERR_INTERNET_DISCONNECTED"));
+    view.emit(new ViewFaviconEvent(null));
+    loading(view, record.url, false);
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.image)).at(-1)?.update.image).toBe(image);
+    expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual(record);
+
+    loading(view, record.url, true);
+    loading(view, record.url, false);
+    view.emit(new ViewFaviconEvent(null));
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.image)).at(-1)?.update.image).toBeNull();
+    expect(requestsOf(BrowserMethods.rememberPage).at(-1)).not.toHaveProperty("image");
+  });
+
   it("preserves a tab icon on its origin and clears both the image and record on a different origin", async () => {
     const tab = await openAsync("https://docs.example.com/");
     const view = viewOf(tab);

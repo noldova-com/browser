@@ -116,7 +116,7 @@ export class PaneHearing {
   }
 
   public show(event: ViewStateEvent): void {
-    if (this.imageAddress !== event.address) {
+    if (event.isLoading || this.imageAddress !== event.address) {
       this.imageAddress = event.address;
       this.hasImageReport = false;
     }

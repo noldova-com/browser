@@ -921,6 +921,8 @@ export class Pages {
     const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, event));
     showImage();
     const stopImage: () => void = tab.controller.onFavicon(next => {
+      if (Object.isNull(next) && tab.controller.status.state === PaneState.Failed)
+        return;
       place.image = next;
       showImage();
       remember();
