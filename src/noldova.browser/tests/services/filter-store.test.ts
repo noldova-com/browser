@@ -84,4 +84,17 @@ describe("FilterStore", () => {
     await expect(store.writeAsync(new Uint8Array(8), 1000)).rejects.toThrow(Error);
     expect(await readdir(path.join(folder.path, "filters"))).toEqual([expect.stringMatching(/^filters-900-/u)]);
   });
+
+  it("remembers that an update missed a list, until one that has them all", async () => {
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+    const store: FilterStore = new FilterStore(() => Promise.resolve(folder.path));
+
+    await store.writeAsync(compile("one.example"), 900, false);
+    const partial: StoredFilters | null = await store.readAsync();
+    await store.writeAsync(compile("one.example"), 1000);
+    const whole: StoredFilters | null = await store.readAsync();
+
+    expect([partial?.updatedAt, partial?.isWhole, whole?.updatedAt, whole?.isWhole]).toEqual([900, false, 1000, true]);
+    expect(await readdir(path.join(folder.path, "filters"))).toHaveLength(1);
+  });
 });

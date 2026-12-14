@@ -2473,7 +2473,7 @@ export declare class FilterLists {
   public readonly isUpdating: boolean;
 
   /**
-   * Whether the last update failed, so the lists before it stay.
+   * Whether the last update failed or missed a list, so what it missed stays as it was.
    */
   public readonly hasFailed: boolean;
 

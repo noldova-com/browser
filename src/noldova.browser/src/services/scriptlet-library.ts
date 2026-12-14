@@ -22,11 +22,11 @@ export class ScriptletLibrary {
   // A rule may leave out the ending of a scriptlet's name; the functions the scriptlets share have another, so no rule can call one.
   public read(rule: CosmeticFilter): ScriptletCall | null {
     const call: ReturnType<CosmeticFilter["parseScript"]> = rule.isScriptInject() ? rule.parseScript() : undefined;
-    if (call === undefined)
+    if (Object.isUndefined(call))
       return null;
     const name: string = call.name.endsWith(Resources.scriptletEnding) ? call.name : `${call.name}${Resources.scriptletEnding}`;
     const scriptlet: Scriptlet | undefined = this.scriptlets.get(name);
-    return scriptlet === undefined ? null : new ScriptletCall(scriptlet, call.args);
+    return Object.isUndefined(scriptlet) ? null : new ScriptletCall(scriptlet, call.args);
   }
 
   // The code is the scriptlets' own; what the rule says goes in only as JSON, so none of it is ever read as code.
@@ -39,7 +39,7 @@ export class ScriptletLibrary {
   private collect(names: readonly string[], bodies: Map<string, string>): void {
     for (const name of names) {
       const shared: Scriptlet | undefined = this.scriptlets.get(name);
-      if (shared === undefined || bodies.has(name))
+      if (Object.isUndefined(shared) || bodies.has(name))
         continue;
       bodies.set(name, shared.body);
       this.collect(shared.dependencies, bodies);

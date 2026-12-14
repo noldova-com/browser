@@ -55,7 +55,7 @@ export class Resources {
   public static readonly updateLists: string = "Update now";
   public static readonly updatingLists: string = "Updating…";
   public static readonly listsNeverUpdated: string = "Not downloaded yet";
-  public static readonly listsNotUpdated: string = "The last update failed, so the lists before it stay in use. Check the connection and update again.";
+  public static readonly listsNotUpdated: string = "Not every list could be updated, so those keep the version they had. Browser tries again within an hour, or update again now.";
   public static readonly listsNotDownloaded: string = "The lists couldn't be downloaded, so nothing is blocked yet. Check the connection and update again.";
   public static readonly blockingGlyph: IconName = "shield";
   public static readonly blockingOffGlyph: IconName = "remove_moderator";

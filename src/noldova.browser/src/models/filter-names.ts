@@ -7,7 +7,12 @@
  */
 
 // The classes and the ids by which the lists hide anywhere, in the form they have in a page.
-export interface FilterNames {
-  readonly classes: readonly string[];
-  readonly ids: readonly string[];
+export class FilterNames {
+  public readonly classes: readonly string[];
+  public readonly ids: readonly string[];
+
+  public constructor(classes: readonly string[], ids: readonly string[]) {
+    this.classes = classes;
+    this.ids = ids;
+  }
 }

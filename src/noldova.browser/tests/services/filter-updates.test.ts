@@ -34,10 +34,11 @@ class Bench implements AsyncDisposable {
   private readonly waits: Set<() => void> = new Set<() => void>();
 
   private constructor(folder: TemporaryFolder, server: FilterServer) {
+    server.lists.set("/other.txt", "! Other\n||other.example^\n");
     this.folder = folder;
     this.server = server;
     this.store = new FilterStore(() => Promise.resolve(folder.path));
-    this.updates = new FilterUpdates(server.downloads(folder.path), this.store, this.log, () => {
+    this.updates = new FilterUpdates(server.twoDownloads(folder.path), this.store, this.log, () => {
       this.states.push(this.updates.state);
       for (const wait of this.waits)
         wait();
@@ -52,8 +53,8 @@ class Bench implements AsyncDisposable {
     return this.updates.engine?.blocks(`https://${host}/a.js`, WebViewResourceType.Script, "https://news.example/");
   }
 
-  public async writeAsync(host: string, updatedAt: number): Promise<void> {
-    await this.store.writeAsync(FilterCompiler.compile(new FilterTexts([new FilterText(`||${host}^`)], FilterServer.scriptlets)), updatedAt);
+  public async writeAsync(host: string, updatedAt: number, isWhole: boolean = true): Promise<void> {
+    await this.store.writeAsync(FilterCompiler.compile(new FilterTexts([new FilterText(`||${host}^`)], FilterServer.scriptlets)), updatedAt, isWhole);
   }
 
   public untilAsync(isDone: () => boolean): Promise<void> {
@@ -84,7 +85,7 @@ describe("FilterUpdates", () => {
     await bench.untilAsync(() => !Object.isNull(bench.updates.engine));
 
     expect([bench.blocks("ads.example"), bench.states.map(t => [t.isUpdating, Object.isNull(t.updatedAt), t.hasFailed]), bench.updates.state.titles])
-      .toEqual([true, [[false, true, false], [true, true, false], [false, false, false]], ["Test"]]);
+      .toEqual([true, [[false, true, false], [true, true, false], [false, false, false]], ["Test", "Other"]]);
   });
 
   it("makes no request while it is off", async () => {
@@ -120,6 +121,7 @@ describe("FilterUpdates", () => {
     await bench.writeAsync("stored.example", 1000);
     vi.spyOn(Resources, "filterRetryMilliseconds", "get").mockReturnValue(1);
     bench.server.list = "<!doctype html>";
+    bench.server.lists.clear();
 
     await bench.updates.turnAsync(true);
     await bench.untilAsync(() => bench.updates.state.hasFailed);
@@ -140,7 +142,7 @@ describe("FilterUpdates", () => {
     await bench.updates.turnAsync(false);
     await first;
 
-    expect([second === first, bench.server.requests.length, bench.blocks("ads.example")]).toEqual([true, 2, true]);
+    expect([second === first, bench.server.requests.length, bench.blocks("ads.example")]).toEqual([true, 3, true]);
   });
 
   it("keeps what an update brought while the stored lists were being read, and leaves the next to the update that runs", async () => {
@@ -156,7 +158,7 @@ describe("FilterUpdates", () => {
     const kept: boolean | undefined = bench.blocks("ads.example");
     await running;
 
-    expect([kept, bench.server.requests.length]).toEqual([true, 3]);
+    expect([kept, bench.server.requests.length]).toEqual([true, 5]);
   });
 
   it("logs a folder it can't read, and the update that can't store there fails and brings no lists", async () => {
@@ -179,5 +181,23 @@ describe("FilterUpdates", () => {
     await running;
 
     expect([bench.updates.engine, writtenTo(bench.log), bench.states.length]).toEqual([null, [], 1]);
+  });
+
+  it("updates the other lists when one can't be reached, says so, and tries again within the hour, also after a restart", async () => {
+    await using bench: Bench = await Bench.createAsync();
+    bench.server.status = 503;
+
+    await bench.updates.updateAsync();
+    const missed: readonly unknown[] = [bench.blocks("other.example"), bench.blocks("ads.example"), bench.updates.state.hasFailed, Object.isNull(bench.updates.state.updatedAt)];
+    bench.server.status = 200;
+    await bench.writeAsync("stored.example", Date.now() - Resources.filterRetryMilliseconds - 1, false);
+    const restarted: FilterUpdates = new FilterUpdates(bench.server.twoDownloads(bench.folder.path), bench.store, bench.log, () => undefined);
+    await restarted.turnAsync(true);
+    const before: boolean = restarted.state.hasFailed;
+    await vi.waitFor(() => expect(restarted.state.hasFailed).toBe(false), { timeout: 10_000 });
+    restarted[Symbol.dispose]();
+
+    expect([missed, before, restarted.engine?.blocks("https://ads.example/a.js", WebViewResourceType.Script, "https://news.example/")]).toEqual([[true, false, true, false], true, true]);
+    expect(writtenTo(bench.log)).toEqual([expect.stringMatching(/^Some of the ad blocker's filter lists weren't updated, .*list\.txt wasn't downloaded: the server answered 503/u)]);
   });
 });

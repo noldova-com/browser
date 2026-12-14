@@ -66,7 +66,7 @@ describe("FilterListsComponent", () => {
 
     expect([first, text("[role='status']")]).toEqual([
       "The lists couldn't be downloaded, so nothing is blocked yet. Check the connection and update again.",
-      "The last update failed, so the lists before it stay in use. Check the connection and update again."
+      "Not every list could be updated, so those keep the version they had. Browser tries again within an hour, or update again now."
     ]);
   });
 });

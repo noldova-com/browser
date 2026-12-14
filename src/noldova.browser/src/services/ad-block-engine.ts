@@ -40,7 +40,7 @@ export class AdBlockEngine {
   public injectionFor(url: string, hasScriptlets: boolean): WebViewInjection | null {
     const { hostname, domain } = Request.fromRawDetails({ url, type: "mainFrame" });
     const { matches, allowGenericHides } = this.engine.matchCosmeticFilters({ url, hostname, domain, classes: [...this.names.classes], ids: [...this.names.ids] });
-    const rules: readonly CosmeticFilter[] = matches.flatMap(t => t.filter === undefined || t.exception !== undefined ? [] : [t.filter]);
+    const rules: readonly CosmeticFilter[] = matches.flatMap(t => Object.isUndefined(t.filter) || !Object.isUndefined(t.exception) ? [] : [t.filter]);
     const hiding: CosmeticFilter[] = rules.filter(t => !t.isScriptInject());
     const { styles } = this.engine.injectCosmeticFilters(hiding, { url, injectScriptlets: false, injectExtended: false, allowGenericHides });
     const calls: readonly ScriptletCall[] = (hasScriptlets ? rules : []).map(t => this.library.read(t)).filter(t => !Object.isNull(t));

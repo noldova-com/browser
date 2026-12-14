@@ -55,11 +55,24 @@ export class Resources {
   public static readonly scriptletEnding: string = ".js";
   public static readonly trustedScriptletPrefix: string = "trusted-";
   // Counts the changes to which rules the compiler takes, so an engine built before one isn't read after it.
-  public static readonly filterPolicyVersion: number = 1;
-  public static readonly unsafeSelectorPattern: RegExp = /[{}@]|\/\*/u;
-  public static readonly controlPattern: RegExp = /[\x00-\x1f\x7f]/u;
-  public static readonly selectorTextPattern: RegExp = /\\.|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/gu;
-  public static readonly selectorMarkPattern: RegExp = /[()[\]"'\\]/gu;
+  public static readonly filterPolicyVersion: number = 2;
+  // The parts of a selector that are taken. Only a space parts them: any other blank, a comment and every other character is refused.
+  public static readonly selectorWordPattern: RegExp = /(?!-?\d|-->|-(?:[^\w\\\x80-\u{10ffff}-]|$))(?:[\w-]|[\x80-\u{10ffff}]|\\(?:[\da-f]{1,6} ?|[^\x00-\x1f\x7f\da-f]))+/iuy;
+  public static readonly selectorTextPattern: RegExp = /"(?:[^"\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*"|'(?:[^'\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*'/uy;
+  public static readonly selectorBlankPattern: RegExp = / +/uy;
+  public static readonly selectorCombinatorPattern: RegExp = /[>+~]/uy;
+  public static readonly selectorComparisonPattern: RegExp = /[~|^$*]?=/uy;
+  public static readonly selectorCaseFlagPattern: RegExp = /[is](?= *\])/iuy;
+  public static readonly selectorStatePattern: RegExp = new RegExp(`:(?:${[
+    "active", "any-link", "checked", "default", "defined", "disabled", "empty", "enabled", "first-child", "first-of-type", "focus", "focus-visible", "focus-within", "fullscreen", "hover",
+    "in-range", "indeterminate", "invalid", "last-child", "last-of-type", "link", "modal", "only-child", "only-of-type", "optional", "out-of-range", "placeholder-shown", "popover-open",
+    "read-only", "read-write", "required", "root", "target", "valid", "visited"
+  ].join("|")})(?![\\w\\x80-\\u{10ffff}\\\\(-])`, "iuy");
+  public static readonly selectorPartPattern: RegExp = /::(?:after|backdrop|before|first-letter|first-line|marker|placeholder|selection)(?![\w\x80-\u{10ffff}\\(-])/iuy;
+  public static readonly selectorPlacePattern: RegExp = /:nth-(?:last-)?(?:child|of-type)\( *(?:even|odd|[+-]?\d*n(?: *[+-] *\d+)?|[+-]?\d+) *\)/iuy;
+  public static readonly selectorGroupPattern: RegExp = /:(?:is|not|where)\(/iuy;
+  public static readonly selectorWithinPattern: RegExp = /:has\(/iuy;
+  public static readonly maximumSelectorDepth: number = 8;
   public static readonly hidingDeclarationPattern: RegExp = new RegExp(`^(?:${[
     "display", "visibility", "opacity", "overflow(?:-[xy])?", "position", "top", "right", "bottom", "left",
     "(?:min-|max-)?(?:width|height)", "(?:margin|padding)(?:-(?:top|right|bottom|left))?"
@@ -68,8 +81,10 @@ export class Resources {
   public static readonly classMark: string = ".";
   public static readonly filterFolder: string = "filters";
   public static readonly filterFilePrefix: string = "filters-";
-  public static readonly filterFilePattern: RegExp = /^filters-\d+(?:-[\da-f]+)?\.bin$/u;
+  public static readonly filterFilePattern: RegExp = /^filters-\d+(?:-[\da-f]+)?(?:-partial)?\.bin$/u;
   public static readonly partialFilterFile: string = "partial.bin";
+  public static readonly partialFiltersEnding: string = "-partial.bin";
+  public static readonly partialListSuffix: string = ".partial";
   public static readonly scriptletFile: string = "scriptlets.zip";
   public static readonly partialScriptletFile: string = "partial.zip";
   public static readonly scriptletDownloadMilliseconds: number = 300_000;
@@ -994,8 +1009,16 @@ export class Resources {
     return `The ad blocker's filter lists weren't updated, so the ones before stay: ${error}`;
   }
 
-  public static formatFilterFile(updatedAt: number, key: string): string {
-    return `${Resources.filterFilePrefix}${updatedAt}-${key}.bin`;
+  public static formatFiltersPartlyUpdated(failures: string): string {
+    return `Some of the ad blocker's filter lists weren't updated, so each keeps its version before, or is left out until it can be downloaded: ${failures}`;
+  }
+
+  public static formatFilterFile(updatedAt: number, key: string, isWhole: boolean): string {
+    return `${Resources.filterFilePrefix}${updatedAt}-${key}${isWhole ? ".bin" : Resources.partialFiltersEnding}`;
+  }
+
+  public static formatListFile(key: string): string {
+    return `list-${key}.txt`;
   }
 
   public static formatFilterWorker(extension: string): string {

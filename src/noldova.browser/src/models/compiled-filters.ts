@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { FilterNames } from "./filter-names.ts";
+import { FilterNames } from "./filter-names.ts";
 
 // What an update stores: the engine's bytes after the names its hiding rules go by, which only the thread that reads the lists collects.
 export class CompiledFilters {
@@ -22,8 +22,8 @@ export class CompiledFilters {
   // The engine reads its bytes from the start of a buffer, so it gets one of its own.
   public static read(bytes: Uint8Array): CompiledFilters {
     const start: number = CompiledFilters.LENGTH_BYTES + new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0);
-    const names: FilterNames = JSON.parse(new TextDecoder().decode(bytes.subarray(CompiledFilters.LENGTH_BYTES, start)));
-    return new CompiledFilters(names, new Uint8Array(bytes.subarray(start)));
+    const { classes, ids }: FilterNames = JSON.parse(new TextDecoder().decode(bytes.subarray(CompiledFilters.LENGTH_BYTES, start)));
+    return new CompiledFilters(new FilterNames(classes, ids), new Uint8Array(bytes.subarray(start)));
   }
 
   public toBytes(): Uint8Array {

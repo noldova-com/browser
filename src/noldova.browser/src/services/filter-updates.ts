@@ -9,6 +9,7 @@
 import { FilterLists } from "@noldova/browser.protocol";
 import type { IModuleLog } from "@noldova/desktop.runtime";
 
+import type { FilterDownloaded } from "../models/filter-downloaded.ts";
 import type { StoredFilters } from "../models/stored-filters.ts";
 import { Resources } from "../resources.ts";
 import type { AdBlockEngine } from "./ad-block-engine.ts";
@@ -51,7 +52,7 @@ export class FilterUpdates implements Disposable {
     if (!isOn)
       return;
     await (this.loading ??= this.loadAsync());
-    this.schedule(Object.isNull(this.stored) ? 0 : this.stored.updatedAt + Resources.filterUpdateMilliseconds - Date.now());
+    this.schedule(Object.isNull(this.stored) ? 0 : this.stored.updatedAt + FilterUpdates.pauseAfter(this.stored.isWhole) - Date.now());
   }
 
   public updateAsync(): Promise<void> {
@@ -74,6 +75,7 @@ export class FilterUpdates implements Disposable {
       const stored: StoredFilters | null = await this.store.readAsync();
       if (Object.isNull(this.stored) && !this.closing.signal.aborted) {
         this.stored = stored;
+        this.hasFailed = stored?.isWhole === false;
         this.onChanged();
       }
     }
@@ -85,9 +87,11 @@ export class FilterUpdates implements Disposable {
   private async runAsync(): Promise<void> {
     const { signal } = this.closing;
     try {
-      const bytes: Uint8Array = await FilterCompilation.runAsync(await this.downloads.readAsync(signal), signal);
-      this.stored = await this.store.writeAsync(bytes, Date.now());
-      this.hasFailed = false;
+      const { texts, failures }: FilterDownloaded = await this.downloads.readAsync(signal);
+      this.stored = await this.store.writeAsync(await FilterCompilation.runAsync(texts, signal), Date.now(), failures.length === 0);
+      this.hasFailed = !this.stored.isWhole;
+      if (this.hasFailed)
+        this.log.write(Resources.formatFiltersPartlyUpdated(failures.join(" ")));
     }
     catch (error: unknown) {
       this.hasFailed = true;
@@ -98,7 +102,11 @@ export class FilterUpdates implements Disposable {
     if (signal.aborted)
       return;
     this.onChanged();
-    this.schedule(this.hasFailed ? Resources.filterRetryMilliseconds : Resources.filterUpdateMilliseconds);
+    this.schedule(FilterUpdates.pauseAfter(!this.hasFailed));
+  }
+
+  private static pauseAfter(isWhole: boolean): number {
+    return isWhole ? Resources.filterUpdateMilliseconds : Resources.filterRetryMilliseconds;
   }
 
   private schedule(milliseconds: number): void {

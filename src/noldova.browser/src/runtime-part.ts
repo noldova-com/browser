@@ -26,6 +26,7 @@ import { DatabasePageStore } from "./services/database-page-store.ts";
 import { FilterDownloads } from "./services/filter-downloads.ts";
 import { FilterStore } from "./services/filter-store.ts";
 import { FilterUpdates } from "./services/filter-updates.ts";
+import { KeptFilterTexts } from "./services/kept-filter-texts.ts";
 import { PageRequests } from "./services/page-requests.ts";
 import { ScriptletArchive } from "./services/scriptlet-archive.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
@@ -64,7 +65,8 @@ export class RuntimePart implements IRuntimePart {
       const lists: EventChannel = context.declareEvent(BrowserEvents.filterListsChanged);
       registrations.push(lists);
       const readFolderAsync = (): Promise<string> => context.getWorkFolderAsync();
-      const downloads: FilterDownloads = new FilterDownloads(Resources.filterSources, new ScriptletArchive(Resources.scriptletSource, readFolderAsync));
+      const downloads: FilterDownloads = new FilterDownloads(Resources.filterSources, new ScriptletArchive(Resources.scriptletSource, readFolderAsync),
+        new KeptFilterTexts(readFolderAsync));
       const updates: FilterUpdates = new FilterUpdates(downloads, new FilterStore(readFolderAsync), context.log, () => {
         lists.publish(updates.state.toJson());
         blocker.tellAll();

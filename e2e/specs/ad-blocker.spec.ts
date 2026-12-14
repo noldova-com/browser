@@ -131,6 +131,8 @@ test("a hostile list runs no code of its own, names no scriptlet that needs trus
     `news.localhost##body:style(${load("style")})`, `##body:style(${load("everywhere")})`, "news.localhost##.b:style(\\", "news.localhost##body:style( \\", `    ${load("escaped")})`,
     "news.localhost##body:sty \\", `    le(${load("continued")})`, `news.localhost##.story:style(display: block; ${load("second")})`,
     `news.localhost##.a{} body{${load("selector")}} .b`, `##.a{} body{${load("selector-everywhere")}} .b`, `news.localhost##@import url(${spy.url("/import")}); .b`,
+    `news.localhost##.b url(a"){}body{${load("address")}}c{")`, `##.b \\75rl(a'){}body{${load("address-everywhere")}}c{')`, "news.localhost##[a=url(=\"){}c{\")]",
+    ...["[a=\"b]", "[a='b]", ".b\\", ".b/* c", ".b:not(.c", ".b[c", ".b}", ".b{", ".b:unknown", ".b::unknown", "<!-- .b", ".b:has(.c:has(.d))"].flatMap(t => [`news.localhost##${t}`, `##${t}`]),
     "news.localhost##.sponsor", "news.localhost##+js(write, \\"
   ];
   await app.allowLocalSitesAsync([news.origin, spy.origin]);

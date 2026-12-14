@@ -9,7 +9,7 @@
 import { type CosmeticFilter, FiltersEngine, type NetworkFilter, parseFilters } from "@ghostery/adblocker";
 
 import { CompiledFilters } from "../models/compiled-filters.ts";
-import type { FilterNames } from "../models/filter-names.ts";
+import { FilterNames } from "../models/filter-names.ts";
 import type { FilterTexts } from "../models/filter-texts.ts";
 import { Resources } from "../resources.ts";
 import { CosmeticRules } from "./cosmetic-rules.ts";
@@ -41,6 +41,6 @@ export class FilterCompiler {
       if (rule.isGenericHide() && !rule.isUnhide())
         for (const [, kind, name] of rule.getSelector().matchAll(Resources.selectorNamePattern))
           (kind === Resources.classMark ? classes : ids).add(String(name));
-    return { classes: [...classes], ids: [...ids] };
+    return new FilterNames([...classes], [...ids]);
   }
 }

@@ -16,6 +16,7 @@ import { FilterSource } from "../../src/models/filter-source.ts";
 import type { ScriptletIndex } from "../../src/models/scriptlet-index.ts";
 import { ScriptletSource } from "../../src/models/scriptlet-source.ts";
 import { FilterDownloads } from "../../src/services/filter-downloads.ts";
+import { KeptFilterTexts } from "../../src/services/kept-filter-texts.ts";
 import { ScriptletArchive } from "../../src/services/scriptlet-archive.ts";
 
 // Serves one filter list and the scriptlets over HTTP, as their hosts do, with what each test puts there.
@@ -34,6 +35,7 @@ export class FilterServer implements AsyncDisposable {
   public archive: Buffer = FilterServer.archive;
   public archiveStatus: number = 200;
   public status: number = 200;
+  public readonly lists: Map<string, string> = new Map<string, string>();
   private readonly server: Server = createServer((request, response) => {
     this.requests.push(String(request.url));
     if (request.url === "/moved.txt")
@@ -42,6 +44,8 @@ export class FilterServer implements AsyncDisposable {
       response.writeHead(302, { location: "/scriptlets.zip" }).end();
     else if (request.url?.endsWith(".zip") === true)
       response.writeHead(this.archiveStatus).end(this.archive);
+    else if (this.lists.has(String(request.url)))
+      response.writeHead(200).end(this.lists.get(String(request.url)));
     else
       response.writeHead(this.status).end(this.list);
   });
@@ -54,7 +58,12 @@ export class FilterServer implements AsyncDisposable {
   }
 
   public downloads(folder: string, list: string = "/list.txt", isTrusted: boolean = true): FilterDownloads {
-    return new FilterDownloads([new FilterSource("Test", this.address(list), isTrusted)], this.scriptletArchive(folder, "/scriptlets.zip"));
+    return this.downloadsOf(folder, [new FilterSource("Test", this.address(list), isTrusted)]);
+  }
+
+  // The list each test puts at /list.txt, and one of its own at another address.
+  public twoDownloads(folder: string): FilterDownloads {
+    return this.downloadsOf(folder, [new FilterSource("Test", this.address("/list.txt"), true), new FilterSource("Other", this.address("/other.txt"))]);
   }
 
   public scriptletArchive(folder: string, ...paths: readonly string[]): ScriptletArchive {
@@ -71,6 +80,10 @@ export class FilterServer implements AsyncDisposable {
   // Stands for the archive: some bytes before the one compressed file, whose function starts after other text.
   private static pack(): Buffer {
     return Buffer.concat([Buffer.from("PK.."), deflateRawSync("export function (name) { globalThis[name] = true; }\nafter();")]);
+  }
+
+  private downloadsOf(folder: string, sources: readonly FilterSource[]): FilterDownloads {
+    return new FilterDownloads(sources, this.scriptletArchive(folder, "/scriptlets.zip"), new KeptFilterTexts(() => Promise.resolve(folder)));
   }
 
   private address(path: string): string {

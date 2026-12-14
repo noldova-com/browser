@@ -12,10 +12,11 @@ import { describe, expect, it } from "vitest";
 import type { Scriptlet } from "../../src/models/scriptlet.ts";
 import { ScriptletCall } from "../../src/models/scriptlet-call.ts";
 import { ScriptletLibrary } from "../../src/services/scriptlet-library.ts";
+import { WrittenScriptlet } from "../fixtures/written-scriptlet.fixture.ts";
 
-const SHARED: Scriptlet = { name: "shared.fn", aliases: [], body: "function shared(value) { return inner(value); }", dependencies: ["inner.fn"] };
-const INNER: Scriptlet = { name: "inner.fn", aliases: [], body: "class Inner {} function inner(value) { return value + scriptletGlobals.mark; }", dependencies: ["shared.fn", "missing.fn"] };
-const MARK: Scriptlet = { name: "mark.js", aliases: ["m.js"], body: "function mark(value) { scriptletGlobals.mark = 1; globalThis.kept = shared(value); } // ends so", dependencies: ["shared.fn", "inner.fn"] };
+const SHARED: Scriptlet = new WrittenScriptlet("shared.fn", [], "function shared(value) { return inner(value); }", ["inner.fn"]);
+const INNER: Scriptlet = new WrittenScriptlet("inner.fn", [], "class Inner {} function inner(value) { return value + scriptletGlobals.mark; }", ["shared.fn", "missing.fn"]);
+const MARK: Scriptlet = new WrittenScriptlet("mark.js", ["m.js"], "function mark(value) { scriptletGlobals.mark = 1; globalThis.kept = shared(value); } // ends so", ["shared.fn", "inner.fn"]);
 
 function read(rule: string): ScriptletCall | null {
   const filter: CosmeticFilter | null = CosmeticFilter.parse(rule);

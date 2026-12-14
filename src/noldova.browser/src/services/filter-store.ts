@@ -29,9 +29,9 @@ export class FilterStore {
   public async readAsync(): Promise<StoredFilters | null> {
     const folder: string = await this.locateAsync();
     const key: string = this.formatKey();
-    for (const name of (await FilterStore.listAsync(folder)).filter(t => t === Resources.formatFilterFile(FilterStore.timeOf(t), key)))
+    for (const name of (await FilterStore.listAsync(folder)).filter(t => t === Resources.formatFilterFile(FilterStore.timeOf(t), key, FilterStore.isWhole(t))))
       try {
-        return new StoredFilters(AdBlockEngine.read(await readFile(path.join(folder, name))), FilterStore.timeOf(name));
+        return new StoredFilters(AdBlockEngine.read(await readFile(path.join(folder, name))), FilterStore.timeOf(name), FilterStore.isWhole(name));
       }
       catch {
         continue;
@@ -39,11 +39,11 @@ export class FilterStore {
     return null;
   }
 
-  public async writeAsync(bytes: Uint8Array, updatedAt: number): Promise<StoredFilters> {
-    const stored: StoredFilters = new StoredFilters(AdBlockEngine.read(bytes), updatedAt);
+  public async writeAsync(bytes: Uint8Array, updatedAt: number, isWhole: boolean = true): Promise<StoredFilters> {
+    const stored: StoredFilters = new StoredFilters(AdBlockEngine.read(bytes), updatedAt, isWhole);
     const folder: string = await this.locateAsync();
     const older: readonly string[] = await FilterStore.listAsync(folder);
-    const name: string = Resources.formatFilterFile(updatedAt, this.formatKey());
+    const name: string = Resources.formatFilterFile(updatedAt, this.formatKey(), isWhole);
     const partial: string = path.join(folder, Resources.partialFilterFile);
     await writeFile(partial, bytes);
     await rename(partial, path.join(folder, name));
@@ -64,6 +64,10 @@ export class FilterStore {
 
   private static async listAsync(folder: string): Promise<readonly string[]> {
     return (await readdir(folder)).filter(t => Resources.filterFilePattern.test(t)).sort((a, b) => FilterStore.timeOf(b) - FilterStore.timeOf(a));
+  }
+
+  private static isWhole(name: string): boolean {
+    return !name.endsWith(Resources.partialFiltersEnding);
   }
 
   private static timeOf(name: string): number {
