@@ -15,10 +15,10 @@ import { Resources } from "../resources.ts";
 import { CosmeticRules } from "./cosmetic-rules.ts";
 import { FilterConditions } from "./filter-conditions.ts";
 import { ScriptletLibrary } from "./scriptlet-library.ts";
+import { StandInRules } from "./stand-in-rules.ts";
 
 export class FilterCompiler {
   // Each list is read apart, so its rules never run on into the next one's and each is judged by the trust of its own list.
-  // A rule that asks for a stand-in script is left out: there are none here, and a page that waits for one breaks without it.
   public static compile(texts: FilterTexts): Uint8Array {
     const engine: FiltersEngine = new FiltersEngine({ config: { enableCompression: false, loadExtendedSelectors: false } });
     engine.updateResources(texts.scriptlets, Resources.scriptletSource.sha256);
@@ -27,7 +27,7 @@ export class FilterCompiler {
     let newCosmeticFilters: CosmeticFilter[] = [];
     for (const { text, isTrusted } of texts.lists) {
       const { networkFilters, cosmeticFilters } = parseFilters(FilterConditions.apply(text), engine.config);
-      newNetworkFilters = newNetworkFilters.concat(networkFilters.filter(t => !t.isRedirect()));
+      newNetworkFilters = newNetworkFilters.concat(StandInRules.apply(networkFilters));
       newCosmeticFilters = newCosmeticFilters.concat(cosmeticFilters.filter(t => rules.takes(t, isTrusted)));
     }
     engine.update({ newNetworkFilters, newCosmeticFilters });

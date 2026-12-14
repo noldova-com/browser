@@ -55,7 +55,11 @@ export class Resources {
   public static readonly scriptletEnding: string = ".js";
   public static readonly trustedScriptletPrefix: string = "trusted-";
   // Counts the changes to which rules the compiler takes, so an engine built before one isn't read after it.
-  public static readonly filterPolicyVersion: number = 2;
+  public static readonly filterPolicyVersion: number = 3;
+  public static readonly noStandIn: string = "none";
+  // The engine's own bits of a network rule, which it doesn't export: every kind of request but a script, `important`, `redirect` and `redirect-rule`; and an exception's.
+  public static readonly standInRuleBits: number = 0x6010_3df3;
+  public static readonly exceptionRuleBit: number = 0x0800_0000;
   // The parts of a selector that are taken. Only a space parts them: any other blank, a comment and every other character is refused.
   public static readonly selectorWordPattern: RegExp = /(?!-?\d|-->|-(?:[^\w\\\x80-\u{10ffff}-]|$))(?:[\w-]|[\x80-\u{10ffff}]|\\(?:[\da-f]{1,6} ?|[^\x00-\x1f\x7f\da-f]))+/iuy;
   public static readonly selectorTextPattern: RegExp = /"(?:[^"\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*"|'(?:[^'\\\x00-\x1f\x7f]|\\[^\x00-\x1f\x7f])*'/uy;
