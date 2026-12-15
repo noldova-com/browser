@@ -65,6 +65,16 @@ describe("FakeWebViews' scripts", () => {
     expect(view.isShown).toBe(false);
   });
 
+  it("leaves full screen when asked", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    view.isFullScreen = true;
+
+    await view.leaveFullScreenAsync();
+
+    expect(view.isFullScreen).toBe(false);
+    expect(view.calls).toEqual(["leaveFullScreen"]);
+  });
+
   it("follows a scripted redirect with the target's address and title", async () => {
     const surface: FakeWebViews = new FakeWebViews();
     surface.script("https://old.example/", { kind: "redirect", to: "https://new.example/", title: "New" });
