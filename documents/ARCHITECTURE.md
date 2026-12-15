@@ -378,10 +378,28 @@ The module blocks ads and trackers on every page, the person's and the teammates
 - **The sites it is off on** are `browser.unblockedSites`, hosts separated by commas, read and checked as `browser.popupSites` is, each with its subdomains.
 - **The shield** stands in the address field's end on each page that has a site, named by the count of requests blocked since the page loaded; on the narrow row it is beside More.
   It opens Site details, which names the site, whether its address is HTTPS or HTTP, the count and the three hosts blocked most, and holds the switch Block ads and trackers, which changes `browser.unblockedSites` and loads the page again.
-  The shield is crossed on a site blocking is off on, says when there are no lists yet, and is hidden while Settings turns blocking off.
+  The shield is crossed on a site blocking is off on, says when there are no lists yet, and is hidden while Settings turns both blocking and [tracking protection](#tracking-protection) off.
   When Settings refuses the change, the page isn't loaded again and the tab's notice says nothing changed.
 - **The counts** reach the windows as `browser.pageBlocking`, a page's at most four times a second, and live only in the runtime part's memory, each naming the page's 50 most blocked hosts at most.
 - **The Filter lists page,** `browser.filterLists`, a page of its own in Settings, names the lists, says when they were updated and updates them at once.
+
+### Tracking protection
+
+The module keeps sites from following a person to other sites, on the person's pages and the teammates', while Settings' Stop cross-site tracking, `browser.stopTracking`, is on, as it is by default.
+
+- **What it does** is Noldova Desktop's, which `webViews.json` declares under `privacy` and `TrackingProtection` sets for each workspace's profile with `webViews.setPrivacyAsync`: other sites' cookies are blocked in requests, frames, sockets and scripts; another origin gets only the page's origin as its referrer; a link's `ping` isn't sent; and each request and page carries Global Privacy Control.
+  The declaration also keeps the connections that one site's pages use apart from another's, for the whole app and whatever the setting says, since the engine takes that only as the app starts.
+- **When:** the runtime part sets a workspace's privacy as it starts, as a view opens and when either setting changes, and answers `browser.readyPage` only once the main process has it, so a page's first address loads under it.
+  When Noldova Desktop doesn't take it, the log says so and the page loads without it.
+- **The sites it is off on** are `browser.trackingSites`, read and checked as `browser.unblockedSites` is; a page on one loads without the protection, with everything in it.
+  The host of an IPv6 address can't be one.
+- **Site details** has a switch of its own for it, Stop cross-site tracking, apart from Block ads and trackers, so a person whose sign-in needs another site's cookies can allow them and still have ads blocked there.
+  Turning it changes `browser.trackingSites`, waits for `browser.readyPage` and loads the page again; when Settings refuses the change, the page isn't loaded again and the tab's notice says nothing changed.
+  `browser.pageBlocking` carries its state as `tracking`, and while Settings turns blocking off, the shield speaks of tracking instead.
+- **What stops working:** a sign-in, a comment box or a player in another site's frame that needs that site's own cookies shows as signed out, and a sign-in made in such a frame isn't kept.
+  A sign-in that leads the page to the other site and back works, since each site is then the page's own.
+  A pop-up opens as a tab of its own and the page that opened it gets no window, with or without this protection, so a sign-in whose pop-up reports back to its page doesn't work either way.
+- **What it can't stop:** a site the person signs in to knows them, and so does anyone who shares data with it, and the person's IP address stays visible.
 
 ## 7. Agent tools
 

@@ -77,12 +77,16 @@ export class PaneToolbarComponent {
   protected readonly popup: Signal<PopupOffer | null> = computed(() => this.status().popup);
   protected readonly popupSite: Signal<string | null> = computed(() => SiteList.siteOf(this.status().url));
   protected readonly status: Signal<PaneStatus> = this.current.asReadonly();
-  // The site the shield speaks of: none while Settings turns blocking off everywhere, or for a page no blocking reaches.
+  // The site the shield speaks of: none while Settings turns blocking and tracking protection off everywhere, or for a page neither reaches.
   protected readonly blockedSite: Signal<string | null> = computed(() => {
-    const state: BlockingState = this.blocking()?.state ?? BlockingState.Off;
-    return state === BlockingState.Off || !this.hasPage() ? null : PageBlockings.siteOf(this.status().url);
+    const blocking: PageBlocking | null = this.blocking();
+    const isOff: boolean = Object.isNull(blocking) || blocking.state === BlockingState.Off && blocking.tracking === BlockingState.Off;
+    return isOff || !this.hasPage() ? null : PageBlockings.siteOf(this.status().url);
   });
-  protected readonly blockingGlyph: Signal<IconName> = computed(() => this.blocking()?.state === BlockingState.On ? Resources.blockingGlyph : Resources.blockingOffGlyph);
+  protected readonly blockingGlyph: Signal<IconName> = computed(() => {
+    const blocking: PageBlocking | null = this.blocking();
+    return (blocking?.state === BlockingState.Off ? blocking.tracking : blocking?.state) === BlockingState.On ? Resources.blockingGlyph : Resources.blockingOffGlyph;
+  });
   protected readonly blockingTitle: Signal<string> = computed(() => Resources.formatBlocking(this.blocking()));
   protected readonly isLoading: Signal<boolean> = computed(() => this.status().state === PaneState.Loading);
   protected readonly hasPage: Signal<boolean> = computed(() => this.status().state !== PaneState.Empty && this.status().state !== PaneState.Unavailable);
@@ -135,6 +139,7 @@ export class PaneToolbarComponent {
   public readonly findRequested = output<void>();
   public readonly blocking = input<PageBlocking | null>(null);
   public readonly blockingTurned = output<boolean>();
+  public readonly trackingTurned = output<boolean>();
   public readonly popupOpened = output<string>();
   public readonly popupsAllowed = output<string>();
 

@@ -288,6 +288,10 @@ export class PageComponent {
     this.pages.turnBlockingAsync(tab, isOn).catch((error: unknown) => this.errors.handleError(error));
   }
 
+  protected turnTracking(tab: PaneTab, isOn: boolean): void {
+    this.pages.turnTrackingAsync(tab, isOn).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected openPopup(tab: PaneTab, url: string): void {
     this.pages.openPopup(tab, url);
     this.focusToolbarAfterSign();

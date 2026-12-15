@@ -13,7 +13,7 @@ import { PopoverDirective, SwitchComponent, ToolbarButtonComponent } from "@nold
 import { Resources } from "../../../resources.ts";
 import { PageBlockings } from "../../services/page-blockings.ts";
 
-// What the shield opens: the page's site, how it loads, and whether ads are blocked on it, with how many requests were.
+// What the shield opens: the page's site, how it loads, whether ads are blocked on it, with how many requests were, and whether cross-site tracking is stopped.
 @Component({
   selector: "nol-browser-site-details",
   imports: [SwitchComponent, ToolbarButtonComponent],
@@ -27,11 +27,16 @@ export class SiteDetailsComponent {
   protected readonly site: Signal<string | null> = computed(() => PageBlockings.siteOf(this.url()));
   protected readonly scheme: Signal<string> = computed(() => this.url().startsWith(Resources.secureScheme) ? Resources.httpsAddress : Resources.httpAddress);
   protected readonly isBlocking: Signal<boolean> = computed(() => this.blocking()?.state !== BlockingState.SiteOff);
+  protected readonly hasBlocking: Signal<boolean> = computed(() => this.blocking()?.state !== BlockingState.Off);
+  protected readonly hasTracking: Signal<boolean> = computed(() => (this.blocking()?.tracking ?? BlockingState.Off) !== BlockingState.Off);
+  protected readonly isTrackingStopped: Signal<boolean> = computed(() => this.blocking()?.tracking === BlockingState.On);
+  protected readonly trackingDetail: Signal<string> = computed(() => this.isTrackingStopped() ? Resources.trackingStoppedDetail : Resources.trackingNotStoppedDetail);
   protected readonly hosts: Signal<string> = computed(() => Resources.formatBlockedHosts(this.blocking()?.hosts ?? []));
   protected readonly detail: Signal<string> = computed(() => Resources.formatBlocking(this.blocking()));
 
   public readonly url = input.required<string>();
   public readonly blocking = input.required<PageBlocking | null>();
   public readonly blockingTurned = output<boolean>();
+  public readonly trackingTurned = output<boolean>();
   public readonly closed = output<void>();
 }

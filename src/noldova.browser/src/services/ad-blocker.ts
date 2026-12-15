@@ -21,6 +21,7 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   private readonly webViews: IRuntimeWebViews;
   private readonly settings: IModuleSettings;
   private readonly readEngine: () => AdBlockEngine | null;
+  private readonly trackingOf: (url: string) => BlockingState;
   private readonly publish: (blocking: PageBlocking) => void;
   private readonly pages: Map<string, BlockedPage> = new Map<string, BlockedPage>();
   // The page each view asked for last, which becomes its page only once the engine shows it: a download or an answer with no content never does.
@@ -32,10 +33,12 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   private hasScriptlets: boolean = false;
   private sites: SiteList = SiteList.read("");
 
-  public constructor(webViews: IRuntimeWebViews, settings: IModuleSettings, readEngine: () => AdBlockEngine | null, publish: (blocking: PageBlocking) => void) {
+  public constructor(webViews: IRuntimeWebViews, settings: IModuleSettings, readEngine: () => AdBlockEngine | null, trackingOf: (url: string) => BlockingState,
+    publish: (blocking: PageBlocking) => void) {
     this.webViews = webViews;
     this.settings = settings;
     this.readEngine = readEngine;
+    this.trackingOf = trackingOf;
     this.publish = publish;
     this.readSettings();
   }
@@ -149,7 +152,7 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   }
 
   private describe(instance: string, page: BlockedPage | null): PageBlocking {
-    return new PageBlocking(instance, this.stateOf(page?.url ?? ""), page?.count ?? 0, page?.listHosts() ?? []);
+    return new PageBlocking(instance, this.stateOf(page?.url ?? ""), page?.count ?? 0, page?.listHosts() ?? [], this.trackingOf(page?.url ?? ""));
   }
 
   // A page can have hundreds of requests blocked in a moment, so the windows hear of them a few times a second at most.

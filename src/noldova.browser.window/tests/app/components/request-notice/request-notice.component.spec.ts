@@ -130,7 +130,8 @@ describe("RequestNoticeComponent", () => {
       ["gpp_bad", "This page's certificate wasn't accepted, so Fixture App's browser didn't open it."],
       ["web_asset_off", "Pages shown inside other pages aren't available in Fixture App's browser yet."],
       ["block", "Settings didn't add this site to Allow pop-ups, so Fixture App's browser still blocks its pop-ups."],
-      ["shield", "Settings didn't save whether ads are blocked on this site, so nothing changed."]
+      ["shield", "Settings didn't save whether ads are blocked on this site, so nothing changed."],
+      ["shield", "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed."]
     ]);
     await refuseAsync(RefusedRequest.Download);
     find("button").click();

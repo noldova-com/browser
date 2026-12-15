@@ -2380,7 +2380,7 @@ export declare class BlockedHost {
 }
 
 /**
- * What the ad blocker did on a page document since the page began to load.
+ * What the ad blocker did on a page document since the page began to load, and whether cross-site tracking is stopped there.
  */
 export declare class PageBlocking {
   /**
@@ -2404,24 +2404,30 @@ export declare class PageBlocking {
   public readonly hosts: readonly BlockedHost[];
 
   /**
+   * Whether cross-site tracking is stopped on the page: `On`, `SiteOff` or `Off`, never `NoLists`, since it needs none.
+   */
+  public readonly tracking: BlockingState;
+
+  /**
    * Creates the message.
    *
    * @param instance The page document's instance.
    * @param state Whether it works on the page.
    * @param count How many requests it blocked.
    * @param hosts The hosts of the blocked requests.
+   * @param tracking Whether cross-site tracking is stopped on the page.
    *
    * @example
    * ```ts
    * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
    *
-   * const message: PageBlocking = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []);
+   * const message: PageBlocking = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, [], BlockingState.On);
    * ```
    */
-  public constructor(instance: string, state: BlockingState, count: number, hosts: readonly BlockedHost[]);
+  public constructor(instance: string, state: BlockingState, count: number, hosts: readonly BlockedHost[], tracking: BlockingState);
 
   /**
-   * Reads the message from its wire form, `{ instance, state, count, hosts }`.
+   * Reads the message from its wire form, `{ instance, state, count, hosts, tracking }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -2432,7 +2438,7 @@ export declare class PageBlocking {
    * ```ts
    * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
    *
-   * const read: PageBlocking = PageBlocking.fromJson(new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []).toJson());
+   * const read: PageBlocking = PageBlocking.fromJson(new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, [], BlockingState.On).toJson());
    * ```
    */
   public static fromJson(value: unknown, path?: string): PageBlocking;
@@ -2447,7 +2453,7 @@ export declare class PageBlocking {
    * import type { JsonObject } from "@noldova/context.json";
    * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []).toJson();
+   * const json: JsonObject = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, [], BlockingState.On).toJson();
    * ```
    */
   public toJson(): JsonObject;

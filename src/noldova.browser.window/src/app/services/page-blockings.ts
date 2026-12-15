@@ -35,7 +35,7 @@ export class PageBlockings {
     }
   }
 
-  // The site is the page's host without www., so turning blocking off there covers the site's other names too.
+  // The site is the page's host without www., so turning a protection off there covers the site's other names too.
   public static siteOf(url: string): string | null {
     const host: string | null = SiteList.siteOf(url);
     if (Object.isNull(host) || !host.startsWith(Resources.wwwPrefix))
@@ -43,12 +43,12 @@ export class PageBlockings {
     return SiteList.siteOf(Resources.formatDefaultSchemeAddress(host.slice(Resources.wwwPrefix.length)));
   }
 
-  public async turnAsync(url: string, isOn: boolean): Promise<void> {
+  public async turnAsync(setting: string, url: string, isOn: boolean): Promise<void> {
     const site: string | null = PageBlockings.siteOf(url);
-    const stored: JsonValue | undefined = this.context.readSetting(Resources.unblockedSitesSetting);
+    const stored: JsonValue | undefined = this.context.readSetting(setting);
     const text: string = Object.isString(stored) ? stored : "";
     if (!Object.isNull(site))
-      await this.context.writeSettingAsync(Resources.unblockedSitesSetting, isOn ? SiteList.remove(text, url) : SiteList.append(text, site));
+      await this.context.writeSettingAsync(setting, isOn ? SiteList.remove(text, url) : SiteList.append(text, site));
   }
 
   public forget(instance: string): void {

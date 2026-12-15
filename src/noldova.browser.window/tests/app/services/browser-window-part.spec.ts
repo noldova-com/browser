@@ -138,13 +138,13 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const check: SettingCheck = checkOf(context, "browser.systemSites");
 
-    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites", "browser.unblockedSites"]);
+    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites", "browser.unblockedSites", "browser.trackingSites"]);
     expect([check(""), check("code.example, *.example.org"), check("https://example.com, http://code.example/team")]).toEqual([null, null, null]);
     expect(check("code.example, code example")).toBe("\"code example\" isn't a host. Enter hosts separated by commas, such as example.com.");
     expect(check("https://, code.example, 1.2.3.256")).toBe("\"https://\", \"1.2.3.256\" aren't hosts. Enter hosts separated by commas, such as example.com.");
   });
 
-  it.each(["browser.popupSites", "browser.unblockedSites"])("checks %s as it does browser.systemSites, refusing an entry that isn't a host by naming it", async setting => {
+  it.each(["browser.popupSites", "browser.unblockedSites", "browser.trackingSites"])("checks %s as it does browser.systemSites, refusing an entry that isn't a host by naming it", async setting => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
     const check: SettingCheck = checkOf(context, setting);

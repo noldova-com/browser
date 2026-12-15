@@ -534,7 +534,7 @@ describe("PageComponent", () => {
   it("turns blocking off for the page's site from its details, keeps it in Settings and loads the page again", async () => {
     const view: FakeWebView = await placeAsync();
     const reload = vi.spyOn(view, "reloadAsync");
-    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }] });
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }], tracking: "Off" });
     await stableAsync();
 
     await turnBlockingAsync("1 request blocked on this page");
@@ -546,7 +546,7 @@ describe("PageComponent", () => {
     const view: FakeWebView = await placeAsync();
     const failure: RangeError = new RangeError("gone");
     vi.spyOn(view, "reloadAsync").mockRejectedValue(failure);
-    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [] });
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [], tracking: "Off" });
     await stableAsync();
 
     await turnBlockingAsync("No requests blocked on this page");
@@ -558,13 +558,58 @@ describe("PageComponent", () => {
     const view: FakeWebView = await placeAsync();
     const reload = vi.spyOn(view, "reloadAsync");
     context.settingFailure = new RangeError("refused");
-    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [] });
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [], tracking: "Off" });
     await stableAsync();
 
     await turnBlockingAsync("No requests blocked on this page");
 
     await vi.waitFor(() => expect(notice()).toContain("Settings didn't save whether ads are blocked on this site, so nothing changed."));
     expect([reload.mock.calls.length, context.logs.at(-1)]).toEqual([0, "Whether ads are blocked on a site wasn't saved: RangeError."]);
+  });
+
+  async function turnTrackingAsync(): Promise<void> {
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "Off", count: 0, hosts: [], tracking: "On" });
+    await stableAsync();
+    await turnBlockingAsync("Cross-site tracking is stopped on this site");
+  }
+
+  it("stops tracking no more on the page's site from its details, and loads the page again once its view has the choice", async () => {
+    const view: FakeWebView = await placeAsync();
+    const reload = vi.spyOn(view, "reloadAsync");
+    const readying: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? readying.promise : answer(method, parameters);
+
+    await turnTrackingAsync();
+    await vi.waitFor(() => expect(context.requests.filter(t => t.method === BrowserMethods.readyPage).at(-1)?.parameters).toEqual({ instance: openedInstance() }));
+    const before: readonly unknown[] = [context.settings.get("browser.trackingSites"), reload.mock.calls.length];
+    readying.resolve(null);
+
+    await vi.waitFor(() => expect([before, reload.mock.calls.length]).toEqual([["one.example", 0], 1]));
+  });
+
+  it("logs a view that may not have the choice yet and loads the page again, and hands a reload that fails to the error handler", async () => {
+    const view: FakeWebView = await placeAsync();
+    const failure: RangeError = new RangeError("gone");
+    vi.spyOn(view, "reloadAsync").mockRejectedValue(failure);
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? Promise.reject(new TypeError("busy")) : answer(method, parameters);
+
+    await turnTrackingAsync();
+
+    await vi.waitFor(() => expectErrors([failure]));
+    expect(context.logs.at(-1)).toBe("A page loads again before its view surely has the choice about cross-site tracking: TypeError.");
+  });
+
+  it("says so when Settings doesn't keep the choice about tracking, and loads nothing", async () => {
+    const view: FakeWebView = await placeAsync();
+    const reload = vi.spyOn(view, "reloadAsync");
+    context.settingFailure = new RangeError("refused");
+
+    await turnTrackingAsync();
+
+    await vi.waitFor(() => expect(notice()).toContain("Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed."));
+    expect([reload.mock.calls.length, context.logs.at(-1)]).toEqual([0, "Whether cross-site tracking is stopped on a site wasn't saved: RangeError."]);
   });
 
   it("moves the focus to Reload when the notice holding it goes with the page's next load", async () => {

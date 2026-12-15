@@ -33,7 +33,7 @@ class Bench {
     this.views.instances.set("view-1", "one");
     this.context = new BrowserContext(this.views);
     this.context.settingValues.set("browser.blockAds", true);
-    this.blocker = new AdBlocker(this.context.webViews, this.context.settings, () => this.engine, t => this.told.push(t));
+    this.blocker = new AdBlocker(this.context.webViews, this.context.settings, () => this.engine, t => t === "" ? BlockingState.Off : BlockingState.On, t => this.told.push(t));
   }
 
   public judge(url: string, pageOrigin: string = PAGE, frameOrigin: string | null = pageOrigin, view: string = "view-1"): WebViewVerdict {
@@ -78,7 +78,7 @@ describe("AdBlocker", () => {
     vi.runAllTimers();
 
     expect(verdicts).toEqual([WebViewVerdict.Block, WebViewVerdict.Block, WebViewVerdict.Allow]);
-    expect(bench.told.map(t => t.toJson())).toEqual([{ instance: "one", state: "On", count: 2, hosts: [{ host: "ads.example", count: 2 }] }]);
+    expect(bench.told.map(t => t.toJson())).toEqual([{ instance: "one", state: "On", count: 2, hosts: [{ host: "ads.example", count: 2 }], tracking: "On" }]);
     expect(bench.blocker.read("one")).toEqual(bench.told.at(0));
   });
 
@@ -208,6 +208,6 @@ describe("AdBlocker", () => {
     vi.runAllTimers();
 
     expect(bench.views.protocolListenerCount).toBe(0);
-    expect([told, bench.told.length, bench.blocker.read("none").toJson()]).toEqual([[["one", "On"], ["one", "Off"]], 2, { instance: "none", state: "Off", count: 0, hosts: [] }]);
+    expect([told, bench.told.length, bench.blocker.read("none").toJson()]).toEqual([[["one", "On"], ["one", "Off"]], 2, { instance: "none", state: "Off", count: 0, hosts: [], tracking: "Off" }]);
   });
 });

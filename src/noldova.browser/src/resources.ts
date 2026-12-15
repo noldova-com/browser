@@ -28,6 +28,11 @@ export class Resources {
   public static readonly blockAdsSetting: string = "browser.blockAds";
   public static readonly runScriptletsSetting: string = "browser.runScriptlets";
   public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
+  public static readonly stopTrackingSetting: string = "browser.stopTracking";
+  public static readonly trackingSitesSetting: string = "browser.trackingSites";
+  // The host names Noldova Desktop takes as a site to leave out, at most this many of them.
+  public static readonly exemptSitePattern: RegExp = /^(?=.{1,253}$)[a-z0-9-]+(?:\.[a-z0-9-]+)*$/u;
+  public static readonly maximumExemptSites: number = 1_000;
   public static readonly filterSources: readonly FilterSource[] = [
     new FilterSource("EasyList", "https://easylist.to/easylist/easylist.txt", false),
     new FilterSource("EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", false),
@@ -1011,6 +1016,10 @@ export class Resources {
 
   public static formatFilterDownloadFailed(url: string, reason: string): string {
     return `${url} wasn't downloaded: ${reason}.`;
+  }
+
+  public static formatPrivacyNotApplied(profileKey: string, error: string): string {
+    return `Cross-site tracking isn't stopped as Settings says on the pages of the workspace ${profileKey}: ${error}`;
   }
 
   public static formatFiltersNotRead(error: string): string {
