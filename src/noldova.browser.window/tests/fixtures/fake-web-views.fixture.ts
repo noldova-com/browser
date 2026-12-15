@@ -86,6 +86,7 @@ export class FakeWebView implements IWebViewHandle {
   public host: HTMLElement | null = null;
   public isShown: boolean = false;
   public isClosed: boolean = false;
+  public isFullScreen: boolean = false;
   public findAnswer: (call: string) => Promise<IWebViewFound> = () => Promise.resolve(FakeWebView.found(0, 0));
   public layerFailure: Error | null = null;
   public layersOpened: number = 0;
@@ -289,6 +290,11 @@ export class FakeWebView implements IWebViewHandle {
       return WebViewValues.noHistory;
     this.change({ isLoading: false });
     return WebViewValues.started;
+  }
+
+  public async leaveFullScreenAsync(): Promise<void> {
+    this.record("leaveFullScreen");
+    this.isFullScreen = false;
   }
 
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
