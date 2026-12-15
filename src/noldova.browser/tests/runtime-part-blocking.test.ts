@@ -66,7 +66,7 @@ describe("RuntimePart, the ad blocker", () => {
 
     expect(before).toEqual([expect.objectContaining({ updatedAt: null, isUpdating: false, hasFailed: false }), WebViewVerdict.Allow, 0]);
     expect(updated).toEqual({
-      titles: ["EasyList", "EasyPrivacy", "uBlock filters", "uBlock filters: Privacy", "uBlock filters: Badware risks", "uBlock filters: Unbreak", "uBlock filters: Quick fixes"],
+      titles: ["EasyList", "EasyPrivacy", "uBlock filters", "uBlock filters: Privacy", "uBlock filters: Badware risks", "uBlock filters: Unbreak", "uBlock filters: Quick fixes", "AdGuard disguised trackers"],
       updatedAt: expect.any(Number), isUpdating: false, hasFailed: false
     });
     expect([on, site]).toEqual([[WebViewVerdict.Block, { instance: INSTANCE, state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }], tracking: "On" }], WebViewVerdict.Allow]);

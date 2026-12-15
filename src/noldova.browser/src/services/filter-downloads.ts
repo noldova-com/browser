@@ -45,7 +45,7 @@ export class FilterDownloads {
 
   private async settleAsync(source: FilterSource, downloaded: unknown): Promise<FilterText | null> {
     const text: string | null = Object.isString(downloaded) ? downloaded : await this.kept.readAsync(source.url);
-    return Object.isNull(text) ? null : new FilterText(text, source.isTrusted);
+    return Object.isNull(text) ? null : new FilterText(text, source.isTrusted, source.isSupplement);
   }
 
   // Gives the list's text, or what kept it from being downloaded.

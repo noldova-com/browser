@@ -40,7 +40,8 @@ export class Resources {
     new FilterSource("uBlock filters: Privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.min.txt", true),
     new FilterSource("uBlock filters: Badware risks", "https://ublockorigin.github.io/uAssets/filters/badware.min.txt", true),
     new FilterSource("uBlock filters: Unbreak", "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt", true),
-    new FilterSource("uBlock filters: Quick fixes", "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt", true)
+    new FilterSource("uBlock filters: Quick fixes", "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt", true),
+    new FilterSource("AdGuard disguised trackers", "https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_trackers.txt", false, true)
   ];
   public static readonly scriptletSource: ScriptletSource = new ScriptletSource([
     "https://addons.mozilla.org/firefox/downloads/file/5316374/ublock_origin-1.77.4.xpi",
@@ -60,7 +61,8 @@ export class Resources {
   public static readonly scriptletEnding: string = ".js";
   public static readonly trustedScriptletPrefix: string = "trusted-";
   // Counts the changes to which rules the compiler takes, so an engine built before one isn't read after it.
-  public static readonly filterPolicyVersion: number = 4;
+  public static readonly filterPolicyVersion: number = 5;
+  public static readonly plainHostRule: string = "||host.example^";
   public static readonly missingFileCode: string = "ENOENT";
   public static readonly noStandIn: string = "none";
   // Made-up addresses no rule can mean: a rule that matches one is for every script, or nearly so.

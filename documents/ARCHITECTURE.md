@@ -346,8 +346,13 @@ The module blocks ads and trackers on every page, the person's and the teammates
 - **The engine** is `@ghostery/adblocker` at an exact version, under MPL-2.0, which the runtime part runs unchanged.
   The module's `package.json` names the engine's source, its repositories' commits and their archives, in `noldovaDesktop.sourcePages` and `sources`, so each app's licence notice links it; a new version of the engine changes them with the pin.
   Packaging an app that ships the module needs an entry in `desktop.packaging.acceptedLicenses` for each of the engine's packages under that license.
-- **The lists** are EasyList, EasyPrivacy and uBlock Origin's filters, privacy, badware, unbreak and quick fixes, at the addresses `Resources.filterSources` holds.
+- **The lists** are EasyList, EasyPrivacy, uBlock Origin's filters, privacy, badware, unbreak and quick fixes, and AdGuard's [disguised trackers](https://github.com/AdguardTeam/cname-trackers), which is under the MIT License, at the addresses `Resources.filterSources` holds.
   The module ships none of them: the runtime part downloads them over HTTPS when blocking is first on, then once a day, and an hour after an update that failed or missed a list; it makes no request for them while blocking is off.
+- **Disguised trackers** are trackers under a name of the site's own, such as `metrics.shop.example`, which its DNS record hands to a tracking company, so they get the site's own cookies and no rule for other sites stops them.
+  AdGuard's list names about 300,000 of them, and most are blocked by the other lists already, so it is a supplement: `FilterCompiler` reads it last, and `BlockedHosts` leaves out each name another list's rule blocks on every site.
+  That is worked out from the lists at hand at each update, so when one of them is missing, the names it covered come from this list.
+  A rule with a condition, such as `$third-party`, covers no name, nor does one the engine wouldn't match: it looks for a rule's host only where that first stands in a name, so a name that holds it twice passes such a rule.
+  Only names on the list are stopped; a new one loads until the list has it, since the module looks up no DNS records.
 - **The scriptlets** the lists name are those of one fixed release of uBlock Origin, `Resources.scriptletSource`, which is under the GPL-3.0, so no package holds any of its code.
   The runtime part downloads that release's signed archive with the first update, from Mozilla or else from the project's own releases, takes it only when its SHA-256 is the one in this repository, and keeps it as `filters/scriptlets.zip` in the module's work folder, checked again at each update.
   `scriptlets.json` holds only each scriptlet's names and where its text is in the archive; the runtime part cuts the texts out by it and hands them to the engine, and runs none of them itself.
