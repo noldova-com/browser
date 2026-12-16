@@ -270,14 +270,17 @@ export class RuntimePart implements IRuntimePart {
         targets.follow(t);
         if (t.kind === WebViewEventKind.Closed)
           blocker.forget(t.view);
-        if (t.kind === WebViewEventKind.Opened)
+        if (t.kind === WebViewEventKind.Opened) {
+          blocker.follow(t.view);
           void tracking.applyAsync(String(t.details[Resources.profileKeyField]));
-        RuntimePart.follow(t, sessions, kit, origins, context.log);
+        }
+        RuntimePart.follow(t, sessions, kit, origins, blocker, context.log);
       });
       for (const view of context.webViews.list()) {
         kit.letGoUnheld(view.id);
+        blocker.follow(view.id);
         void tracking.applyAsync(view.profileKey);
-        void kit.navigations.followAsync(view.id);
+        void RuntimePart.meetAsync(kit, blocker, view.id);
       }
     }
     catch (error) {
@@ -298,14 +301,20 @@ export class RuntimePart implements IRuntimePart {
     return Promise.resolve();
   }
 
+  private static async meetAsync(kit: ToolKit, blocker: AdBlocker, viewId: string): Promise<void> {
+    const url: string | null = await kit.navigations.followAsync(viewId);
+    if (!Object.isNull(url))
+      blocker.meet(viewId, url);
+  }
+
   // Noldova Desktop keeps a view's control mark through a restart of the runtime part, whose controls end with it, and lists or reports the
   // views again after it, so each that no control holds stops being marked.
-  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, log: IModuleLog): void {
+  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, blocker: AdBlocker, log: IModuleLog): void {
     switch (event.kind) {
       case WebViewEventKind.Opened:
         RuntimePart.apply(origins, event.view, String(event.details[Resources.profileKeyField]), log);
         kit.letGoUnheld(event.view);
-        void kit.navigations.followAsync(event.view);
+        void RuntimePart.meetAsync(kit, blocker, event.view);
         break;
       case WebViewEventKind.Closed:
         RuntimePart.endClosedShares(kit);

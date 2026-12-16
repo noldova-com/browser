@@ -12,7 +12,7 @@ import { BlockedPage } from "../../src/models/blocked-page.ts";
 
 describe("BlockedPage", () => {
   it("counts each host, the most blocked first, and lists at most 50", () => {
-    const page: BlockedPage = new BlockedPage("https://news.example/", null);
+    const page: BlockedPage = new BlockedPage("https://news.example/");
     for (let index: number = 0; index < 60; index++)
       page.add(`${index}.ads.example`);
     page.add("59.ads.example");

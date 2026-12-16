@@ -874,7 +874,7 @@ describe("RuntimePart", () => {
     const listening: number = surface.protocolListenerCount - before;
     kept.consoles?.start("view-1", "https://shop.test");
 
-    expect([listening, kept.consoles?.read("view-1", 0).next]).toEqual([0, 0]);
+    expect([listening, kept.consoles?.read("view-1", 0).next]).toEqual([-1, 0]);
   });
 
   it("follows the navigations of each view open at its start and of each view that opens later, from before any read", async () => {

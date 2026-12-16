@@ -30,7 +30,6 @@ export class Resources {
   public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
   public static readonly stopTrackingSetting: string = "browser.stopTracking";
   public static readonly trackingSitesSetting: string = "browser.trackingSites";
-  // The host names Noldova Desktop takes as a site to leave out, at most this many of them.
   public static readonly filterSources: readonly FilterSource[] = [
     new FilterSource("EasyList", "https://easylist.to/easylist/easylist.txt", false),
     new FilterSource("EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", false),

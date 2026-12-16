@@ -19,6 +19,9 @@ import { NavigationEvents } from "./navigation-events.ts";
 import type { TrackingProtection } from "./tracking-protection.ts";
 
 export class AdBlocker implements IWebViewFilter, Disposable {
+  // Stands for the page a view shows among its loads' ids.
+  private static readonly SHOWN: string = "";
+
   private readonly webViews: IRuntimeWebViews;
   private readonly settings: IModuleSettings;
   private readonly readEngine: () => AdBlockEngine | null;
@@ -28,8 +31,8 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   // The page each view asked for last, which becomes its page only once the engine shows it: a download or an answer with no content never does.
   private readonly loads: Map<string, BlockedPage> = new Map<string, BlockedPage>();
   private readonly stops: Map<string, () => void> = new Map<string, () => void>();
-  // The views that were open before this blocker was, as after a restart of the runtime part, until each shows its next page: nothing says how their pages were loaded.
-  private readonly unseen: Set<string>;
+  // What might be in force in each view as each of its loads started, by the load's id.
+  private readonly marks: Map<string, Map<JsonValue | undefined, number>> = new Map<string, Map<JsonValue | undefined, number>>();
   private readonly changed: Set<string> = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
   private isOn: boolean = false;
@@ -43,7 +46,6 @@ export class AdBlocker implements IWebViewFilter, Disposable {
     this.readEngine = readEngine;
     this.tracking = tracking;
     this.publish = publish;
-    this.unseen = new Set(webViews.list().map(t => t.id));
     this.readSettings();
   }
 
@@ -63,8 +65,8 @@ export class AdBlocker implements IWebViewFilter, Disposable {
 
   public injectAsync(document: WebViewDocument): Promise<WebViewInjection | null> {
     this.follow(document.viewId);
+    this.loads.set(document.viewId, new BlockedPage(document.url));
     const profileKey: string | undefined = this.findView(document.viewId)?.profileKey;
-    this.loads.set(document.viewId, this.startPage(document.viewId, document.url));
     // Tries again what the main process didn't take, for the pages after this one.
     if (!Object.isUndefined(profileKey))
       void this.tracking.applyAsync(profileKey);
@@ -79,8 +81,27 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   }
 
   public tellAll(): void {
-    for (const view of [...this.pages.keys(), ...this.unseen])
+    for (const view of this.pages.keys())
       this.tellSoon(view);
+  }
+
+  // Follows the view's loads from here on.
+  public follow(viewId: string): void {
+    if (this.stops.has(viewId))
+      return;
+    this.stops.set(viewId, this.webViews.relay.onProtocolEvent(viewId, t => {
+      this.noteStart(viewId, t);
+      this.notePage(viewId, t);
+    }));
+    this.markStart(viewId, AdBlocker.SHOWN);
+  }
+
+  // Takes the page a view showed before it was followed, as after a restart of the runtime part: nothing says how that was loaded.
+  public meet(viewId: string, url: string): void {
+    if (!this.stops.has(viewId) || this.pages.has(viewId) || Object.isNull(SiteList.siteOf(url)))
+      return;
+    this.pages.set(viewId, new BlockedPage(url));
+    this.tellSoon(viewId);
   }
 
   public read(instance: string): PageBlocking {
@@ -92,7 +113,7 @@ export class AdBlocker implements IWebViewFilter, Disposable {
     this.stops.delete(viewId);
     this.loads.delete(viewId);
     this.pages.delete(viewId);
-    this.unseen.delete(viewId);
+    this.marks.delete(viewId);
     this.changed.delete(viewId);
   }
 
@@ -104,12 +125,21 @@ export class AdBlocker implements IWebViewFilter, Disposable {
       stop();
     this.stops.clear();
     this.pages.clear();
-    this.unseen.clear();
+    this.marks.clear();
   }
 
-  private follow(viewId: string): void {
-    if (!this.stops.has(viewId))
-      this.stops.set(viewId, this.webViews.relay.onProtocolEvent(viewId, t => this.notePage(viewId, t)));
+  // A page gets its privacy as its load is asked for, which can be long before it shows.
+  private noteStart(viewId: string, event: WebViewProtocolEvent): void {
+    if (event.method === Resources.frameStartedNavigatingEvent)
+      this.markStart(viewId, event.params[Resources.loaderIdField]);
+  }
+
+  private markStart(viewId: string, load: JsonValue | undefined): void {
+    const view: WebViewInfo | null = this.findView(viewId);
+    if (Object.isNull(view))
+      return;
+    const marks: Map<JsonValue | undefined, number> = this.marks.get(viewId) ?? new Map<JsonValue | undefined, number>();
+    this.marks.set(viewId, marks.set(load, this.tracking.markOf(view.profileKey)));
   }
 
   private notePage(viewId: string, event: WebViewProtocolEvent): void {
@@ -121,14 +151,20 @@ export class AdBlocker implements IWebViewFilter, Disposable {
       return;
     const load: BlockedPage | undefined = this.loads.get(viewId);
     this.loads.delete(viewId);
-    this.pages.set(viewId, !Object.isUndefined(load) && AdBlocker.withoutFragment(load.url) === url ? load : this.startPage(viewId, url));
-    this.unseen.delete(viewId);
+    const page: BlockedPage = !Object.isUndefined(load) && AdBlocker.withoutFragment(load.url) === url ? load : new BlockedPage(url);
+    page.isTrackingStopped = this.readProtection(viewId, url, frame[Resources.loaderIdField]);
+    this.pages.set(viewId, page);
     this.tellSoon(viewId);
   }
 
-  private startPage(viewId: string, url: string): BlockedPage {
+  // Goes by the load's start, or by the last page's when nothing said that the load started.
+  private readProtection(viewId: string, url: string, load: JsonValue | undefined): boolean | null {
     const view: WebViewInfo | null = this.findView(viewId);
-    return new BlockedPage(url, Object.isNull(view) ? null : this.tracking.stops(view.profileKey, url));
+    const marks: ReadonlyMap<JsonValue | undefined, number> | undefined = this.marks.get(viewId);
+    const mark: number | undefined = marks?.get(load) ?? marks?.get(AdBlocker.SHOWN);
+    this.marks.delete(viewId);
+    this.markStart(viewId, AdBlocker.SHOWN);
+    return Object.isNull(view) || Object.isUndefined(mark) ? null : this.tracking.stops(view.profileKey, url, mark);
   }
 
   private findView(viewId: string): WebViewInfo | null {
@@ -174,13 +210,11 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   private describe(instance: string, view: WebViewInfo | null): PageBlocking {
     const page: BlockedPage | undefined = Object.isNull(view) ? undefined : this.pages.get(view.id);
     const url: string = page?.url ?? "";
-    return new PageBlocking(instance, this.stateOf(url), page?.count ?? 0, page?.listHosts() ?? [], this.tracking.stateOf(url), this.isTrackingPending(view, page));
+    return new PageBlocking(instance, this.stateOf(url), page?.count ?? 0, page?.listHosts() ?? [], this.tracking.stateOf(url), this.isTrackingPending(page));
   }
 
-  private isTrackingPending(view: WebViewInfo | null, page: BlockedPage | undefined): boolean {
-    if (Object.isNull(view) || Object.isUndefined(page) && !this.unseen.has(view.id))
-      return false;
-    return this.tracking.isPending(page?.url ?? "", page?.isTrackingStopped ?? null);
+  private isTrackingPending(page: BlockedPage | undefined): boolean {
+    return !Object.isUndefined(page) && this.tracking.isPending(page.url, page.isTrackingStopped);
   }
 
   // A page can have hundreds of requests blocked in a moment, so the windows hear of them a few times a second at most.
@@ -192,7 +226,7 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   private tell(): void {
     this.timer = null;
     for (const view of this.webViews.list()) {
-      if (this.changed.has(view.id) && !Object.isNull(view.pane.instance) && (this.pages.has(view.id) || this.unseen.has(view.id)))
+      if (this.changed.has(view.id) && !Object.isNull(view.pane.instance) && this.pages.has(view.id))
         this.publish(this.describe(view.pane.instance, view));
     }
     this.changed.clear();

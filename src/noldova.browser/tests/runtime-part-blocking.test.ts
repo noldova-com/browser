@@ -30,7 +30,7 @@ function requestAsync(context: BrowserContext, method: string, payload: JsonValu
 }
 
 function contextIn(folder: TemporaryFolder): BrowserContext {
-  const views: ScriptedViews = new ScriptedViews(["view-1"]);
+  const views: ScriptedViews = new ScriptedViews([]);
   views.instances.set("view-1", INSTANCE);
   views.acknowledge(...ScriptedViews.emptyReplies);
   views.answer("Page.getFrameTree", { frameTree: { frame: { id: "F1", loaderId: "L1", url: "https://news.example/", securityOrigin: "https://news.example" } } });
@@ -39,8 +39,20 @@ function contextIn(folder: TemporaryFolder): BrowserContext {
   return context;
 }
 
+// Noldova Desktop reports the views that are open, also after a restart of the runtime part, only once the part is active.
+async function activateAsync(part: RuntimePart, context: BrowserContext): Promise<void> {
+  await part.activateAsync(context);
+  context.views.open("view-1", "workspace-1");
+}
+
 function filterOf(context: BrowserContext): IWebViewFilter | undefined {
   return context.webViews.callsOf("filter").at(0)?.[0] as IWebViewFilter | undefined;
+}
+
+async function showAsync(context: BrowserContext): Promise<void> {
+  context.views.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "F1", loaderId: "L2", navigationType: "differentDocument" });
+  await filterOf(context)?.injectAsync?.(new WebViewDocument("view-1", "https://news.example/"));
+  context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", loaderId: "L2", url: "https://news.example/" } });
 }
 
 describe("RuntimePart, the ad blocker", () => {
@@ -51,14 +63,13 @@ describe("RuntimePart, the ad blocker", () => {
     const read = vi.spyOn(FilterDownloads.prototype, "readAsync").mockResolvedValue(new FilterDownloaded(new FilterTexts([new FilterText("||ads.example^")], FilterServer.scriptlets), new Map<string, string>(), []));
     const context: BrowserContext = contextIn(folder);
     const part: RuntimePart = new RuntimePart();
-    await part.activateAsync(context);
+    await activateAsync(part, context);
     const filter: IWebViewFilter | undefined = filterOf(context);
 
     const before: readonly unknown[] = [await requestAsync(context, BrowserMethods.readFilterLists), filter?.judge(REQUEST), read.mock.calls.length];
     context.changeSetting("browser.blockAds", true);
     const updated: JsonValue = await requestAsync(context, BrowserMethods.updateFilterLists);
-    await filter?.injectAsync?.(new WebViewDocument("view-1", "https://news.example/"));
-    context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", url: "https://news.example/" } });
+    await showAsync(context);
     const on: readonly unknown[] = [filter?.judge(REQUEST), await requestAsync(context, BrowserMethods.readBlocking, { instance: INSTANCE })];
     context.changeSetting("browser.unblockedSites", "news.example");
     const site: unknown = filter?.judge(REQUEST);
@@ -80,12 +91,27 @@ describe("RuntimePart, the ad blocker", () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
     const context: BrowserContext = contextIn(folder);
     const part: RuntimePart = new RuntimePart();
-    await part.activateAsync(context);
+    await activateAsync(part, context);
     await requestAsync(context, BrowserMethods.readyPage, { instance: INSTANCE });
 
-    await filterOf(context)?.injectAsync?.(new WebViewDocument("view-1", "https://news.example/"));
-    context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", url: "https://news.example/" } });
+    await showAsync(context);
     await vi.waitFor(() => expect(context.events.get(BrowserEvents.pageBlocking)).toEqual([{ instance: INSTANCE, state: "Off", count: 0, hosts: [], tracking: "On", isTrackingPending: false }]));
+    await part.deactivateAsync();
+  });
+
+  it.each([
+    ["asks for a reload of a page that was open before a restart", "https://news.example/", true],
+    ["asks for nothing in a new tab, whose first page still loads", "about:blank", false]
+  ])("%s", async (_, url, isPending) => {
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+    const context: BrowserContext = contextIn(folder);
+    context.views.answer("Page.getFrameTree", { frameTree: { frame: { id: "F1", loaderId: "L1", url, securityOrigin: "https://news.example" } } });
+    const part: RuntimePart = new RuntimePart();
+    await activateAsync(part, context);
+    await requestAsync(context, BrowserMethods.readyPage, { instance: INSTANCE });
+    context.views.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "F1", loaderId: "L2", navigationType: "differentDocument" });
+
+    await vi.waitFor(async () => expect(await requestAsync(context, BrowserMethods.readBlocking, { instance: INSTANCE })).toMatchObject({ tracking: "On", isTrackingPending: isPending }));
     await part.deactivateAsync();
   });
 
@@ -93,15 +119,14 @@ describe("RuntimePart, the ad blocker", () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
     const context: BrowserContext = contextIn(folder);
     const part: RuntimePart = new RuntimePart();
-    await part.activateAsync(context);
+    await activateAsync(part, context);
     context.views.open("view-2", "second");
     const given = (): readonly unknown[] => context.webViews.callsOf("setPrivacyAsync")
       .map(([key, privacy]) => [key, (privacy as WebViewPrivacy).thirdPartyCookies, (privacy as WebViewPrivacy).exemptSites]);
     const [first]: readonly unknown[] = context.webViews.callsOf("setPrivacyAsync").map(([key]) => key);
     const opened: readonly unknown[] = given();
     await requestAsync(context, BrowserMethods.readyPage, { instance: INSTANCE });
-    await filterOf(context)?.injectAsync?.(new WebViewDocument("view-1", "https://news.example/"));
-    context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", url: "https://news.example/" } });
+    await showAsync(context);
     context.changeSetting("browser.trackingSites", "news.example");
 
     expect([opened, given().slice(2)]).toEqual([[[first, "Block", []], ["second", "Block", []]], [[first, "Block", ["news.example"]], ["second", "Block", ["news.example"]]]]);
@@ -114,7 +139,7 @@ describe("RuntimePart, the ad blocker", () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
     const context: BrowserContext = contextIn(folder);
     const part: RuntimePart = new RuntimePart();
-    await part.activateAsync(context);
+    await activateAsync(part, context);
 
     await expect(requestAsync(context, method, { instance: INSTANCE }, null)).rejects.toBeInstanceOf(MethodFailureException);
     await part.deactivateAsync();

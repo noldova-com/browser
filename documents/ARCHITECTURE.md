@@ -396,8 +396,10 @@ The module keeps sites from following a person to other sites, on the person's p
   The declaration also keeps the connections that one site's pages use apart from another's, for the whole app and whatever the setting says, since the engine takes that only as the app starts.
 - **When:** the runtime part sets a workspace's privacy as it starts, as a view opens and when either setting changes, and answers `browser.readyPage` only once the main process has it, so a page's first address loads under it.
   When Noldova Desktop doesn't take it, the log says so, the page loads anyway, and the module tries again as the workspace's next page loads.
-- **What a page has** is what its view's workspace had as it began to load, since Noldova Desktop sets a page's cookies then, so a change reaches an open page only as it loads again.
-  `TrackingProfile` keeps the choices that may be in force in a workspace, more than one while Noldova Desktop hasn't answered or after it refused, and `AdBlocker` keeps with each page whether it was loaded with the protection.
+- **What a page has** is what its view's workspace had as its load was asked for, since Noldova Desktop sets a page's cookies then, so a change reaches an open page only as it loads again.
+  `TrackingProfile` keeps the choices that may be in force in a workspace, more than one while Noldova Desktop hasn't answered or after it refused.
+  `AdBlocker` marks them as the engine says that a load starts, and goes by all of them until the page shows, so a page whose server answered slowly while the choice changed counts as unknown.
+  After a restart of the runtime part, Noldova Desktop reports each open view again, and the page its frame tree names counts as unknown too; a new tab has none.
   `browser.pageBlocking` says in `isTrackingPending` that the page has to load again before it surely goes by the person's choice: it was loaded under another one, or nobody knows how, as after a restart of the runtime part or a choice Noldova Desktop refused.
   The shield and Site details say so in every tab, also after Settings turned the protection off, until the page loads again.
 - **The sites it is off on** are `browser.trackingSites`, a list of hosts as `browser.unblockedSites` is; a page on one loads without the protection, with everything in it.

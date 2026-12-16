@@ -8,25 +8,30 @@
 
 import { TrackingChoice } from "./tracking-choice.ts";
 
-// One workspace's protection: the choices that may be in force there, more than one while the main process hasn't answered or after it failed.
+// One workspace's protection: what Settings said in turn, and from which of it on the main process may still go by, since it hasn't answered or it refused.
 export class TrackingProfile {
-  private possible: readonly TrackingChoice[] = [TrackingChoice.none];
+  private readonly choices: TrackingChoice[] = [TrackingChoice.none];
+  private first: number = 0;
   private settingValue: Promise<void> | null = null;
 
   public get setting(): Promise<void> | null {
     return this.settingValue;
   }
 
-  public start(choice: TrackingChoice, setting: Promise<void>): void {
-    this.settingValue = setting;
-    if (!this.possible.includes(choice))
-      this.possible = [...this.possible, choice];
+  // Where the choices that may be in force now begin, which a load keeps from its start on.
+  public get mark(): number {
+    return this.first;
   }
 
-  public take(choice: TrackingChoice, setting: Promise<void>): void {
-    if (this.settingValue !== setting)
-      return;
-    this.possible = [choice];
+  public start(choice: TrackingChoice, setting: Promise<void>): void {
+    this.settingValue = setting;
+    if (this.choices.at(-1) !== choice)
+      this.choices.push(choice);
+  }
+
+  public take(setting: Promise<void>): void {
+    if (this.settingValue === setting)
+      this.first = this.choices.length - 1;
   }
 
   public fail(setting: Promise<void>): void {
@@ -34,9 +39,9 @@ export class TrackingProfile {
       this.settingValue = null;
   }
 
-  // Whether a page loaded now goes with the protection, or null when that isn't sure.
-  public stops(url: string): boolean | null {
-    const answers: ReadonlySet<boolean> = new Set(this.possible.map(t => t.stops(url)));
+  // Whether every choice since the mark stops tracking on the page, or null when they differ there.
+  public stops(url: string, mark: number): boolean | null {
+    const answers: ReadonlySet<boolean> = new Set(this.choices.slice(mark).map(t => t.stops(url)));
     return answers.size === 1 ? answers.has(true) : null;
   }
 }

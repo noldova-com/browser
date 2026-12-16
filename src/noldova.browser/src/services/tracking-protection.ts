@@ -31,9 +31,14 @@ export class TrackingProtection {
     return this.choice.stateOf(url);
   }
 
-  // Whether a page that loads now goes with the protection, or null when that isn't sure.
-  public stops(profileKey: string, url: string): boolean | null {
-    return this.profileOf(profileKey).stops(url);
+  // A load's mark: what may be in force as it starts.
+  public markOf(profileKey: string): number {
+    return this.profileOf(profileKey).mark;
+  }
+
+  // Whether a page whose load has the mark, and which shows now, has the protection, or null when that isn't sure.
+  public stops(profileKey: string, url: string, mark: number): boolean | null {
+    return this.profileOf(profileKey).stops(url, mark);
   }
 
   // Whether a page has to load again before it surely goes by the person's choice, since it keeps what it was loaded with.
@@ -70,7 +75,7 @@ export class TrackingProtection {
 
   private set(profileKey: string, profile: TrackingProfile): Promise<void> {
     const choice: TrackingChoice = this.choice;
-    const setting: Promise<void> = this.webViews.setPrivacyAsync(profileKey, choice.describe()).then(() => profile.take(choice, setting), (error: unknown) => {
+    const setting: Promise<void> = this.webViews.setPrivacyAsync(profileKey, choice.describe()).then(() => profile.take(setting), (error: unknown) => {
       profile.fail(setting);
       if (!(error instanceof WebViewFailureException || error instanceof ModuleDeactivatedException))
         throw error;

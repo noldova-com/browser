@@ -116,6 +116,33 @@ test("a page in another tab says it needs a reload when the choice for its site 
   await expect.poll(() => shown(page), { message: "The frame didn't get its cookie after Settings turned the protection off." }).toContain("session=1");
 });
 
+test("a page whose server held the answer while its site's choice changed asks for a reload, and has the choice once it loads again", async ({ app, servers }) => {
+  const site = await ShopSite.startAsync(servers);
+  await signInAsync(app, site);
+  await app.setSettingAsync("browser.trackingSites", "shop.localhost");
+  const page = site.shop.url("/page");
+  const release = site.shop.hold("/page");
+  try {
+    await app.openPageAsync(page);
+    await expect.poll(() => site.shop.requests.some(t => t.path === "/page"), { message: "The view never asked for the held page." }).toBe(true);
+    await app.setSettingAsync("browser.trackingSites", "");
+    const cart = site.shop.url("/cart");
+    await app.openPageAsync(cart);
+    await expect.poll(() => app.viewPages.runAtAsync(cart, SHOWN).catch(String), { message: "Another tab's frame had its cookie after the change." }).toContain("no cookie | no cookie");
+  }
+  finally {
+    release();
+  }
+
+  const shown = (): Promise<string> => app.viewPages.runAtAsync(page, SHOWN).catch(String);
+  await app.window.getByRole("tab", { name: "Shop", exact: true }).click();
+  await expect.poll(shown, { message: "The held page's frame didn't keep the cookie it had as the load started." }).toContain("session=1");
+  await expect(app.window.getByRole("button", { name: NEEDS_RELOAD, exact: true })).toBeVisible();
+  await app.window.getByRole("button", { name: "Reload", exact: true }).click();
+  await expect(app.window.getByRole("button", { name: STOPPED, exact: true })).toBeVisible();
+  await expect.poll(shown, { message: "The frame had its cookie after the reload." }).toContain("no cookie | no cookie");
+});
+
 test("a sign-in that leads the page to the other site and back works, and so does one in a new tab for that site itself", async ({ app, servers }) => {
   const site = await ShopSite.startAsync(servers);
   site.id.serve("/login", "", { "set-cookie": `session=1; ${KEPT}`, "location": site.shop.url("/signed-in") }, 302);

@@ -122,7 +122,7 @@ describe("TrackingProtection", () => {
 
   it("isn't sure what a page loads with while the main process hasn't answered, except where the choices agree", async () => {
     const bench: Bench = new Bench();
-    const stops = (): readonly unknown[] => ["https://shop.example/", "https://news.example/"].map(t => bench.protection.stops("first", t));
+    const stops = (): readonly unknown[] => ["https://shop.example/", "https://news.example/"].map(t => bench.protection.stops("first", t, bench.protection.markOf("first")));
     const before: readonly unknown[] = stops();
     await bench.protection.applyAsync("first");
     const applied: readonly unknown[] = stops();
@@ -131,6 +131,20 @@ describe("TrackingProtection", () => {
     await bench.protection.applyAsync("first");
 
     expect([before, applied, giving, stops()]).toEqual([[false, false], [true, true], [null, true], [false, true]]);
+  });
+
+  it("keeps every choice since a load's start in what its page may have, also one that is gone as the page shows", async () => {
+    const bench: Bench = new Bench();
+    await bench.protection.applyAsync("first");
+    const mark: number = bench.protection.markOf("first");
+    const stops = (): unknown => bench.protection.stops("first", "https://shop.example/", mark);
+    const before: unknown = stops();
+    for (const sites of ["shop.example", ""]) {
+      bench.change("browser.trackingSites", sites);
+      await bench.protection.applyAsync("first");
+    }
+
+    expect([before, stops(), bench.protection.stops("first", "https://shop.example/", bench.protection.markOf("first"))]).toEqual([true, null, true]);
   });
 
   it("says a page has to load again for the choice where it was loaded otherwise or nobody knows how, and not where it has it", () => {
@@ -146,7 +160,7 @@ describe("TrackingProtection", () => {
     const bench: Bench = new Bench();
     await Promise.all(["first", "second"].map(t => bench.protection.applyAsync(t)));
     const stops = (): readonly unknown[] => [["first", "https://shop.example/"], ["first", "https://news.example/"], ["second", "https://shop.example/"]]
-      .map(([profileKey, url]) => bench.protection.stops(String(profileKey), String(url)));
+      .map(([profileKey, url]) => bench.protection.stops(String(profileKey), String(url), bench.protection.markOf(String(profileKey))));
     bench.views.webViews.answer("setPrivacyAsync", t => t === "first" ? Promise.reject(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed))) : Promise.resolve());
     bench.change("browser.trackingSites", "shop.example");
     await Promise.all(["first", "second"].map(t => bench.protection.applyAsync(t)));
