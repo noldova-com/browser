@@ -14,6 +14,7 @@ import type { TestApp } from "../fixtures/test-app.ts";
 
 const STOPPED = "Cross-site tracking is stopped on this site";
 const NOT_STOPPED = "Cross-site tracking isn't stopped on this site";
+const NEEDS_RELOAD = "Reload the page to apply your choice about cross-site tracking";
 const KEPT = "SameSite=None; Secure; Path=/";
 const SHOWN = "String(window.shown)";
 
@@ -35,9 +36,11 @@ class ShopSite {
     });
     id.serve("/", "<!doctype html><title>Sign-in</title><script>localStorage.setItem('id', 'kept');</script>", { "set-cookie": `session=1; ${KEPT}`, "content-type": "text/html" });
     id.serve("/widget.js", "window.widget = true;", { "content-type": "text/javascript" });
+    const framing = (title: string): string => `<!doctype html><title>${title}</title><meta name="referrer" content="unsafe-url">`
+      + `<script>addEventListener('message', t => { window.shown = t.data; });</script><script src="${id.url("/widget.js")}"></script><iframe src="${id.url("/frame")}"></iframe>`;
     const shop = await servers.startAsync("shop.localhost", {
-      "/page": "<!doctype html><title>Shop</title><meta name=\"referrer\" content=\"unsafe-url\"><script>addEventListener('message', t => { window.shown = t.data; });</script>"
-        + `<script src="${id.url("/widget.js")}"></script><iframe src="${id.url("/frame")}"></iframe>`,
+      "/page": framing("Shop"),
+      "/cart": framing("Cart"),
       "/signed-in": "<!doctype html><title>Signed in</title>"
     });
     return new ShopSite(shop, id);
@@ -81,6 +84,36 @@ test("keeps another site's cookies, storage and the page's address out of a page
   await turnAsync(app.window, NOT_STOPPED);
   await expect.poll(() => app.viewPages.runAtAsync(page, SHOWN).catch(String), { message: "The frame had the cookie again after the switch was turned on." })
     .toBe("no cookie | no cookie | none | true");
+});
+
+test("a page in another tab says it needs a reload when the choice for its site or in Settings changes, and has it once it loads again", async ({ app, servers }) => {
+  const site = await ShopSite.startAsync(servers);
+  await signInAsync(app, site);
+  await app.setSettingAsync("browser.trackingSites", "shop.localhost");
+  const [page, cart] = [site.shop.url("/page"), site.shop.url("/cart")];
+  const shown = (url: string): Promise<string> => app.viewPages.runAtAsync(url, SHOWN).catch(String);
+  for (const url of [page, cart]) {
+    await app.openPageAsync(url);
+    await expect.poll(() => shown(url), { message: "The frame didn't get its cookie on the site left out." }).toContain("session=1");
+  }
+
+  await turnAsync(app.window, NOT_STOPPED);
+  await expect.poll(() => shown(cart), { message: "The frame had its cookie after the switch was turned on." }).toContain("no cookie | no cookie");
+  await expect(app.window.getByRole("button", { name: STOPPED, exact: true })).toBeVisible();
+
+  await app.window.getByRole("tab", { name: "Shop", exact: true }).click();
+  const needsReload = app.window.getByRole("button", { name: NEEDS_RELOAD, exact: true });
+  await expect(needsReload).toBeVisible();
+  expect(await shown(page)).toContain("session=1");
+  await app.window.getByRole("button", { name: "Reload", exact: true }).click();
+  await expect(app.window.getByRole("button", { name: STOPPED, exact: true })).toBeVisible();
+  await expect.poll(() => shown(page), { message: "The other tab's frame had its cookie after its reload." }).toContain("no cookie | no cookie");
+
+  await app.setSettingAsync("browser.stopTracking", false);
+  await expect(needsReload).toBeVisible();
+  await app.window.getByRole("button", { name: "Reload", exact: true }).click();
+  await expect(needsReload).toBeHidden();
+  await expect.poll(() => shown(page), { message: "The frame didn't get its cookie after Settings turned the protection off." }).toContain("session=1");
 });
 
 test("a sign-in that leads the page to the other site and back works, and so does one in a new tab for that site itself", async ({ app, servers }) => {

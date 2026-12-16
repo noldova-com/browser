@@ -80,14 +80,15 @@ export class PaneToolbarComponent {
   // The site the shield speaks of: none while Settings turns blocking and tracking protection off everywhere, or for a page neither reaches.
   protected readonly blockedSite: Signal<string | null> = computed(() => {
     const blocking: PageBlocking | null = this.blocking();
-    const isOff: boolean = Object.isNull(blocking) || blocking.state === BlockingState.Off && blocking.tracking === BlockingState.Off;
+    const isOff: boolean = Object.isNull(blocking) || blocking.state === BlockingState.Off && blocking.tracking === BlockingState.Off && !blocking.isTrackingPending;
     return isOff || !this.hasPage() ? null : PageBlockings.siteOf(this.status().url);
   });
   protected readonly blockingGlyph: Signal<IconName> = computed(() => {
     const blocking: PageBlocking | null = this.blocking();
-    return (blocking?.state === BlockingState.Off ? blocking.tracking : blocking?.state) === BlockingState.On ? Resources.blockingGlyph : Resources.blockingOffGlyph;
+    const isTrackingStopped: boolean = blocking?.tracking === BlockingState.On && !blocking.isTrackingPending;
+    return (blocking?.state === BlockingState.Off ? isTrackingStopped : blocking?.state === BlockingState.On) ? Resources.blockingGlyph : Resources.blockingOffGlyph;
   });
-  protected readonly blockingTitle: Signal<string> = computed(() => Resources.formatBlocking(this.blocking()));
+  protected readonly blockingTitle: Signal<string> = computed(() => Resources.formatShield(this.blocking()));
   protected readonly isLoading: Signal<boolean> = computed(() => this.status().state === PaneState.Loading);
   protected readonly hasPage: Signal<boolean> = computed(() => this.status().state !== PaneState.Empty && this.status().state !== PaneState.Unavailable);
   protected readonly isFindable: Signal<boolean> = computed(() => Resources.findableStates.includes(this.status().state));

@@ -144,6 +144,14 @@ describe("BrowserWindowPart", () => {
     expect(check("https://, code.example, 1.2.3.256")).toBe("\"https://\", \"1.2.3.256\" aren't hosts. Enter hosts separated by commas, such as example.com.");
   });
 
+  it("refuses a host Noldova Desktop can't leave out of the protection from cross-site tracking, by naming it, and takes it for ads", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+
+    expect([checkOf(context, "browser.trackingSites")("shop.example, login_box.example"), checkOf(context, "browser.unblockedSites")("login_box.example")])
+      .toEqual(["\"login_box.example\" can't be left out. Enter at most 1,000 hosts of letters, digits, hyphens and dots, separated by commas, such as example.com.", null]);
+  });
+
   it.each(["browser.popupSites", "browser.unblockedSites", "browser.trackingSites"])("checks %s as it does browser.systemSites, refusing an entry that isn't a host by naming it", async setting => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);

@@ -32,14 +32,14 @@ describe("SiteDetailsComponent", () => {
   it("names the site, how it loads, what was blocked and from where", async () => {
     const hosts: readonly BlockedHost[] = [new BlockedHost("ads.example", 1200), new BlockedHost("b.example", 4), new BlockedHost("c.example", 2), new BlockedHost("d.example", 1)];
 
-    expect(await showAsync("https://www.news.example/a", new PageBlocking("page", BlockingState.On, 1207, hosts, BlockingState.Off))).toEqual(["news.example", "1,207 requests blocked on this page", true]);
+    expect(await showAsync("https://www.news.example/a", new PageBlocking("page", BlockingState.On, 1207, hosts, BlockingState.Off, false))).toEqual(["news.example", "1,207 requests blocked on this page", true]);
     expect([element.textContent?.includes("HTTPS address"), element.textContent?.includes("ads.example (1,200), b.example (4), c.example (2) and more")]).toEqual([true, true]);
   });
 
   it("says when blocking is off on the site, when there are no lists yet, and nothing blocked before the runtime part answers", async () => {
-    expect(await showAsync("http://news.example/", new PageBlocking("page", BlockingState.SiteOff, 0, [], BlockingState.Off))).toEqual(["news.example", "Ads and trackers aren't blocked on this site", false]);
+    expect(await showAsync("http://news.example/", new PageBlocking("page", BlockingState.SiteOff, 0, [], BlockingState.Off, false))).toEqual(["news.example", "Ads and trackers aren't blocked on this site", false]);
     expect(element.textContent).toContain("HTTP address");
-    expect(await showAsync("http://news.example/", new PageBlocking("page", BlockingState.NoLists, 0, [], BlockingState.Off)))
+    expect(await showAsync("http://news.example/", new PageBlocking("page", BlockingState.NoLists, 0, [], BlockingState.Off, false)))
       .toEqual(["news.example", "Nothing is blocked until the filter lists are downloaded", true]);
     expect(await showAsync("http://news.example/", null)).toEqual(["news.example", "No requests blocked on this page", true]);
   });
@@ -52,10 +52,10 @@ describe("SiteDetailsComponent", () => {
     const turned: boolean[] = [];
     fixture.componentInstance.trackingTurned.subscribe(t => turned.push(t));
 
-    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.SiteOff, 0, [], BlockingState.On));
+    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.SiteOff, 0, [], BlockingState.On, false));
     const stopped: readonly unknown[] = [switches(), element.textContent?.includes("Other sites' cookies are blocked here. If you can't sign in, or part of the page doesn't work, turn this off.")];
     element.querySelector<HTMLInputElement>(".tracking input")?.click();
-    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.On, 0, [], BlockingState.SiteOff));
+    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.On, 0, [], BlockingState.SiteOff, false));
 
     expect([stopped, turned]).toEqual([[[["Block ads and trackers", false], ["Stop cross-site tracking", true]], true], [false]]);
     expect([switches(), element.textContent?.includes("Other sites can use their cookies here, and see which page you're on.")])
@@ -63,10 +63,37 @@ describe("SiteDetailsComponent", () => {
   });
 
   it("leaves out what Settings turns off everywhere", async () => {
-    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.Off, 0, [], BlockingState.On));
+    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.Off, 0, [], BlockingState.On, false));
     const tracking: readonly unknown[] = switches();
-    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.On, 0, [], BlockingState.Off));
+    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.On, 0, [], BlockingState.Off, false));
 
     expect([tracking, switches()]).toEqual([[["Stop cross-site tracking", true]], [["Block ads and trackers", true]]]);
+  });
+
+  it.each([
+    ["On", "This page may have loaded without this. Reload it to be sure other sites' cookies are blocked here."],
+    ["SiteOff", "This page may have loaded with this still on. Reload it to turn it off here."]
+  ] as const)("keeps the switch on the choice %s and says what isn't in force yet on the page: %s", async (tracking, detail) => {
+    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.Off, 0, [], tracking, true));
+
+    expect([switches(), element.querySelector(".tracking .detail")?.textContent]).toEqual([[["Stop cross-site tracking", tracking === "On"]], detail]);
+  });
+
+  it("still says what a page has after Settings turned the protection off everywhere, with no switch, until the page loads again", async () => {
+    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.Off, 0, [], BlockingState.Off, true));
+    const before: readonly unknown[] = [switches(), element.querySelector(".tracking .detail")?.textContent];
+    await showAsync("https://news.example/", new PageBlocking("page", BlockingState.Off, 0, [], BlockingState.Off, false));
+
+    expect([before, element.querySelector(".tracking")]).toEqual([[[], "This page may have loaded with this still on. Reload it to turn it off here."], null]);
+  });
+
+  it.each(["https://news.example./", "https://log_in.news.example/"])("can't turn the protection off for %s, which Noldova Desktop takes as no site, and says so", async url => {
+    const turned: boolean[] = [];
+    fixture.componentInstance.trackingTurned.subscribe(t => turned.push(t));
+    await showAsync(url, new PageBlocking("page", BlockingState.Off, 0, [], BlockingState.On, false));
+    element.querySelector<HTMLInputElement>(".tracking input")?.click();
+
+    expect([element.querySelector(".tracking input")?.getAttribute("aria-disabled"), turned, element.querySelector(".tracking .detail")?.textContent])
+      .toEqual(["true", [], "Other sites' cookies are blocked here. This can't be turned off for an address written like this one."]);
   });
 });

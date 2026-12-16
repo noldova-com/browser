@@ -7,7 +7,7 @@
  */
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
-import { BrowserEvents, BrowserMethods, type PageBlocking, PageRequest, SiteList } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, type PageBlocking, PageRequest, SiteList, TrackingSites } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
@@ -41,6 +41,11 @@ export class PageBlockings {
     if (Object.isNull(host) || !host.startsWith(Resources.wwwPrefix))
       return host;
     return SiteList.siteOf(Resources.formatDefaultSchemeAddress(host.slice(Resources.wwwPrefix.length)));
+  }
+
+  public static checkTrackingSites(text: string): string | null {
+    const hosts: readonly string[] = TrackingSites.refusedIn(text);
+    return hosts.length === 0 ? null : Resources.formatRefusedTrackingSites(hosts);
   }
 
   public async turnAsync(setting: string, url: string, isOn: boolean): Promise<void> {

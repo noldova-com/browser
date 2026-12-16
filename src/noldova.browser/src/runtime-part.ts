@@ -74,7 +74,7 @@ export class RuntimePart implements IRuntimePart {
       });
       registrations.push(updates);
       const tracking: TrackingProtection = new TrackingProtection(context.webViews, context.settings, context.log);
-      const blocker: AdBlocker = new AdBlocker(context.webViews, context.settings, () => updates.engine, t => tracking.stateOf(t),
+      const blocker: AdBlocker = new AdBlocker(context.webViews, context.settings, () => updates.engine, tracking,
         t => blocking.publish(t.toJson()));
       registrations.push(blocker, { [Symbol.dispose]: context.webViews.filter(blocker) });
       const applyBlocking = (): void => {

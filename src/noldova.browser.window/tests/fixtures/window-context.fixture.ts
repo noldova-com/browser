@@ -95,7 +95,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.readShares", { shares: [] }],
     ["browser.sharePage", null],
     ["browser.stopSharing", null],
-    ["browser.readBlocking", { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", state: "Off", count: 0, hosts: [], tracking: "Off" }],
+    ["browser.readBlocking", { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", state: "Off", count: 0, hosts: [], tracking: "Off", isTrackingPending: false }],
     ["browser.readFilterLists", { titles: ["EasyList"], updatedAt: null, isUpdating: false, hasFailed: false }],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false }]
   ]);

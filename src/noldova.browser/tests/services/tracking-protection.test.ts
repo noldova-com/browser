@@ -112,4 +112,48 @@ describe("TrackingProtection", () => {
 
     expect(bench.given).toEqual([["first", on()], ["first", OFF]]);
   });
+
+  it("reads a host that ends in a dot as Noldova Desktop does, as another site than the one left out", () => {
+    const bench: Bench = new Bench();
+    bench.change("browser.trackingSites", "shop.example");
+
+    expect(["https://shop.example/", "https://shop.example./"].map(t => bench.protection.stateOf(t))).toEqual([BlockingState.SiteOff, BlockingState.On]);
+  });
+
+  it("isn't sure what a page loads with while the main process hasn't answered, except where the choices agree", async () => {
+    const bench: Bench = new Bench();
+    const stops = (): readonly unknown[] => ["https://shop.example/", "https://news.example/"].map(t => bench.protection.stops("first", t));
+    const before: readonly unknown[] = stops();
+    await bench.protection.applyAsync("first");
+    const applied: readonly unknown[] = stops();
+    bench.change("browser.trackingSites", "shop.example");
+    const giving: readonly unknown[] = stops();
+    await bench.protection.applyAsync("first");
+
+    expect([before, applied, giving, stops()]).toEqual([[false, false], [true, true], [null, true], [false, true]]);
+  });
+
+  it("says a page has to load again for the choice where it was loaded otherwise or nobody knows how, and not where it has it", () => {
+    const bench: Bench = new Bench();
+    const pending = (): readonly boolean[] => [true, false, null].map(t => bench.protection.isPending("https://news.example/", t));
+    const on: readonly boolean[] = pending();
+    bench.change("browser.stopTracking", false);
+
+    expect([on, pending()]).toEqual([[false, true, true], [true, false, true]]);
+  });
+
+  it("isn't sure what a page loads with after the main process refused a choice, only in that workspace and where it changes something, until it is taken", async () => {
+    const bench: Bench = new Bench();
+    await Promise.all(["first", "second"].map(t => bench.protection.applyAsync(t)));
+    const stops = (): readonly unknown[] => [["first", "https://shop.example/"], ["first", "https://news.example/"], ["second", "https://shop.example/"]]
+      .map(([profileKey, url]) => bench.protection.stops(String(profileKey), String(url)));
+    bench.views.webViews.answer("setPrivacyAsync", t => t === "first" ? Promise.reject(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed))) : Promise.resolve());
+    bench.change("browser.trackingSites", "shop.example");
+    await Promise.all(["first", "second"].map(t => bench.protection.applyAsync(t)));
+    const refused: readonly unknown[] = stops();
+    bench.views.webViews.answer("setPrivacyAsync", () => Promise.resolve());
+    await bench.protection.applyAsync("first");
+
+    expect([refused, stops()]).toEqual([[null, true, false], [false, true, false]]);
+  });
 });

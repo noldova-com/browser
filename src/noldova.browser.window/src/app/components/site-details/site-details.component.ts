@@ -7,7 +7,7 @@
  */
 
 import { Component, computed, input, output, type Signal } from "@angular/core";
-import { BlockingState, type PageBlocking } from "@noldova/browser.protocol";
+import { BlockingState, type PageBlocking, TrackingSites } from "@noldova/browser.protocol";
 import { PopoverDirective, SwitchComponent, ToolbarButtonComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -28,9 +28,12 @@ export class SiteDetailsComponent {
   protected readonly scheme: Signal<string> = computed(() => this.url().startsWith(Resources.secureScheme) ? Resources.httpsAddress : Resources.httpAddress);
   protected readonly isBlocking: Signal<boolean> = computed(() => this.blocking()?.state !== BlockingState.SiteOff);
   protected readonly hasBlocking: Signal<boolean> = computed(() => this.blocking()?.state !== BlockingState.Off);
-  protected readonly hasTracking: Signal<boolean> = computed(() => (this.blocking()?.tracking ?? BlockingState.Off) !== BlockingState.Off);
+  protected readonly hasTrackingChoice: Signal<boolean> = computed(() => (this.blocking()?.tracking ?? BlockingState.Off) !== BlockingState.Off);
+  // A page loaded before Settings turned the protection off everywhere still has it, so the section stays until the page loads again.
+  protected readonly hasTracking: Signal<boolean> = computed(() => this.hasTrackingChoice() || this.blocking()?.isTrackingPending === true);
   protected readonly isTrackingStopped: Signal<boolean> = computed(() => this.blocking()?.tracking === BlockingState.On);
-  protected readonly trackingDetail: Signal<string> = computed(() => this.isTrackingStopped() ? Resources.trackingStoppedDetail : Resources.trackingNotStoppedDetail);
+  protected readonly canTurnTrackingOff: Signal<boolean> = computed(() => TrackingSites.canHold(this.url()));
+  protected readonly trackingDetail: Signal<string> = computed(() => Resources.formatTracking(this.blocking(), this.canTurnTrackingOff()));
   protected readonly hosts: Signal<string> = computed(() => Resources.formatBlockedHosts(this.blocking()?.hosts ?? []));
   protected readonly detail: Signal<string> = computed(() => Resources.formatBlocking(this.blocking()));
 

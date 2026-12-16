@@ -25,7 +25,9 @@ LICENSE file in the root directory of this source tree.
 @if (hasTracking()) {
   <div class="blocking tracking">
     <span>{{ resources.stopTracking }}</span>
-    <nol-switch [label]="resources.stopTracking" [checked]="isTrackingStopped()" (checkedChange)="trackingTurned.emit($event)" />
+    @if (hasTrackingChoice()) {
+      <nol-switch [label]="resources.stopTracking" [checked]="isTrackingStopped()" [disabled]="isTrackingStopped() && !canTurnTrackingOff()" (checkedChange)="trackingTurned.emit($event)" />
+    }
     <span class="note detail">{{ trackingDetail() }}</span>
   </div>
 }

@@ -6,41 +6,50 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BlockingState, SiteList } from "@noldova/browser.protocol";
-import { WebViewPrivacy, WebViewReferrer, WebViewThirdPartyCookies } from "@noldova/desktop.protocol";
+import { type BlockingState, TrackingSites } from "@noldova/browser.protocol";
 import { type IModuleLog, type IModuleSettings, type IRuntimeWebViews, ModuleDeactivatedException, WebViewFailureException } from "@noldova/desktop.runtime";
 
+import { TrackingChoice } from "../models/tracking-choice.ts";
+import { TrackingProfile } from "../models/tracking-profile.ts";
 import { Resources } from "../resources.ts";
 
 export class TrackingProtection {
   private readonly webViews: IRuntimeWebViews;
   private readonly settings: IModuleSettings;
   private readonly log: IModuleLog;
-  private readonly applied: Map<string, Promise<void>> = new Map<string, Promise<void>>();
-  private isOn: boolean = false;
-  private sites: SiteList = SiteList.read("");
+  private readonly profiles: Map<string, TrackingProfile> = new Map<string, TrackingProfile>();
+  private choice: TrackingChoice;
 
   public constructor(webViews: IRuntimeWebViews, settings: IModuleSettings, log: IModuleLog) {
     this.webViews = webViews;
     this.settings = settings;
     this.log = log;
-    this.read();
+    this.choice = this.read();
   }
 
   public stateOf(url: string): BlockingState {
-    if (!this.isOn)
-      return BlockingState.Off;
-    return this.sites.matches(url) ? BlockingState.SiteOff : BlockingState.On;
+    return this.choice.stateOf(url);
+  }
+
+  // Whether a page that loads now goes with the protection, or null when that isn't sure.
+  public stops(profileKey: string, url: string): boolean | null {
+    return this.profileOf(profileKey).stops(url);
+  }
+
+  // Whether a page has to load again before it surely goes by the person's choice, since it keeps what it was loaded with.
+  public isPending(url: string, isLoadedStopped: boolean | null): boolean {
+    return isLoadedStopped !== this.choice.stops(url);
   }
 
   public readSettings(): void {
-    this.read();
-    for (const profileKey of [...this.applied.keys()])
-      this.set(profileKey);
+    this.choice = this.read();
+    for (const [profileKey, profile] of this.profiles)
+      this.set(profileKey, profile);
   }
 
   public applyAsync(profileKey: string): Promise<void> {
-    return this.applied.get(profileKey) ?? this.set(profileKey);
+    const profile: TrackingProfile = this.profileOf(profileKey);
+    return profile.setting ?? this.set(profileKey, profile);
   }
 
   // Resolves once the main process has what Settings says now for the page's workspace, so a page loaded after it goes by that.
@@ -49,25 +58,25 @@ export class TrackingProtection {
     await Promise.all(views.map(t => this.applyAsync(t.profileKey)));
   }
 
-  private read(): void {
-    this.isOn = this.settings.read(Resources.stopTrackingSetting) === true;
-    const hosts: readonly string[] = SiteList.read(String(this.settings.read(Resources.trackingSitesSetting))).hosts;
-    this.sites = SiteList.read(hosts.filter(t => Resources.exemptSitePattern.test(t)).slice(0, Resources.maximumExemptSites).join());
+  private read(): TrackingChoice {
+    return new TrackingChoice(this.settings.read(Resources.stopTrackingSetting) === true, TrackingSites.read(String(this.settings.read(Resources.trackingSitesSetting))));
   }
 
-  private set(profileKey: string): Promise<void> {
-    const setting: Promise<void> = this.webViews.setPrivacyAsync(profileKey, this.describe()).catch((error: unknown) => {
-      if (this.applied.get(profileKey) === setting)
-        this.applied.delete(profileKey);
+  private profileOf(profileKey: string): TrackingProfile {
+    const profile: TrackingProfile = this.profiles.get(profileKey) ?? new TrackingProfile();
+    this.profiles.set(profileKey, profile);
+    return profile;
+  }
+
+  private set(profileKey: string, profile: TrackingProfile): Promise<void> {
+    const choice: TrackingChoice = this.choice;
+    const setting: Promise<void> = this.webViews.setPrivacyAsync(profileKey, choice.describe()).then(() => profile.take(choice, setting), (error: unknown) => {
+      profile.fail(setting);
       if (!(error instanceof WebViewFailureException || error instanceof ModuleDeactivatedException))
         throw error;
       this.log.write(Resources.formatPrivacyNotApplied(profileKey, String(error)));
     });
-    this.applied.set(profileKey, setting);
+    profile.start(choice, setting);
     return setting;
-  }
-
-  private describe(): WebViewPrivacy {
-    return this.isOn ? new WebViewPrivacy(WebViewThirdPartyCookies.Block, WebViewReferrer.OriginAcrossOrigins, false, true, this.sites.hosts) : new WebViewPrivacy();
   }
 }

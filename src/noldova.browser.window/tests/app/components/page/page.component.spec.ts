@@ -534,7 +534,7 @@ describe("PageComponent", () => {
   it("turns blocking off for the page's site from its details, keeps it in Settings and loads the page again", async () => {
     const view: FakeWebView = await placeAsync();
     const reload = vi.spyOn(view, "reloadAsync");
-    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }], tracking: "Off" });
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }], tracking: "Off", isTrackingPending: false });
     await stableAsync();
 
     await turnBlockingAsync("1 request blocked on this page");
@@ -546,7 +546,7 @@ describe("PageComponent", () => {
     const view: FakeWebView = await placeAsync();
     const failure: RangeError = new RangeError("gone");
     vi.spyOn(view, "reloadAsync").mockRejectedValue(failure);
-    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [], tracking: "Off" });
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [], tracking: "Off", isTrackingPending: false });
     await stableAsync();
 
     await turnBlockingAsync("No requests blocked on this page");
@@ -558,7 +558,7 @@ describe("PageComponent", () => {
     const view: FakeWebView = await placeAsync();
     const reload = vi.spyOn(view, "reloadAsync");
     context.settingFailure = new RangeError("refused");
-    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [], tracking: "Off" });
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [], tracking: "Off", isTrackingPending: false });
     await stableAsync();
 
     await turnBlockingAsync("No requests blocked on this page");
@@ -568,7 +568,7 @@ describe("PageComponent", () => {
   });
 
   async function turnTrackingAsync(): Promise<void> {
-    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "Off", count: 0, hosts: [], tracking: "On" });
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "Off", count: 0, hosts: [], tracking: "On", isTrackingPending: false });
     await stableAsync();
     await turnBlockingAsync("Cross-site tracking is stopped on this site");
   }

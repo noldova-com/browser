@@ -69,7 +69,7 @@ describe("RuntimePart, the ad blocker", () => {
       titles: ["EasyList", "EasyPrivacy", "uBlock filters", "uBlock filters: Privacy", "uBlock filters: Badware risks", "uBlock filters: Unbreak", "uBlock filters: Quick fixes", "AdGuard disguised trackers"],
       updatedAt: expect.any(Number), isUpdating: false, hasFailed: false
     });
-    expect([on, site]).toEqual([[WebViewVerdict.Block, { instance: INSTANCE, state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }], tracking: "On" }], WebViewVerdict.Allow]);
+    expect([on, site]).toEqual([[WebViewVerdict.Block, { instance: INSTANCE, state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }], tracking: "On", isTrackingPending: false }], WebViewVerdict.Allow]);
     expect(await requestAsync(context, BrowserMethods.readBlocking, { instance: INSTANCE })).toMatchObject({ count: 0 });
     expect(context.events.get(BrowserEvents.filterListsChanged)).toContainEqual(updated);
     await part.deactivateAsync();
@@ -81,10 +81,11 @@ describe("RuntimePart, the ad blocker", () => {
     const context: BrowserContext = contextIn(folder);
     const part: RuntimePart = new RuntimePart();
     await part.activateAsync(context);
+    await requestAsync(context, BrowserMethods.readyPage, { instance: INSTANCE });
 
     await filterOf(context)?.injectAsync?.(new WebViewDocument("view-1", "https://news.example/"));
     context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", url: "https://news.example/" } });
-    await vi.waitFor(() => expect(context.events.get(BrowserEvents.pageBlocking)).toEqual([{ instance: INSTANCE, state: "Off", count: 0, hosts: [], tracking: "On" }]));
+    await vi.waitFor(() => expect(context.events.get(BrowserEvents.pageBlocking)).toEqual([{ instance: INSTANCE, state: "Off", count: 0, hosts: [], tracking: "On", isTrackingPending: false }]));
     await part.deactivateAsync();
   });
 
@@ -98,12 +99,13 @@ describe("RuntimePart, the ad blocker", () => {
       .map(([key, privacy]) => [key, (privacy as WebViewPrivacy).thirdPartyCookies, (privacy as WebViewPrivacy).exemptSites]);
     const [first]: readonly unknown[] = context.webViews.callsOf("setPrivacyAsync").map(([key]) => key);
     const opened: readonly unknown[] = given();
+    await requestAsync(context, BrowserMethods.readyPage, { instance: INSTANCE });
     await filterOf(context)?.injectAsync?.(new WebViewDocument("view-1", "https://news.example/"));
     context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", url: "https://news.example/" } });
     context.changeSetting("browser.trackingSites", "news.example");
 
     expect([opened, given().slice(2)]).toEqual([[[first, "Block", []], ["second", "Block", []]], [[first, "Block", ["news.example"]], ["second", "Block", ["news.example"]]]]);
-    await vi.waitFor(() => expect(context.events.get(BrowserEvents.pageBlocking)?.at(-1)).toEqual({ instance: INSTANCE, state: "Off", count: 0, hosts: [], tracking: "SiteOff" }));
+    await vi.waitFor(() => expect(context.events.get(BrowserEvents.pageBlocking)?.at(-1)).toEqual({ instance: INSTANCE, state: "Off", count: 0, hosts: [], tracking: "SiteOff", isTrackingPending: true }));
     expect(await requestAsync(context, BrowserMethods.readyPage, { instance: INSTANCE })).toBeNull();
     await part.deactivateAsync();
   });

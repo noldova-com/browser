@@ -74,6 +74,10 @@ export class Resources {
   public static readonly trackingNotStopped: string = "Cross-site tracking isn't stopped on this site";
   public static readonly trackingStoppedDetail: string = "Other sites' cookies are blocked here. If you can't sign in, or part of the page doesn't work, turn this off.";
   public static readonly trackingNotStoppedDetail: string = "Other sites can use their cookies here, and see which page you're on.";
+  public static readonly trackingKeptDetail: string = "Other sites' cookies are blocked here. This can't be turned off for an address written like this one.";
+  public static readonly trackingMayBeOffDetail: string = "This page may have loaded without this. Reload it to be sure other sites' cookies are blocked here.";
+  public static readonly trackingMayBeOnDetail: string = "This page may have loaded with this still on. Reload it to turn it off here.";
+  public static readonly trackingNeedsReload: string = "Reload the page to apply your choice about cross-site tracking";
   public static readonly blockingReloads: string = "Changing these settings reloads the page.";
   public static readonly linkProfile: string = "links";
   public static readonly openPageArguments: string = "browser.openPage needs { profileKey?, url?, instance? }: a profile key of lowercase letters, digits and hyphens other than links, or none for the person's own browsing, the address as text, and the instance as a lowercase UUID, with a profile key.";
@@ -603,6 +607,19 @@ export class Resources {
     return count === 0 ? Resources.nothingBlocked : `${count.toLocaleString("en-US")} ${count === 1 ? "request" : "requests"} blocked on this page`;
   }
 
+  public static formatShield(blocking: PageBlocking | null): string {
+    if (blocking?.isTrackingPending !== true)
+      return Resources.formatBlocking(blocking);
+    return blocking.state === BlockingState.Off ? Resources.trackingNeedsReload : `${Resources.formatBlocking(blocking)}. ${Resources.trackingNeedsReload}`;
+  }
+
+  public static formatTracking(blocking: PageBlocking | null, canTurnOff: boolean): string {
+    const isWanted: boolean = blocking?.tracking === BlockingState.On;
+    if (blocking?.isTrackingPending === true)
+      return isWanted ? Resources.trackingMayBeOffDetail : Resources.trackingMayBeOnDetail;
+    return !isWanted ? Resources.trackingNotStoppedDetail : canTurnOff ? Resources.trackingStoppedDetail : Resources.trackingKeptDetail;
+  }
+
   public static formatListsUpdated(updatedAt: number): string {
     return `Updated ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(updatedAt)}`;
   }
@@ -614,6 +631,10 @@ export class Resources {
   public static formatRefusedSites(entries: readonly string[]): string {
     const named: string = entries.map(t => `"${t}"`).join(", ");
     return `${named} ${entries.length === 1 ? "isn't a host" : "aren't hosts"}. Enter hosts separated by commas, such as example.com.`;
+  }
+
+  public static formatRefusedTrackingSites(hosts: readonly string[]): string {
+    return `${hosts.map(t => `"${t}"`).join(", ")} can't be left out. Enter at most 1,000 hosts of letters, digits, hyphens and dots, separated by commas, such as example.com.`;
   }
 
   public static formatRefusedLocalSites(entries: readonly string[]): string {

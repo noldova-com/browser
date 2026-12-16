@@ -395,9 +395,14 @@ The module keeps sites from following a person to other sites, on the person's p
 - **What it does** is Noldova Desktop's, which `webViews.json` declares under `privacy` and `TrackingProtection` sets for each workspace's profile with `webViews.setPrivacyAsync`: other sites' cookies are blocked in requests, frames, sockets and scripts; another origin gets only the page's origin as its referrer; a link's `ping` isn't sent; and each request and page carries Global Privacy Control.
   The declaration also keeps the connections that one site's pages use apart from another's, for the whole app and whatever the setting says, since the engine takes that only as the app starts.
 - **When:** the runtime part sets a workspace's privacy as it starts, as a view opens and when either setting changes, and answers `browser.readyPage` only once the main process has it, so a page's first address loads under it.
-  When Noldova Desktop doesn't take it, the log says so and the page loads without it.
-- **The sites it is off on** are `browser.trackingSites`, read and checked as `browser.unblockedSites` is; a page on one loads without the protection, with everything in it.
-  The host of an IPv6 address can't be one.
+  When Noldova Desktop doesn't take it, the log says so, the page loads anyway, and the module tries again as the workspace's next page loads.
+- **What a page has** is what its view's workspace had as it began to load, since Noldova Desktop sets a page's cookies then, so a change reaches an open page only as it loads again.
+  `TrackingProfile` keeps the choices that may be in force in a workspace, more than one while Noldova Desktop hasn't answered or after it refused, and `AdBlocker` keeps with each page whether it was loaded with the protection.
+  `browser.pageBlocking` says in `isTrackingPending` that the page has to load again before it surely goes by the person's choice: it was loaded under another one, or nobody knows how, as after a restart of the runtime part or a choice Noldova Desktop refused.
+  The shield and Site details say so in every tab, also after Settings turned the protection off, until the page loads again.
+- **The sites it is off on** are `browser.trackingSites`, a list of hosts as `browser.unblockedSites` is; a page on one loads without the protection, with everything in it.
+  `TrackingSites` takes the hosts Noldova Desktop does, up to 1,000 names of letters, digits, hyphens and dots, and Settings refuses any other, such as one with an underscore, by naming it.
+  Noldova Desktop compares a page's host as it is written, so a host that ends in a dot, such as `shop.example.`, isn't left out with `shop.example`, and Site details says that the protection can't be turned off there.
 - **Site details** has a switch of its own for it, Stop cross-site tracking, apart from Block ads and trackers, so a person whose sign-in needs another site's cookies can allow them and still have ads blocked there.
   Turning it changes `browser.trackingSites`, waits for `browser.readyPage` and loads the page again; when Settings refuses the change, the page isn't loaded again and the tab's notice says nothing changed.
   `browser.pageBlocking` carries its state as `tracking`, and while Settings turns blocking off, the shield speaks of tracking instead.

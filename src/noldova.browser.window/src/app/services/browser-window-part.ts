@@ -17,6 +17,7 @@ import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
 import { OpenPageArguments } from "./open-page-arguments.ts";
 import { PageAnswers } from "./page-answers.ts";
+import { PageBlockings } from "./page-blockings.ts";
 import { Pages } from "./pages.ts";
 import { ShareTabArguments } from "./share-tab-arguments.ts";
 
@@ -80,7 +81,7 @@ export class BrowserWindowPart implements IWindowPart {
     context.provideSettingCheck(Resources.popupSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.localSitesSetting, t => LocalSiteCheck.check(t));
     context.provideSettingCheck(Resources.unblockedSitesSetting, t => LinkPlaces.checkSites(t));
-    context.provideSettingCheck(Resources.trackingSitesSetting, t => LinkPlaces.checkSites(t));
+    context.provideSettingCheck(Resources.trackingSitesSetting, t => LinkPlaces.checkSites(t) ?? PageBlockings.checkTrackingSites(t));
     this.updates = new FilterListUpdates(context);
     context.registerSettingsPage(new SettingsPageContribution(Resources.filterListsPage,
       () => import("../components/filter-lists/filter-lists.component.ts").then(t => t.FilterListsComponent)));

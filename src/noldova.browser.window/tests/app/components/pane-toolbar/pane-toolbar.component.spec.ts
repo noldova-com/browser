@@ -1362,8 +1362,8 @@ describe("PaneToolbarComponent", () => {
     expect([hidden, element.querySelector(".nol-browser-toolbar-mark")]).toEqual([false, null]);
   });
 
-  async function blockAsync(state: BlockingState, count: number = 0, hosts: readonly BlockedHost[] = [], tracking: BlockingState = BlockingState.Off): Promise<void> {
-    fixture.componentInstance.blocking.set(new PageBlocking("page", state, count, hosts, tracking));
+  async function blockAsync(state: BlockingState, count: number = 0, hosts: readonly BlockedHost[] = [], tracking: BlockingState = BlockingState.Off, isTrackingPending: boolean = false): Promise<void> {
+    fixture.componentInstance.blocking.set(new PageBlocking("page", state, count, hosts, tracking, isTrackingPending));
     await fixture.whenStable();
   }
 
@@ -1425,6 +1425,21 @@ describe("PaneToolbarComponent", () => {
     shown.push(element.querySelector(".nol-browser-toolbar-blocking") !== null);
 
     expect(shown).toEqual([false, false, true, false]);
+  });
+
+  it("says from the shield that a page needs a reload for the choice, crossed, also after Settings turned all of it off", async () => {
+    await loadAsync("https://news.example/");
+    const shield = (): readonly unknown[] => [".nol-browser-toolbar-blocking"].map(t => [find(t).getAttribute("aria-label"), find(t).textContent?.trim()]).flat();
+    await blockAsync(BlockingState.Off, 0, [], BlockingState.On, true);
+    const reload: readonly unknown[] = shield();
+    await blockAsync(BlockingState.Off, 0, [], BlockingState.Off, true);
+    const off: readonly unknown[] = shield();
+    await blockAsync(BlockingState.On, 2, [], BlockingState.On, true);
+
+    expect([reload, off, shield()]).toEqual([
+      ["Reload the page to apply your choice about cross-site tracking", "remove_moderator"], ["Reload the page to apply your choice about cross-site tracking", "remove_moderator"],
+      ["2 requests blocked on this page. Reload the page to apply your choice about cross-site tracking", "shield"]
+    ]);
   });
 
   it("shows the shield for cross-site tracking alone, crossed on a site it isn't stopped on, and asks to turn it from the site's details", async () => {

@@ -20,9 +20,9 @@ describe("PageBlockings", () => {
   it("keeps what each page's event says last, until the page is forgotten or the part stops", () => {
     const context: WindowContext = new WindowContext();
     const blockings: PageBlockings = new PageBlockings(context);
-    context.emit(BrowserEvents.pageBlocking, { instance: ONE, state: "On", count: 1, hosts: [], tracking: "Off" });
-    context.emit(BrowserEvents.pageBlocking, { instance: ONE, state: "On", count: 2, hosts: [], tracking: "Off" });
-    context.emit(BrowserEvents.pageBlocking, { instance: "two", state: "On", count: 5, hosts: [], tracking: "Off" });
+    context.emit(BrowserEvents.pageBlocking, { instance: ONE, state: "On", count: 1, hosts: [], tracking: "Off", isTrackingPending: false });
+    context.emit(BrowserEvents.pageBlocking, { instance: ONE, state: "On", count: 2, hosts: [], tracking: "Off", isTrackingPending: false });
+    context.emit(BrowserEvents.pageBlocking, { instance: "two", state: "On", count: 5, hosts: [], tracking: "Off", isTrackingPending: false });
     const counts: readonly unknown[] = [blockings.pages().get(ONE)?.count, blockings.pages().get("two")?.count];
     blockings.forget("two");
     const kept: readonly string[] = [...blockings.pages().keys()];

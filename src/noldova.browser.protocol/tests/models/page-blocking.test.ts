@@ -13,9 +13,9 @@ import { PageBlocking } from "../../src/models/page-blocking.ts";
 
 describe("PageBlocking", () => {
   it("reads its wire form and writes the same", () => {
-    const message: PageBlocking = PageBlocking.fromJson({ instance: "one", state: "On", count: 3, hosts: [{ host: "ads.example", count: 3 }], tracking: "On" });
+    const message: PageBlocking = PageBlocking.fromJson({ instance: "one", state: "On", count: 3, hosts: [{ host: "ads.example", count: 3 }], tracking: "On", isTrackingPending: false });
 
-    expect([message, message.toJson()]).toEqual([expect.any(PageBlocking), { instance: "one", state: "On", count: 3, hosts: [{ host: "ads.example", count: 3 }], tracking: "On" }]);
+    expect([message, message.toJson()]).toEqual([expect.any(PageBlocking), { instance: "one", state: "On", count: 3, hosts: [{ host: "ads.example", count: 3 }], tracking: "On", isTrackingPending: false }]);
   });
 
   it.each([
@@ -23,10 +23,11 @@ describe("PageBlocking", () => {
     ["state", { state: "Paused" }],
     ["count", { count: "3" }],
     ["tracking", { tracking: "Paused" }],
+    ["isTrackingPending", { isTrackingPending: "Later" }],
     ["hosts.0.count", { hosts: [{ host: "ads.example", count: "3" }] }],
     ["other", { other: 1 }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, change) => {
-    expect(() => PageBlocking.fromJson({ ...{ instance: "one", state: "On", count: 3, hosts: [{ host: "ads.example", count: 3 }], tracking: "On" }, ...change }, "$.a")).toThrow(JsonException);
-    expect(() => PageBlocking.fromJson({ ...{ instance: "one", state: "On", count: 3, hosts: [{ host: "ads.example", count: 3 }], tracking: "On" }, ...change }, "$.a")).toThrow(`$.a.${field}: `);
+    expect(() => PageBlocking.fromJson({ ...{ instance: "one", state: "On", count: 3, hosts: [{ host: "ads.example", count: 3 }], tracking: "On", isTrackingPending: false }, ...change }, "$.a")).toThrow(JsonException);
+    expect(() => PageBlocking.fromJson({ ...{ instance: "one", state: "On", count: 3, hosts: [{ host: "ads.example", count: 3 }], tracking: "On", isTrackingPending: false }, ...change }, "$.a")).toThrow(`$.a.${field}: `);
   });
 });
