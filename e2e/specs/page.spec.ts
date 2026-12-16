@@ -309,6 +309,23 @@ test.describe("the pane", () => {
     expect([await app.viewPages.listAsync(), docs.pagePaths], "The page with no view loaded, or asked its site.").toEqual([[new ViewPage(docs.url("/two"), "Two")], ["/two"]]);
   });
 
+  test("shows each of two pages opened one right after the other, with its view in its tab and no message, also the one whose tab hid as it loaded", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/one": PAGE("One"), "/two": PAGE("Two"), "/three": PAGE("Three") });
+    await app.allowLocalSitesAsync([docs.origin]);
+    const paths: readonly string[] = ["/one", "/two", "/three"];
+    const instances: string[] = [await openAsync(app, docs, "/one", "One")];
+
+    for (const path of paths.slice(1))
+      instances.push(await app.openPageAsync(docs.url(path)));
+
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title).sort(), { message: "The pages never all loaded." }).toEqual(["One", "Three", "Two"]);
+    for (const [index, path] of paths.entries()) {
+      await tabOf(app, instances[index] ?? "").click();
+      await expect.poll(async () => (await shownViewsAsync(app.window)).map(t => t.url), { message: `The tab of ${path} never showed its page.` }).toEqual([docs.url(path)]);
+      await expect(app.window.locator(STATE_HEADING).filter({ visible: true }), `The tab of ${path} shows a message over its page.`).toHaveCount(0);
+    }
+  });
+
   test("shows a crashed page, with no view, and its Reload opens the page again", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE("One") });
     await app.allowLocalSitesAsync([docs.origin]);

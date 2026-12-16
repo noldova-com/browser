@@ -167,8 +167,10 @@ export class PageComponent {
     });
     effect(onCleanup => {
       const tab = this.tab();
-      if (!Object.isNull(tab))
-        onCleanup(tab.controller.onChange(() => this.version.update(t => t + 1)));
+      if (Object.isNull(tab))
+        return;
+      onCleanup(tab.controller.onChange(() => this.version.update(t => t + 1)));
+      untracked(() => this.version.update(t => t + 1));
     });
     effect(() => {
       const tab = this.tab();

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
+import { type ChangeDetectorRef, Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -366,6 +366,27 @@ describe("PageComponent", () => {
 
     await vi.waitFor(() => expect(document.activeElement).toBe(field()));
     expect([heading(), view.isShown, view.calls]).toEqual(["Type an address to open a page", false, ["mount"]]);
+  });
+
+  it("places a page whose view loaded while its tab was hidden once the tab shows again, not the message of a page it can't show", async () => {
+    mount(pages.open("workspace-1", null));
+    const page: ChangeDetectorRef | undefined = fixture?.changeDetectorRef;
+    if (Object.isUndefined(page))
+      throw new MissingPartError("page");
+    page.detach();
+    await vi.waitFor(() => expect(surface().views).toHaveLength(1));
+    const view: FakeWebView | undefined = surface().views.at(-1);
+    if (Object.isUndefined(view))
+      throw new MissingPartError("view the page opened");
+    fixture?.componentInstance.width.set(600);
+    await vi.waitFor(() => expect(view.calls).toEqual(["mount"]));
+    await view.navigateAsync("https://one.example/");
+
+    page.reattach();
+    page.detectChanges();
+    await stableAsync();
+
+    await vi.waitFor(() => expect([heading(), view.isShown]).toEqual([undefined, true]));
   });
 
   it("starts a page opened without an address in a pane narrower than 16rem with its field shown across the row and focused", async () => {
