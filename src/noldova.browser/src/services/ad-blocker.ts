@@ -83,7 +83,7 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   }
 
   public tellAll(): void {
-    for (const view of this.pages.keys())
+    for (const view of new Set<string>([...this.pages.keys(), ...this.unread]))
       this.tellSoon(view);
   }
 

@@ -354,6 +354,17 @@ describe("AdBlocker", () => {
     expect([before, bench.pending[0]]).toEqual([[[["one", true]], true], false]);
   });
 
+  it("tells the window of a view whose page nobody could name about a later change of the tracking setting, still asking for a reload", async () => {
+    const bench: Bench = new Bench();
+    bench.blocker.meet("view-1", null);
+    vi.runAllTimers();
+    const before: number = bench.told.length;
+    await bench.chooseAsync("browser.stopTracking", false);
+    vi.runAllTimers();
+
+    expect([before, bench.told.slice(before).map(t => t.toJson())]).toEqual([1, [{ instance: "one", state: "On", count: 0, hosts: [], tracking: "Off", isTrackingPending: true }]]);
+  });
+
   it("goes by a slow page's start however often its view's frames load meanwhile, and by the page before once another load of the main frame started", async () => {
     const bench: Bench = new Bench();
     const loadFrames = (): void => {
