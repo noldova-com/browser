@@ -63,7 +63,21 @@ describe("TrackingProfile", () => {
     expect([early, taken, stopsNow(profile)]).toEqual([[null, true], false, true]);
   });
 
-  it("answers for a mark by every choice since, also by one that is gone, and is sure where they agree", () => {
+  it("keeps a bounded number of choices: isn't sure for a mark older than them, and is for a later one", () => {
+    const profile: TrackingProfile = new TrackingProfile();
+    const marks: number[] = [];
+    for (let index: number = 0; index < 100; index++) {
+      const setting: Promise<void> = Promise.resolve();
+      profile.start(new TrackingChoice(true, [`site-${index}.example`]), setting);
+      profile.take(setting);
+      marks.push(profile.mark);
+    }
+
+    expect([profile.stops(PAGE, marks[0] ?? 0), profile.stops(PAGE, marks[83] ?? 0), profile.stops(PAGE, marks[84] ?? 0), profile.stops("https://site-98.example/", marks[84] ?? 0), stopsNow(profile)])
+      .toEqual([null, null, true, null, true]);
+  });
+
+  it("answers for a mark by every choice since, also by one taken back, and is sure where they agree", () => {
     const profile: TrackingProfile = new TrackingProfile();
     const give = (choice: TrackingChoice): void => {
       const setting: Promise<void> = Promise.resolve();

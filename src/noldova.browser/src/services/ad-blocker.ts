@@ -11,6 +11,7 @@ import { type WebViewDocument, type WebViewInfo, type WebViewInjection, type Web
 import type { IModuleSettings, IRuntimeWebViews, IWebViewFilter, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
 import { BlockedPage } from "../models/blocked-page.ts";
+import { LoadStart } from "../models/load-start.ts";
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
 import type { AdBlockEngine } from "./ad-block-engine.ts";
@@ -19,9 +20,6 @@ import { NavigationEvents } from "./navigation-events.ts";
 import type { TrackingProtection } from "./tracking-protection.ts";
 
 export class AdBlocker implements IWebViewFilter, Disposable {
-  // Stands for the page a view shows among its loads' ids.
-  private static readonly SHOWN: string = "";
-
   private readonly webViews: IRuntimeWebViews;
   private readonly settings: IModuleSettings;
   private readonly readEngine: () => AdBlockEngine | null;
@@ -31,8 +29,12 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   // The page each view asked for last, which becomes its page only once the engine shows it: a download or an answer with no content never does.
   private readonly loads: Map<string, BlockedPage> = new Map<string, BlockedPage>();
   private readonly stops: Map<string, () => void> = new Map<string, () => void>();
-  // What might be in force in each view as each of its loads started, by the load's id.
-  private readonly marks: Map<string, Map<JsonValue | undefined, number>> = new Map<string, Map<JsonValue | undefined, number>>();
+  // What might be in force in each view as the page it shows came, and as its main frame's latest load started.
+  private readonly marks: Map<string, number> = new Map<string, number>();
+  private readonly starts: Map<string, LoadStart> = new Map<string, LoadStart>();
+  private readonly mainFrames: Map<string, string> = new Map<string, string>();
+  // The views whose page nobody could name as they were followed, until one shows.
+  private readonly unread: Set<string> = new Set<string>();
   private readonly changed: Set<string> = new Set<string>();
   private timer: NodeJS.Timeout | null = null;
   private isOn: boolean = false;
@@ -93,14 +95,20 @@ export class AdBlocker implements IWebViewFilter, Disposable {
       this.noteStart(viewId, t);
       this.notePage(viewId, t);
     }));
-    this.markStart(viewId, AdBlocker.SHOWN);
+    this.markShown(viewId);
   }
 
   // Takes the page a view showed before it was followed, as after a restart of the runtime part: nothing says how that was loaded.
-  public meet(viewId: string, url: string): void {
-    if (!this.stops.has(viewId) || this.pages.has(viewId) || Object.isNull(SiteList.siteOf(url)))
+  // Without an address nobody knows whether it shows one, which counts as a page that has to load again.
+  public meet(viewId: string, url: string | null): void {
+    if (!this.stops.has(viewId) || this.pages.has(viewId))
       return;
-    this.pages.set(viewId, new BlockedPage(url));
+    if (Object.isNull(url))
+      this.unread.add(viewId);
+    else if (Object.isNull(SiteList.siteOf(url)))
+      return;
+    else
+      this.pages.set(viewId, new BlockedPage(url));
     this.tellSoon(viewId);
   }
 
@@ -114,6 +122,9 @@ export class AdBlocker implements IWebViewFilter, Disposable {
     this.loads.delete(viewId);
     this.pages.delete(viewId);
     this.marks.delete(viewId);
+    this.starts.delete(viewId);
+    this.mainFrames.delete(viewId);
+    this.unread.delete(viewId);
     this.changed.delete(viewId);
   }
 
@@ -126,26 +137,30 @@ export class AdBlocker implements IWebViewFilter, Disposable {
     this.stops.clear();
     this.pages.clear();
     this.marks.clear();
+    this.starts.clear();
+    this.mainFrames.clear();
+    this.unread.clear();
   }
 
-  // A page gets its privacy as its load is asked for, which can be long before it shows.
+  // A page gets its privacy as its load is asked for, which can be long before it shows. Until a commit names the main frame, any frame's load counts.
   private noteStart(viewId: string, event: WebViewProtocolEvent): void {
-    if (event.method === Resources.frameStartedNavigatingEvent)
-      this.markStart(viewId, event.params[Resources.loaderIdField]);
+    const view: WebViewInfo | null = this.findView(viewId);
+    if (!Object.isNull(view) && NavigationEvents.isDocumentStart(event, this.mainFrames.get(viewId) ?? String(event.params[Resources.frameIdField])))
+      this.starts.set(viewId, new LoadStart(event.params[Resources.loaderIdField], this.tracking.markOf(view.profileKey)));
   }
 
-  private markStart(viewId: string, load: JsonValue | undefined): void {
+  private markShown(viewId: string): void {
     const view: WebViewInfo | null = this.findView(viewId);
-    if (Object.isNull(view))
-      return;
-    const marks: Map<JsonValue | undefined, number> = this.marks.get(viewId) ?? new Map<JsonValue | undefined, number>();
-    this.marks.set(viewId, marks.set(load, this.tracking.markOf(view.profileKey)));
+    if (!Object.isNull(view))
+      this.marks.set(viewId, this.tracking.markOf(view.profileKey));
   }
 
   private notePage(viewId: string, event: WebViewProtocolEvent): void {
     const frame: JsonValue | undefined = event.params[Resources.frameField];
-    if (Object.isNull(NavigationEvents.mainCommitOf(event)) || !JsonShapes.isObject(frame))
+    const mainFrame: string | null = NavigationEvents.mainCommitOf(event);
+    if (Object.isNull(mainFrame) || !JsonShapes.isObject(frame))
       return;
+    this.mainFrames.set(viewId, mainFrame);
     const url: JsonValue | undefined = frame[Resources.unreachableUrlField] ?? frame[Resources.urlField];
     if (!Object.isString(url))
       return;
@@ -154,16 +169,17 @@ export class AdBlocker implements IWebViewFilter, Disposable {
     const page: BlockedPage = !Object.isUndefined(load) && AdBlocker.withoutFragment(load.url) === url ? load : new BlockedPage(url);
     page.isTrackingStopped = this.readProtection(viewId, url, frame[Resources.loaderIdField]);
     this.pages.set(viewId, page);
+    this.unread.delete(viewId);
     this.tellSoon(viewId);
   }
 
-  // Goes by the load's start, or by the last page's when nothing said that the load started.
+  // Goes by the load's start, or by the last page's, which is never later, when another load started since or nothing said that this one did.
   private readProtection(viewId: string, url: string, load: JsonValue | undefined): boolean | null {
     const view: WebViewInfo | null = this.findView(viewId);
-    const marks: ReadonlyMap<JsonValue | undefined, number> | undefined = this.marks.get(viewId);
-    const mark: number | undefined = marks?.get(load) ?? marks?.get(AdBlocker.SHOWN);
-    this.marks.delete(viewId);
-    this.markStart(viewId, AdBlocker.SHOWN);
+    const start: LoadStart | undefined = this.starts.get(viewId);
+    const mark: number | undefined = !Object.isUndefined(start) && start.load === load ? start.mark : this.marks.get(viewId);
+    this.starts.delete(viewId);
+    this.markShown(viewId);
     return Object.isNull(view) || Object.isUndefined(mark) ? null : this.tracking.stops(view.profileKey, url, mark);
   }
 
@@ -210,7 +226,8 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   private describe(instance: string, view: WebViewInfo | null): PageBlocking {
     const page: BlockedPage | undefined = Object.isNull(view) ? undefined : this.pages.get(view.id);
     const url: string = page?.url ?? "";
-    return new PageBlocking(instance, this.stateOf(url), page?.count ?? 0, page?.listHosts() ?? [], this.tracking.stateOf(url), this.isTrackingPending(page));
+    return new PageBlocking(instance, this.stateOf(url), page?.count ?? 0, page?.listHosts() ?? [], this.tracking.stateOf(url),
+      !Object.isNull(view) && this.unread.has(view.id) || this.isTrackingPending(page));
   }
 
   private isTrackingPending(page: BlockedPage | undefined): boolean {
@@ -226,7 +243,7 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   private tell(): void {
     this.timer = null;
     for (const view of this.webViews.list()) {
-      if (this.changed.has(view.id) && !Object.isNull(view.pane.instance) && this.pages.has(view.id))
+      if (this.changed.has(view.id) && !Object.isNull(view.pane.instance) && (this.pages.has(view.id) || this.unread.has(view.id)))
         this.publish(this.describe(view.pane.instance, view));
     }
     this.changed.clear();

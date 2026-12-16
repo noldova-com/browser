@@ -302,9 +302,7 @@ export class RuntimePart implements IRuntimePart {
   }
 
   private static async meetAsync(kit: ToolKit, blocker: AdBlocker, viewId: string): Promise<void> {
-    const url: string | null = await kit.navigations.followAsync(viewId);
-    if (!Object.isNull(url))
-      blocker.meet(viewId, url);
+    blocker.meet(viewId, await kit.navigations.followAsync(viewId));
   }
 
   // Noldova Desktop keeps a view's control mark through a restart of the runtime part, whose controls end with it, and lists or reports the

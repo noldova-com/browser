@@ -112,6 +112,7 @@ export class Resources {
   public static readonly maximumFilterBytes: number = 16_777_216;
   public static readonly maximumInjectionLength: number = 1_048_576;
   public static readonly maximumBlockedHosts: number = 50;
+  public static readonly maximumTrackingChoices: number = 16;
   public static readonly blockingEventMilliseconds: number = 250;
   public static readonly notFilterList: string = "it isn't a filter list";
   public static readonly filterListTooLarge: string = "it is larger than the limit";

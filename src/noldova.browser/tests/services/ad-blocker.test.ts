@@ -342,6 +342,42 @@ describe("AdBlocker", () => {
     expect([before, bench.pending[0]]).toEqual([[["one", BlockingState.On, true]], false]);
   });
 
+  it("asks for a reload of a view whose page nobody could name as it was followed, tells the window, and stops once its page loads", async () => {
+    const bench: Bench = new Bench();
+    bench.blocker.meet("view-1", null);
+    vi.runAllTimers();
+    const before: readonly unknown[] = [bench.told.map(t => [t.instance, t.isTrackingPending]), bench.pending[0]];
+    bench.judge("https://ads.example/a.js");
+    await bench.openAsync();
+    bench.blocker.meet("view-1", null);
+
+    expect([before, bench.pending[0]]).toEqual([[[["one", true]], true], false]);
+  });
+
+  it("goes by a slow page's start however often its view's frames load meanwhile, and by the page before once another load of the main frame started", async () => {
+    const bench: Bench = new Bench();
+    const loadFrames = (): void => {
+      for (let index: number = 0; index < 50; index++) {
+        bench.views.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "F2", loaderId: `F2-${index}`, navigationType: "differentDocument" });
+        bench.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F2", parentId: "F1", loaderId: `F2-${index}`, url: "https://frame.example/" } });
+      }
+    };
+    await bench.openAsync();
+    await bench.chooseAsync("browser.trackingSites", "news.example");
+    await bench.chooseAsync("browser.trackingSites", "");
+    bench.start();
+    loadFrames();
+    bench.show({ url: PAGE });
+    const slow: boolean | undefined = bench.pending[0];
+    await bench.chooseAsync("browser.trackingSites", "news.example");
+    await bench.chooseAsync("browser.trackingSites", "");
+    bench.start();
+    bench.views.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "F1", loaderId: "download", navigationType: "differentDocument" });
+    bench.show({ url: PAGE });
+
+    expect([slow, bench.pending[0]]).toEqual([false, true]);
+  });
+
   it("asks for a reload of a page that loaded before Noldova Desktop reported its view, since nothing says what it got", async () => {
     const bench: Bench = new Bench();
     bench.start("view-3");
