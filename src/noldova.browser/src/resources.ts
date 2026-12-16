@@ -68,7 +68,8 @@ export class Resources {
   // Made-up addresses no rule can mean: a rule that matches one is for every script, or nearly so. A pattern can take only names without a hyphen, or only ones with three parts.
   public static readonly unrelatedScriptUrls: readonly string[] = ["qzx-unrelated.com", "qzxunrelated.com", "qzx.qzxunrelated.com"]
     .flatMap(host => ["https", "http"].flatMap(t => ["", "qzx", "qzx.js", "qzx/7qzx.js?qzx=7"].map(path => `${t}://${host}/${path}`)));
-  public static readonly unrelatedPageUrls: readonly string[] = ["https://qzx-unrelated.com/", "https://qzx-page.org/"];
+  // The pages hold each address's own site too, since a rule can be for a site's own scripts alone.
+  public static readonly unrelatedPageUrls: readonly string[] = ["https://qzx-unrelated.com/", "https://qzxunrelated.com/", "https://qzx-page.org/"];
   // The engine's own bits of a network rule, which it doesn't export: every kind of request but a script, `important`, `redirect` and `redirect-rule`; and an exception's.
   public static readonly standInRuleBits: number = 0x6010_3df3;
   public static readonly exceptionRuleBit: number = 0x0800_0000;

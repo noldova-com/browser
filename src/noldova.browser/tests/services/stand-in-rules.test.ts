@@ -68,6 +68,13 @@ describe("StandInRules", () => {
     expect(loads(engineOf(rule), "news.example")).toBe(false);
   });
 
+  it.each([
+    ["/^https:\\/\\/[a-z]+\\.com\\//$script,1p,redirect=noopjs,domain=news.com", "https://news.com/ad.js"],
+    ["/^https:\\/\\/[a-z]+\\.[a-z]+\\.com\\//$script,1p,redirect=noopjs,domain=news.com", "https://cdn.news.com/ad.js"]
+  ])("leaves out the rule %j, so the site's own script stays blocked", (rule, url) => {
+    expect(loads(engineOf("||news.com^$script", rule), "news.com", url)).toBe(false);
+  });
+
   it("leaves out a site the rule excepts, and a rule another one takes back", () => {
     const rule: string = "||ads.example/player.js$script,redirect=player-ads.js,domain=news.example|~quiet.news.example";
 
