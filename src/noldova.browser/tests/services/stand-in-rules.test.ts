@@ -52,6 +52,8 @@ describe("StandInRules", () => {
     "*$3p,script,redirect=noopjs,domain=news.example",
     "/.*/$script,redirect=noopjs,domain=news.example",
     "/^https?:/$script,redirect=noopjs,domain=news.example",
+    "/^https:\\/\\/[a-z]+\\.com\\//$script,redirect=noopjs,domain=news.example",
+    "/^https:\\/\\/[a-z]+\\.[a-z]+\\.com\\//$script,redirect=noopjs,domain=news.example",
     "/^HTTPS:/$script,match-case,redirect=noopjs,domain=news.example",
     "/\\.js/$script,redirect=noopjs,domain=news.example",
     "/^https:\\/\\/[^/]+\\//$script,3p,redirect-rule=noopjs,domain=news.example",

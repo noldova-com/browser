@@ -61,7 +61,7 @@ describe("RuntimePart, the ad blocker", () => {
     context.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", url: "https://news.example/" } });
     const on: readonly unknown[] = [filter?.judge(REQUEST), await requestAsync(context, BrowserMethods.readBlocking, { instance: INSTANCE })];
     context.changeSetting("browser.unblockedSites", "news.example");
-    const site: WebViewVerdict | Promise<WebViewVerdict> | undefined = filter?.judge(REQUEST);
+    const site: unknown = filter?.judge(REQUEST);
     context.views.emitViewEvent("view-1", WebViewEventKind.Closed);
 
     expect(before).toEqual([expect.objectContaining({ updatedAt: null, isUpdating: false, hasFailed: false }), WebViewVerdict.Allow, 0]);

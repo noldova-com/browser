@@ -55,11 +55,12 @@ export class Resources {
   public static readonly scriptletEnding: string = ".js";
   public static readonly trustedScriptletPrefix: string = "trusted-";
   // Counts the changes to which rules the compiler takes, so an engine built before one isn't read after it.
-  public static readonly filterPolicyVersion: number = 4;
+  public static readonly filterPolicyVersion: number = 5;
   public static readonly missingFileCode: string = "ENOENT";
   public static readonly noStandIn: string = "none";
-  // Made-up addresses no rule can mean: a rule that matches one is for every script, or nearly so.
-  public static readonly unrelatedScriptUrls: readonly string[] = ["https", "http"].flatMap(t => ["", "qzx", "qzx.js", "qzx/7qzx.js?qzx=7"].map(path => `${t}://qzx-unrelated.com/${path}`));
+  // Made-up addresses no rule can mean: a rule that matches one is for every script, or nearly so. A pattern can take only names without a hyphen, or only ones with three parts.
+  public static readonly unrelatedScriptUrls: readonly string[] = ["qzx-unrelated.com", "qzxunrelated.com", "qzx.qzxunrelated.com"]
+    .flatMap(host => ["https", "http"].flatMap(t => ["", "qzx", "qzx.js", "qzx/7qzx.js?qzx=7"].map(path => `${t}://${host}/${path}`)));
   public static readonly unrelatedPageUrls: readonly string[] = ["https://qzx-unrelated.com/", "https://qzx-page.org/"];
   // The engine's own bits of a network rule, which it doesn't export: every kind of request but a script, `important`, `redirect` and `redirect-rule`; and an exception's.
   public static readonly standInRuleBits: number = 0x6010_3df3;
@@ -112,6 +113,7 @@ export class Resources {
   public static readonly scriptletsDiffer: string = "it isn't the file this version takes";
   public static readonly filtersNotCompiled: string = "The thread that reads the filter lists ended without an answer.";
   public static readonly engineResourceTypes: Readonly<Record<WebViewResourceType, RequestType>> = {
+    [WebViewResourceType.Page]: "mainFrame",
     [WebViewResourceType.SubFrame]: "subFrame",
     [WebViewResourceType.Stylesheet]: "stylesheet",
     [WebViewResourceType.Script]: "script",
