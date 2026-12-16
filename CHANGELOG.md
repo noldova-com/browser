@@ -4,6 +4,13 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.12
+
+- A person can share an open tab with a recipient before a tool session starts. An app registers the recipient through `browser.shareTargets` and can bind later sessions to the same share. Apps can still offer individual sessions (#246).
+- Site approval now lasts only for the current share, including when sharing with one session. Each click, keystroke, text entry, form submission or navigation in a shared tab needs a separate answer from the person. Earlier remembered choices no longer grant access (#246).
+- Restored tabs show their saved icons before the pages load, including tabs in the background. Browser makes no network request to restore an icon. Changing origin or clearing browsing data removes the saved icon (#254).
+- Browser requires Noldova Desktop 0.0.58 or later in the range `>=0.0.58 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.58 and the UI kit, `@noldova/ui.components.angular`, to 0.0.92 (#290, #283).
+
 ## 0.0.11
 
 - `@noldova/browser` takes Noldova Desktop's protocol and runtime packages as peers at `>=0.0.44 <0.1.0`, as `module.json`'s `noldovaDesktop` does, up from `>=0.0.43` (#217).
