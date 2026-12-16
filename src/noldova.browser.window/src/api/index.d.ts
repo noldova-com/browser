@@ -1003,6 +1003,12 @@ export declare const RefusedRequest: {
    * event names; value `"UnblockedSites"`.
    */
   readonly UnblockedSites: "UnblockedSites";
+
+  /**
+   * Whether cross-site tracking is stopped on the page's site, when Settings didn't take the person's choice; the pane's own, which no
+   * `RequestRefused` event names; value `"TrackingSites"`.
+   */
+  readonly TrackingSites: "TrackingSites";
 };
 
 /**

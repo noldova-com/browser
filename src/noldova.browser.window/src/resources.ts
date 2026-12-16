@@ -47,6 +47,7 @@ export class Resources {
   public static readonly localSitesSetting: string = "browser.localSites";
   public static readonly popupSitesSetting: string = "browser.popupSites";
   public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
+  public static readonly trackingSitesSetting: string = "browser.trackingSites";
   public static readonly filterListsPage: string = "browser.filterLists";
   public static readonly wwwPrefix: string = "www.";
   public static readonly updateListsRow: string = "browser.filterLists.update";
@@ -68,7 +69,16 @@ export class Resources {
   public static readonly httpsAddress: string = "HTTPS address";
   public static readonly httpAddress: string = "HTTP address";
   public static readonly noFilterLists: string = "Nothing is blocked until the filter lists are downloaded";
-  public static readonly blockingReloads: string = "Changing this setting reloads the page.";
+  public static readonly stopTracking: string = "Stop cross-site tracking";
+  public static readonly trackingStopped: string = "Cross-site tracking is stopped on this site";
+  public static readonly trackingNotStopped: string = "Cross-site tracking isn't stopped on this site";
+  public static readonly trackingStoppedDetail: string = "Other sites' cookies are blocked here. If you can't sign in, or part of the page doesn't work, turn this off.";
+  public static readonly trackingNotStoppedDetail: string = "Other sites can use their cookies here, and see which page you're on.";
+  public static readonly trackingKeptDetail: string = "Other sites' cookies are blocked here. This can't be turned off for an address written like this one.";
+  public static readonly trackingMayBeOffDetail: string = "This page may have loaded without this. Reload it to be sure other sites' cookies are blocked here.";
+  public static readonly trackingMayBeOnDetail: string = "This page may have loaded with this still on. Reload it to turn it off here.";
+  public static readonly trackingNeedsReload: string = "Reload the page to apply your choice about cross-site tracking";
+  public static readonly blockingReloads: string = "Changing these settings reloads the page.";
   public static readonly linkProfile: string = "links";
   public static readonly openPageArguments: string = "browser.openPage needs { profileKey?, url?, instance? }: a profile key of lowercase letters, digits and hyphens other than links, or none for the person's own browsing, the address as text, and the instance as a lowercase UUID, with a profile key.";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/u;
@@ -224,9 +234,10 @@ export class Resources {
     [RefusedRequest.Certificate]: "gpp_bad",
     [RefusedRequest.NestedView]: "web_asset_off",
     [RefusedRequest.PopupSites]: "block",
-    [RefusedRequest.UnblockedSites]: "shield"
+    [RefusedRequest.UnblockedSites]: "shield",
+    [RefusedRequest.TrackingSites]: "shield"
   };
-  public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites];
+  public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites, RefusedRequest.TrackingSites];
   public static readonly refusedAddressGlyph: IconName = "error";
   public static readonly popupBlocked: string = "Pop-up blocked";
   public static readonly popupBlockedGlyph: IconName = "open_in_new_off";
@@ -292,7 +303,8 @@ export class Resources {
     [RefusedRequest.Certificate]: t => `This page's certificate wasn't accepted, so ${t} didn't open it.`,
     [RefusedRequest.NestedView]: t => `Pages shown inside other pages aren't available in ${t} yet.`,
     [RefusedRequest.PopupSites]: t => `Settings didn't add this site to Allow pop-ups, so ${t} still blocks its pop-ups.`,
-    [RefusedRequest.UnblockedSites]: () => "Settings didn't save whether ads are blocked on this site, so nothing changed."
+    [RefusedRequest.UnblockedSites]: () => "Settings didn't save whether ads are blocked on this site, so nothing changed.",
+    [RefusedRequest.TrackingSites]: () => "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed."
   };
 
   // The pane names the module as the app's browser wherever it speaks of it, or as this browser while the app's name is unknown.
@@ -567,6 +579,14 @@ export class Resources {
     return `Whether ads are blocked on a site wasn't saved: ${Resources.kindOf(error)}.`;
   }
 
+  public static formatTrackingNotTurned(error: unknown): string {
+    return `Whether cross-site tracking is stopped on a site wasn't saved: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatTrackingNotReady(error: unknown): string {
+    return `A page loads again before its view surely has the choice about cross-site tracking: ${Resources.kindOf(error)}.`;
+  }
+
   public static formatFilterListsNotRead(error: unknown): string {
     return `The filter lists' state wasn't read: ${Resources.kindOf(error)}.`;
   }
@@ -577,12 +597,27 @@ export class Resources {
   }
 
   public static formatBlocking(blocking: PageBlocking | null): string {
+    if (blocking?.state === BlockingState.Off)
+      return blocking.tracking === BlockingState.SiteOff ? Resources.trackingNotStopped : Resources.trackingStopped;
     if (blocking?.state === BlockingState.SiteOff)
       return Resources.siteNotBlocked;
     if (blocking?.state === BlockingState.NoLists)
       return Resources.noFilterLists;
     const count: number = blocking?.count ?? 0;
     return count === 0 ? Resources.nothingBlocked : `${count.toLocaleString("en-US")} ${count === 1 ? "request" : "requests"} blocked on this page`;
+  }
+
+  public static formatShield(blocking: PageBlocking | null): string {
+    if (blocking?.isTrackingPending !== true)
+      return Resources.formatBlocking(blocking);
+    return blocking.state === BlockingState.Off ? Resources.trackingNeedsReload : `${Resources.formatBlocking(blocking)}. ${Resources.trackingNeedsReload}`;
+  }
+
+  public static formatTracking(blocking: PageBlocking | null, canTurnOff: boolean): string {
+    const isWanted: boolean = blocking?.tracking === BlockingState.On;
+    if (blocking?.isTrackingPending === true)
+      return isWanted ? Resources.trackingMayBeOffDetail : Resources.trackingMayBeOnDetail;
+    return !isWanted ? Resources.trackingNotStoppedDetail : canTurnOff ? Resources.trackingStoppedDetail : Resources.trackingKeptDetail;
   }
 
   public static formatListsUpdated(updatedAt: number): string {
@@ -596,6 +631,10 @@ export class Resources {
   public static formatRefusedSites(entries: readonly string[]): string {
     const named: string = entries.map(t => `"${t}"`).join(", ");
     return `${named} ${entries.length === 1 ? "isn't a host" : "aren't hosts"}. Enter hosts separated by commas, such as example.com.`;
+  }
+
+  public static formatRefusedTrackingSites(hosts: readonly string[]): string {
+    return `${hosts.map(t => `"${t}"`).join(", ")} can't be left out. Enter at most 1,000 hosts of letters, digits, hyphens and dots, separated by commas, such as example.com.`;
   }
 
   public static formatRefusedLocalSites(entries: readonly string[]): string {

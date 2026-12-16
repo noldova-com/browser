@@ -132,6 +132,34 @@
       "scopes": [],
       "page": "Browser",
       "group": "Ads and trackers"
+    },
+    {
+      "name": "browser.stopTracking",
+      "title": "Stop cross-site tracking",
+      "description": "Blocks other sites' cookies on the page you're on, tells other sites only which site you came from and not which page, sends no link pings, and asks every site not to sell or share your data. Signing in through another site's frame may need this off on that page; the shield in the address bar does that.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Ads and trackers"
+    },
+    {
+      "name": "browser.trackingSites",
+      "title": "Don't stop tracking on these sites",
+      "description": "Sites whose pages load without that protection: hosts separated by commas, such as example.com, each with its subdomains. The shield in the address bar adds and removes the site you're on.",
+      "type": {
+        "kind": "Text",
+        "maxLength": 4000,
+        "checked": true
+      },
+      "default": "",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Ads and trackers"
     }
   ],
   "pages": [

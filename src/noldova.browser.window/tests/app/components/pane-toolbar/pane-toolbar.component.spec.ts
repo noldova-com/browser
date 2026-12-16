@@ -30,7 +30,7 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
   imports: [PaneToolbarComponent],
   template: `<div class="frame" style="margin-top: 20rem" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [openLink]="openLink()" noticeId="notice-1" refusalId="refusal-1" [shownAddress]="shownAddress()" (addressEntered)="entered.push($event)"
     (entryLeft)="left = left + 1" (clearBrowsingData)="cleared = cleared + 1" (findRequested)="findings = findings + 1" (popupOpened)="opened.push($event)"
-    (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" /></div>
+    (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" (trackingTurned)="trackingTurned.push($event)" /></div>
     <div class="probe" style="background: var(--nol-input); border: 1px solid var(--nol-input-border); color: var(--nol-text-strong); outline: 1px solid var(--nol-accent)"></div>
     <div class="muted" style="color: var(--nol-text-muted); border-radius: var(--nol-radius-small); height: var(--nol-field-height)"></div>
     <div class="error" style="border: 1px solid var(--nol-error)"></div><h2 id="refusal-1">This workspace doesn't allow refused.example</h2>`
@@ -42,6 +42,7 @@ class HostComponent {
   public readonly shownAddress: WritableSignal<string | null> = signal(null);
   public readonly blocking: WritableSignal<PageBlocking | null> = signal(null);
   public readonly turned: boolean[] = [];
+  public readonly trackingTurned: boolean[] = [];
   public readonly entered: string[] = [];
   public readonly opened: string[] = [];
   public readonly allowed: string[] = [];
@@ -1361,8 +1362,8 @@ describe("PaneToolbarComponent", () => {
     expect([hidden, element.querySelector(".nol-browser-toolbar-mark")]).toEqual([false, null]);
   });
 
-  async function blockAsync(state: BlockingState, count: number = 0, hosts: readonly BlockedHost[] = []): Promise<void> {
-    fixture.componentInstance.blocking.set(new PageBlocking("page", state, count, hosts));
+  async function blockAsync(state: BlockingState, count: number = 0, hosts: readonly BlockedHost[] = [], tracking: BlockingState = BlockingState.Off, isTrackingPending: boolean = false): Promise<void> {
+    fixture.componentInstance.blocking.set(new PageBlocking("page", state, count, hosts, tracking, isTrackingPending));
     await fixture.whenStable();
   }
 
@@ -1424,6 +1425,33 @@ describe("PaneToolbarComponent", () => {
     shown.push(element.querySelector(".nol-browser-toolbar-blocking") !== null);
 
     expect(shown).toEqual([false, false, true, false]);
+  });
+
+  it("says from the shield that a page needs a reload for the choice, crossed, also after Settings turned all of it off", async () => {
+    await loadAsync("https://news.example/");
+    const shield = (): readonly unknown[] => [".nol-browser-toolbar-blocking"].map(t => [find(t).getAttribute("aria-label"), find(t).textContent?.trim()]).flat();
+    await blockAsync(BlockingState.Off, 0, [], BlockingState.On, true);
+    const reload: readonly unknown[] = shield();
+    await blockAsync(BlockingState.Off, 0, [], BlockingState.Off, true);
+    const off: readonly unknown[] = shield();
+    await blockAsync(BlockingState.On, 2, [], BlockingState.On, true);
+
+    expect([reload, off, shield()]).toEqual([
+      ["Reload the page to apply your choice about cross-site tracking", "remove_moderator"], ["Reload the page to apply your choice about cross-site tracking", "remove_moderator"],
+      ["2 requests blocked on this page. Reload the page to apply your choice about cross-site tracking", "shield"]
+    ]);
+  });
+
+  it("shows the shield for cross-site tracking alone, crossed on a site it isn't stopped on, and asks to turn it from the site's details", async () => {
+    await loadAsync("https://news.example/");
+    await blockAsync(BlockingState.Off, 0, [], BlockingState.SiteOff);
+    const off: string | undefined = button("Cross-site tracking isn't stopped on this site").textContent?.trim();
+    await blockAsync(BlockingState.Off, 0, [], BlockingState.On);
+    const shield: HTMLButtonElement = button("Cross-site tracking is stopped on this site");
+    const opened: HTMLElement = await openDetailsAsync(shield);
+    opened.querySelector<HTMLInputElement>(".tracking input")?.click();
+
+    expect([off, shield.textContent?.trim(), fixture.componentInstance.trackingTurned, fixture.componentInstance.turned]).toEqual(["remove_moderator", "shield", [false], []]);
   });
 
   it("moves the shield beside More on the narrow row, where it opens the same details", async () => {

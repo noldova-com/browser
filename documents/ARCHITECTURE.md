@@ -346,8 +346,13 @@ The module blocks ads and trackers on every page, the person's and the teammates
 - **The engine** is `@ghostery/adblocker` at an exact version, under MPL-2.0, which the runtime part runs unchanged.
   The module's `package.json` names the engine's source, its repositories' commits and their archives, in `noldovaDesktop.sourcePages` and `sources`, so each app's licence notice links it; a new version of the engine changes them with the pin.
   Packaging an app that ships the module needs an entry in `desktop.packaging.acceptedLicenses` for each of the engine's packages under that license.
-- **The lists** are EasyList, EasyPrivacy and uBlock Origin's filters, privacy, badware, unbreak and quick fixes, at the addresses `Resources.filterSources` holds.
+- **The lists** are EasyList, EasyPrivacy, uBlock Origin's filters, privacy, badware, unbreak and quick fixes, and AdGuard's [disguised trackers](https://github.com/AdguardTeam/cname-trackers), which is under the MIT License, at the addresses `Resources.filterSources` holds.
   The module ships none of them: the runtime part downloads them over HTTPS when blocking is first on, then once a day, and an hour after an update that failed or missed a list; it makes no request for them while blocking is off.
+- **Disguised trackers** are trackers under a name of the site's own, such as `metrics.shop.example`, which its DNS record hands to a tracking company, so they get the site's own cookies and no rule for other sites stops them.
+  AdGuard's list names about 300,000 of them, and most are blocked by the other lists already, so it is a supplement: `FilterCompiler` reads it last, and `BlockedHosts` leaves out each name another list's rule blocks on every site.
+  That is worked out from the lists at hand at each update, so when one of them is missing, the names it covered come from this list.
+  A rule with a condition, such as `$third-party`, covers no name, nor does one the engine wouldn't match: it looks for a rule's host only where that first stands in a name, so a name that holds it twice passes such a rule.
+  Only names on the list are stopped; a new one loads until the list has it, since the module looks up no DNS records.
 - **The scriptlets** the lists name are those of one fixed release of uBlock Origin, `Resources.scriptletSource`, which is under the GPL-3.0, so no package holds any of its code.
   The runtime part downloads that release's signed archive with the first update, from Mozilla or else from the project's own releases, takes it only when its SHA-256 is the one in this repository, and keeps it as `filters/scriptlets.zip` in the module's work folder, checked again at each update.
   `scriptlets.json` holds only each scriptlet's names and where its text is in the archive; the runtime part cuts the texts out by it and hands them to the engine, and runs none of them itself.
@@ -378,10 +383,37 @@ The module blocks ads and trackers on every page, the person's and the teammates
 - **The sites it is off on** are `browser.unblockedSites`, hosts separated by commas, read and checked as `browser.popupSites` is, each with its subdomains.
 - **The shield** stands in the address field's end on each page that has a site, named by the count of requests blocked since the page loaded; on the narrow row it is beside More.
   It opens Site details, which names the site, whether its address is HTTPS or HTTP, the count and the three hosts blocked most, and holds the switch Block ads and trackers, which changes `browser.unblockedSites` and loads the page again.
-  The shield is crossed on a site blocking is off on, says when there are no lists yet, and is hidden while Settings turns blocking off.
+  The shield is crossed on a site blocking is off on, says when there are no lists yet, and is hidden while Settings turns both blocking and [tracking protection](#tracking-protection) off.
   When Settings refuses the change, the page isn't loaded again and the tab's notice says nothing changed.
 - **The counts** reach the windows as `browser.pageBlocking`, a page's at most four times a second, and live only in the runtime part's memory, each naming the page's 50 most blocked hosts at most.
 - **The Filter lists page,** `browser.filterLists`, a page of its own in Settings, names the lists, says when they were updated and updates them at once.
+
+### Tracking protection
+
+The module keeps sites from following a person to other sites, on the person's pages and the teammates', while Settings' Stop cross-site tracking, `browser.stopTracking`, is on, as it is by default.
+
+- **What it does** is Noldova Desktop's, which `webViews.json` declares under `privacy` and `TrackingProtection` sets for each workspace's profile with `webViews.setPrivacyAsync`: other sites' cookies are blocked in requests, frames, sockets and scripts; another origin gets only the page's origin as its referrer; a link's `ping` isn't sent; and each request and page carries Global Privacy Control.
+  The declaration also keeps the connections that one site's pages use apart from another's, for the whole app and whatever the setting says, since the engine takes that only as the app starts.
+- **When:** the runtime part sets a workspace's privacy as it starts, as a view opens and when either setting changes, and answers `browser.readyPage` only once the main process has it, so a page's first address loads under it.
+  When Noldova Desktop doesn't take it, the log says so, the page loads anyway, and the module tries again as the workspace's next page loads.
+- **What a page has** is what its view's workspace had as its load was asked for, since Noldova Desktop sets a page's cookies then, so a change reaches an open page only as it loads again.
+  `TrackingProfile` keeps the choices that may be in force in a workspace, more than one while Noldova Desktop hasn't answered or after it refused, and the last 16 in all; a page whose load began before them counts as unknown.
+  `AdBlocker` marks them as the engine says that a load starts, and goes by all of them until the page shows, so a page whose server answered slowly while the choice changed counts as unknown.
+  For each view it keeps the mark of the main frame's latest load and that of the shown page, by which it goes for any other load.
+  After a restart of the runtime part, Noldova Desktop reports each open view again, and the page its frame tree names counts as unknown too; a new tab has none.
+  When a view's frame tree can't be read, the view counts as having such a page until its next one shows.
+  `browser.pageBlocking` says in `isTrackingPending` that the page has to load again before it surely goes by the person's choice: it was loaded under another one, or nobody knows how, as after a restart of the runtime part or a choice Noldova Desktop refused.
+  The shield and Site details say so in every tab, also after Settings turned the protection off, until the page loads again.
+- **The sites it is off on** are `browser.trackingSites`, a list of hosts as `browser.unblockedSites` is; a page on one loads without the protection, with everything in it.
+  `TrackingSites` takes the hosts Noldova Desktop does, up to 1,000 names of letters, digits, hyphens and dots, and Settings refuses any other, such as one with an underscore, by naming it.
+  Noldova Desktop compares a page's host as it is written, so a host that ends in a dot, such as `shop.example.`, isn't left out with `shop.example`, and Site details says that the protection can't be turned off there.
+- **Site details** has a switch of its own for it, Stop cross-site tracking, apart from Block ads and trackers, so a person whose sign-in needs another site's cookies can allow them and still have ads blocked there.
+  Turning it changes `browser.trackingSites`, waits for `browser.readyPage` and loads the page again; when Settings refuses the change, the page isn't loaded again and the tab's notice says nothing changed.
+  `browser.pageBlocking` carries its state as `tracking`, and while Settings turns blocking off, the shield speaks of tracking instead.
+- **What stops working:** a sign-in, a comment box or a player in another site's frame that needs that site's own cookies shows as signed out, and a sign-in made in such a frame isn't kept.
+  A sign-in that leads the page to the other site and back works, since each site is then the page's own.
+  A pop-up opens as a tab of its own and the page that opened it gets no window, with or without this protection, so a sign-in whose pop-up reports back to its page doesn't work either way.
+- **What it can't stop:** a site the person signs in to knows them, and so does anyone who shares data with it, and the person's IP address stays visible.
 
 ## 7. Agent tools
 

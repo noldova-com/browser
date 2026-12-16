@@ -48,13 +48,14 @@ describe("FilterDownloads", () => {
     await expect(server.downloads(folder.path).readAsync(signal)).rejects.toThrow("it is larger than the limit");
   });
 
-  it("gives each list's text whole with the trust of its source, which has none unless it says so", async () => {
+  it("gives each list's text whole with what its source says of it, which is neither trusted nor a supplement unless it says so", async () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
 
-    const { texts }: FilterDownloaded = await server.downloads(folder.path, "/list.txt", false).readAsync(signal);
+    const { texts }: FilterDownloaded = await server.downloads(folder.path, "/list.txt", false, true).readAsync(signal);
+    const source: FilterSource = new FilterSource("Test", "https://lists.example/");
 
-    expect([texts.lists, new FilterSource("Test", "https://lists.example/").isTrusted]).toEqual([[new FilterText(server.list, false)], false]);
+    expect([texts.lists, source.isTrusted, source.isSupplement]).toEqual([[new FilterText(server.list, false, true)], false, false]);
   });
 
   it("follows no redirect to a list, and stops with its signal", async () => {

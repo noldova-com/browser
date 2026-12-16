@@ -12,12 +12,23 @@ LICENSE file in the root directory of this source tree.
 </header>
 <strong class="site">{{ site() }}</strong>
 <p class="note">{{ scheme() }}</p>
-<div class="blocking">
-  <span>{{ resources.blockAds }}</span>
-  <nol-switch [label]="resources.blockAds" [checked]="isBlocking()" (checkedChange)="blockingTurned.emit($event)" />
-  <span class="note detail" role="status">{{ detail() }}</span>
-  @if (hosts(); as hosts) {
-    <span class="note detail">{{ hosts }}</span>
-  }
-</div>
+@if (hasBlocking()) {
+  <div class="blocking">
+    <span>{{ resources.blockAds }}</span>
+    <nol-switch [label]="resources.blockAds" [checked]="isBlocking()" (checkedChange)="blockingTurned.emit($event)" />
+    <span class="note detail" role="status">{{ detail() }}</span>
+    @if (hosts(); as hosts) {
+      <span class="note detail">{{ hosts }}</span>
+    }
+  </div>
+}
+@if (hasTracking()) {
+  <div class="blocking tracking">
+    <span>{{ resources.stopTracking }}</span>
+    @if (hasTrackingChoice()) {
+      <nol-switch [label]="resources.stopTracking" [checked]="isTrackingStopped()" [disabled]="isTrackingStopped() && !canTurnTrackingOff()" (checkedChange)="trackingTurned.emit($event)" />
+    }
+    <span class="note detail">{{ trackingDetail() }}</span>
+  </div>
+}
 <p class="note">{{ resources.blockingReloads }}</p>

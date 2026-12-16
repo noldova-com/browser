@@ -28,6 +28,8 @@ export class Resources {
   public static readonly blockAdsSetting: string = "browser.blockAds";
   public static readonly runScriptletsSetting: string = "browser.runScriptlets";
   public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
+  public static readonly stopTrackingSetting: string = "browser.stopTracking";
+  public static readonly trackingSitesSetting: string = "browser.trackingSites";
   public static readonly filterSources: readonly FilterSource[] = [
     new FilterSource("EasyList", "https://easylist.to/easylist/easylist.txt", false),
     new FilterSource("EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", false),
@@ -35,7 +37,8 @@ export class Resources {
     new FilterSource("uBlock filters: Privacy", "https://ublockorigin.github.io/uAssets/filters/privacy.min.txt", true),
     new FilterSource("uBlock filters: Badware risks", "https://ublockorigin.github.io/uAssets/filters/badware.min.txt", true),
     new FilterSource("uBlock filters: Unbreak", "https://ublockorigin.github.io/uAssets/filters/unbreak.min.txt", true),
-    new FilterSource("uBlock filters: Quick fixes", "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt", true)
+    new FilterSource("uBlock filters: Quick fixes", "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt", true),
+    new FilterSource("AdGuard disguised trackers", "https://raw.githubusercontent.com/AdguardTeam/cname-trackers/master/data/combined_disguised_trackers.txt", false, true)
   ];
   public static readonly scriptletSource: ScriptletSource = new ScriptletSource([
     "https://addons.mozilla.org/firefox/downloads/file/5316374/ublock_origin-1.77.4.xpi",
@@ -55,7 +58,8 @@ export class Resources {
   public static readonly scriptletEnding: string = ".js";
   public static readonly trustedScriptletPrefix: string = "trusted-";
   // Counts the changes to which rules the compiler takes, so an engine built before one isn't read after it.
-  public static readonly filterPolicyVersion: number = 5;
+  public static readonly filterPolicyVersion: number = 6;
+  public static readonly plainHostRule: string = "||host.example^";
   public static readonly missingFileCode: string = "ENOENT";
   public static readonly noStandIn: string = "none";
   // Made-up addresses no rule can mean: a rule that matches one is for every script, or nearly so. A pattern can take only names without a hyphen, or only ones with three parts.
@@ -108,6 +112,7 @@ export class Resources {
   public static readonly maximumFilterBytes: number = 16_777_216;
   public static readonly maximumInjectionLength: number = 1_048_576;
   public static readonly maximumBlockedHosts: number = 50;
+  public static readonly maximumTrackingChoices: number = 16;
   public static readonly blockingEventMilliseconds: number = 250;
   public static readonly notFilterList: string = "it isn't a filter list";
   public static readonly filterListTooLarge: string = "it is larger than the limit";
@@ -1014,6 +1019,10 @@ export class Resources {
 
   public static formatFilterDownloadFailed(url: string, reason: string): string {
     return `${url} wasn't downloaded: ${reason}.`;
+  }
+
+  public static formatPrivacyNotApplied(profileKey: string, error: string): string {
+    return `Cross-site tracking isn't stopped as Settings says on the pages of the workspace ${profileKey}: ${error}`;
   }
 
   public static formatFiltersNotRead(error: string): string {

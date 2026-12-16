@@ -14,6 +14,8 @@ export class BlockedPage {
   private readonly hosts: Map<string, number> = new Map<string, number>();
   public readonly url: string;
   private blocked: number = 0;
+  // Whether the page was loaded with cross-site tracking stopped, or null when that isn't sure.
+  public isTrackingStopped: boolean | null = null;
 
   public constructor(url: string) {
     this.url = url;

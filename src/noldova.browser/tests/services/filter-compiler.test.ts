@@ -125,6 +125,18 @@ describe("FilterCompiler", () => {
       .map(t => engine.blocks(`https://${t}`, WebViewResourceType.Script, PAGE))).toEqual([false, false, false, true, true]);
   });
 
+  it("takes from a supplement only the hosts the other lists don't block, wherever it stands, and all of them back once a list is gone", () => {
+    const list: FilterText = new FilterText("||cdn.example^\n||shop.example^$third-party");
+    const supplement: FilterText = new FilterText("||a.cdn.example^\n||a.cdn.example.b.cdn.example^\n||shop.example^\n||new.example^", false, true);
+    const rest: FilterText = new FilterText("||a.cdn.example.b.cdn.example^\n||shop.example^\n||new.example^");
+    const bytesOf = (...lists: readonly FilterText[]): Uint8Array => FilterCompiler.compile(new FilterTexts(lists, SCRIPTLETS));
+    const hosts: readonly string[] = ["a.cdn.example", "a.cdn.example.b.cdn.example", "shop.example", "new.example"];
+
+    expect(bytesOf(supplement, list)).toEqual(bytesOf(list, rest));
+    for (const engine of [engineOf(list, supplement), engineOf(supplement)])
+      expect(hosts.filter(t => !engine.blocks(`https://${t}/a.js`, WebViewResourceType.Script, `https://${t}/`))).toEqual([]);
+  });
+
   it("never puts a scriptlet's rule into the styles", () => {
     expect(engineOf(new FilterText("news.example##+js(keep, {} body { display: none })")).injectionFor(PAGE, false)).toBeNull();
   });

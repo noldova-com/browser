@@ -374,13 +374,28 @@ export class Pages {
   // The page loads again for the change to reach what it already loaded or left out.
   public async turnBlockingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
     try {
-      await this.blockings.turnAsync(tab.controller.status.url, isOn);
+      await this.blockings.turnAsync(Resources.unblockedSitesSetting, tab.controller.status.url, isOn);
     }
     catch (error) {
       this.context.log(Resources.formatBlockingNotTurned(error));
       tab.controller.refuseRequest(RefusedRequest.UnblockedSites);
       return;
     }
+    await tab.controller.reloadAsync();
+  }
+
+  // The runtime part answers once the page's view has the choice, so the load after it goes by that.
+  public async turnTrackingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
+    try {
+      await this.blockings.turnAsync(Resources.trackingSitesSetting, tab.controller.status.url, isOn);
+    }
+    catch (error) {
+      this.context.log(Resources.formatTrackingNotTurned(error));
+      tab.controller.refuseRequest(RefusedRequest.TrackingSites);
+      return;
+    }
+    await this.context.requestAsync(BrowserMethods.readyPage, new PageRequest(tab.id).toJson())
+      .catch((error: unknown) => this.context.log(Resources.formatTrackingNotReady(error)));
     await tab.controller.reloadAsync();
   }
 

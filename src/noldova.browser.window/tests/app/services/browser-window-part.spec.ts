@@ -138,13 +138,21 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const check: SettingCheck = checkOf(context, "browser.systemSites");
 
-    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites", "browser.unblockedSites"]);
+    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites", "browser.unblockedSites", "browser.trackingSites"]);
     expect([check(""), check("code.example, *.example.org"), check("https://example.com, http://code.example/team")]).toEqual([null, null, null]);
     expect(check("code.example, code example")).toBe("\"code example\" isn't a host. Enter hosts separated by commas, such as example.com.");
     expect(check("https://, code.example, 1.2.3.256")).toBe("\"https://\", \"1.2.3.256\" aren't hosts. Enter hosts separated by commas, such as example.com.");
   });
 
-  it.each(["browser.popupSites", "browser.unblockedSites"])("checks %s as it does browser.systemSites, refusing an entry that isn't a host by naming it", async setting => {
+  it("refuses a host Noldova Desktop can't leave out of the protection from cross-site tracking, by naming it, and takes it for ads", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+
+    expect([checkOf(context, "browser.trackingSites")("shop.example, login_box.example"), checkOf(context, "browser.unblockedSites")("login_box.example")])
+      .toEqual(["\"login_box.example\" can't be left out. Enter at most 1,000 hosts of letters, digits, hyphens and dots, separated by commas, such as example.com.", null]);
+  });
+
+  it.each(["browser.popupSites", "browser.unblockedSites", "browser.trackingSites"])("checks %s as it does browser.systemSites, refusing an entry that isn't a host by naming it", async setting => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
     const check: SettingCheck = checkOf(context, setting);

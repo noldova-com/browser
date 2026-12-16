@@ -10,10 +10,12 @@ export class FilterSource {
   public readonly title: string;
   public readonly url: string;
   public readonly isTrusted: boolean;
+  public readonly isSupplement: boolean;
 
-  public constructor(title: string, url: string, isTrusted: boolean = false) {
+  public constructor(title: string, url: string, isTrusted: boolean = false, isSupplement: boolean = false) {
     this.title = title;
     this.url = url;
     this.isTrusted = isTrusted;
+    this.isSupplement = isSupplement;
   }
 }
