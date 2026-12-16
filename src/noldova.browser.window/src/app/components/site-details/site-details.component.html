@@ -1,0 +1,23 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<header class="title">
+  <strong>{{ resources.siteDetails }}</strong>
+  <button nol-toolbar-button type="button" [icon]="resources.closeGlyph" [label]="resources.closeSiteDetails" (click)="closed.emit()"></button>
+</header>
+<strong class="site">{{ site() }}</strong>
+<p class="note">{{ scheme() }}</p>
+<div class="blocking">
+  <span>{{ resources.blockAds }}</span>
+  <nol-switch [label]="resources.blockAds" [checked]="isBlocking()" (checkedChange)="blockingTurned.emit($event)" />
+  <span class="note detail" role="status">{{ detail() }}</span>
+  @if (hosts(); as hosts) {
+    <span class="note detail">{{ hosts }}</span>
+  }
+</div>
+<p class="note">{{ resources.blockingReloads }}</p>

@@ -35,6 +35,10 @@ LICENSE file in the root directory of this source tree.
           class="nol-browser-toolbar-host">{{ host }}</span><span class="nol-browser-toolbar-path" data-truncates>{{ pathAfter(host) }}</span></span>
       }
     </span>
+    @if (!isNarrow() && blockedSite() !== null) {
+      <button nol-icon-button type="button" class="nol-browser-toolbar-blocking" [label]="blockingTitle()" [icon]="blockingGlyph()"
+        [nolTooltip]="blockingTitle()" [nolTooltipSide]="below" [nolPopoverTrigger]="siteDetails" [nolPopoverSide]="below"></button>
+    }
     @if (!isNarrow() && popup() !== null) {
       <button nol-icon-button type="button" class="nol-browser-toolbar-popup" [label]="resources.popupBlocked" [icon]="resources.popupBlockedGlyph"
         [nolTooltip]="resources.popupBlocked" [nolTooltipSide]="below" [nolMenuTriggerFor]="popupMenu" [nolMenuAlignment]="end"></button>
@@ -43,6 +47,10 @@ LICENSE file in the root directory of this source tree.
   @if (isNarrow() && isInsecure()) {
     <span class="nol-browser-toolbar-mark nol-browser-toolbar-glyph material-symbols-rounded" role="img" [attr.aria-label]="resources.notSecure" [nolTooltip]="resources.notSecure"
       [nolTooltipSide]="below">{{ resources.insecureGlyph }}</span>
+  }
+  @if (isNarrow() && blockedSite() !== null) {
+    <button nol-toolbar-button type="button" class="nol-browser-toolbar-blocking-mark" [label]="blockingTitle()" [icon]="blockingGlyph()"
+      [nolTooltip]="blockingTitle()" [nolTooltipSide]="below" [nolPopoverTrigger]="siteDetails" [nolPopoverSide]="below"></button>
   }
   @if (isNarrow() && popup() !== null) {
     <button nol-toolbar-button type="button" class="nol-browser-toolbar-popup-mark" [label]="resources.popupBlocked" [icon]="resources.popupBlockedGlyph"
@@ -63,6 +71,9 @@ LICENSE file in the root directory of this source tree.
     <button nol-menu-item [label]="resources.findOnPage" [icon]="resources.findGlyph" [shortcut]="findKey" [disabled]="!isFindable()" (triggered)="requestFind()"></button>
     <button nol-menu-item [label]="resources.clearBrowsingData" [icon]="resources.clearGlyph" [disabled]="!isAvailable()" (triggered)="clearBrowsingData.emit()"></button>
   </nol-menu>
+</ng-template>
+<ng-template #siteDetails>
+  <nol-browser-site-details [label]="resources.siteDetails" [url]="status().url" [blocking]="blocking()" (blockingTurned)="blockingTurned.emit($event)" (closed)="closeSiteDetails()" />
 </ng-template>
 <ng-template #popupMenu>
   <nol-menu class="nol-browser-toolbar-popup-menu">

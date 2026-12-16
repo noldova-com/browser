@@ -6,16 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { HeldPages, PageActivity, PageClaim, PageRecord, type PageShare, PageShares, type TypedAddressAnswer, TypedAddressAnswerReader }
+import { FilterLists, HeldPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, type TypedAddressAnswer, TypedAddressAnswerReader }
   from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../../resources.ts";
 import { AppNameAnswerMalformedException } from "../exceptions/app-name-answer-malformed.exception.ts";
+import { FilterListsMalformedException } from "../exceptions/filter-lists-malformed.exception.ts";
 import { HeldPagesAnswerMalformedException } from "../exceptions/held-pages-answer-malformed.exception.ts";
 import { PageActivitiesAnswerMalformedException } from "../exceptions/page-activities-answer-malformed.exception.ts";
 import { PageActivityEventMalformedException } from "../exceptions/page-activity-event-malformed.exception.ts";
+import { PageBlockingMalformedException } from "../exceptions/page-blocking-malformed.exception.ts";
 import { PageClaimAnswerMalformedException } from "../exceptions/page-claim-answer-malformed.exception.ts";
 import { PageRecordAnswerMalformedException } from "../exceptions/page-record-answer-malformed.exception.ts";
 import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
@@ -52,6 +54,14 @@ export class PageAnswers {
 
   public static readShares(value: JsonValue): readonly PageShare[] {
     return PageAnswers.read(() => PageShares.fromJson(value).shares, (path, options) => new PageSharesMalformedException(path, options));
+  }
+
+  public static readBlocking(value: JsonValue): PageBlocking {
+    return PageAnswers.read(() => PageBlocking.fromJson(value), (path, options) => new PageBlockingMalformedException(path, options));
+  }
+
+  public static readFilterLists(value: JsonValue): FilterLists {
+    return PageAnswers.read(() => FilterLists.fromJson(value), (path, options) => new FilterListsMalformedException(path, options));
   }
 
   public static readAppName(answer: JsonValue): string {

@@ -339,6 +339,50 @@ The window part is Noldova Desktop's in-app browser: a web link the person opens
   The module keeps the key for itself: `browser.openPage` refuses it by name as invalid arguments, and opens a page there only when it names no workspace and no instance, and a tool call whose session the app bound to it fails as `browser.unbound`, so no app's agents act in the person's link browsing.
   The module can't tell which of the app's workspaces a link came from, since Noldova Desktop's path carries none.
 
+### Ad blocking
+
+The module blocks ads and trackers on every page, the person's and the teammates', while Settings' Block ads and trackers, `browser.blockAds`, is on, as it is by default.
+
+- **The engine** is `@ghostery/adblocker` at an exact version, under MPL-2.0, which the runtime part runs unchanged.
+  The module's `package.json` names the engine's source, its repositories' commits and their archives, in `noldovaDesktop.sourcePages` and `sources`, so each app's licence notice links it; a new version of the engine changes them with the pin.
+  Packaging an app that ships the module needs an entry in `desktop.packaging.acceptedLicenses` for each of the engine's packages under that license.
+- **The lists** are EasyList, EasyPrivacy and uBlock Origin's filters, privacy, badware, unbreak and quick fixes, at the addresses `Resources.filterSources` holds.
+  The module ships none of them: the runtime part downloads them over HTTPS when blocking is first on, then once a day, and an hour after an update that failed or missed a list; it makes no request for them while blocking is off.
+- **The scriptlets** the lists name are those of one fixed release of uBlock Origin, `Resources.scriptletSource`, which is under the GPL-3.0, so no package holds any of its code.
+  The runtime part downloads that release's signed archive with the first update, from Mozilla or else from the project's own releases, takes it only when its SHA-256 is the one in this repository, and keeps it as `filters/scriptlets.zip` in the module's work folder, checked again at each update.
+  `scriptlets.json` holds only each scriptlet's names and where its text is in the archive; the runtime part cuts the texts out by it and hands them to the engine, and runs none of them itself.
+  A new release changes the addresses and the hash in `Resources` and the index, which `node scripts/index-scriptlets.ts <archive>` writes from the syntax of the archive's files.
+  A scriptlet that needs trust, which the archive marks or whose name starts with `trusted-`, runs only for a rule in uBlock Origin's own lists, as it does there; such a rule in another list is left out.
+- **The rules taken:** `FilterCompiler` has the engine read each list apart, so a rule spread over lines is whole before it is judged and never runs on into the next list, and `CosmeticRules` judges each by the trust of its own list; a list is trusted only when its source says so.
+  `FilterConditions` first keeps only what a list's `!#if` conditions give a desktop Chromium, by `Resources.filterEnvironment`.
+  The module has no stand-in scripts yet, and a page that waits for a script breaks when that script is only blocked, so `StandInRules` turns a rule that asks for a stand-in, with `redirect=` or `redirect-rule=`, into an exception: the script the rule names loads on the sites it names, also when another rule blocks it, and only there.
+  Such a rule is left out when it names no site, when it is for every script of one or nearly so, which would let that site's other ads load and which `StandInRules` finds by trying the rule on made-up addresses, and when it is for another kind of request than a script; then a request another rule blocks stays blocked, and one only such a rule names loads.
+  A hiding rule is taken only when `SelectorReader` knows its selector whole, from the first character to the last: names, attributes with a quoted or plain value, what stands between elements, and the states, places and parts `Resources` lists, with a parenthesis only after one of those names; a comment, a brace, `url(`, however it is written, and everything else it doesn't know is refused, since the thread that reads the lists has no style sheet parser to ask.
+  A rule with a style of its own is left out unless each declaration is one of `Resources.hidingDeclarationPattern`'s: a property that hides an element or sets its size, place or spacing, with a value of plain words and numbers.
+  A change to what is taken raises `Resources.filterPolicyVersion`.
+  A rule that names one of uBlock Origin's replacement scripts instead, such as `noeval`, does nothing here.
+- **An update** downloads every list, and the scriptlets when none are kept; a list that can't be downloaded, or isn't a filter list, goes in as its last good text, which the module keeps for each list in the same folder, or is left out while it has none, so one host never holds the others back.
+  A worker thread builds the engine from them and collects the classes and ids its hiding rules go by, and their bytes go into a file of their own in the module's work folder, `filters`, put in place by a rename, before the engine in use is replaced.
+  The file's name holds its time and a key made of the scriptlets' hash, their index and `filterPolicyVersion`, and `-partial` when a list was missed, so the next start tries again within the hour too; a file with another key is never read, so after a version that changes one of them pages load unblocked until the first update is done.
+  An update that no list comes with, or that fails at another step, leaves the engine before it in use.
+  A downloaded text is kept only once an engine was built from it, and an update whose missing list has a kept text that can't be read fails, so a list in use is never dropped by accident.
+  Either way the log names each list's address and the reason, and the Filter lists page says it.
+  No page waits for the lists: until the first download is done, pages load unblocked, and the shield says so.
+- **Judging:** the runtime part registers one filter with Noldova Desktop's `webViews.registerFilter`, as `webViews.json`'s `filter` declares, and answers each request of the module's views from memory, with no wait.
+  It judges a request by the address, the kind of request, and the frame that asked, or the page for a frame with no origin of its own; a page's own address is never blocked.
+  Noldova Desktop asks for a page's styles and scriptlets before it knows whether the load shows a page, so the view's page changes only once the engine's `Page.frameNavigated` says that its main frame shows the new one; a link that downloads a file, an answer with no content or a load the person stops leaves the page its count, its shield and its blocking.
+  A request whose page the engine can't name yet is blocked only where both the page shown and the one that loads would block it.
+- **Hiding and scriptlets:** before a page's own scripts run, the filter gives the styles that hide the page's ad boxes and the scriptlets the lists name for its site.
+  The styles hold every hiding rule that goes by a class or an id, since nothing of the module's reads the page to choose among them, so a rule with another selector that isn't for a site is in them too.
+  Each scriptlet runs in a function of its own, and `ScriptletLibrary` writes its call from the archive's text, with the rule's arguments as JSON, so a list can name a scriptlet and never give code; the engine's own script, which puts arguments into code, is never used; Settings' Run scriptlets on pages, `browser.runScriptlets`, turns them off and leaves blocking and hiding on.
+- **The sites it is off on** are `browser.unblockedSites`, hosts separated by commas, read and checked as `browser.popupSites` is, each with its subdomains.
+- **The shield** stands in the address field's end on each page that has a site, named by the count of requests blocked since the page loaded; on the narrow row it is beside More.
+  It opens Site details, which names the site, whether its address is HTTPS or HTTP, the count and the three hosts blocked most, and holds the switch Block ads and trackers, which changes `browser.unblockedSites` and loads the page again.
+  The shield is crossed on a site blocking is off on, says when there are no lists yet, and is hidden while Settings turns blocking off.
+  When Settings refuses the change, the page isn't loaded again and the tab's notice says nothing changed.
+- **The counts** reach the windows as `browser.pageBlocking`, a page's at most four times a second, and live only in the runtime part's memory, each naming the page's 50 most blocked hosts at most.
+- **The Filter lists page,** `browser.filterLists`, a page of its own in Settings, names the lists, says when they were updated and updates them at once.
+
 ## 7. Agent tools
 
 The runtime part registers nine tools by default, which `module.json` declares under `contributes.tools`: `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console`, `browser_wait_for` and `browser_tabs`.
@@ -649,7 +693,7 @@ One place in the runtime part maps a call's progress onto its reason, so the cod
 
 ## 8. Buffers and limits
 
-All buffers live in the runtime part's memory and are dropped when the pane closes.
+All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists are the one thing kept in a file.
 
 | What | Limit |
 |---|---|
@@ -658,6 +702,9 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | A wait | At most 30 seconds |
 | Snapshot text | At most 128 KB, with the cut marked |
 | Console messages and page errors | A ring of the last 500 entries or 256 KB per pane, each entry's text, address and source cut to 2 KB with the cut marked, so any entry fits a read; read with a cursor, at most 32 KB a read, with each navigation marked; dropped when the pane closes |
+| A filter list | At most 16 MB, within 60 seconds, with no redirect followed |
+| The scriptlets' archive | At most 16 MB, within 5 minutes from each address, redirects followed since its hash is checked; downloaded once for each version |
+| The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |
 | Accessibility tree | Read in parts that each stay under Noldova Desktop's reply limit |
 
@@ -674,6 +721,7 @@ Noldova Desktop has each of these from the first version in `module.json`'s `nol
 - the origin check that section 6 describes, with the request backstop on the partition;
 - a bridge for the window part, its context's `webViews`, `IWindowWebViews`: open a view for its pane, mount it in the pane's element, show, hide and close it, lay a layer over it, and navigate, back, forward, reload and stop it, each answered as started, refused with the origin, or with no history to move to; with each view's `WebViewEvent`, a kind and its details, for the state (the address, the title, loading, and whether back and forward are possible), a failed load, a refused navigation, a crash, a cleared profile, a request the host refused and a close, which the window part's one reader turns into the pane's own events, one class per kind under the abstract `ViewEvent`; a rejected `openAsync` leaves the pane with no view;
 - the app's shortcuts forwarded from the view;
+- the runtime part's filter, `registerFilter`, which judges each request of the module's views and gives a page its first styles and script, as [Ad blocking](#ad-blocking) uses it;
 - the runtime part's controls, its context's `webViews`, `IRuntimeWebViews`: the open views with their profile keys, navigation, each view's allowed origins, a profile's clearing and every view's events, from which the runtime part gives an opened view its workspace's origins and forgets a closed one;
 - the relay, `webViews.relay`, `IWebViewRelay`, for each view the module owns, that sends the allowed debugging-protocol calls below, each waiting at most 10 seconds, and forwards their events; a failure arrives as a `WebViewFailureException` of one kind.
 

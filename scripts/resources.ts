@@ -41,6 +41,11 @@ export class Resources {
   public static readonly moduleFolder: string = "src/noldova.browser";
   public static readonly protocolFolder: string = "src/noldova.browser.protocol";
   public static readonly windowFolder: string = "src/noldova.browser.window";
+  public static readonly scriptletIndexFile: string = "src/noldova.browser/scriptlets.json";
+  public static readonly scriptletFolder: string = "js/resources/";
+  public static readonly scriptletRegistrations: readonly string[] = ["registerScriptlet", "builtinScriptlets.push"];
+  public static readonly zipEndMark: Buffer = Buffer.from([0x50, 0x4b, 0x05, 0x06]);
+  public static readonly zipDeflated: number = 8;
   public static readonly packageFolders: readonly string[] = [Resources.protocolFolder, Resources.windowFolder, Resources.moduleFolder];
   public static readonly archivesFolder: string = "_packages";
   public static readonly workSegments: readonly string[] = ["_build", "node"];
@@ -58,7 +63,7 @@ export class Resources {
   public static readonly readmeFile: string = "README.md";
   public static readonly projectFile: string = "tsconfig.json";
   public static readonly specProjectFile: string = "tsconfig.spec.json";
-  public static readonly moduleFiles: readonly string[] = [Resources.moduleFile, Resources.settingsFile, "menus.json", "cli.json", "webViews.json"];
+  public static readonly moduleFiles: readonly string[] = [Resources.moduleFile, Resources.settingsFile, "menus.json", "cli.json", "webViews.json", "scriptlets.json"];
   public static readonly sourceExtension: string = ".ts";
   public static readonly declarationExtension: string = ".d.ts";
   public static readonly scriptExtension: string = ".js";
@@ -80,6 +85,7 @@ export class Resources {
   public static readonly nameField: string = "name";
   public static readonly settingsField: string = "settings";
   public static readonly defaultField: string = "default";
+  public static readonly blockAdsSetting: string = "browser.blockAds";
   public static readonly versionField: string = "version";
   public static readonly displayNameField: string = "displayName";
   public static readonly descriptionField: string = "description";
@@ -111,7 +117,7 @@ export class Resources {
   public static readonly partNames: readonly string[] = [Resources.runtimeFolder, "window", "cli"];
   public static readonly toolsKind: string = "tools";
   public static readonly contributionKinds: readonly string[] = [
-    "methods", "events", "commands", "notifications", "views", "documents", "statusBarItems", "topBarActions", "menus", "themes", "settings", "settingScopes",
+    "methods", "events", "commands", "notifications", "views", "documents", "statusBarItems", "topBarActions", "menus", "themes", "settings", "settingsPages", "settingScopes",
     "cliCommands", Resources.toolsKind
   ];
   public static readonly reservedModuleId: string = "desktop";

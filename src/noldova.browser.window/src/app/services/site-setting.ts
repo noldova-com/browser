@@ -6,10 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SiteList } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
-
-import { SiteList } from "../models/site-list.ts";
 
 export class SiteSetting {
   private readonly context: IWindowPartContext;

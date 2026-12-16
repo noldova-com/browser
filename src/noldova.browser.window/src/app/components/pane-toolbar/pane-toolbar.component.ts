@@ -9,9 +9,10 @@
 import {
   Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild
 } from "@angular/core";
+import { BlockingState, type PageBlocking, SiteList } from "@noldova/browser.protocol";
 import {
-  AnnouncementPoliteness, Announcer, ClipboardWriter, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment,
-  OverlaySide, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+  AnnouncementPoliteness, Announcer, ClipboardWriter, IconButtonComponent, type IconName, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment,
+  OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -19,15 +20,16 @@ import { PaneState } from "../../enums/pane-state.ts";
 import { ZoomStep } from "../../enums/zoom-step.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
 import type { PopupOffer } from "../../models/popup-offer.ts";
-import { SiteList } from "../../models/site-list.ts";
+import { PageBlockings } from "../../services/page-blockings.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
+import { SiteDetailsComponent } from "../site-details/site-details.component.ts";
 
 @Component({
   selector: "nol-browser-toolbar",
   imports: [
-    IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective,
-    ToolbarItemDirective, TooltipDirective
+    IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent, ToolbarButtonComponent,
+    ToolbarDirective, ToolbarItemDirective, TooltipDirective
   ],
   templateUrl: "./pane-toolbar.component.html",
   styleUrl: "./pane-toolbar.component.css",
@@ -48,6 +50,7 @@ export class PaneToolbarComponent {
   private readonly moreButton: Signal<ElementRef<HTMLElement>> = viewChild.required("more", { read: ElementRef<HTMLElement> });
   private readonly unit: Signal<ElementRef<HTMLElement>> = viewChild.required("unit", { read: ElementRef<HTMLElement> });
   private readonly place: Signal<ElementRef<HTMLElement>> = viewChild.required("place", { read: ElementRef<HTMLElement> });
+  private readonly details: Signal<PopoverTriggerDirective | undefined> = viewChild(PopoverTriggerDirective);
   private readonly words: Signal<ElementRef<HTMLElement> | undefined> = viewChild("words", { read: ElementRef<HTMLElement> });
   private readonly draft: WritableSignal<string | null> = signal(null);
   private readonly number: number = PaneToolbarComponent.count++;
@@ -74,6 +77,13 @@ export class PaneToolbarComponent {
   protected readonly popup: Signal<PopupOffer | null> = computed(() => this.status().popup);
   protected readonly popupSite: Signal<string | null> = computed(() => SiteList.siteOf(this.status().url));
   protected readonly status: Signal<PaneStatus> = this.current.asReadonly();
+  // The site the shield speaks of: none while Settings turns blocking off everywhere, or for a page no blocking reaches.
+  protected readonly blockedSite: Signal<string | null> = computed(() => {
+    const state: BlockingState = this.blocking()?.state ?? BlockingState.Off;
+    return state === BlockingState.Off || !this.hasPage() ? null : PageBlockings.siteOf(this.status().url);
+  });
+  protected readonly blockingGlyph: Signal<IconName> = computed(() => this.blocking()?.state === BlockingState.On ? Resources.blockingGlyph : Resources.blockingOffGlyph);
+  protected readonly blockingTitle: Signal<string> = computed(() => Resources.formatBlocking(this.blocking()));
   protected readonly isLoading: Signal<boolean> = computed(() => this.status().state === PaneState.Loading);
   protected readonly hasPage: Signal<boolean> = computed(() => this.status().state !== PaneState.Empty && this.status().state !== PaneState.Unavailable);
   protected readonly isFindable: Signal<boolean> = computed(() => Resources.findableStates.includes(this.status().state));
@@ -123,6 +133,8 @@ export class PaneToolbarComponent {
   public readonly entryLeft = output<void>();
   public readonly clearBrowsingData = output<void>();
   public readonly findRequested = output<void>();
+  public readonly blocking = input<PageBlocking | null>(null);
+  public readonly blockingTurned = output<boolean>();
   public readonly popupOpened = output<string>();
   public readonly popupsAllowed = output<string>();
 
@@ -201,6 +213,10 @@ export class PaneToolbarComponent {
       throw error;
     }));
     return true;
+  }
+
+  protected closeSiteDetails(): void {
+    this.details()?.close();
   }
 
   protected pathAfter(host: string): string {

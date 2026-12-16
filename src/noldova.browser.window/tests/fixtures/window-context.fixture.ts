@@ -67,7 +67,8 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage",
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
     "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares",
-    "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare"
+    "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
+    "browser.readFilterLists", "browser.updateFilterLists"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
@@ -93,7 +94,10 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.stopTargetShare", { outcome: "stopped", revision: 2 }],
     ["browser.readShares", { shares: [] }],
     ["browser.sharePage", null],
-    ["browser.stopSharing", null]
+    ["browser.stopSharing", null],
+    ["browser.readBlocking", { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", state: "Off", count: 0, hosts: [] }],
+    ["browser.readFilterLists", { titles: ["EasyList"], updatedAt: null, isUpdating: false, hasFailed: false }],
+    ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false }]
   ]);
   private static readonly settingDefaults: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
     ["browser.linkClick", "InApp"],
@@ -101,7 +105,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.systemSites", ""],
     ["browser.agentTools", true],
     ["browser.localSites", ""],
-    ["browser.popupSites", ""]
+    ["browser.popupSites", ""],
+    ["browser.unblockedSites", ""]
   ]);
   public override readonly webViews: FakeWindowWebViews;
   public readonly views: FakeWebViews = new FakeWebViews();
@@ -194,7 +199,7 @@ export class WindowContext extends FakeWindowPartContext {
       };
     });
     this.beStrict();
-    this.allow("markWorking", "onDocumentClosed", "onEvent", "provideSettingCheck", "registerInAppBrowser");
+    this.allow("markWorking", "onDocumentClosed", "onEvent", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingsRows");
   }
 
   public get row(): string[] {

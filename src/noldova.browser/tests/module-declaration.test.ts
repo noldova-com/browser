@@ -35,18 +35,20 @@ describe("module.json", () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { methods: ["browser.allowTypedAddress", "browser.passTypedRedirect",
       "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName",
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage",
-      "browser.stopSharing", "browser.readShares", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare"] } });
+      "browser.stopSharing", "browser.readShares", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
+      "browser.readFilterLists", "browser.updateFilterLists"] } });
   });
 
-  it("declares the page activity, shared tabs and cleared icon events the runtime part publishes, and no other", async () => {
-    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.targetSharesChanged", "browser.iconsCleared"] } });
+  it("declares the page activity, shared tabs, ad blocker and cleared icon events the runtime part publishes, and no other", async () => {
+    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.targetSharesChanged",
+      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared"] } });
   });
 });
 
 describe("settings.json", () => {
-  it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, and the sites on this computer or network and the sites allowed pop-ups on its Sites group", async () => {
+  it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, and the ad blocker's switch, on by default, and its sites on the group Ads and trackers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
-      "browser.agentTools", "browser.localSites", "browser.popupSites"] } });
+      "browser.agentTools", "browser.localSites", "browser.popupSites", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites"], settingsPages: ["browser.filterLists"] } });
     expect(await readDeclarationAsync("../settings.json")).toMatchObject({ settings: [
       expect.objectContaining({ name: "browser.linkClick", default: "InApp", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "InApp", title: "In the app's browser" }, { value: "System", title: "In your browser" }] } }),
@@ -56,8 +58,11 @@ describe("settings.json", () => {
       expect.objectContaining({ name: "browser.agentTools", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Agents" }),
       expect.objectContaining({ name: "browser.localSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Sites" }),
       expect.objectContaining({ name: "browser.popupSites", title: "Allow pop-ups", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser",
-        group: "Sites" })
-    ] });
+        group: "Sites" }),
+      expect.objectContaining({ name: "browser.blockAds", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Ads and trackers" }),
+      expect.objectContaining({ name: "browser.runScriptlets", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Ads and trackers" }),
+      expect.objectContaining({ name: "browser.unblockedSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" })
+    ], pages: [{ name: "browser.filterLists", title: "Filter lists" }] });
   });
 });
 

@@ -81,5 +81,6 @@
   ],
   "loadingKeys": [
     { "name": "stop", "keys": ["Escape"] }
-  ]
+  ],
+  "filter": { "requests": true, "inject": true }
 }

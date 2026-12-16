@@ -521,6 +521,52 @@ describe("PageComponent", () => {
     expect([context.opened.at(-1)?.title, Object.isNull(element.querySelector(".nol-browser-toolbar-popup"))]).toEqual(["https://ads.example.com/", true]);
   });
 
+  async function turnBlockingAsync(shield: string): Promise<void> {
+    button(shield).click();
+    await stableAsync();
+    (await vi.waitFor(() => {
+      const track: HTMLInputElement | null = document.querySelector<HTMLInputElement>(".nol-browser-site-details nol-switch input");
+      expect(track).not.toBeNull();
+      return track as HTMLInputElement;
+    })).click();
+  }
+
+  it("turns blocking off for the page's site from its details, keeps it in Settings and loads the page again", async () => {
+    const view: FakeWebView = await placeAsync();
+    const reload = vi.spyOn(view, "reloadAsync");
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }] });
+    await stableAsync();
+
+    await turnBlockingAsync("1 request blocked on this page");
+
+    await vi.waitFor(() => expect([context.settings.get("browser.unblockedSites"), reload.mock.calls.length]).toEqual(["one.example", 1]));
+  });
+
+  it("hands a reload that fails after the choice to the error handler", async () => {
+    const view: FakeWebView = await placeAsync();
+    const failure: RangeError = new RangeError("gone");
+    vi.spyOn(view, "reloadAsync").mockRejectedValue(failure);
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [] });
+    await stableAsync();
+
+    await turnBlockingAsync("No requests blocked on this page");
+
+    await vi.waitFor(() => expectErrors([failure]));
+  });
+
+  it("says so when Settings doesn't keep the choice, and loads nothing", async () => {
+    const view: FakeWebView = await placeAsync();
+    const reload = vi.spyOn(view, "reloadAsync");
+    context.settingFailure = new RangeError("refused");
+    context.emit(BrowserEvents.pageBlocking, { instance: openedInstance(), state: "On", count: 0, hosts: [] });
+    await stableAsync();
+
+    await turnBlockingAsync("No requests blocked on this page");
+
+    await vi.waitFor(() => expect(notice()).toContain("Settings didn't save whether ads are blocked on this site, so nothing changed."));
+    expect([reload.mock.calls.length, context.logs.at(-1)]).toEqual([0, "Whether ads are blocked on a site wasn't saved: RangeError."]);
+  });
+
   it("moves the focus to Reload when the notice holding it goes with the page's next load", async () => {
     const view: FakeWebView = await placeAsync();
     view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example"));

@@ -91,6 +91,53 @@
       "scopes": [],
       "page": "Browser",
       "group": "Sites"
+    },
+    {
+      "name": "browser.blockAds",
+      "title": "Block ads and trackers",
+      "description": "Blocks requests for ads and trackers and hides the space they leave, with filter lists this app downloads and updates daily.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Ads and trackers"
+    },
+    {
+      "name": "browser.runScriptlets",
+      "title": "Run scriptlets on pages",
+      "description": "Lets the filter lists run small scripts on sites that fight ad blockers. The app downloads one fixed version of them and checks it. Off leaves blocking and hiding on.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Ads and trackers"
+    },
+    {
+      "name": "browser.unblockedSites",
+      "title": "Don't block on these sites",
+      "description": "Sites where ads and trackers load: hosts separated by commas, such as example.com, each with its subdomains. The shield in the address bar adds and removes the site you're on.",
+      "type": {
+        "kind": "Text",
+        "maxLength": 4000,
+        "checked": true
+      },
+      "default": "",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Ads and trackers"
+    }
+  ],
+  "pages": [
+    {
+      "name": "browser.filterLists",
+      "title": "Filter lists"
     }
   ]
 }

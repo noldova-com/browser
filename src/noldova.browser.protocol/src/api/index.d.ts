@@ -155,6 +155,31 @@ export declare class BrowserEvents {
    * ```
    */
   public static readonly targetSharesChanged: string;
+
+  /**
+   * The event that tells every window what the ad blocker did on a page document, sent as it blocks more and when blocking turns on or off there.
+   * It carries a {@link PageBlocking} in its wire form.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserEvents.pageBlocking;
+   * ```
+   */
+  public static readonly pageBlocking: string;
+
+  /**
+   * The event that tells every window that the filter lists started or finished an update. It carries a {@link FilterLists} in its wire form.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserEvents.filterListsChanged;
+   * ```
+   */
+  public static readonly filterListsChanged: string;
 }
 
 /**
@@ -414,6 +439,43 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly stopTargetShare: string;
+
+  /**
+   * Reads what the ad blocker did on a page document. Its parameters are a {@link PageRequest}, and its answer a {@link PageBlocking}, both in their wire form.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.readBlocking;
+   * ```
+   */
+  public static readonly readBlocking: string;
+
+  /**
+   * Reads the state of the filter lists. It takes no parameters, and its answer is a {@link FilterLists} in its wire form.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.readFilterLists;
+   * ```
+   */
+  public static readonly readFilterLists: string;
+
+  /**
+   * Updates the filter lists now, or waits for the update that runs. It takes no parameters, and its answer is a {@link FilterLists} in its wire form,
+   * whose `hasFailed` says whether the lists stayed as they were.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.updateFilterLists;
+   * ```
+   */
+  public static readonly updateFilterLists: string;
 
   /**
    * Assign an open tab to a registered target at the observed generation.
@@ -2225,4 +2287,341 @@ export declare class PageChangeScript {
    * ```
    */
   public static readonly functionDeclaration: string;
+}
+
+/**
+ * Whether the ad blocker works on a page.
+ */
+export declare const BlockingState: {
+  /**
+   * It blocks ads and trackers on the page.
+   */
+  readonly On: "On";
+
+  /**
+   * The person turned it off for the page's site.
+   */
+  readonly SiteOff: "SiteOff";
+
+  /**
+   * The person turned it off in Settings.
+   */
+  readonly Off: "Off";
+
+  /**
+   * It has no filter lists yet, such as before their first download ends.
+   */
+  readonly NoLists: "NoLists";
+};
+
+/** One of the values of {@link BlockingState}. */
+export type BlockingState = (typeof BlockingState)[keyof typeof BlockingState];
+
+/**
+ * A host whose requests the ad blocker blocked on a page.
+ */
+export declare class BlockedHost {
+  /**
+   * The host.
+   */
+  public readonly host: string;
+
+  /**
+   * How many of its requests were blocked.
+   */
+  public readonly count: number;
+
+  /**
+   * Creates the message.
+   *
+   * @param host The host.
+   * @param count How many of its requests were blocked.
+   *
+   * @example
+   * ```ts
+   * import { BlockedHost } from "@noldova/browser.protocol";
+   *
+   * const message: BlockedHost = new BlockedHost("ads.example", 3);
+   * ```
+   */
+  public constructor(host: string, count: number);
+
+  /**
+   * Reads the message from its wire form, `{ host, count }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BlockedHost } from "@noldova/browser.protocol";
+   *
+   * const read: BlockedHost = BlockedHost.fromJson(new BlockedHost("ads.example", 3).toJson());
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): BlockedHost;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BlockedHost } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new BlockedHost("ads.example", 3).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * What the ad blocker did on a page document since the page began to load.
+ */
+export declare class PageBlocking {
+  /**
+   * The page document's instance.
+   */
+  public readonly instance: string;
+
+  /**
+   * Whether it works on the page.
+   */
+  public readonly state: BlockingState;
+
+  /**
+   * How many requests it blocked.
+   */
+  public readonly count: number;
+
+  /**
+   * The hosts of the blocked requests, the most blocked first, at most 50.
+   */
+  public readonly hosts: readonly BlockedHost[];
+
+  /**
+   * Creates the message.
+   *
+   * @param instance The page document's instance.
+   * @param state Whether it works on the page.
+   * @param count How many requests it blocked.
+   * @param hosts The hosts of the blocked requests.
+   *
+   * @example
+   * ```ts
+   * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
+   *
+   * const message: PageBlocking = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []);
+   * ```
+   */
+  public constructor(instance: string, state: BlockingState, count: number, hosts: readonly BlockedHost[]);
+
+  /**
+   * Reads the message from its wire form, `{ instance, state, count, hosts }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
+   *
+   * const read: PageBlocking = PageBlocking.fromJson(new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []).toJson());
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PageBlocking;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The state of the filter lists the ad blocker works from.
+ */
+export declare class FilterLists {
+  /**
+   * The lists' titles.
+   */
+  public readonly titles: readonly string[];
+
+  /**
+   * When they were last updated, in milliseconds since 1970, or `null` before their first download.
+   */
+  public readonly updatedAt: number | null;
+
+  /**
+   * Whether an update runs.
+   */
+  public readonly isUpdating: boolean;
+
+  /**
+   * Whether the last update failed or missed a list, so what it missed stays as it was.
+   */
+  public readonly hasFailed: boolean;
+
+  /**
+   * Creates the message.
+   *
+   * @param titles The lists' titles.
+   * @param updatedAt When they were last updated, or `null`.
+   * @param isUpdating Whether an update runs.
+   * @param hasFailed Whether the last update failed.
+   *
+   * @example
+   * ```ts
+   * import { FilterLists } from "@noldova/browser.protocol";
+   *
+   * const message: FilterLists = new FilterLists(["EasyList"], null, true, false);
+   * ```
+   */
+  public constructor(titles: readonly string[], updatedAt: number | null, isUpdating: boolean, hasFailed: boolean);
+
+  /**
+   * Reads the message from its wire form, `{ titles, updatedAt, isUpdating, hasFailed }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { FilterLists } from "@noldova/browser.protocol";
+   *
+   * const read: FilterLists = FilterLists.fromJson(new FilterLists(["EasyList"], null, true, false).toJson());
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): FilterLists;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { FilterLists } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new FilterLists(["EasyList"], null, true, false).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The sites a setting names: hosts separated by commas, each with its subdomains.
+ */
+export declare class SiteList {
+  /**
+   * The hosts, in order and each once.
+   */
+  public readonly hosts: readonly string[];
+
+  /**
+   * The places, from 1, of the entries that aren't hosts.
+   */
+  public readonly ignored: readonly number[];
+
+  /**
+   * The entries that aren't hosts.
+   */
+  public readonly ignoredEntries: readonly string[];
+
+  private constructor();
+
+  /**
+   * Reads the setting's text.
+   *
+   * @param text The text.
+   * @returns The sites.
+   *
+   * @example
+   * ```ts
+   * import { SiteList } from "@noldova/browser.protocol";
+   *
+   * const sites: SiteList = SiteList.read("example.com, docs.example.net");
+   * ```
+   */
+  public static read(text: string): SiteList;
+
+  /**
+   * Gives the host a list can hold for a page.
+   *
+   * @param url The page's address.
+   * @returns The host, or `null` when the address isn't http or https or its host can't be in a list, as an IPv6 address can't.
+   *
+   * @example
+   * ```ts
+   * import { SiteList } from "@noldova/browser.protocol";
+   *
+   * const site: string | null = SiteList.siteOf("https://example.com/a");
+   * ```
+   */
+  public static siteOf(url: string): string | null;
+
+  /**
+   * Adds a host to the end of a setting's text, which otherwise stays as it is.
+   *
+   * @param text The setting's text.
+   * @param host The host.
+   * @returns The text with the host, or the same text when it names the host already.
+   *
+   * @example
+   * ```ts
+   * import { SiteList } from "@noldova/browser.protocol";
+   *
+   * const text: string = SiteList.append("example.com", "example.net");
+   * ```
+   */
+  public static append(text: string, host: string): string;
+
+  /**
+   * Takes every entry that covers a page's host out of a setting's text.
+   *
+   * @param text The setting's text.
+   * @param url The page's address.
+   * @returns The text without those entries; the others stay as they are written.
+   *
+   * @example
+   * ```ts
+   * import { SiteList } from "@noldova/browser.protocol";
+   *
+   * const text: string = SiteList.remove("example.com, example.net", "https://www.example.net/");
+   * ```
+   */
+  public static remove(text: string, url: string): string;
+
+  /**
+   * Says whether the list names a page's host or a domain above it.
+   *
+   * @param url The page's address.
+   * @returns Whether it does.
+   *
+   * @example
+   * ```ts
+   * import { SiteList } from "@noldova/browser.protocol";
+   *
+   * const isNamed: boolean = SiteList.read("example.com, docs.example.net").matches("https://www.example.com/");
+   * ```
+   */
+  public matches(url: string): boolean;
 }

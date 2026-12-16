@@ -23,6 +23,7 @@
     "settings.json",
     "menus.json",
     "webViews.json",
+    "scriptlets.json",
     "src/**/*.js",
     "src/**/*.d.ts"
   ],
@@ -30,7 +31,32 @@
     "access": "public",
     "registry": "https://registry.npmjs.org/"
   },
+  "noldovaDesktop": {
+    "sourcePages": [
+      "https://github.com/ghostery/adblocker/tree/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5",
+      "https://github.com/ghostery/url-parser/tree/d866962e2d65f03fc461425801b603d905cb4bbc",
+      "https://github.com/remusao/mono/tree/27c72bf6f12f8e500b19509eef5eb14445e6e2d5"
+    ],
+    "sources": [
+      {
+        "url": "https://github.com/ghostery/adblocker/archive/6f0610bf5eec1f31c4975ce0e707cdf47023e5b5.tar.gz",
+        "size": 14554839,
+        "sha256": "36a614c6577a8c1f89379ef950fb324567b590884f27c2a0a1965da1e1e316d3"
+      },
+      {
+        "url": "https://github.com/ghostery/url-parser/archive/d866962e2d65f03fc461425801b603d905cb4bbc.tar.gz",
+        "size": 135560,
+        "sha256": "cd6734ecad22ab6e226325c7e2321bd6bf5b70d65c09ee47def50c9e4e80cfc1"
+      },
+      {
+        "url": "https://github.com/remusao/mono/archive/27c72bf6f12f8e500b19509eef5eb14445e6e2d5.tar.gz",
+        "size": 310368,
+        "sha256": "f27b86211ecb77df7b32a6d2a0cb8b2337747fd7444eac7bcfff96958b0d6931"
+      }
+    ]
+  },
   "dependencies": {
+    "@ghostery/adblocker": "2.20.3",
     "@noldova/browser.protocol": "0.0.12",
     "@noldova/browser.window": "0.0.12"
   },

@@ -20,9 +20,15 @@ import type { TabShare } from "./models/tab-share.ts";
 import { TabShares } from "./models/tab-shares.ts";
 import { ToolKit } from "./models/tool-kit.ts";
 import { Resources } from "./resources.ts";
+import { AdBlocker } from "./services/ad-blocker.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
+import { FilterDownloads } from "./services/filter-downloads.ts";
+import { FilterStore } from "./services/filter-store.ts";
+import { FilterUpdates } from "./services/filter-updates.ts";
+import { KeptFilterTexts } from "./services/kept-filter-texts.ts";
 import { PageRequests } from "./services/page-requests.ts";
+import { ScriptletArchive } from "./services/scriptlet-archive.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
 import { WorkspaceOrigins } from "./services/workspace-origins.ts";
@@ -54,6 +60,28 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(cleared);
       const changed: EventChannel = context.declareEvent(BrowserEvents.targetSharesChanged);
       registrations.push(changed);
+      const blocking: EventChannel = context.declareEvent(BrowserEvents.pageBlocking);
+      registrations.push(blocking);
+      const lists: EventChannel = context.declareEvent(BrowserEvents.filterListsChanged);
+      registrations.push(lists);
+      const readFolderAsync = (): Promise<string> => context.getWorkFolderAsync();
+      const downloads: FilterDownloads = new FilterDownloads(Resources.filterSources, new ScriptletArchive(Resources.scriptletSource, readFolderAsync),
+        new KeptFilterTexts(readFolderAsync));
+      const updates: FilterUpdates = new FilterUpdates(downloads, new FilterStore(readFolderAsync), context.log, () => {
+        lists.publish(updates.state.toJson());
+        blocker.tellAll();
+      });
+      registrations.push(updates);
+      const blocker: AdBlocker = new AdBlocker(context.webViews, context.settings, () => updates.engine, t => blocking.publish(t.toJson()));
+      registrations.push(blocker, { [Symbol.dispose]: context.webViews.filter(blocker) });
+      const applyBlocking = (): void => {
+        blocker.readSettings();
+        void updates.turnAsync(blocker.isBlocking);
+      };
+      context.settings.onChanged(Resources.blockAdsSetting, applyBlocking);
+      for (const setting of [Resources.runScriptletsSetting, Resources.unblockedSitesSetting])
+        context.settings.onChanged(setting, () => blocker.readSettings());
+      void updates.turnAsync(blocker.isBlocking);
       const shares: TabShares = new TabShares(t => shared.publish(t), () => context.permissions.supportsPersonOnly === true,
         (instance, session) => kit.stops.stopShare(instance, session),
         () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }), id => context.tools.isSessionActive(id));
@@ -208,6 +236,22 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.stopTargetShare, {
         handleAsync: t => RuntimePart.answer(() => targets.change(RuntimePart.fromWindow(t), true))
       });
+      context.registerMethod(BrowserMethods.readBlocking, {
+        handleAsync: t => RuntimePart.answer(() => blocker.read(PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance).toJson())
+      });
+      context.registerMethod(BrowserMethods.readFilterLists, {
+        handleAsync: t => RuntimePart.answer(() => {
+          RuntimePart.fromWindow(t);
+          return updates.state.toJson();
+        })
+      });
+      context.registerMethod(BrowserMethods.updateFilterLists, {
+        handleAsync: async t => {
+          RuntimePart.fromWindow(t);
+          await updates.updateAsync();
+          return updates.state.toJson();
+        }
+      });
       context.registerMethod(BrowserMethods.readAppName, { handleAsync: () => RuntimePart.answer(() => ProductInfo.current.name) });
       context.onClientClosed(t => {
         for (const instance of holders.close(t))
@@ -215,6 +259,8 @@ export class RuntimePart implements IRuntimePart {
       });
       this.stopEvents = context.webViews.onViewEvent(t => {
         targets.follow(t);
+        if (t.kind === WebViewEventKind.Closed)
+          blocker.forget(t.view);
         RuntimePart.follow(t, sessions, kit, origins, context.log);
       });
       for (const view of context.webViews.list()) {

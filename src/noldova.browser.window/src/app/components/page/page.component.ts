@@ -10,7 +10,7 @@ import {
   Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input, linkedSignal,
   signal, untracked, viewChild
 } from "@angular/core";
-import { PageAction, type PageActivity, PageActivityState, type PageShare } from "@noldova/browser.protocol";
+import { PageAction, type PageActivity, PageActivityState, type PageBlocking, type PageShare } from "@noldova/browser.protocol";
 import { type IWebViewHandle, type IWindowPartContext, LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
 import { Announcer, DialogService } from "@noldova/ui.components.angular";
 
@@ -92,6 +92,7 @@ export class PageComponent {
     const activity: PageActivity | undefined = this.pages.activities().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(activity) ? null : activity;
   });
+  protected readonly blocking: Signal<PageBlocking | null> = computed(() => this.pages.blockings.pages().get(this.instance()) ?? null);
   protected readonly stopFailure = Resources.stopFailure;
   protected readonly stopFailureGlyph = Resources.pageErrorGlyph;
   protected readonly share: Signal<PageShare | TargetRecipient | null> = computed(() => {
@@ -283,6 +284,10 @@ export class PageComponent {
     this.pages.leaveEntry(tab);
   }
 
+  protected turnBlocking(tab: PaneTab, isOn: boolean): void {
+    this.pages.turnBlockingAsync(tab, isOn).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected openPopup(tab: PaneTab, url: string): void {
     this.pages.openPopup(tab, url);
     this.focusToolbarAfterSign();
@@ -347,6 +352,7 @@ export class PageComponent {
         this.pages.release(tab);
       else {
         this.tab.set(tab);
+        void this.pages.blockings.readAsync(instance);
         if (tab.controller.status.state === PaneState.Empty)
           afterNextRender(() => this.toolbar()?.focusAddress(), { injector: this.injector });
       }

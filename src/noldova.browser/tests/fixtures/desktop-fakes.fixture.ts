@@ -122,7 +122,7 @@ export class BrowserContext extends FakeRuntimePartContext {
   public readonly views: ScriptedViews;
   public readonly registry: ToolRegistry;
   public readonly center = new PermissionCenter("permissions");
-  public readonly settingValues: Map<string, JsonValue> = new Map<string, JsonValue>(readDefaults());
+  public readonly settingValues: Map<string, JsonValue> = new Map<string, JsonValue>([...readDefaults(), ["browser.blockAds", false]]);
   public readonly methods: Map<string, IMethodHandler> = new Map<string, IMethodHandler>();
   public readonly events: Map<string, JsonValue[]> = new Map<string, JsonValue[]>();
 

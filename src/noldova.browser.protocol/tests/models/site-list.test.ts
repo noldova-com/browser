@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { SiteList } from "../../../src/app/models/site-list.ts";
+import { SiteList } from "../../src/models/site-list.ts";
 
 describe("SiteList", () => {
   it("reads hosts separated by commas, ignoring blanks and spaces, a leading \"*.\", case, a trailing dot and a host given twice", () => {
@@ -111,5 +111,12 @@ describe("SiteList", () => {
       SiteList.append("", "docs.example"), SiteList.append("  ", "docs.example"), SiteList.append("code.example, bad entry ", "docs.example"),
       SiteList.append("https://Docs.Example/a,code.example", "docs.example")
     ]).toEqual(["docs.example", "docs.example", "code.example, bad entry, docs.example", "https://Docs.Example/a,code.example"]);
+  });
+
+  it("takes every entry that covers a page's host out of a list, keeping the others as they are written", () => {
+    expect([
+      SiteList.remove("code.example, bad entry ,https://Docs.Example/a", "https://www.docs.example/"), SiteList.remove("*.example.com,example.com", "https://example.com/"),
+      SiteList.remove("www.example.com", "https://example.com/")
+    ]).toEqual(["code.example, bad entry", "", "www.example.com"]);
   });
 });

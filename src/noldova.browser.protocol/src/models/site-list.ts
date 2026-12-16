@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Resources } from "../../resources.ts";
+import { Resources } from "../resources.ts";
 
 export class SiteList {
   public readonly hosts: readonly string[];
@@ -23,7 +23,7 @@ export class SiteList {
     const hosts: string[] = [];
     const ignored: number[] = [];
     const ignoredEntries: string[] = [];
-    const entries: readonly string[] = text.split(Resources.siteSeparator).map(t => t.trim()).filter(t => t !== "");
+    const entries: readonly string[] = text.split(Resources.localSitesSeparator).map(t => t.trim()).filter(t => t !== "");
     for (const [index, entry] of entries.entries()) {
       const host: string | null = SiteList.hostOf(entry);
       if (host === null) {
@@ -37,7 +37,7 @@ export class SiteList {
 
   public static siteOf(url: string): string | null {
     const parsed: URL | null = URL.parse(url);
-    if (parsed === null || !Resources.siteSchemes.includes(parsed.protocol))
+    if (parsed === null || !Resources.webSchemes.includes(parsed.protocol))
       return null;
     const host: string = parsed.hostname.replace(Resources.trailingDotPattern, "");
     return SiteList.read(host).hosts.includes(host) ? host : null;
@@ -50,6 +50,10 @@ export class SiteList {
     return kept === "" ? host : `${kept}${Resources.siteJoiner}${host}`;
   }
 
+  public static remove(text: string, url: string): string {
+    return text.split(Resources.localSitesSeparator).map(t => t.trim()).filter(t => t !== "" && !SiteList.read(t).matches(url)).join(Resources.siteJoiner);
+  }
+
   public matches(url: string): boolean {
     const parsed: URL | null = URL.parse(url);
     if (parsed === null)
@@ -59,7 +63,7 @@ export class SiteList {
   }
 
   private static hostOf(entry: string): string | null {
-    const unstarred: string = entry.replace(Resources.wildcardPattern, Resources.wildcardReplacement);
+    const unstarred: string = entry.replace(Resources.leadingWildcardPattern, Resources.wildcardReplacement);
     const address: URL | null = URL.parse(unstarred.includes(Resources.schemeSeparator) ? unstarred : Resources.formatDefaultSchemeAddress(unstarred));
     const text: string = address === null ? "" : address.hostname;
     if (!Resources.hostTextPattern.test(text))
@@ -68,6 +72,6 @@ export class SiteList {
     if (parsed === null)
       return null;
     const host: string = parsed.hostname.replace(Resources.trailingDotPattern, "");
-    return host === "" || host.startsWith(Resources.hostLabelSeparator) || host.includes(Resources.emptyLabel) ? null : host;
+    return host === "" || host.startsWith(Resources.ipv4PartSeparator) || host.includes(Resources.emptyLabel) ? null : host;
   }
 }

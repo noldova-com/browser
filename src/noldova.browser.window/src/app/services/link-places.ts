@@ -6,11 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SiteList } from "@noldova/browser.protocol";
 import { type IWindowPartContext, LinkPlace } from "@noldova/desktop.window";
 import { LinkGesture } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.ts";
-import { SiteList } from "../models/site-list.ts";
 import { SiteSetting } from "./site-setting.ts";
 
 export class LinkPlaces {

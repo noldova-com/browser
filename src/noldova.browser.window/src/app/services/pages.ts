@@ -48,6 +48,7 @@ import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { PageAnswers } from "./page-answers.ts";
+import { PageBlockings } from "./page-blockings.ts";
 import { PopupSites } from "./popup-sites.ts";
 
 export class Pages {
@@ -87,6 +88,7 @@ export class Pages {
   private linkTabs: Promise<void> = Promise.resolve();
 
   public readonly targets: WindowTargets;
+  public readonly blockings: PageBlockings;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
@@ -99,6 +101,7 @@ export class Pages {
   public constructor(context: IWindowPartContext) {
     this.context = context;
     this.targets = new WindowTargets(context, before => this.updateMarkers(this.sharing(), before));
+    this.blockings = new PageBlockings(context);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -131,6 +134,7 @@ export class Pages {
       if (this.current().has(t))
         this.closed.add(t);
       this.agentPages.closeTab(t);
+      this.blockings.forget(t);
       this.request(BrowserMethods.forgetPage, new PageRequest(t).toJson(), Resources.formatNotKept);
     });
     void this.readSharesAsync();
@@ -367,6 +371,19 @@ export class Pages {
     this.openPopup(tab, url);
   }
 
+  // The page loads again for the change to reach what it already loaded or left out.
+  public async turnBlockingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
+    try {
+      await this.blockings.turnAsync(tab.controller.status.url, isOn);
+    }
+    catch (error) {
+      this.context.log(Resources.formatBlockingNotTurned(error));
+      tab.controller.refuseRequest(RefusedRequest.UnblockedSites);
+      return;
+    }
+    await tab.controller.reloadAsync();
+  }
+
   public openNew(tab: PaneTab): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     try {
@@ -519,6 +536,7 @@ export class Pages {
     this.stopClearing();
     this.images.clear();
     this.targets.close();
+    this.blockings.close();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
