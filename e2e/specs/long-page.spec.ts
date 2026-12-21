@@ -56,7 +56,7 @@ test.describe("keys and waits on a long page", () => {
 
     const probeHost = async (): Promise<unknown> => app.application.evaluate(({ BrowserWindow, webContents }) => ({
       focusedWindow: BrowserWindow.getFocusedWindow()?.id ?? null,
-      contents: webContents.getAllWebContents().map(w => [w.id, w.getURL().slice(0, 60), w.isFocused()])
+      contents: webContents.getAllWebContents().map((w: { id: number; getURL: () => string; isFocused: () => boolean }) => [w.id, w.getURL().slice(0, 60), w.isFocused()])
     }));
     const hostActive = async (): Promise<string> => app.window.evaluate(() => {
       const a = document.activeElement;
