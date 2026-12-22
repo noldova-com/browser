@@ -656,9 +656,15 @@ describe("PageComponent", () => {
     context.emit(BrowserEvents.listedPages, { held: [], opened: [] });
     await stableAsync();
 
-    expect([...read, held, detail(), takeOvers().length]).toEqual(["This address isn't among the sites this workspace allows. Type it in the address field to open it.",
+    const open: (string | number | undefined)[] = [detail(), takeOvers().length];
+    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [] });
+    context.emit(BrowserEvents.pageShares, { shares: [] });
+    await stableAsync();
+
+    expect([...read, held, ...open, detail()]).toEqual(["This address isn't among the sites this workspace allows. Type it in the address field to open it.",
       "This tab is shared with Scout, so it opens only the sites this workspace allows. Take over to open any site.",
-      "This address isn't among the sites this workspace allows. Type it in the address field to open it.", 0]);
+      "This address isn't among the sites this workspace allows. Type it in the address field to open it.", 0,
+      "This address isn't among the sites this workspace allows. Type it in the address field to open it."]);
     expect(requestsOf(BrowserMethods.stopPage)).toEqual([{ instance, isTakingOver: true }]);
   });
 

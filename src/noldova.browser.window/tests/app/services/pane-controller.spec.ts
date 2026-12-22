@@ -180,8 +180,14 @@ describe("PaneController", () => {
       await controller.navigateAsync("https://refused.example/");
       causes.push(controller.status.refusalCause);
     }
+    keepsToList = false;
+    await controller.navigateAsync("https://one.example/");
+    await controller.navigateAsync("https://two.example/");
+    surface.script("https://one.example/", { kind: "refuse" });
+    await controller.goBackAsync();
+    causes.push(controller.status.refusalCause);
 
-    expect(causes).toEqual([RefusalCause.Name, RefusalCause.Name, RefusalCause.Sites, RefusalCause.Address]);
+    expect(causes).toEqual([RefusalCause.Name, RefusalCause.Name, RefusalCause.Sites, RefusalCause.Address, RefusalCause.Name]);
   });
 
   it("reloads a crashed page with no address through the view, which has nothing to reload", async () => {

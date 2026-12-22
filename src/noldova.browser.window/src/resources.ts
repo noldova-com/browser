@@ -323,9 +323,9 @@ export class Resources {
   }
 
   // Noldova Desktop also refuses a page's address with a username or password, or past the address limit, in every tab.
-  public static refusalCauseOf(address: string | null, keepsToList: boolean): RefusalCause {
-    const parsed: URL | null = address === null ? null : URL.parse(address);
-    if (parsed === null || `${address}`.length > AddressLimits.maximumUrlLength || parsed.username !== "" || parsed.password !== "")
+  public static refusalCauseOf(address: string, keepsToList: boolean): RefusalCause {
+    const parsed: URL | null = URL.parse(address);
+    if (parsed === null || address.length > AddressLimits.maximumUrlLength || parsed.username !== "" || parsed.password !== "")
       return RefusalCause.Address;
     return keepsToList ? RefusalCause.Sites : RefusalCause.Name;
   }
