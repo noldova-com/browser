@@ -42,23 +42,23 @@ class CloseWay {
   public readonly name: string;
   public readonly closeAsync: (context: BrowserContext) => Promise<void>;
 
-  public constructor(name: string, closeAsync: (context: BrowserContext) => Promise<void>) {
+  public static readonly all: readonly CloseWay[] = [
+    new CloseWay("its tab", t => CloseWay.forgetAsync(t)),
+    new CloseWay("its view", async t => t.views.close(VIEW))
+  ];
+
+  private constructor(name: string, closeAsync: (context: BrowserContext) => Promise<void>) {
     this.name = name;
     this.closeAsync = closeAsync;
   }
-}
 
-async function requestAsync(context: BrowserContext, method: string, payload: JsonValue): Promise<void> {
-  const handler: IMethodHandler | undefined = context.methods.get(method);
-  if (Object.isUndefined(handler))
-    throw new MissingPartError(`method ${method} the part registered`);
-  await handler.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 1, 1));
+  private static async forgetAsync(context: BrowserContext): Promise<void> {
+    const handler: IMethodHandler | undefined = context.methods.get(BrowserMethods.forgetPage);
+    if (Object.isUndefined(handler))
+      throw new MissingPartError(`method ${BrowserMethods.forgetPage} the part registered`);
+    await handler.handleAsync(new RequestContext(ShellClients.mainProcess, { instance: INSTANCE }, new AbortController().signal, 1, 1));
+  }
 }
-
-const WAYS: readonly CloseWay[] = [
-  new CloseWay("its tab", t => requestAsync(t, BrowserMethods.forgetPage, { instance: INSTANCE })),
-  new CloseWay("its view", async t => t.views.close(VIEW))
-];
 
 const TOOLS: readonly ToolCase[] = [
   new ToolCase("browser_navigate", { url: URL_NEW }), new ToolCase("browser_snapshot"), new ToolCase("browser_click", { reference: "e1" }),
@@ -100,7 +100,7 @@ describe("A page that closes during a call", () => {
     return () => count;
   }
 
-  describe.each(WAYS)("with $name", ({ closeAsync }) => {
+  describe.each(CloseWay.all)("with $name", ({ closeAsync }) => {
     it.each(TOOLS)("ends $tool at once, before the page answered anything", async ({ tool, input }) => {
       const sent: () => number = silence();
       const calling: Promise<ToolResult | ToolFailure> = session.callAsync(tool, input);
