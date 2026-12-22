@@ -18,4 +18,9 @@ describe("PageOrigin", () => {
   it("marks a page with an opaque origin, such as a blank tab, a data URL or an error page, as the module's opaque origin", () => {
     expect(["null", "://", "", "chrome-error://chromewebdata"].map(t => PageOrigin.of(t))).toEqual(Array(4).fill("browser:opaque"));
   });
+
+  it("gives the origin of a page's address, and the opaque one for an address with none or that isn't a URL", () => {
+    expect(["https://shop.test/cart/?item=1", "about:blank", "no address", ""].map(t => PageOrigin.ofAddress(t)))
+      .toEqual(["https://shop.test", "browser:opaque", "browser:opaque", "browser:opaque"]);
+  });
 });

@@ -407,7 +407,7 @@ export class ToolKit {
     if (Object.isNull(load) || Date.now() >= latest || (page.isShared && load.share !== this.findShare(call, page)))
       return new LeftPage(await this.readActingFrameAsync(page.viewId, options));
     const { id, address }: MainFrame = load.frame;
-    return new LeftPage(new FrameFacts(address, PageOrigin.of(URL.parse(address)?.origin ?? Resources.opaqueOrigin), "", id, null), load);
+    return new LeftPage(new FrameFacts(address, PageOrigin.ofAddress(address), "", id, null), load);
   }
 
   // Whether the view still shows the page a navigate leaves and, when the navigate takes a load's place, still waits for its document.
