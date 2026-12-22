@@ -75,7 +75,7 @@ async function questionsAsync(app: TestApp): Promise<readonly JsonValue[]> {
   return questions;
 }
 
-function leaving(origins: Origins, decision: string): JsonObject {
+function leaving(origins: Origins, decision: string | null): JsonObject {
   const host = `${origins.public.name}:${origins.public.port}`;
   return { action: "browser.navigate", subject: origins.public.origin, title: `Open ${host}`, risk: "Medium", options: [...LEAVE_OPTIONS], decision };
 }
@@ -142,6 +142,20 @@ test.describe("permissions", () => {
     expect(fetched, "The start page's subresource reached the allowed origin's loopback address.").toBe("failed");
     expect((await app.viewRequests.peekAsync()).filter(t => t.url === origins.public.url("/")).map(t => t.error), "The main process didn't refuse the page's subresource.")
       .toContain(REFUSED);
+  });
+
+  test("A permission card nobody answers goes away as the person closes the page's tab, and the call ends at once", async ({ app, servers }) => {
+    const origins = await Origins.openAsync(app, servers);
+    const calling = navigateAsync(app, origins, "wait");
+    await expect.poll(() => questionsAsync(app), { message: "The navigation never asked." }).toEqual([expect.objectContaining(leaving(origins, null))]);
+
+    await app.window.getByRole("tab", { name: START_TITLE, exact: true }).focus();
+    await app.window.keyboard.press("Shift+F10");
+    await app.window.getByRole("menuitem", { name: /^Close(?! others| to| all)/u }).click();
+
+    expect(await calling, "The call didn't end as its page closed.").toEqual(expect.objectContaining({ isFailure: true, moduleCode: "browser.pageClosed" }));
+    await expect.poll(() => questionsAsync(app), { message: "The card stayed after its page closed." }).toEqual([expect.objectContaining(leaving(origins, "Withdrawn"))]);
+    expect(origins.public.requests, "The public origin's server received a request.").toEqual([]);
   });
 
   for (const { answer, decision, isKept } of DENIALS)

@@ -113,7 +113,7 @@ describe("ToolKit in a shared tab", () => {
     await expect(asking).rejects.toBeInstanceOf(TabNotSharedException);
   });
 
-  it("stops the call at once when the person stops the page while the site's card waits, and keeps no later answer", async () => {
+  it("stops the call at once when the person stops the page while the site's card waits, takes the card away and keeps no answer", async () => {
     using bench: ToolBench = shared();
     bench.permissions.automaticDecision = null;
     const asking: Promise<null> = bench.kit.actAsync(bench.call({}), SHARED, PageAction.Reading, async () => null);
@@ -122,8 +122,7 @@ describe("ToolKit in a shared tab", () => {
     bench.kit.stops.stop("page-1", false);
 
     await expect(asking).rejects.toBeInstanceOf(CallStoppedException);
-    bench.permissions.answerNext(PermissionDecision.AllowedOnce);
-    await ToolBench.settleAsync();
+    expect(bench.permissions.pending).toEqual([]);
     expect(bench.shares.find("page-1")?.allows(MAIL)).toBe(false);
   });
 

@@ -35,8 +35,9 @@ export class Resources {
   public static readonly allowOnceAnswer: string = "allowOnce";
   public static readonly denyAnswer: string = "deny";
   public static readonly denyAlwaysAnswer: string = "denyAlways";
+  public static readonly waitAnswer: string = "wait";
 
   public static formatUnknownAnswer(answer: string): string {
-    return `The agent double plans no answer called ${JSON.stringify(answer)}; it takes allowAlways, allowOnce, deny or denyAlways.`;
+    return `The agent double plans no answer called ${JSON.stringify(answer)}; it takes allowAlways, allowOnce, deny, denyAlways or wait.`;
   }
 }

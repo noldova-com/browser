@@ -82,7 +82,7 @@ describe("PermissionGate", () => {
     expect([allowed.isGranted, denied.isGranted]).toEqual([true, false]);
   });
 
-  it("ends the wait at once on the page's stop, and asks nothing once the page stopped", async () => {
+  it("withdraws the request on the page's stop, and asks nothing once the page stopped", async () => {
     const permissions: PermissionAnswers = new PermissionAnswers();
     permissions.automaticDecision = null;
     const stop: AbortController = new AbortController();
@@ -92,9 +92,17 @@ describe("PermissionGate", () => {
     stop.abort(ToolAbortReason.Stopped);
 
     await expect(asking).rejects.toBeInstanceOf(CallStoppedException);
+    expect(permissions.pending).toEqual([]);
     await expect(new PermissionGate().askAsync(call(checked(permissions)), REQUEST, new ActionProgress(() => undefined), stop.signal))
       .rejects.toBeInstanceOf(CallStoppedException);
     expect(permissions.requests).toEqual([REQUEST]);
+  });
+
+  it("refuses an action allowed in the moment the page stops", async () => {
+    const stop: AbortController = new AbortController();
+
+    await expect(new PermissionGate().askAsync(call(answering(stop, PermissionDecision.AllowedOnce, ToolAbortReason.Stopped)), REQUEST, new ActionProgress(() => undefined),
+      stop.signal)).rejects.toBeInstanceOf(CallStoppedException);
   });
 
   it("lets the action through once allowed while the page's stop doesn't come", async () => {

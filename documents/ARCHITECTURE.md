@@ -447,7 +447,7 @@ Call the function returned by `subscribe` to remove the listener.
   A navigation the person denied the new origin of rests, or ends, with the address it didn't open and its origin, for the page's state above.
 - The person's Stop teammate in a page's bar sends `browser.stopPage`, which aborts every call running on the page with the reason `Stopped`, so each fails as `Stopped`, or as `OutcomeUncertain` past its point of no return; a call that waits for the view's turn when the page is stopped ends as `Stopped` when its turn comes, and runs nothing.
   Take over does the same, and also refuses the later calls on the page of the session that last acted on it, as `Unavailable` with `browser.takenOver`, until that session ends; another session the app binds to the page acts on it.
-  A stop that lands while the call's permission card asks ends the call as `Stopped` once the card is answered, and runs nothing.
+  A stop that lands while the call's permission card asks withdraws the request, so the card goes away, and ends the call as `Stopped` at once; it runs nothing.
 - A press and its release go out together: once a key or button press is handed to the page, its release is sent whatever the press's answer, with 2 seconds of its own, so neither a stop, a cancel, a failed press nor a deadline the press spent leaves anything held on the page; the press's failure stays the call's result.
 
 ### References to page elements
