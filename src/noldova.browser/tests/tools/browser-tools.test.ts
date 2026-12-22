@@ -171,7 +171,7 @@ describe.each(SCENARIOS)("$name", (scenario: IScenario) => {
   it.each<[string, WebViewFailureKind, string]>([
     ["crashed", WebViewFailureKind.Crashed, "browser.pageCrashed"],
     ["lost its profile", WebViewFailureKind.ProfileCleared, "browser.profileCleared"],
-    ["closed", WebViewFailureKind.ViewClosed, "browser.viewClosed"]
+    ["closed", WebViewFailureKind.ViewClosed, "browser.pageClosed"]
   ])("ends as unavailable, before anything asks, when the view has %s", async (_case: string, kind: WebViewFailureKind, code: string) => {
     bench.surface.fail("Page.getFrameTree", new WebViewFailure(kind));
 

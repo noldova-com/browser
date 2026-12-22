@@ -111,13 +111,20 @@ export class PageStops {
       this.takenOver.delete(instance);
   }
 
-  // The page closed: its control ends, at once or when its running call ends.
+  // The page closed: its control ends, at once or with its running call, which the close ends.
   public close(instance: string): void {
     const control: PageActivity | undefined = this.controls.get(instance);
     if (control === undefined)
       return;
-    control.release();
+    control.close();
     this.endIdle(control);
+  }
+
+  // A view closed: the call that runs in it ends, and a resting control stays, since the window may open the page again in another view.
+  public closeView(viewId: string): void {
+    for (const control of this.controls.values())
+      if (control.viewId === viewId && control.isCalling)
+        control.close();
   }
 
   public endSession(session: string): void {

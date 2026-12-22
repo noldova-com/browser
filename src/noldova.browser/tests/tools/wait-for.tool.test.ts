@@ -10,13 +10,13 @@ import { WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
 import { type ToolResult, WebViewFailureException } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PageClosedException } from "../../src/exceptions/page-closed.exception.ts";
 import { PageLoadingException } from "../../src/exceptions/page-loading.exception.ts";
 import { CallCancelledException } from "../../src/exceptions/call-cancelled.exception.ts";
 import { ExactlyOneArgumentException } from "../../src/exceptions/exactly-one-argument.exception.ts";
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
 import { PageCrashedException } from "../../src/exceptions/page-crashed.exception.ts";
 import { ProtocolFailedException } from "../../src/exceptions/protocol-failed.exception.ts";
-import { ViewClosedException } from "../../src/exceptions/view-closed.exception.ts";
 import { PageTextScript } from "../../src/models/page-text-script.ts";
 import { SnapshotReference } from "../../src/models/snapshot-reference.ts";
 import { WaitForTool } from "../../src/tools/wait-for.tool.ts";
@@ -249,8 +249,8 @@ describe("WaitForTool", () => {
     bench.surface.fail("Page.createIsolatedWorld", new WebViewFailure(WebViewFailureKind.ViewClosed));
     bench.surface.answerWith("Accessibility.getFullAXTree", () => tree(["Loading"]));
 
-    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ text: "placed", timeoutMilliseconds: 300 })), ViewClosedException,
-      { reason: "Unavailable", moduleCode: "browser.viewClosed" });
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ text: "placed", timeoutMilliseconds: 300 })), PageClosedException,
+      { reason: "Unavailable", moduleCode: "browser.pageClosed" });
     expect(bench.methods.filter(t => t === "Accessibility.getFullAXTree").length).toBe(1);
   });
 

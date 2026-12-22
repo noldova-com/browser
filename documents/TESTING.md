@@ -134,6 +134,8 @@ It publishes its tool descriptors and handlers into the base's runtime tool regi
   Any abort during the permission wait, a cancel, a session end, a stop, a time limit or a switch-off, ends the call with `Withdrawn` alone, and a cancel at any other point before the point of no return ends it with `Cancelled`, for every tool.
   The end of the agent's session does the same for every call of that session, and the registry refuses later calls from it.
   Outside the permission wait, the person's stop ends a call with `Stopped`, and the module's switch-off with `Unavailable`, before the point of no return.
+- **Page closed during a call:** a page that closes ends the running call of every tool that acts on it at once with `browser.pageClosed`, whether its tab closes or its view goes away alone, also before the call's turn, during a load, during a wait and during a permission card.
+  `closed-page.test.ts` covers each of them.
 - **Interrupted actions:** the architecture's [Errors and interrupted actions](ARCHITECTURE.md#errors-and-interrupted-actions) owns the shared reasons, the module codes and the rule for a non-resumable tool, which the [tools table](ARCHITECTURE.md#tools) marks.
   Each non-resumable tool is tested on both sides of its point of no return, its first `DOM.focus`, `DOM.scrollIntoViewIfNeeded` or `Input` call, or the bridge's navigate, for a time limit, a cancel, a stop, a session end and a switch-off.
   Before the point, while it classifies, waits for permission or reads nodes, it ends as any call would, with `TimedOut`, `Withdrawn`, `Cancelled`, `Stopped` or `Unavailable`, and the scripted views received no state-changing call.

@@ -315,6 +315,7 @@ export class RuntimePart implements IRuntimePart {
         void RuntimePart.meetAsync(kit, blocker, event.view);
         break;
       case WebViewEventKind.Closed:
+        kit.stops.closeView(event.view);
         RuntimePart.endClosedShares(kit);
         sessions.dropView(event.view);
         origins.forgetView(event.view);

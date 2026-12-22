@@ -154,6 +154,7 @@ export class Resources {
   public static readonly replyTooLarge: string = "The page's answer is larger than the limit.";
   public static readonly resultTooLarge: string = "The result is larger than the limit.";
   public static readonly viewClosed: string = "The pane is closed.";
+  public static readonly pageClosed: string = "The page was closed during the call.";
   public static readonly pageCrashed: string = "The page crashed; reload the pane.";
   public static readonly profileCleared: string = "The pane's profile was cleared.";
   public static readonly shortcutRefused: string = "The key is one of the app's shortcuts, which a page never gets.";
@@ -205,6 +206,7 @@ export class Resources {
   public static readonly staleReferenceCode: string = "browser.staleReference";
   public static readonly unknownReferenceCode: string = "browser.unknownReference";
   public static readonly viewClosedCode: string = "browser.viewClosed";
+  public static readonly pageClosedCode: string = "browser.pageClosed";
   public static readonly shortcutRefusedCode: string = "browser.shortcutRefused";
   public static readonly viewsUnavailableCode: string = "browser.viewsUnavailable";
   public static readonly unboundCode: string = "browser.unbound";

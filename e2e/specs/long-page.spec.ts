@@ -22,6 +22,16 @@ const PAGE = "<!doctype html><title>Long page</title><form action=\"/sent\"><inp
   + `<script>document.write(Array.from({ length: ${SECTIONS} }, (_, i) => '<li><a href="#s' + i + '">Section ' + i + ' ' + 'word '.repeat(${SECTION_NAME_LENGTH / 5}) + '</a></li>').join(''))</script></ul>`
   + "<p>Order <b>placed</b></p>";
 
+// Listens in the page for the key's events and the focus changes around them, so a field left empty names where the key went.
+const KEY_LOG = "window.keyLog = []; for (const type of ['keydown', 'keypress', 'beforeinput', 'input', 'keyup', 'focus', 'blur']) "
+  + "addEventListener(type, event => keyLog.push(type + ' on ' + (event.target.tagName ?? 'the window') + ' at ' + Math.round(performance.now())"
+  + " + ' ms, focused: ' + document.hasFocus() + ', active: ' + document.activeElement?.tagName), true); "
+  + "'listening since ' + document.readyState + ', focused: ' + document.hasFocus() + ', active: ' + document.activeElement?.tagName";
+// Reads the field and, only when it doesn't hold the key, the page's state and events in the same moment, so the read can't throw over the failure.
+const KEY_READ = "{ const field = document.querySelector('input').value; field === 'a' ? field : 'the field holds \"' + field + '\" at ready state '"
+  + " + document.readyState + ', focused: ' + document.hasFocus() + ', active: ' + document.activeElement?.tagName"
+  + " + '; events: ' + ((window.keyLog ?? ['the log is gone with a reload']).join(' | ') || 'none'); }";
+
 const ROWS = 400;
 const ROW_DATA_LENGTH = 12_000;
 
@@ -53,11 +63,12 @@ test.describe("keys and waits on a long page", () => {
     await expect.poll(() => app.viewPages.runAtAsync(docs.url("/"), "document.activeElement?.tagName ?? ''")).toBe("INPUT");
     await app.requestAsync("agent-double.planAnswer", { action: "browser.pressKey", answer: "allowOnce" });
     await app.requestAsync("agent-double.planAnswer", { action: "browser.pressKey", answer: "deny" });
+    const listening = await app.viewPages.runAtAsync(docs.url("/"), KEY_LOG);
 
     const result = await app.requestAsync("agent-double.callTool", { name: "browser_press_key", input: { key: "a" }, bindings: { page: instance, profileKey: TestApp.PROFILE_KEY } });
 
     expect(result, `The key failed: ${ToolReply.textsOf(result).join(" | ")}`).toEqual(expect.objectContaining({ isFailure: false }));
-    expect(await app.viewPages.runAtAsync(docs.url("/"), "document.querySelector('input').value")).toBe("a");
+    expect(await app.viewPages.runAtAsync(docs.url("/"), KEY_READ), `The field after the key; the page was ${listening}`).toBe("a");
     await app.requestAsync("agent-double.callTool", { name: "browser_press_key", input: { key: "Enter" }, bindings: { page: instance, profileKey: TestApp.PROFILE_KEY } });
     // Only a key on a field the tool found focused, in a form, is asked about as submitting it.
     const asked = await app.requestAsync("agent-double.takeQuestions", {});

@@ -4,6 +4,15 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.13
+
+- Browser blocks ads and trackers on every page, the person's and the teammates', on by default. A shield in the address field shows how many requests the page had blocked and opens Site details, which names the three hosts blocked most and turns blocking off for the site. Settings gains Block ads and trackers, Run scriptlets on pages, the sites blocking is off on, and a Filter lists page with Update now (#262).
+- The filter lists are downloaded when blocking is first on, then once a day, and no package holds them. Until the first download is done, pages load unblocked and the shield says so. An app that wants blocking off at first sets `browser.blockAds` to `false` in its setting defaults (#262).
+- `@noldova/browser` depends on the blocking engine, `@ghostery/adblocker` 2.20.3, which is under the MPL-2.0 and used unchanged. An app that ships Browser must accept that license for each of the engine's packages in `desktop.packaging.acceptedLicenses` (#262).
+- A page that closes during a tool call ends the call at once as `Unavailable` with the new code `browser.pageClosed`, whatever the call waits for. Before, the call could wait for good, or fail with `browser.viewClosed`, which now only means that the page wasn't open when the call began. Past a non-resumable tool's point of no return, the result stays `OutcomeUncertain` and its message says the page was closed. `browser_tabs` leaves out a page that closes while it reads the list (#311).
+- Browser is built with Angular's build tools 22.3.2, up from 22.2.6, which bring Vite 8.3.8 and its fix for GHSA-p4f5-76q4-ffq7. The window package pins Angular to 22.3.4, up from 22.3.3 (#296, #301).
+- Browser requires Noldova Desktop 0.0.64 or later in the range `>=0.0.64 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.64 and the UI kit, `@noldova/ui.components.angular`, to 0.0.103 (#307, #313).
+
 ## 0.0.12
 
 - A person can share an open tab with a recipient before a tool session starts. An app registers the recipient through `browser.shareTargets` and can bind later sessions to the same share. Apps can still offer individual sessions (#246).

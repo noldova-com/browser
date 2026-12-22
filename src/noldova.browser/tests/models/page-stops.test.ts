@@ -9,6 +9,7 @@
 import { PageAction } from "@noldova/browser.protocol";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import { PageClosedException } from "../../src/exceptions/page-closed.exception.ts";
 import type { PageActivity } from "../../src/models/page-activity.ts";
 import { PageStops } from "../../src/models/page-stops.ts";
 import { SessionPage } from "../../src/models/session-page.ts";
@@ -135,7 +136,22 @@ describe("PageStops", () => {
     stops.finish(calling);
 
     expect([closedEvents, events().slice(4)]).toEqual([[["page-1", "Ended"]], [["page-2", "Ended"]]]);
+    expect(calling.signal.reason).toBeInstanceOf(PageClosedException);
     expect(stops.activities()).toEqual([]);
+  });
+
+  it("ends only the call that runs in a view that closed, and keeps a resting control, whose page may open in another view", () => {
+    const resting: PageActivity = run("page-1", "session-1");
+    const calling: PageActivity = begin("page-2", "session-1");
+    const other: PageActivity = begin("page-3", "session-1");
+
+    stops.closeView("view-of-page-1");
+    stops.closeView("view-of-page-2");
+    stops.finish(calling);
+
+    expect([resting, calling, other].map(t => t.signal.aborted)).toEqual([false, true, false]);
+    expect(calling.signal.reason).toBeInstanceOf(PageClosedException);
+    expect(stops.activities().map(t => t["instance"])).toEqual(["page-1", "page-3"]);
   });
 
   it("ends a session's controls when it ends, a calling one once its call ends, and keeps another session's", () => {
