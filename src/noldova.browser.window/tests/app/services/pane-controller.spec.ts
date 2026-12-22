@@ -22,6 +22,7 @@ import { ViewKeyEvent } from "../../../src/app/models/view-key-event.ts";
 import { ViewLoadFailureEvent } from "../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
 import { ViewProfileClearedEvent } from "../../../src/app/models/view-profile-cleared-event.ts";
+import { RefusalCause } from "../../../src/app/enums/refusal-cause.ts";
 import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { ViewRequestRefusalEvent } from "../../../src/app/models/view-request-refusal-event.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
@@ -144,6 +145,49 @@ describe("PaneController", () => {
 
     expect([controller.status.state, controller.status.url, controller.status.title]).toEqual([PaneState.Loaded, "https://one.example/", "One"]);
     expect(view.calls).toEqual(["navigate https://one.example/", "navigate https://refused.example/", "reload", "navigate https://one.example/"]);
+  });
+
+  it("waits before the person goes back, forward or reloads until the tab may open any site again", async () => {
+    const view: FakeWebView = new FakeWebViews().open("links");
+    const held: PromiseWithResolvers<void>[] = [];
+    const controller: PaneController = new PaneController(view, () => true, () => {
+      const waiting: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      held.push(waiting);
+      return waiting.promise;
+    });
+    const before: number[] = [];
+    for (const go of [() => controller.goBackAsync(), () => controller.goForwardAsync(), () => controller.reloadAsync()]) {
+      const going: Promise<unknown> = go();
+      before.push(view.calls.length);
+      held.at(-1)?.resolve();
+      await going;
+    }
+
+    expect([before, view.calls]).toEqual([[0, 1, 2], ["back", "forward", "reload"]]);
+  });
+
+  it("gives each refusal its cause by whether the pane keeps to its workspace's sites as it comes", async () => {
+    const surface: FakeWebViews = new FakeWebViews();
+    const view: FakeWebView = surface.open("links");
+    let keepsToList: boolean = false;
+    const controller: PaneController = new PaneController(view, () => keepsToList);
+    surface.script("https://refused.example/", { kind: "refuse" });
+    const causes: string[] = [];
+    for (const isListed of [false, true]) {
+      keepsToList = isListed;
+      view.emit(new ViewRefusalEvent("https://refused.example/", "https://refused.example", false));
+      causes.push(controller.status.refusalCause);
+      await controller.navigateAsync("https://refused.example/");
+      causes.push(controller.status.refusalCause);
+    }
+    keepsToList = false;
+    await controller.navigateAsync("https://one.example/");
+    await controller.navigateAsync("https://two.example/");
+    surface.script("https://one.example/", { kind: "refuse" });
+    await controller.goBackAsync();
+    causes.push(controller.status.refusalCause);
+
+    expect(causes).toEqual([RefusalCause.Name, RefusalCause.Name, RefusalCause.Sites, RefusalCause.Address, RefusalCause.Name]);
   });
 
   it("reloads a crashed page with no address through the view, which has nothing to reload", async () => {

@@ -64,9 +64,9 @@ export class WindowContext extends FakeWindowPartContext {
 
   public static readonly appName: string = "Fixture App";
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
-    "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage",
+    "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage",
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
-    "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares",
+    "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists"
   ]);
@@ -84,6 +84,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.readPage", null],
     ["browser.endTypedRedirects", null],
     ["browser.readyPage", null],
+    ["browser.openFromPage", false],
     ["browser.rememberPage", null],
     ["browser.forgetPage", null],
     ["browser.clearBrowsingData", null],
@@ -93,6 +94,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.sharePageWithTarget", null],
     ["browser.stopTargetShare", { outcome: "stopped", revision: 2 }],
     ["browser.readShares", { shares: [] }],
+    ["browser.readListedPages", { held: [], opened: [] }],
+    ["browser.resumePage", null],
     ["browser.sharePage", null],
     ["browser.stopSharing", null],
     ["browser.readBlocking", { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", state: "Off", count: 0, hosts: [], tracking: "Off", isTrackingPending: false }],

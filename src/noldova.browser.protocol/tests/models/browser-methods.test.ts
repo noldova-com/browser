@@ -20,6 +20,10 @@ describe("BrowserMethods", () => {
     expect(BrowserMethods.readyPage).toBe("browser.readyPage");
   });
 
+  it("names the request that says which page a new page opens from under the module's id", () => {
+    expect(BrowserMethods.openFromPage).toBe("browser.openFromPage");
+  });
+
   it("names the page records', browsing data's and page stops' requests under the module's id", () => {
     expect([BrowserMethods.rememberPage, BrowserMethods.readPage, BrowserMethods.forgetPage, BrowserMethods.clearBrowsingData, BrowserMethods.readAppName,
       BrowserMethods.stopPage, BrowserMethods.readActivities, BrowserMethods.claimPage, BrowserMethods.holdPages, BrowserMethods.letGoPage])
@@ -28,8 +32,8 @@ describe("BrowserMethods", () => {
   });
 
   it("names the shared tabs' requests under the module's id", () => {
-    expect([BrowserMethods.sharePage, BrowserMethods.stopSharing, BrowserMethods.readShares])
-      .toEqual(["browser.sharePage", "browser.stopSharing", "browser.readShares"]);
+    expect([BrowserMethods.sharePage, BrowserMethods.stopSharing, BrowserMethods.readShares, BrowserMethods.readListedPages, BrowserMethods.resumePage])
+      .toEqual(["browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage"]);
   });
 
   it("names the request that draws or takes away a teammate's mark in a page itself under the module's id", () => {

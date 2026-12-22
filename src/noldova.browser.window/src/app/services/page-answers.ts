@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FilterLists, HeldPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, type TypedAddressAnswer, TypedAddressAnswerReader }
+import { FilterLists, HeldPages, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, type TypedAddressAnswer, TypedAddressAnswerReader }
   from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
@@ -15,6 +15,7 @@ import { Resources } from "../../resources.ts";
 import { AppNameAnswerMalformedException } from "../exceptions/app-name-answer-malformed.exception.ts";
 import { FilterListsMalformedException } from "../exceptions/filter-lists-malformed.exception.ts";
 import { HeldPagesAnswerMalformedException } from "../exceptions/held-pages-answer-malformed.exception.ts";
+import { ListedPagesMalformedException } from "../exceptions/listed-pages-malformed.exception.ts";
 import { PageActivitiesAnswerMalformedException } from "../exceptions/page-activities-answer-malformed.exception.ts";
 import { PageActivityEventMalformedException } from "../exceptions/page-activity-event-malformed.exception.ts";
 import { PageBlockingMalformedException } from "../exceptions/page-blocking-malformed.exception.ts";
@@ -54,6 +55,10 @@ export class PageAnswers {
 
   public static readShares(value: JsonValue): readonly PageShare[] {
     return PageAnswers.read(() => PageShares.fromJson(value).shares, (path, options) => new PageSharesMalformedException(path, options));
+  }
+
+  public static readListedPages(value: JsonValue): ListedPages {
+    return PageAnswers.read(() => ListedPages.fromJson(value), (path, options) => new ListedPagesMalformedException(path, options));
   }
 
   public static readBlocking(value: JsonValue): PageBlocking {

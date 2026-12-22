@@ -1,0 +1,224 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { JsonObject, JsonValue } from "@noldova/context.json";
+
+import { expect, test } from "../fixtures/app-test.ts";
+import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
+import type { TestApp } from "../fixtures/test-app.ts";
+import { ToolReply } from "../fixtures/tool-reply.ts";
+
+const AGENT = "Scout";
+const AGENT_BAR = "nol-browser-agent-bar";
+const VIEW = ".nol-browser-page-view";
+const ADDRESS_FIELD = ".nol-browser-toolbar-field";
+const STATE_HEADING = ".nol-browser-page-state-heading";
+const STATE_DETAIL = ".nol-browser-page-state-detail";
+const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
+const LINK_BOX = "display:inline-block;width:100px;height:40px";
+
+function pageOf(title: string, body: string = ""): string {
+  return `<!doctype html><title>${title}</title><body style="margin:0">${body}`;
+}
+
+// Public sites, whose names resolve to a public address, and one whose name resolves to a private address. The workspace allows none.
+class PublicSites {
+  public readonly shop: FixtureServer;
+  public readonly pay: FixtureServer;
+  public readonly bank: FixtureServer;
+  public readonly intranet: FixtureServer;
+
+  private constructor(shop: FixtureServer, pay: FixtureServer, bank: FixtureServer, intranet: FixtureServer) {
+    this.shop = shop;
+    this.pay = pay;
+    this.bank = bank;
+    this.intranet = intranet;
+  }
+
+  public static async startAsync(servers: FixtureServers): Promise<PublicSites> {
+    const shop = await servers.startAsync("shop.open.test", {});
+    const pay = await servers.startAsync("pay.open.test", {});
+    const bank = await servers.startAsync("bank.open.test", { "/": pageOf("Bank") });
+    const intranet = await servers.startAsync("intranet.private.test", { "/": pageOf("Intranet") });
+    shop.serve("/", pageOf("Shop", `<a href="${pay.url("/")}" style="${LINK_BOX}">Pay</a>`));
+    shop.serve("/sign-in", pageOf("Shop", `<button style="${LINK_BOX}" onclick="window.open('${pay.url("/moves-on")}')">Sign in</button>`));
+    shop.serve("/refresh", `<meta http-equiv="refresh" content="0;url=${pay.url("/")}">${pageOf("Refresh")}`);
+    shop.redirect("/redirect", pay.url("/"));
+    shop.redirect("/redirect-inside", intranet.url("/"));
+    pay.serve("/", pageOf("Pay"));
+    pay.serve("/moves-on", pageOf("Moves on", `<script>location.href = ${JSON.stringify(bank.url("/"))};</script>`));
+    pay.serve("/moves-inside", pageOf("Moves inside", `<script>location.href = ${JSON.stringify(intranet.url("/"))};</script>`));
+    return new PublicSites(shop, pay, bank, intranet);
+  }
+}
+
+// The session's calls go without bindings, so they keep the double's one session, which the share is for.
+function callAsync(app: TestApp, name: string, input: JsonObject): Promise<JsonValue> {
+  return app.requestAsync("agent-double.callTool", { name, input });
+}
+
+async function titlesAsync(app: TestApp): Promise<readonly string[]> {
+  return (await app.viewPages.listAsync()).map(t => t.title).sort();
+}
+
+// Opens the address in the person's own browsing and shares the tab, which changes nothing in what it opens until the agent acts.
+async function openAsync(app: TestApp, url: string, title: string): Promise<void> {
+  await app.requestAsync("agent-double.shareTab", { url, agentName: AGENT });
+  await expect.poll(() => titlesAsync(app), { message: "The person's tab didn't open the site." }).toEqual([title]);
+  await expect(app.window.locator(AGENT_BAR).filter({ visible: true })).toContainText(`Shared with ${AGENT}`);
+}
+
+// The window in both modes, for the person who reviews its words.
+async function pictureAsync(app: TestApp, name: string): Promise<void> {
+  for (const mode of ["Light", "Dark"]) {
+    await app.setSettingAsync("desktop.mode", mode);
+    await expect.poll(() => app.window.evaluate(() => Number(getComputedStyle(document.body).color.match(/\d+/u)?.[0]) > 127 ? "Dark" : "Light")).toBe(mode);
+    await app.window.screenshot({ path: test.info().outputPath(`${name}-${mode}.png`) });
+  }
+}
+
+async function pressAsync(app: TestApp, url: string): Promise<void> {
+  await expect.poll(() => app.viewPages.runAtAsync(url, "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: "The page never painted." }).toBe("true");
+  const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
+  if (Object.isNull(box))
+    throw new Error("The page's view has no box.");
+  await app.window.mouse.click(box.x + 50, box.y + 20);
+}
+
+async function sharedTabAsync(app: TestApp): Promise<string> {
+  let tab = "";
+  await expect.poll(async () => {
+    tab = TAB_LINE.exec(ToolReply.textOf(await callAsync(app, "browser_tabs", {})))?.[1] ?? "";
+    return tab;
+  }, { message: "browser_tabs never listed the shared tab." }).not.toBe("");
+  return tab;
+}
+
+async function agentClicksPayAsync(app: TestApp, tab: string): Promise<void> {
+  await app.requestAsync("agent-double.planAnswer", { action: "browser.useSignedInSite", answer: "allowOnce" });
+  const snapshot = ToolReply.textOf(await callAsync(app, "browser_snapshot", { tab }));
+  const reference = /- link "Pay"[^[]*\[(e\d+)\]/u.exec(snapshot)?.[1] ?? "";
+  expect(reference, `The snapshot has no link Pay: ${snapshot}`).not.toBe("");
+  await app.requestAsync("agent-double.planAnswer", { action: "browser.clickInSharedTab", answer: "allowOnce" });
+  await callAsync(app, "browser_click", { tab, reference });
+}
+
+test.describe("the person's own tabs", () => {
+  test("a tab goes on to sites the workspace doesn't list, from the person's click, a script, a refresh and a redirect", async ({ app, servers }) => {
+    const { shop, pay } = await PublicSites.startAsync(servers);
+    await openAsync(app, shop.url("/"), "Shop");
+
+    await pressAsync(app, shop.url("/"));
+    await expect.poll(() => titlesAsync(app), { message: "The person's click didn't open the site." }).toEqual(["Pay"]);
+    for (const path of ["/refresh", "/redirect"]) {
+      const before = pay.pagePaths.length;
+      await app.viewPages.runAsync(`location.href = ${JSON.stringify(shop.url(path))}`);
+      await expect.poll(() => pay.pagePaths.length, { message: `${path} didn't go on to the other site.` }).toBe(before + 1);
+      await expect.poll(() => titlesAsync(app)).toEqual(["Pay"]);
+    }
+
+    await expect(app.window.locator(STATE_HEADING), "The tab showed a refusal.").toHaveCount(0);
+  });
+
+  test("a tab opens no address on the person's network, from a script, a redirect or a new window, and none of their servers hears of it", async ({ app, servers }) => {
+    const { shop, pay, intranet } = await PublicSites.startAsync(servers);
+    await openAsync(app, shop.url("/"), "Shop");
+    const heading = app.window.locator(STATE_HEADING).filter({ visible: true });
+    const leadsInside = "The site's name wasn't found, or it leads to this computer or its network.";
+    for (const [url, origin, detail] of [[intranet.url("/"), intranet.origin, leadsInside], ["http://10.0.0.1/", "http://10.0.0.1", "Its address isn't one"],
+      [shop.url("/redirect-inside"), intranet.origin, leadsInside]] as const) {
+      await app.viewPages.runAsync(`location.href = ${JSON.stringify(url)}`);
+      await expect(heading, `${url} wasn't refused.`).toContainText(origin);
+      await expect(app.window.locator(STATE_DETAIL).filter({ visible: true })).toContainText(detail);
+      if (url === intranet.url("/"))
+        await pictureAsync(app, "refused-in-open-tab");
+      await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
+      await expect(heading, "The tab opened no site after the refusal.").toHaveCount(0);
+    }
+    shop.serve("/inside", pageOf("Shop", `<button style="${LINK_BOX}" onclick="window.open('${pay.url("/moves-inside")}')">Sign in</button>`));
+    await app.viewPages.runAsync(`location.href = ${JSON.stringify(shop.url("/inside"))}`);
+    await expect.poll(() => titlesAsync(app)).toEqual(["Shop"]);
+
+    await pressAsync(app, shop.url("/inside"));
+
+    await expect(heading, "The new window's page opened an address on the person's network.").toContainText(intranet.origin);
+    expect(intranet.requests, "The server on the person's network received a request.").toEqual([]);
+  });
+
+  test("a sign-in window the page opens on the person's press goes on from its site to another", async ({ app, servers }) => {
+    const { shop } = await PublicSites.startAsync(servers);
+    await openAsync(app, shop.url("/sign-in"), "Shop");
+
+    await pressAsync(app, shop.url("/sign-in"));
+
+    await expect.poll(() => titlesAsync(app), { message: "The sign-in window didn't reach the second site." }).toEqual(["Bank", "Shop"]);
+    await expect(app.window.locator(STATE_HEADING).filter({ visible: true })).toHaveCount(0);
+  });
+
+  test("once the agent clicks in a shared tab it opens only the listed sites, says so with Take over, and opens any site again after it", async ({ app, servers }) => {
+    const { shop, pay } = await PublicSites.startAsync(servers);
+    await openAsync(app, pay.url("/"), "Pay");
+    await app.viewPages.runAtAsync(pay.url("/"), `location.href = ${JSON.stringify(shop.url("/"))}`);
+    await expect.poll(() => titlesAsync(app)).toEqual(["Shop"]);
+    const visited = pay.pagePaths.length;
+    const tab = await sharedTabAsync(app);
+    const heading = app.window.locator(STATE_HEADING).filter({ visible: true });
+
+    await agentClicksPayAsync(app, tab);
+
+    await expect(heading, "The agent's click opened a site the tab only visited.").toHaveText(`This workspace doesn't allow ${pay.origin}`);
+    await expect(app.window.locator(STATE_DETAIL).filter({ visible: true }))
+      .toHaveText(`This tab is shared with ${AGENT}, so it opens only the sites this workspace allows. Take over to open any site.`);
+    expect(pay.pagePaths.length, "The refused site's server received a request.").toBe(visited);
+    const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
+    await expect(takeOver, "The bar offers no Take over between the agent's calls.").toBeVisible();
+    await pictureAsync(app, "refused-in-shared-tab");
+
+    await takeOver.click();
+    await expect(takeOver).toHaveCount(0);
+    await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
+
+    await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after Take over." }).toEqual(["Pay"]);
+  });
+
+  test("a tab the agent acted in still opens only the listed sites after a restart of the app, until the person types an address there", async ({ app, servers }) => {
+    const { shop, pay } = await PublicSites.startAsync(servers);
+    await openAsync(app, shop.url("/"), "Shop");
+    await agentClicksPayAsync(app, await sharedTabAsync(app));
+    const heading = app.window.locator(STATE_HEADING).filter({ visible: true });
+    await expect(heading).toHaveText(`This workspace doesn't allow ${pay.origin}`);
+
+    await app.restartAsync();
+
+    const restored = app.window.locator(STATE_HEADING).filter({ visible: true });
+    await expect(restored, "The restored tab opened a site outside the list.").toHaveText(`This workspace doesn't allow ${shop.origin}`);
+    await expect(app.window.locator(STATE_DETAIL).filter({ visible: true })).toContainText("Type it in the address field to open it.");
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await field.fill(shop.url("/"));
+    await field.press("Enter");
+    await expect.poll(() => titlesAsync(app), { message: "The address the person typed didn't open." }).toEqual(["Shop"]);
+    await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
+
+    await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after the person's own step." }).toEqual(["Pay"]);
+  });
+
+  test("a new window from a tab the agent acts in keeps to the listed sites until the person takes that tab over", async ({ app, servers }) => {
+    const { shop, bank } = await PublicSites.startAsync(servers);
+    shop.serve("/", pageOf("Shop", `<a href="#here" style="${LINK_BOX}">Pay</a><button style="${LINK_BOX}" onclick="window.open('${bank.url("/")}')">Sign in</button>`));
+    await openAsync(app, shop.url("/"), "Shop");
+    const tab = await sharedTabAsync(app);
+    await agentClicksPayAsync(app, tab);
+    const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
+
+    await app.window.mouse.click((box?.x ?? 0) + 150, (box?.y ?? 0) + 20);
+
+    await expect(app.window.locator(STATE_HEADING).filter({ visible: true })).toHaveText(`This workspace doesn't allow ${bank.origin}`);
+    await expect(app.window.locator(STATE_DETAIL).filter({ visible: true })).toContainText("Type it in the address field to open it.");
+    expect(bank.requests, "The refused site's server received a request.").toEqual([]);
+  });
+});

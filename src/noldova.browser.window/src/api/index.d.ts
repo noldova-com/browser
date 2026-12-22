@@ -102,6 +102,31 @@ export declare const PaneState: {
 export declare type PaneState = (typeof PaneState)[keyof typeof PaneState];
 
 /**
+ * Why Noldova Desktop may have refused a navigation, as far as the window part can tell.
+ */
+export declare const RefusalCause: {
+  /**
+   * The app's browser never opens such an address, or the refusal came in an answer that doesn't say why, value `"Address"`.
+   */
+  readonly Address: "Address";
+
+  /**
+   * The sites the workspace allows leave the address out, value `"Sites"`.
+   */
+  readonly Sites: "Sites";
+
+  /**
+   * The tab opens any public site, so the site's name wasn't found or leads to this computer or its network, value `"Name"`.
+   */
+  readonly Name: "Name";
+};
+
+/**
+ * One of {@link RefusalCause}'s values.
+ */
+export declare type RefusalCause = (typeof RefusalCause)[keyof typeof RefusalCause];
+
+/**
  * The kinds of the events the pane follows, each the `kind` of one {@link ViewEvent}.
  */
 export declare const ViewEventKind: {
@@ -183,6 +208,7 @@ export declare abstract class ViewEvent {
    * Gives the pane's status after this event, as {@link PaneStatus.apply} does.
    *
    * @param status The status before the event.
+   * @param keepsToList Whether the pane's page opens only its workspace's sites, which a refusal's {@link PaneStatus.refusalCause} depends on; `true` by default.
    * @returns The new status; this same status when the event changes nothing shown.
    * @example
    * ```ts
@@ -193,7 +219,7 @@ export declare abstract class ViewEvent {
    * }
    * ```
    */
-  public abstract applyTo(status: PaneStatus): PaneStatus;
+  public abstract applyTo(status: PaneStatus, keepsToList?: boolean): PaneStatus;
 
   /**
    * Tells the pane's hearing of this event: the listeners of its kind, or the status it changes.
@@ -775,6 +801,7 @@ export declare class ViewRefusalEvent extends ViewEvent {
    * Gives the status with this origin refused, as {@link PaneStatus.refuse} does; when the pane isn't loading, the refusal holds the page's load.
    *
    * @param status The status before the event.
+   * @param keepsToList Whether the pane's page opens only its workspace's sites, which a refusal's {@link PaneStatus.refusalCause} depends on; `true` by default.
    * @returns The refused status; this same status when it was already refused for that origin and held the same load.
    * @example
    * ```ts
@@ -783,7 +810,7 @@ export declare class ViewRefusalEvent extends ViewEvent {
    * const after: PaneStatus = new ViewRefusalEvent("https://www.example.com/", "https://www.example.com", false).applyTo(PaneStatus.empty);
    * ```
    */
-  public applyTo(status: PaneStatus): PaneStatus;
+  public applyTo(status: PaneStatus, keepsToList?: boolean): PaneStatus;
 
   /**
    * Tells the hearing of the refusal, as {@link PaneHearing.refuse} does: a refused redirect asks the redirect listeners first, and a
@@ -1166,12 +1193,14 @@ export declare class PaneStatus {
   public readonly popup: PopupOffer | null;
 
   /**
-   * Whether the workspace's site list may be why the address was refused, while the state is `Refused`: the page's own navigation, such as
-   * a link the person clicked, which Noldova Desktop reports as an event, to an address with no username or password and at most
-   * `AddressLimits.maximumUrlLength` characters long. `false` for a refusal in the answer to a call, such as navigate, back, forward or
-   * reload, which Desktop also refuses for a host that doesn't resolve or resolves to a local address, and otherwise.
+   * Why the address may have been refused, while the state is `Refused`, as the pane was when the refusal came. An address with no username or
+   * password and at most `AddressLimits.maximumUrlLength` characters long gives `Name` in a tab that opens any public site. In one that keeps
+   * to its workspace's sites it gives `Sites` for the page's own navigation, such as a link the person clicked, which Noldova Desktop reports as
+   * an event, and for the first load of a page opened from a tab a teammate acted in; a refusal there in the answer to a call, such as
+   * navigate, back, forward or reload, gives `Address`, since Desktop also refuses those for a host that doesn't resolve or resolves to a local
+   * address. Anything else gives `Address`.
    */
-  public readonly mayBeUnlisted: boolean;
+  public readonly refusalCause: RefusalCause;
 
   private constructor();
 
@@ -1179,6 +1208,7 @@ export declare class PaneStatus {
    * Gives the status after one of the page's events.
    *
    * @param event The event, as the pane reads it from Noldova Desktop's web view.
+   * @param keepsToList Whether the pane's page opens only its workspace's sites, which a refusal's {@link PaneStatus.refusalCause} depends on; `true` by default.
    * @returns The new status; this same status when the event changes nothing shown.
    * A `State` event gives its address, title and history; while loading it gives `Loading` and clears a failure, a refusal or a crash, unless a refusal holds the load, and once loading stops
    * it turns `Loading` into `Loaded` and keeps any other state.
@@ -1192,7 +1222,7 @@ export declare class PaneStatus {
    * const loading: PaneStatus = PaneStatus.empty.apply(new ViewStateEvent("https://example.com/", "", true, false, false));
    * ```
    */
-  public apply(event: ViewEvent): PaneStatus;
+  public apply(event: ViewEvent, keepsToList?: boolean): PaneStatus;
 
   /**
    * Gives the status after the page's state: its address, title and history; while loading it gives `Loading` and clears a failure, a refusal or a crash,
@@ -1245,8 +1275,7 @@ export declare class PaneStatus {
    * @param holdsRefusedLoad Whether the refusal holds the page's load that the view may still report after it, at the page's address, so that load
    * shows the refusal until the view's next state; `false`, the default, for a refusal that answers a navigation, which has no load to hold.
    * @param address The refused address, which the status names in place of an opaque origin, `"null"`; `null`, the default, names the origin as given.
-   * @param mayBeUnlisted Whether the site list may be why the address was refused, as {@link PaneStatus.mayBeUnlisted} says; `false`, the
-   * default, for a refusal in a call's answer.
+   * @param refusalCause Why the address may have been refused, as {@link PaneStatus.refusalCause} says; `Address` by default.
    * @returns The new status, with no refused address; this same status when it was already refused for that origin, had no refused address,
    * held the same load and was refused the same way.
    * @example
@@ -1258,7 +1287,7 @@ export declare class PaneStatus {
    * const srcdoc: PaneStatus = PaneStatus.empty.refuse("null", true, "about:srcdoc");
    * ```
    */
-  public refuse(origin: string, holdsRefusedLoad?: boolean, address?: string | null, mayBeUnlisted?: boolean): PaneStatus;
+  public refuse(origin: string, holdsRefusedLoad?: boolean, address?: string | null, refusalCause?: RefusalCause): PaneStatus;
 
   /**
    * Gives the status once the person or an agent started a navigation, which is new, so a refusal holds none of its loads, a refused request's notice goes, and so do
@@ -1418,6 +1447,8 @@ export declare class PaneController {
    *
    * @param view The pane's page, which the controller owns from now on and closes in {@link PaneController.close};
    * `null` when Noldova Desktop has no view to give, and the pane stays {@link PaneStatus.unavailable}.
+   * @param keepsToList Tells whether the pane's page opens only its workspace's sites at that moment, asked at each refusal; always, by default.
+   * @param resume Hears that the person goes back, forward or reloads, before the page does, and gives what to wait for first, or null, the default.
    * @example
    * ```ts
    * import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";
@@ -1435,7 +1466,7 @@ export declare class PaneController {
    * const unavailable: PaneController = new PaneController(null);
    * ```
    */
-  public constructor(view: IWebViewHandle | null);
+  public constructor(view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null);
 
   /**
    * What the pane shows now; {@link PaneStatus.empty} until the first event, or {@link PaneStatus.unavailable} with no view or once the host closed it.
@@ -1590,6 +1621,7 @@ export declare class PaneController {
    * @param origin The refused origin, as the URL standard writes it.
    * @param address The refused address, which the page names in place of an opaque origin, `"null"`; `null`, the default, names the origin, and an
    * opaque one as "this page".
+   * @param cause Why the address may have been refused, as {@link PaneStatus.refusalCause} says; `Address` by default.
    * @example
    * ```ts
    * import type { PaneController } from "@noldova/browser.window";
@@ -1599,7 +1631,7 @@ export declare class PaneController {
    * }
    * ```
    */
-  public refuseNavigation(origin: string, address?: string | null): void;
+  public refuseNavigation(origin: string, address?: string | null, cause?: RefusalCause): void;
 
   /**
    * Offers a new window the page asked for, which didn't open, in the address bar's Pop-up blocked; listeners hear of the change.

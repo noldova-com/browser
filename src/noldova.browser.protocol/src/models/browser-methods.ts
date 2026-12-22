@@ -11,6 +11,7 @@ export class BrowserMethods {
   public static readonly passTypedRedirect: string = "browser.passTypedRedirect";
   public static readonly endTypedRedirects: string = "browser.endTypedRedirects";
   public static readonly readyPage: string = "browser.readyPage";
+  public static readonly openFromPage: string = "browser.openFromPage";
   public static readonly rememberPage: string = "browser.rememberPage";
   public static readonly readPage: string = "browser.readPage";
   public static readonly forgetPage: string = "browser.forgetPage";
@@ -24,6 +25,8 @@ export class BrowserMethods {
   public static readonly sharePage: string = "browser.sharePage";
   public static readonly stopSharing: string = "browser.stopSharing";
   public static readonly readShares: string = "browser.readShares";
+  public static readonly readListedPages: string = "browser.readListedPages";
+  public static readonly resumePage: string = "browser.resumePage";
   public static readonly readTargetShares: string = "browser.readTargetShares";
   public static readonly sharePageWithTarget: string = "browser.sharePageWithTarget";
   public static readonly stopTargetShare: string = "browser.stopTargetShare";

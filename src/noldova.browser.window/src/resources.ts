@@ -6,12 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AddressKind, AddressKinds, type BlockedHost, BlockingState, PageAction, type PageActivity, PageActivityState, type PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
+import { AddressKind, AddressKinds, AddressLimits, type BlockedHost, BlockingState, PageAction, type PageActivity, PageActivityState, type PageBlocking,
+  TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
 
 import { AddressRefusal } from "./app/enums/address-refusal.ts";
 import { PageStateAction } from "./app/enums/page-state-action.ts";
 import { PaneState } from "./app/enums/pane-state.ts";
+import { RefusalCause } from "./app/enums/refusal-cause.ts";
 import { RefusedRequest } from "./app/enums/refused-request.ts";
 import { ZoomStep } from "./app/enums/zoom-step.ts";
 import { KeyShortcut } from "./app/models/key-shortcut.ts";
@@ -94,6 +96,7 @@ export class Resources {
   public static readonly appNameAnswer: string = "The runtime part's app name isn't one.";
   public static readonly pageActivitiesAnswer: string = "The runtime part's answer to the pages' activities isn't one.";
   public static readonly pageShares: string = "The runtime part's shared tabs aren't in the expected form.";
+  public static readonly listedPages: string = "The runtime part's tabs that keep to the workspace's sites aren't in the expected form.";
   public static readonly pageBlocking: string = "The runtime part's account of what the ad blocker did on a page isn't in the expected form.";
   public static readonly filterLists: string = "The runtime part's state of the filter lists isn't in the expected form.";
   public static readonly pageActivityEvent: string = "The runtime part's activity event isn't one.";
@@ -331,7 +334,16 @@ export class Resources {
     return Resources.refusedAddresses[refusal](Resources.formatBrowserStart(appName));
   }
 
-  public static formatPageStateText(status: PaneStatus, appName: string | null): PageStateText {
+  // Noldova Desktop also refuses a page's address with a username or password, or past the address limit, in every tab.
+  public static refusalCauseOf(address: string, keepsToList: boolean): RefusalCause {
+    const parsed: URL | null = URL.parse(address);
+    if (parsed === null || address.length > AddressLimits.maximumUrlLength || parsed.username !== "" || parsed.password !== "")
+      return RefusalCause.Address;
+    return keepsToList ? RefusalCause.Sites : RefusalCause.Name;
+  }
+
+  // The agent is the one a tab is shared with while the tab keeps to the workspace's sites because of it, or null.
+  public static formatPageStateText(status: PaneStatus, appName: string | null, agentName: string | null = null): PageStateText {
     const browser: string = Resources.formatBrowserStart(appName);
     switch (status.state) {
       case PaneState.Empty:
@@ -341,14 +353,18 @@ export class Resources {
         const why: string = Resources.loadFailures.get(reason) ?? `The page didn't load (${reason}).`;
         return new PageStateText("cloud_off", `Can't reach ${Resources.hostOf(status.url)}`, `The address may be mistyped, or the site is down. ${why}`);
       }
-      case PaneState.Refused:
-        return status.refusedAddress === TypedAddressRefusal.Credentials || status.refusedAddress === TypedAddressRefusal.TooLong
-          ? new PageStateText("block", `${browser} doesn't open this address`, "Edit the address in the field to open its site.")
-          : status.mayBeUnlisted && Object.isNull(status.refusedAddress) && !Object.isNull(status.refusedOrigin) && Resources.isPublicWebOrigin(status.refusedOrigin)
-            ? new PageStateText("block", `This workspace doesn't allow ${status.refusedOrigin}`,
-              "This address isn't among the sites this workspace allows. Type it in the address field to open it.")
-            : new PageStateText("block", status.refusedOrigin === Resources.opaqueOrigin ? `${browser} doesn't open this page` : `${browser} doesn't open ${status.refusedOrigin}`,
-              `Its address isn't one ${Resources.formatBrowser(appName)} opens.`);
+      case PaneState.Refused: {
+        if (status.refusedAddress === TypedAddressRefusal.Credentials || status.refusedAddress === TypedAddressRefusal.TooLong)
+          return new PageStateText("block", `${browser} doesn't open this address`, "Edit the address in the field to open its site.");
+        const isPublic: boolean = Object.isNull(status.refusedAddress) && !Object.isNull(status.refusedOrigin) && Resources.isPublicWebOrigin(status.refusedOrigin);
+        if (isPublic && status.refusalCause === RefusalCause.Sites)
+          return new PageStateText("block", `This workspace doesn't allow ${status.refusedOrigin}`,
+            Object.isNull(agentName) ? "This address isn't among the sites this workspace allows. Type it in the address field to open it."
+              : `This tab is shared with ${Resources.formatSharedName(agentName)}, so it opens only the sites this workspace allows. Take over to open any site.`);
+        return new PageStateText("block", status.refusedOrigin === Resources.opaqueOrigin ? `${browser} doesn't open this page` : `${browser} doesn't open ${status.refusedOrigin}`,
+          isPublic && status.refusalCause === RefusalCause.Name ? "The site's name wasn't found, or it leads to this computer or its network."
+            : `Its address isn't one ${Resources.formatBrowser(appName)} opens.`);
+      }
       case PaneState.Crashed:
         return new PageStateText("sentiment_dissatisfied", "This page stopped working", "Its content process ended. Reload to open it again; anything typed into it is lost.");
       default:
@@ -551,6 +567,14 @@ export class Resources {
 
   public static formatSharesNotRead(error: unknown): string {
     return `The shared tabs weren't read, so their rows may be missing until the next change: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatPageNotResumed(error: unknown): string {
+    return `A tab an agent acted in wasn't opened to any site again, so it keeps to the workspace's sites: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatListedPagesNotRead(error: unknown): string {
+    return `The tabs that keep to the workspace's sites weren't read, so a refused page there may give another reason until the next change: ${Resources.kindOf(error)}.`;
   }
 
   public static formatShareNotRead(error: unknown): string {

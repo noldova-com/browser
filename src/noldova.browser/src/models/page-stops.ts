@@ -23,11 +23,21 @@ export class PageStops {
   private readonly begun: Map<string, number> = new Map<string, number>();
   private readonly publish: (payload: JsonObject) => void;
   private readonly release: (viewId: string) => void;
+  // The pages whose hold on the workspace's sites ends with the call that still runs there.
+  private readonly freeing: Set<string> = new Set<string>();
+  private readonly freed: (instance: string) => void;
 
-  // Release hears each control's end with the view it marked, as the view stops being controlled.
-  public constructor(publish: (payload: JsonObject) => void, release: (viewId: string) => void) {
+  // Release hears each control's end with the view it marked, as the view stops being controlled. Freed hears that the person has the page
+  // back, once no call of the agent runs there.
+  public constructor(publish: (payload: JsonObject) => void, release: (viewId: string) => void, freed: (instance: string) => void) {
     this.publish = publish;
     this.release = release;
+    this.freed = freed;
+  }
+
+  // Whether the action can move a page or act in it, rather than only read it.
+  public static isMoving(action: PageAction): boolean {
+    return PageStops.MOVING.has(action);
   }
 
   public generationOf(instance: string): number {
@@ -53,7 +63,7 @@ export class PageStops {
   // Starts a call on the page: the session's control goes on, and another session's control of the page ends.
   public begin(page: SessionPage, session: string, action: PageAction, callSignal: AbortSignal): PageActivity {
     this.last.set(page.instance, session);
-    if (PageStops.MOVING.has(action))
+    if (PageStops.isMoving(action))
       this.begun.set(page.instance, this.movesOn(page.instance) + 1);
     const control: PageActivity | undefined = this.controls.get(page.instance);
     if (control?.session === session) {
@@ -72,6 +82,8 @@ export class PageStops {
       this.end(control);
     else
       control.rest();
+    if (this.freeing.delete(control.instance))
+      this.freed(control.instance);
   }
 
   public stopShare(instance: string, session: string | null): void {
@@ -118,6 +130,19 @@ export class PageStops {
       return;
     control.close();
     this.endIdle(control);
+  }
+
+  public isCalled(instance: string): boolean {
+    return this.controls.get(instance)?.isCalling === true;
+  }
+
+  // The person has the page back, so its hold on the workspace's sites ends, or once the call that still runs there does. Only an act of the
+  // person's comes here: a session's end, another session's call or the end of a share the person didn't end leaves the hold.
+  public free(instance: string): void {
+    if (this.isCalled(instance))
+      this.freeing.add(instance);
+    else
+      this.freed(instance);
   }
 
   // A view closed: the call that runs in it ends, and a resting control stays, since the window may open the page again in another view.

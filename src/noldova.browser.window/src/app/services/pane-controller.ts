@@ -9,7 +9,9 @@
 import { WebViewNavigationKind, type WebViewNavigation } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle } from "@noldova/desktop.window";
 
+import { Resources } from "../../resources.ts";
 import type { AddressRefusal } from "../enums/address-refusal.ts";
+import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
 import { PaneUnavailableException } from "../exceptions/pane-unavailable.exception.ts";
 import { PaneStatus } from "../models/pane-status.ts";
@@ -27,13 +29,17 @@ export class PaneController {
   private readonly listeners: Set<(status: PaneStatus) => void> = new Set<(status: PaneStatus) => void>();
   private readonly hearing: PaneHearing;
   private readonly unsubscribe: () => void;
+  private readonly keepsToList: () => boolean;
+  private readonly resume: () => Promise<void> | null;
   private current: PaneStatus;
   private isClosed: boolean = false;
 
-  public constructor(view: IWebViewHandle | null) {
+  public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null) {
     this.view = view;
+    this.keepsToList = keepsToList;
+    this.resume = resume;
     this.current = view === null ? PaneStatus.unavailable : PaneStatus.empty;
-    this.hearing = new PaneHearing(t => this.update(this.current.apply(t)));
+    this.hearing = new PaneHearing(t => this.update(this.current.apply(t, this.keepsToList())));
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => this.follow(WebViewEventReader.read(t)));
   }
 
@@ -83,9 +89,9 @@ export class PaneController {
       this.update(this.current.navigate());
   }
 
-  public refuseNavigation(origin: string, address: string | null = null): void {
+  public refuseNavigation(origin: string, address: string | null = null, cause: RefusalCause = RefusalCause.Address): void {
     if (!this.isClosed && this.current !== PaneStatus.unavailable)
-      this.update(this.current.refuse(origin, false, address));
+      this.update(this.current.refuse(origin, false, address, cause));
   }
 
   public async navigateAsync(url: string): Promise<WebViewNavigation> {
@@ -94,16 +100,25 @@ export class PaneController {
 
   // The history entry back or forward goes to isn't known here, so a refusal of one names its origin alone.
   public async goBackAsync(): Promise<WebViewNavigation> {
+    const resuming: Promise<void> | null = this.resume();
+    if (resuming !== null)
+      await resuming;
     return this.followAnswer(await this.startNavigation().goBackAsync(), null);
   }
 
   public async goForwardAsync(): Promise<WebViewNavigation> {
+    const resuming: Promise<void> | null = this.resume();
+    if (resuming !== null)
+      await resuming;
     return this.followAnswer(await this.startNavigation().goForwardAsync(), null);
   }
 
   // Noldova Desktop brings a crashed page back only by a navigation, and answers its reload with no history, as it does after a refused
   // navigation leaves the page crashed under the refusal; so a reload that finds no history loads the page's address again.
   public async reloadAsync(): Promise<WebViewNavigation> {
+    const resuming: Promise<void> | null = this.resume();
+    if (resuming !== null)
+      await resuming;
     const address: string = this.current.url;
     const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
     return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address) : answer;
@@ -185,9 +200,10 @@ export class PaneController {
       event.followIn(this.hearing);
   }
 
+  // The answer doesn't say why, so one in a tab that keeps to its workspace's sites gives no cause, while an open tab has only one left.
   private followAnswer(answer: WebViewNavigation, address: string | null): WebViewNavigation {
     if (answer.kind === WebViewNavigationKind.Refused && answer.origin !== null && !this.isClosed)
-      this.update(this.current.refuse(answer.origin, false, address));
+      this.update(this.current.refuse(answer.origin, false, address, this.keepsToList() ? RefusalCause.Address : Resources.refusalCauseOf(address ?? answer.origin, false)));
     return answer;
   }
 

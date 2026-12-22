@@ -147,6 +147,11 @@ describe("PageAnswers", () => {
     expect(() => PageAnswers.readShares(answer)).toThrow(PageSharesMalformedException);
   });
 
+  it("reads the tabs that keep to the workspace's sites, and fails an answer that isn't them", () => {
+    expect(PageAnswers.readListedPages({ held: [INSTANCE], opened: [] }).toJson()).toEqual({ held: [INSTANCE], opened: [] });
+    expect(factsOf(failureOf(() => PageAnswers.readListedPages({ held: [1], opened: [] })))).toEqual(["ListedPagesMalformedException", "$.held.0", true]);
+  });
+
   it("reads an activity event, a navigation's refusal and a hand-over included", () => {
     const refused: JsonObject = { ...EVENT, action: "Navigating", state: "Ended", box: null, point: null,
       refusal: { url: "https://docs.example.com/pricing", origin: "https://docs.example.com" } };

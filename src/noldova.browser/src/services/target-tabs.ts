@@ -26,10 +26,13 @@ export class TargetTabs {
   private readonly views: IRuntimeWebViews;
   private readonly holders: PageHolders;
   private readonly shares: TabShares;
+  private readonly takenBack: (instance: string) => void;
   private readonly instances: Map<string, string> = new Map();
   private readonly addresses: Map<string, ObservedAddress | null> = new Map();
 
-  public constructor(views: IRuntimeWebViews, holders: PageHolders, shares: TabShares, log: IModuleLog) {
+  // Taken back hears each tab whose share the person ended or gave to another recipient.
+  public constructor(views: IRuntimeWebViews, holders: PageHolders, shares: TabShares, takenBack: (instance: string) => void, log: IModuleLog) {
+    this.takenBack = takenBack;
     this.log = log;
     this.views = views;
     this.holders = holders;
@@ -58,7 +61,7 @@ export class TargetTabs {
     const input = request.payload;
     if (!JsonShapes.isObject(input))
       throw new ShareRequestInvalidException();
-    const { version, epoch, instance, generation, targetId, targetLabel, shareId } = input;
+    const { version, epoch, instance, generation } = input;
     if (version !== 1 || epoch !== this.shares.epoch
       || !Object.isString(instance) || !Resources.instancePattern.test(instance)
       || !Object.isNumber(generation) || !Number.isSafeInteger(generation) || generation < 0)
@@ -66,24 +69,11 @@ export class TargetTabs {
     const view = this.views.list().find(t => this.eligible(t, instance, request));
     if (Object.isUndefined(view) || this.instances.get(view.id) !== instance)
       throw new ShareRequestInvalidException();
-    if (stop) {
-      if (Object.keys(input).length !== 5)
-        throw new ShareRequestInvalidException();
-      if ("session" in input)
-        return this.shares.stopDirect(instance, generation, input["session"]);
-      if (!Object.isString(shareId) || !Resources.instancePattern.test(shareId))
-        throw new ShareRequestInvalidException();
-      const current = this.shares.find(instance);
-      if (current?.target && current.shareId === shareId && this.shares.generation(instance) === generation)
-        return { ...current.target.stop(current) };
-      return { outcome: "stale", revision: this.shares.revision };
-    }
-    if (Object.keys(input).length !== 6 || !Object.isString(targetId) || !Resources.instancePattern.test(targetId)
-      || !Object.isString(targetLabel) || targetLabel.length > Resources.maximumNameLength)
-      throw new ShareRequestInvalidException();
-    const share: TabShare = this.shares.select(instance, generation, targetId, targetLabel);
-    this.refreshHost(view.id, share);
-    return { shareId: share.shareId, generation: this.shares.generation(instance), revision: this.shares.revision };
+    const before: TabShare | null = this.shares.find(instance);
+    const answer: JsonObject = stop ? this.stop(input, instance, generation) : this.select(input, view.id, instance, generation);
+    if (!Object.isNull(before) && this.shares.find(instance) !== before)
+      this.takenBack(instance);
+    return answer;
   }
 
   public release(instance: string): void {
@@ -116,6 +106,30 @@ export class TargetTabs {
     const share = Object.isUndefined(instance) ? null : this.shares.find(instance);
     if (!Object.isNull(share))
       this.refreshHost(event.view, share);
+  }
+
+  private stop(input: JsonObject, instance: string, generation: number): JsonObject {
+    const { shareId } = input;
+    if (Object.keys(input).length !== 5)
+      throw new ShareRequestInvalidException();
+    if ("session" in input)
+      return this.shares.stopDirect(instance, generation, input["session"]);
+    if (!Object.isString(shareId) || !Resources.instancePattern.test(shareId))
+      throw new ShareRequestInvalidException();
+    const current = this.shares.find(instance);
+    if (current?.target && current.shareId === shareId && this.shares.generation(instance) === generation)
+      return { ...current.target.stop(current) };
+    return { outcome: "stale", revision: this.shares.revision };
+  }
+
+  private select(input: JsonObject, view: string, instance: string, generation: number): JsonObject {
+    const { targetId, targetLabel } = input;
+    if (Object.keys(input).length !== 6 || !Object.isString(targetId) || !Resources.instancePattern.test(targetId)
+      || !Object.isString(targetLabel) || targetLabel.length > Resources.maximumNameLength)
+      throw new ShareRequestInvalidException();
+    const share: TabShare = this.shares.select(instance, generation, targetId, targetLabel);
+    this.refreshHost(view, share);
+    return { shareId: share.shareId, generation: this.shares.generation(instance), revision: this.shares.revision };
   }
 
   private refreshHost(view: string, share: TabShare): void {

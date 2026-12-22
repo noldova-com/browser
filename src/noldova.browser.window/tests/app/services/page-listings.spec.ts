@@ -1,0 +1,68 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
+import type { JsonValue } from "@noldova/context.json";
+import { describe, expect, it } from "vitest";
+
+import { ListedPagesMalformedException } from "../../../src/app/exceptions/listed-pages-malformed.exception.ts";
+import { PageListings } from "../../../src/app/services/page-listings.ts";
+import { WindowContext } from "../../fixtures/window-context.fixture.ts";
+
+const HELD: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const OPENED: string = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+const OTHER: string = "4a1c7e2b-9d3f-4e8a-b6c5-0f1e2d3c4b5a";
+
+describe("PageListings", () => {
+  it("keeps a held tab, a page opened from one and every page of an app's workspace to the sites, and no other tab of the person's, until it closes", () => {
+    const context: WindowContext = new WindowContext();
+    const listings: PageListings = new PageListings(context);
+
+    context.emit(BrowserEvents.listedPages, { held: [HELD], opened: [OPENED] });
+
+    expect([HELD, OPENED, OTHER].map(t => [listings.isHeld(t), listings.keepsToList(t, "links"), listings.keepsToList(t, "workspace-1")]))
+      .toEqual([[true, true, true], [false, true, true], [false, false, true]]);
+    listings.close();
+    expect(context.listenersOf(BrowserEvents.listedPages)).toBe(0);
+  });
+
+  it("tells the runtime part that the person goes on in a listed page, logs a failure, and has nothing to wait for in any other", async () => {
+    const context: WindowContext = new WindowContext();
+    const listings: PageListings = new PageListings(context);
+    context.emit(BrowserEvents.listedPages, { held: [HELD], opened: [OPENED] });
+
+    await listings.resume(HELD);
+    context.answerRequest = () => Promise.reject(new TypeError("Disconnected."));
+    await listings.resume(OPENED);
+
+    expect(listings.resume(OTHER)).toBeNull();
+    expect(context.requests.filter(t => t.method === BrowserMethods.resumePage).map(t => t.parameters)).toEqual([{ instance: HELD }, { instance: OPENED }]);
+    expect(context.logs).toEqual(["A tab an agent acted in wasn't opened to any site again, so it keeps to the workspace's sites: TypeError."]);
+    listings.close();
+  });
+
+  it("reads the tabs, keeps a change that came meanwhile, and logs an answer it can't read", async () => {
+    const context: WindowContext = new WindowContext();
+    const listings: PageListings = new PageListings(context);
+    const answers: JsonValue[] = [{ held: [HELD], opened: [] }, { held: [], opened: [] }, null];
+    context.answerRequest = async method => {
+      const answer: JsonValue | undefined = method === BrowserMethods.readListedPages ? answers.shift() : undefined;
+      if (answers.length === 1)
+        context.emit(BrowserEvents.listedPages, { held: [OTHER], opened: [] });
+      return answer ?? null;
+    };
+
+    const first: unknown[] = [await listings.readAsync(), listings.isHeld(HELD)];
+    const second: unknown[] = [await listings.readAsync(), listings.isHeld(HELD), listings.isHeld(OTHER)];
+    const third: unknown[] = [await listings.readAsync(), listings.isHeld(OTHER)];
+
+    expect([first, second, third]).toEqual([[true, true], [true, false, true], [false, true]]);
+    expect(context.logs).toEqual([`The tabs that keep to the workspace's sites weren't read, so a refused page there may give another reason until the next change: ${ListedPagesMalformedException.name}.`]);
+    listings.close();
+  });
+});

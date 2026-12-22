@@ -100,8 +100,9 @@ export class BrowserWindowPart implements IWindowPart {
       return false;
     const isRead: boolean = await pages.readActivitiesAsync();
     const isShareRead: boolean = await pages.readSharesAsync();
+    const isListingRead: boolean = await pages.listings.readAsync();
     const targetsRead = await pages.targets.refreshAsync();
-    return isReported && isRead && isShareRead && targetsRead && this.pages === pages;
+    return isReported && isRead && isShareRead && isListingRead && targetsRead && this.pages === pages;
   }
 
   private static captureStop(pages: Pages, stops: WeakMap<object, () => Promise<void>>, value: JsonValue): boolean {

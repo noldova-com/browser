@@ -18,6 +18,7 @@ import type { JsonObject } from "../../src/types/json-value.ts";
 describe("PageStops", () => {
   let published: JsonObject[];
   let released: string[];
+  let freed: string[];
   let stops: PageStops;
 
   // As the tool kit does as it asks for the view to be marked as controlled.
@@ -40,7 +41,44 @@ describe("PageStops", () => {
   beforeEach(() => {
     published = [];
     released = [];
-    stops = new PageStops(t => published.push(t), t => released.push(t));
+    freed = [];
+    stops = new PageStops(t => published.push(t), t => released.push(t), t => freed.push(t));
+  });
+
+  it("frees a page when told to, not by itself as its control stops, closes or ends, and only once the call that runs there ends", () => {
+    run("page-1", "session-1");
+    run("page-1", "session-2");
+    stops.stop("page-1", true);
+    run("page-2", "session-1");
+    stops.close("page-2");
+    stops.endSession("session-1");
+    const control: PageActivity = begin("page-3", "session-3");
+    stops.free("page-3");
+    stops.free("page-3");
+    const during: unknown[] = [[...freed], stops.isCalled("page-3"), stops.isCalled("page-1")];
+
+    stops.finish(control);
+    const resting: unknown[] = [[...freed], stops.isCalled("page-3")];
+    stops.endSession("session-3");
+    stops.free("page-1");
+
+    expect([during, resting, freed]).toEqual([[[], true, false], [["page-3"], false], ["page-3", "page-1"]]);
+  });
+
+  it("frees a page as the call the person stopped there ends", () => {
+    const control: PageActivity = begin("page-1", "session-1");
+
+    stops.stop("page-1", true);
+    stops.free("page-1");
+    const during: string[] = [...freed];
+    stops.finish(control);
+
+    expect([during, freed]).toEqual([[], ["page-1"]]);
+  });
+
+  it("counts navigating, clicking, typing and pressing a key as moving, and no other action", () => {
+    expect(Object.values(PageAction).filter(t => PageStops.isMoving(t)).sort())
+      .toEqual([PageAction.Clicking, PageAction.Navigating, PageAction.PressingKey, PageAction.Typing].sort());
   });
 
   it("stops the current member's call only when that member is unbound", () => {

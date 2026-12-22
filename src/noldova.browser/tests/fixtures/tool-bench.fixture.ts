@@ -16,6 +16,7 @@ import { ActionProgress } from "../../src/models/action-progress.ts";
 import { SessionStates } from "../../src/models/session-states.ts";
 import { TabShares } from "../../src/models/tab-shares.ts";
 import { ToolKit } from "../../src/models/tool-kit.ts";
+import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { WorkspaceOrigins } from "../../src/services/workspace-origins.ts";
 import type { JsonObject } from "../../src/types/json-value.ts";
@@ -34,7 +35,7 @@ export class ToolBench implements Disposable {
       this.checked === null ? Promise.reject(new Error("No tool runs, so no declaration checks the request.")) : this.checked.requestAsync(request, signal)
   };
   public readonly surface: ScriptedViews = new ScriptedViews([ToolBench.VIEW, "view-2"]);
-  public readonly database: SqliteModuleDatabase = new SqliteModuleDatabase(DatabaseOriginStore.migrations);
+  public readonly database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, DatabaseHoldStore.migration]);
   public readonly sessions: SessionStates = new SessionStates();
   public readonly permissions: PermissionAnswers = new PermissionAnswers();
   public readonly kit: ToolKit;
@@ -52,7 +53,7 @@ export class ToolBench implements Disposable {
     this.surface.instances.set(ToolBench.VIEW, "page-1");
     this.surface.answer("Accessibility.getFullAXTree", { nodes: [{ nodeId: "1", role: { value: "RootWebArea" }, name: { value: "Cart" } }] });
     this.permissions.automaticDecision = PermissionDecision.AllowedOnce;
-    const origins: WorkspaceOrigins = new WorkspaceOrigins(this.surface.webViews, new DatabaseOriginStore(this.database), []);
+    const origins: WorkspaceOrigins = new WorkspaceOrigins(this.surface.webViews, new DatabaseOriginStore(this.database), new DatabaseHoldStore(this.database), []);
     this.kit = new ToolKit(this.surface.webViews, this.sessions, origins, this.shares,
       t => this.activities.push(t),
       t => this.agents.push([t.instance, t.agentName]), this.log);

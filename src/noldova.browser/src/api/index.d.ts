@@ -281,7 +281,8 @@ export declare class BrowserLimits {
  */
 export declare class RuntimePart implements IRuntimePart {
   /**
-   * The migrations of the module's database, in order: the allowed origins of each workspace, the open pages' records, then the agent whose call last acted on each page.
+   * The migrations of the module's database, in order: the allowed origins of each workspace, the open pages' records, the agent whose call last acted on each page,
+   * the pages' icons, and the person's tabs that open only the allowed sites because of an agent.
    * Noldova Desktop runs them before it activates the part.
    *
    * @example

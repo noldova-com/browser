@@ -16,8 +16,10 @@ LICENSE file in the root directory of this source tree.
     <span class="nol-browser-agent-bar-glyph material-symbols-rounded" aria-hidden="true">{{ resources.agentGlyph }}</span>
     <p class="nol-browser-agent-bar-message"><b class="nol-browser-agent-bar-name">{{ name() }}</b> {{ phrase() }}</p>
   }
-  @if (isActing()) {
+  @if (canTakeOver()) {
     <button nol-button type="button" class="nol-browser-agent-bar-action" [variant]="secondary" [size]="compact" (click)="tookOver.emit()">{{ resources.takeOver }}</button>
+  }
+  @if (isActing()) {
     <button nol-button type="button" class="nol-browser-agent-bar-action" [variant]="secondary" [size]="compact" (click)="stopped.emit()">{{ resources.stopAgent }}</button>
   }
   @if (isShared()) {

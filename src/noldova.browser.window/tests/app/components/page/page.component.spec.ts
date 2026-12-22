@@ -636,7 +636,7 @@ describe("PageComponent", () => {
     expect(errors).toEqual([]);
   });
 
-  async function actAsync(state: "Acting" | "Asking" | "Ended", instance: string = openedInstance(), aimed: JsonObject = {}): Promise<void> {
+  async function actAsync(state: "Acting" | "Asking" | "Idle" | "Ended", instance: string = openedInstance(), aimed: JsonObject = {}): Promise<void> {
     context.emit(BrowserEvents.pageActivity, { instance, activity: "call-1", agentName: "Scout", action: "Clicking", state, box: null, point: null, refusal: null, isHandedOver: false, ...aimed });
     await stableAsync();
   }
@@ -682,6 +682,35 @@ describe("PageComponent", () => {
     context.emit(BrowserEvents.pageShares, { shares: [] });
     await stableAsync();
     expect(element.querySelector("nol-browser-agent-bar")).toBeNull();
+  });
+
+  it("says on a refused page of a shared tab that taking over opens any site, with Take over on the bar, once the teammate acted there, also when no call or control is left", async () => {
+    await stateAsync(PaneState.Refused);
+    const instance: string = openedInstance();
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
+    await stableAsync();
+    const detail = (): string | undefined => find(".nol-browser-page-state-detail").textContent?.trim();
+    const takeOvers = (): HTMLButtonElement[] => [...find("nol-browser-agent-bar").querySelectorAll("button")].filter(t => t.textContent?.trim() === "Take over");
+    await actAsync("Idle", instance);
+    const read: (string | undefined)[] = [detail(), ...takeOvers().map(t => t.textContent?.trim())];
+
+    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [] });
+    await actAsync("Ended", instance);
+    const held: string | undefined = detail();
+    takeOvers()[0]?.click();
+    context.emit(BrowserEvents.listedPages, { held: [], opened: [] });
+    await stableAsync();
+
+    const open: (string | number | undefined)[] = [detail(), takeOvers().length];
+    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [] });
+    context.emit(BrowserEvents.pageShares, { shares: [] });
+    await stableAsync();
+
+    expect([...read, held, ...open, detail()]).toEqual(["This address isn't among the sites this workspace allows. Type it in the address field to open it.",
+      "This tab is shared with Scout, so it opens only the sites this workspace allows. Take over to open any site.",
+      "This address isn't among the sites this workspace allows. Type it in the address field to open it.", 0,
+      "This address isn't among the sites this workspace allows. Type it in the address field to open it."]);
+    expect(requestsOf(BrowserMethods.stopPage)).toEqual([{ instance, isTakingOver: true }]);
   });
 
   it("stops the share shown on the bar even when its first snapshot is still pending", async () => {

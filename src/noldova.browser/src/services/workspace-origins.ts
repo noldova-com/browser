@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type TypedAddressAllowed, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, type TypedAddressRefused, type TypedAddressRequest,
+import { ListedPages, type TypedAddressAllowed, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, type TypedAddressRefused, type TypedAddressRequest,
   type TypedRedirectRequest } from "@noldova/browser.protocol";
 import type { WebViewInfo } from "@noldova/desktop.protocol";
 import type { IRuntimeWebViews } from "@noldova/desktop.runtime";
@@ -15,12 +15,14 @@ import { AddressRefusedException } from "../exceptions/address-refused.exception
 import { TypedRedirectAfterAgentException } from "../exceptions/typed-redirect-after-agent.exception.ts";
 import { TypedRedirectPageNotOpenException } from "../exceptions/typed-redirect-page-not-open.exception.ts";
 import { Resources } from "../resources.ts";
+import type { DatabaseHoldStore } from "./database-hold-store.ts";
 import type { DatabaseOriginStore } from "./database-origin-store.ts";
 import { TypedAddressPolicy } from "./typed-address-policy.ts";
 
 export class WorkspaceOrigins {
   private readonly views: IRuntimeWebViews;
   private readonly store: DatabaseOriginStore;
+  private readonly holds: DatabaseHoldStore;
   private settingsOrigins: readonly string[];
   private readonly kept: Map<string, Promise<ReadonlySet<string>>> = new Map<string, Promise<ReadonlySet<string>>>();
   private readonly turns: Map<string, Promise<void>> = new Map<string, Promise<void>>();
@@ -28,11 +30,29 @@ export class WorkspaceOrigins {
   // Each page whose redirects an agent's call stopped, with the number of that stop, counted across the pages.
   private readonly stopped: Map<string, number> = new Map<string, number>();
   private stops: number = 0;
+  // The person's shared tabs an agent acted on, from before its first action until the person has the tab back, which may open only the
+  // workspace's sites. Each tab a restart of the runtime part found marked is one too, also one that had been opened from such a tab.
+  private readonly acting: Set<string>;
+  // Each page opened from such a tab, or from one of its pages, with those of these tabs it came from.
+  private readonly openedFrom: Map<string, Set<string>> = new Map<string, Set<string>>();
 
-  public constructor(views: IRuntimeWebViews, store: DatabaseOriginStore, settingsOrigins: readonly string[]) {
+  private publish: (listed: ListedPages) => void = () => undefined;
+
+  public constructor(views: IRuntimeWebViews, store: DatabaseOriginStore, holds: DatabaseHoldStore, settingsOrigins: readonly string[]) {
     this.views = views;
     this.store = store;
+    this.holds = holds;
+    this.acting = new Set<string>(holds.read());
     this.settingsOrigins = settingsOrigins;
+  }
+
+  // The person's tabs that may open only the workspace's sites because of an agent.
+  public get listed(): ListedPages {
+    return new ListedPages([...this.acting], [...this.openedFrom.keys()]);
+  }
+
+  public onListed(publish: (listed: ListedPages) => void): void {
+    this.publish = publish;
   }
 
   public async allowTypedAsync(request: TypedAddressRequest, isLeft: () => boolean = () => false): Promise<TypedAddressAnswer> {
@@ -77,7 +97,7 @@ export class WorkspaceOrigins {
       throw new TypedRedirectAfterAgentException(request.instance);
     this.passing.set(view.id, new Set([...this.passing.get(view.id) ?? [], answer.origin]));
     return this.inTurnAsync(request.profileKey, async () => {
-      await this.views.setAllowedOriginsAsync(view.id, await this.originsOfViewAsync(view.id, request.profileKey));
+      await this.setAsync(view.id, request.profileKey);
       return answer;
     });
   }
@@ -89,8 +109,75 @@ export class WorkspaceOrigins {
       if (answer.kind === TypedAddressAnswerKind.Refused)
         throw new AddressRefusedException(answer.reason);
       this.passing.set(viewId, new Set([answer.origin]));
-      await this.views.setAllowedOriginsAsync(viewId, await this.originsOfViewAsync(viewId, profileKey));
+      await this.setAsync(viewId, profileKey);
     });
+  }
+
+  // Closes the person's tab to every site outside the list, and settles once Noldova Desktop did, which also stops an open load still going.
+  // A failure there leaves it closed as far as this part knows, so a later change can't open it before its release. The mark that outlives a
+  // restart comes first, so an agent never acts in a tab that a restart would open.
+  public async holdAsync(instance: string, viewId: string, profileKey: string): Promise<void> {
+    if (!this.acting.has(instance)) {
+      this.holds.add(instance);
+      this.acting.add(instance);
+      this.publish(this.listed);
+    }
+    await this.applyAsync(viewId, profileKey);
+  }
+
+  // The person has the tab back, so it and the pages opened from it open any website again, but for a page that also came
+  // from another tab still held.
+  public async releaseAsync(instance: string): Promise<void> {
+    if (!this.acting.delete(instance))
+      return;
+    const freed: Set<string> = new Set<string>([instance]);
+    for (const [page, holders] of this.openedFrom)
+      if (holders.delete(instance)) {
+        freed.add(page);
+        if (holders.size === 0)
+          this.openedFrom.delete(page);
+      }
+    this.publish(this.listed);
+    await this.openAsync([...freed]);
+  }
+
+  // The held tabs that keep a page to the list: itself, or those it came from.
+  public holdersOf(instance: string): readonly string[] {
+    return [...this.acting.has(instance) ? [instance] : [], ...this.openedFrom.get(instance) ?? []];
+  }
+
+  // The person goes on in a page themself, so it opens any website again, whichever tab it came from. The other pages from there stay as they are.
+  public async resumeAsync(instance: string): Promise<void> {
+    const wasOpened: boolean = this.openedFrom.delete(instance);
+    if (this.acting.has(instance))
+      return this.releaseAsync(instance);
+    if (!wasOpened)
+      return;
+    this.publish(this.listed);
+    await this.openAsync([instance]);
+  }
+
+  // The page is gone for good. Those opened from it stay on the list until the person goes on in them.
+  public forgetPage(instance: string): void {
+    const wasActing: boolean = this.acting.delete(instance);
+    if (!this.openedFrom.delete(instance) && !wasActing)
+      return;
+    this.publish(this.listed);
+    this.holds.remove([instance]);
+  }
+
+  // A page that opens from a tab an agent acts on stays on the list as long as that tab does, so no agent's click opens another site there.
+  // Returns whether it does.
+  public noteOpening(instance: string, opener: string): boolean {
+    const holders: Set<string> = new Set<string>(this.openedFrom.get(opener));
+    if (this.acting.has(opener))
+      holders.add(opener);
+    if (holders.size === 0)
+      return false;
+    this.holds.add(instance);
+    this.openedFrom.set(instance, holders);
+    this.publish(this.listed);
+    return true;
   }
 
   public isPassing(viewId: string): boolean {
@@ -142,12 +229,38 @@ export class WorkspaceOrigins {
   }
 
   public applyAsync(viewId: string, profileKey: string): Promise<void> {
-    return this.inTurnAsync(profileKey, async () => this.views.setAllowedOriginsAsync(viewId, await this.originsOfViewAsync(viewId, profileKey)));
+    return this.inTurnAsync(profileKey, () => this.setAsync(viewId, profileKey));
+  }
+
+  // Gives the pages' views their origins again, and drops the marks of those that keep to the list no longer. When a mark can't be dropped, the
+  // page opens all the same, and only a restart brings its list back.
+  private async openAsync(instances: readonly string[]): Promise<void> {
+    const applying: Promise<unknown> = Promise.all(instances.map(t => this.readyAsync(t)));
+    try {
+      this.holds.remove(instances.filter(t => this.holdersOf(t).length === 0));
+    }
+    finally {
+      await applying;
+    }
   }
 
   private async applyToWorkspaceAsync(profileKey: string): Promise<void> {
     const views: readonly WebViewInfo[] = this.views.list().filter(t => t.profileKey === profileKey);
-    await Promise.all(views.map(async t => this.views.setAllowedOriginsAsync(t.id, await this.originsOfViewAsync(t.id, profileKey))));
+    await Promise.all(views.map(t => this.setAsync(t.id, profileKey)));
+  }
+
+  // Runs in the workspace's turn. Whether the view is open to any website is read as the call is sent, so a hold that came meanwhile counts.
+  private async setAsync(viewId: string, profileKey: string): Promise<void> {
+    const origins: readonly string[] = await this.originsOfViewAsync(viewId, profileKey);
+    await this.views.setAllowedOriginsAsync(viewId, origins, this.isOpen(viewId, profileKey));
+  }
+
+  // Only a tab of the person's own workspace opens any website, and only while no agent acts on it or on the tab it came from.
+  private isOpen(viewId: string, profileKey: string): boolean {
+    if (profileKey !== Resources.linkProfile)
+      return false;
+    const instance: string | null = this.views.list().find(t => t.id === viewId)?.pane.instance ?? null;
+    return !Object.isNull(instance) && !this.acting.has(instance) && !this.openedFrom.has(instance);
   }
 
   private async originsOfAsync(profileKey: string): Promise<readonly string[]> {

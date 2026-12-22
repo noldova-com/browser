@@ -15,7 +15,7 @@ LICENSE file in the root directory of this source tree.
 }
 @let shown = share();
 @if (activity() !== null || shown !== null) {
-  <nol-browser-agent-bar [activity]="activity()" [share]="shown" [site]="sharedSite()" (tookOver)="stopAgent(true)" (stopped)="stopAgent(false)"
+  <nol-browser-agent-bar [activity]="activity()" [share]="shown" [isHeld]="isHeld()" [site]="sharedSite()" (tookOver)="stopAgent(true)" (stopped)="stopAgent(false)"
     (sharingStopped)="stopSharingAsync(shown)" />
   @if (shown !== null && failedStop()) {
     <div class="nol-browser-stop-failure" role="alert">
@@ -36,7 +36,7 @@ LICENSE file in the root directory of this source tree.
       <nol-browser-page-state [isForgotten]="true" [appName]="appName()" (closed)="close()" />
     } @else if (tab(); as tab) {
       @if (placedTab() === null) {
-        <nol-browser-page-state [controller]="tab.controller" [refusal]="refusal()" [appName]="appName()" [headingId]="stateHeadingId" (focusLeaving)="focusToolbar()"
+        <nol-browser-page-state [controller]="tab.controller" [refusal]="refusal()" [appName]="appName()" [agentName]="sharedAgent()" [headingId]="stateHeadingId" (focusLeaving)="focusToolbar()"
           (refusalAnswered)="answerRefusal(tab, $event)" />
       }
     }

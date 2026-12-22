@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageRecord, type PageShareRequest, type TypedAddressAnswer,
-  TypedAddressLeft, type TypedAddressRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, type TypedAddressAnswer,
+  TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -21,6 +21,7 @@ import { TabShares } from "./models/tab-shares.ts";
 import { ToolKit } from "./models/tool-kit.ts";
 import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
+import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
 import { FilterDownloads } from "./services/filter-downloads.ts";
@@ -41,12 +42,13 @@ export class RuntimePart implements IRuntimePart {
   private stopEvents: (() => void) | null = null;
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
-    DatabasePageStore.imageMigration];
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration];
 
   public activateAsync(context: IRuntimePartContext): Promise<void> {
     const sessions: SessionStates = new SessionStates();
     const host: ToolHost = new ToolHost(context.tools, sessions, context.settings);
-    const origins: WorkspaceOrigins = new WorkspaceOrigins(context.webViews, new DatabaseOriginStore(context.database), RuntimePart.readLocalSites(context));
+    const origins: WorkspaceOrigins = new WorkspaceOrigins(context.webViews, new DatabaseOriginStore(context.database), new DatabaseHoldStore(context.database),
+      RuntimePart.readLocalSites(context));
     context.settings.onChanged(Resources.localSitesSetting, () => void origins.changeSettingsAsync(RuntimePart.readLocalSites(context))
       .catch((error: unknown) => context.log.write(Resources.formatLocalSitesNotApplied(String(RuntimePart.unapplied(error))))));
     const pages: DatabasePageStore = new DatabasePageStore(context.database);
@@ -57,6 +59,9 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(activities);
       const shared: EventChannel = context.declareEvent(BrowserEvents.pageShares);
       registrations.push(shared);
+      const listed: EventChannel = context.declareEvent(BrowserEvents.listedPages);
+      registrations.push(listed);
+      origins.onListed(t => listed.publish(t.toJson()));
       const cleared: EventChannel = context.declareEvent(BrowserEvents.iconsCleared);
       registrations.push(cleared);
       const changed: EventChannel = context.declareEvent(BrowserEvents.targetSharesChanged);
@@ -93,7 +98,7 @@ export class RuntimePart implements IRuntimePart {
       const shares: TabShares = new TabShares(t => shared.publish(t), () => context.permissions.supportsPersonOnly === true,
         (instance, session) => kit.stops.stopShare(instance, session),
         () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }), id => context.tools.isSessionActive(id));
-      const targets: TargetTabs = new TargetTabs(context.webViews, holders, shares, context.log);
+      const targets: TargetTabs = new TargetTabs(context.webViews, holders, shares, t => kit.stops.free(t), context.log);
       const kit: ToolKit = new ToolKit(context.webViews, sessions, origins, shares, t => activities.publish(t),
         t => RuntimePart.recordAgent(pages, t, context.log), context.log);
       registrations.unshift(shares);
@@ -111,7 +116,11 @@ export class RuntimePart implements IRuntimePart {
           const movesOn = (): number | null => Object.isNull(request.instance) ? null : kit.stops.movesOn(request.instance);
           const moves: number | null = movesOn();
           const answer: TypedAddressAnswer = await origins.allowTypedAsync(request, () => movesOn() !== moves);
-          return (movesOn() === moves ? answer : new TypedAddressLeft()).toJson();
+          if (movesOn() !== moves)
+            return new TypedAddressLeft().toJson();
+          if (answer.kind === TypedAddressAnswerKind.Allowed && !Object.isNull(request.instance))
+            await kit.resumeAsync(request.instance);
+          return answer.toJson();
         }
       });
       context.registerMethod(BrowserMethods.passTypedRedirect, {
@@ -131,6 +140,12 @@ export class RuntimePart implements IRuntimePart {
             context.log.write(Resources.formatNoViewToReady(instance));
           return null;
         }
+      });
+      context.registerMethod(BrowserMethods.openFromPage, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const request: PageOpeningRequest = PageRequests.readOpening(RuntimePart.fromWindow(t).payload);
+          return origins.noteOpening(request.instance, request.opener);
+        })
       });
       context.registerMethod(BrowserMethods.rememberPage, {
         handleAsync: t => RuntimePart.answer(() => {
@@ -154,6 +169,7 @@ export class RuntimePart implements IRuntimePart {
             holders.letGo(instance);
             targets.release(instance);
             kit.stops.close(instance);
+            origins.forgetPage(instance);
           }
           return null;
         })
@@ -200,6 +216,7 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const { instance, isTakingOver } = PageRequests.readStop(RuntimePart.fromWindow(t).payload);
           kit.stops.stop(instance, isTakingOver);
+          kit.stops.free(instance);
           return null;
         })
       });
@@ -216,8 +233,10 @@ export class RuntimePart implements IRuntimePart {
             && u.profileKey === Resources.linkProfile))
             throw new TabNotPersonsException();
           const ended: TabShare | null = shares.share(request.instance, request.session, request.agentName);
-          if (!Object.isNull(ended) && ended.session !== request.session)
+          if (!Object.isNull(ended) && ended.session !== request.session) {
             kit.stops.stop(request.instance, false);
+            kit.stops.free(request.instance);
+          }
           kit.stops.giveBack(request.instance, request.session);
           return null;
         })
@@ -225,8 +244,10 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.stopSharing, {
         handleAsync: t => RuntimePart.answer(() => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
-          if (Object.isNull(shares.find(instance)?.target) && !Object.isNull(shares.end(instance)))
+          if (Object.isNull(shares.find(instance)?.target) && !Object.isNull(shares.end(instance))) {
             kit.stops.stop(instance, false);
+            kit.stops.free(instance);
+          }
           return null;
         })
       });
@@ -235,6 +256,18 @@ export class RuntimePart implements IRuntimePart {
           RuntimePart.fromWindow(t);
           return shares.toPayload();
         })
+      });
+      context.registerMethod(BrowserMethods.readListedPages, {
+        handleAsync: t => RuntimePart.answer(() => {
+          RuntimePart.fromWindow(t);
+          return origins.listed.toJson();
+        })
+      });
+      context.registerMethod(BrowserMethods.resumePage, {
+        handleAsync: async t => {
+          await kit.resumeAsync(PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance);
+          return null;
+        }
       });
       context.registerMethod(BrowserMethods.readTargetShares, {
         handleAsync: t => RuntimePart.answer(() => targets.read(RuntimePart.fromWindow(t)))
@@ -321,6 +354,9 @@ export class RuntimePart implements IRuntimePart {
         origins.forgetView(event.view);
         kit.domains.close(event.view);
         break;
+      case WebViewEventKind.LinkPressed:
+        RuntimePart.allowPressed(event, kit, origins, log);
+        break;
       case WebViewEventKind.Crashed:
         sessions.dropReferences(event.view);
         kit.domains.drop(event.view);
@@ -331,6 +367,16 @@ export class RuntimePart implements IRuntimePart {
       default:
         break;
     }
+  }
+
+  // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, though the tab needs no
+  // leave to go there. Where the link forwards to joins nothing.
+  private static allowPressed(event: WebViewEvent, kit: ToolKit, origins: WorkspaceOrigins, log: IModuleLog): void {
+    const profileKey: string | undefined = kit.webViews.list().find(t => t.id === event.view)?.profileKey;
+    if (Object.isUndefined(profileKey))
+      return;
+    void origins.allowTypedAsync(new TypedAddressRequest(profileKey, String(event.details[Resources.addressField])))
+      .catch((error: unknown) => log.write(Resources.formatPressNotAllowed(event.view, String(RuntimePart.unapplied(error)))));
   }
 
   // A shared tab whose page closed, such as with its window, ends its share.
