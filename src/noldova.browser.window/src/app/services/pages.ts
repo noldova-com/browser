@@ -977,7 +977,9 @@ export class Pages {
       showImage();
       remember();
     });
+    // Another navigation takes the place of a first load that still waits for the view, which would otherwise send the tab back.
     const stopStarts: () => void = NavigationStarts.listen(tab.controller, () => {
+      this.stopFirstLoad(tab);
       if (this.starting !== tab)
         this.leaveEntry(tab);
     });

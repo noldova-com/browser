@@ -135,6 +135,53 @@ describe("PendingNavigations", () => {
     expect([navigations.isPending("view-1"), surface.calls.map(t => [t.method, t.timeoutMilliseconds])]).toEqual([true, [["Page.getFrameTree", 10_000]]]);
   });
 
+  it("is ready for a page once the frame tree of its view is read or refused, and at once for a page with no followed view or a closed one", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const surface: ScriptedViews = new ScriptedViews(["view-1"]);
+    surface.instances.set("view-1", instance);
+    const tree: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    surface.answerWith("Page.getFrameTree", () => tree.promise);
+    const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
+    await navigations.readyAsync(instance);
+    void navigations.followAsync("view-1");
+    await navigations.readyAsync("7c9e6679-7425-40de-944b-e07fc1f90ae7");
+    const answers: boolean[] = [];
+
+    const ready: Promise<void> = navigations.readyAsync(instance).then(() => {
+      start(surface);
+      answers.push(navigations.isPending("view-1"));
+    });
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const before: readonly boolean[] = [...answers];
+    tree.resolve(TREE);
+    await ready;
+
+    expect([before, answers]).toEqual([[], [true]]);
+  });
+
+  it("is ready for a page whose frame tree is refused or malformed too, and follows its view only once a commit names the main frame", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const refused: ScriptedViews = new ScriptedViews(["view-1"]);
+    refused.fail("Page.getFrameTree", new WebViewFailure(WebViewFailureKind.Crashed));
+    const malformed: ScriptedViews = new ScriptedViews(["view-1"]);
+    malformed.answer("Page.getFrameTree", {});
+    const follows: boolean[][] = [];
+
+    for (const surface of [refused, malformed]) {
+      surface.instances.set("view-1", instance);
+      const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
+      void navigations.followAsync("view-1");
+      await navigations.readyAsync(instance);
+      start(surface);
+      const first: boolean = navigations.isPending("view-1");
+      surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://shop.test/" } });
+      start(surface);
+      follows.push([first, navigations.isPending("view-1")]);
+    }
+
+    expect(follows).toEqual([[false, true], [false, true]]);
+  });
+
   it("keeps the main frame a commit named before the frame tree answered, and leaves unnamed a view whose frame tree fails or isn't an object", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const named: ScriptedViews = new ScriptedViews(["view-1"]);

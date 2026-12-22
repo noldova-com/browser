@@ -262,8 +262,9 @@ export declare class BrowserMethods {
   public static readonly endTypedRedirects: string;
 
   /**
-   * The request that gives a page's new view its workspace's origins, as the view's `Opened` event does, and answers once the view has them,
-   * so the window part sends the view to its first address only then: a page another page opened, or one the window restores.
+   * The request that gives a page's new view its workspace's origins, as the view's `Opened` event does, and answers once the view has them
+   * and its frame tree is read or refused, so the window part sends the view to its first address only then: a page another page opened, or
+   * one the window restores. A refused frame tree leaves the view's first load unfollowed until a commit or a read names its main frame.
    * It carries an {@link PageRequest} and is answered with null.
    *
    * @example

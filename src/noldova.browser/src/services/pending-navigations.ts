@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
+import { type WebViewEvent, WebViewEventKind, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type IRuntimeWebViews, ModuleDeactivatedException, WebViewFailureException, type WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
@@ -31,6 +31,7 @@ export class PendingNavigations implements Disposable {
   private readonly webViews: IRuntimeWebViews;
   private readonly views: Map<string, PendingNavigation> = new Map<string, PendingNavigation>();
   private readonly stops: Map<string, () => void> = new Map<string, () => void>();
+  private readonly namings: Map<string, Promise<string | null>> = new Map<string, Promise<string | null>>();
 
   public constructor(webViews: IRuntimeWebViews) {
     this.webViews = webViews;
@@ -48,7 +49,15 @@ export class PendingNavigations implements Disposable {
   public async followAsync(viewId: string): Promise<string | null> {
     if (this.views.has(viewId))
       return null;
-    return this.nameAsync(viewId, this.navigationOf(viewId)).catch((error: unknown) => PendingNavigations.unnamed(error));
+    const naming: Promise<string | null> = this.nameAsync(viewId, this.navigationOf(viewId)).catch((error: unknown) => PendingNavigations.unnamed(error));
+    this.namings.set(viewId, naming);
+    return naming;
+  }
+
+  // Settles once the page's followed views had their frame trees read or refused, so a navigation that starts from then on is followed.
+  public async readyAsync(instance: string): Promise<void> {
+    const views: readonly WebViewInfo[] = this.webViews.list().filter(t => t.pane.name.text === Resources.pageDocument && t.pane.instance === instance);
+    await Promise.all(views.map(t => this.namings.get(t.id)));
   }
 
   // Stops following every view, as the module stops.
@@ -125,6 +134,7 @@ export class PendingNavigations implements Disposable {
       stopView();
       this.views.delete(viewId);
       this.stops.delete(viewId);
+      this.namings.delete(viewId);
     };
     this.stops.set(viewId, stop);
     return navigation;
