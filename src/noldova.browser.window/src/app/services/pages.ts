@@ -8,7 +8,7 @@
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
 import { BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
-  PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
+  PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
@@ -73,6 +73,8 @@ export class Pages {
   private readonly lastOpened: WritableSignal<OpenedPage | null> = signal(null);
   private readonly opening: Map<string, OpeningPage> = new Map<string, OpeningPage>();
   private readonly showing: Set<PageShowing> = new Set<PageShowing>();
+  // The pages opened from a tab an agent acts on, until their first load, which the workspace's sites alone may take.
+  private readonly listed: Set<string> = new Set<string>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
@@ -131,6 +133,7 @@ export class Pages {
         if (showing.instance === t)
           showing.close();
       this.dismissRefusal(t);
+      this.listed.delete(t);
       if (this.current().has(t))
         this.closed.add(t);
       this.agentPages.closeTab(t);
@@ -359,7 +362,7 @@ export class Pages {
   public openPopup(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (!Object.isUndefined(place))
-      this.open(place.profileKey, url, null, tab);
+      this.openWindow(tab, place, url);
     tab.controller.dismissPopup();
   }
 
@@ -818,9 +821,18 @@ export class Pages {
           return undefined;
         cancel();
         this.firstLoads.delete(tab);
-        return tab.controller.navigateAsync(url);
+        return this.loadFirstAsync(tab, url);
       })
       .catch((error: unknown) => this.context.log(Resources.formatNotOpened(error)));
+  }
+
+  // The answer to a refused navigation doesn't say why it was refused, but a page that keeps to the workspace's sites because of the tab it
+  // opened from was most likely refused for them, so its state says what helps.
+  private async loadFirstAsync(tab: PaneTab, url: string): Promise<void> {
+    const isListed: boolean = this.listed.delete(tab.id);
+    const answer: WebViewNavigation = await tab.controller.navigateAsync(url);
+    if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
+      tab.controller.refuseNavigation(answer.origin, url, Resources.mayBeUnlisted(url));
   }
 
   private stopFirstLoad(tab: PaneTab): void {
@@ -931,7 +943,7 @@ export class Pages {
       if (event.isFromLink)
         this.openLinkTab(tab, place, event);
       else if (event.isFromPress || this.popupSites.allows(tab.controller.status.url))
-        this.openWindow(tab, place, event);
+        this.openWindow(tab, place, event.address, event.isBackgroundTab);
       else
         tab.controller.offerPopup(event.address, event.origin);
     });
@@ -961,14 +973,30 @@ export class Pages {
     };
   }
 
-  private openWindow(tab: PaneTab, place: PagePlace, event: ViewNewWindowEvent): void {
+  private openWindow(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean = false): void {
+    const refuse = (error: unknown): void => {
+      this.context.log(Resources.formatNewWindowNotOpened(error));
+      tab.controller.refuseRequest(RefusedRequest.NewWindow, url);
+    };
+    if (place.profileKey === Resources.linkProfile) {
+      this.openFromAsync(tab, place, url, isBehind).catch(refuse);
+      return;
+    }
     try {
-      this.open(place.profileKey, event.address, null, tab, event.isBackgroundTab);
+      this.open(place.profileKey, url, null, tab, isBehind);
     }
     catch (error) {
-      this.context.log(Resources.formatNewWindowNotOpened(error));
-      tab.controller.refuseRequest(RefusedRequest.NewWindow, event.address);
+      refuse(error);
     }
+  }
+
+  // The runtime part hears which of the person's tabs a new one comes from before it opens, since a tab an agent acts on opens only tabs that
+  // keep to the workspace's sites too. When it doesn't take that, nothing opens.
+  private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean): Promise<void> {
+    const instance: string = crypto.randomUUID();
+    if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, tab.id).toJson()) === true)
+      this.listed.add(instance);
+    this.open(place.profileKey, url, instance, tab, isBehind);
   }
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order of the presses.
@@ -976,7 +1004,7 @@ export class Pages {
     this.linkTabs = this.linkTabs
       .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
-      .then(() => this.openWindow(tab, place, event));
+      .then(() => this.openWindow(tab, place, event.address, event.isBackgroundTab));
   }
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.

@@ -1482,6 +1482,54 @@ describe("Pages", () => {
     expect(viewOf(opener).profileKey).toBe("workspace-2");
   });
 
+  it("tells the runtime part which of the person's tabs a new one comes from before it opens, from a press and from the address bar's offer", async () => {
+    const tab = await openAsync("https://docs.example.com/", "links");
+    const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    context.answerRequest = async (method, parameters) => {
+      if (method === BrowserMethods.openFromPage)
+        await held.promise;
+      return declared(method, parameters);
+    };
+
+    viewOf(tab).emit(new ViewNewWindowEvent("https://login.example.com/", true, null, true, true));
+    pages.openPopup(tab, "https://ads.example.com/");
+    const before: number = context.opened.length;
+    held.resolve();
+    await vi.waitFor(() => expect(context.opened).toHaveLength(3));
+
+    expect([before, context.opened.slice(1).map(t => [t.title, t.after, t.activate])])
+      .toEqual([1, [["https://login.example.com/", tab.id, false], ["https://ads.example.com/", context.opened[1]?.instance, undefined]]]);
+    expect(requestsOf(BrowserMethods.openFromPage)).toEqual(context.opened.slice(1).map(t => ({ instance: t.instance, opener: tab.id })));
+  });
+
+  it("says a page opened from a tab a teammate acts in was refused for the workspace's sites, but not one from another tab or whose address the browser never opens", async () => {
+    const tab = await openAsync("https://docs.example.com/", "links");
+    const texts: (string | null)[] = [];
+    for (const [isHeld, url] of [[true, "https://login.example.com/"], [false, "https://login.example.com/"], [true, "https://user@login.example.com/"]] as const) {
+      surface().script(url, { kind: "refuse" });
+      context.answerRequest = (method, parameters) => method === BrowserMethods.openFromPage ? Promise.resolve(isHeld) : declared(method, parameters);
+      const before: number = context.opened.length;
+      viewOf(tab).emit(new ViewNewWindowEvent(url, true, null, false, true));
+      await vi.waitFor(() => expect(context.opened).toHaveLength(before + 1));
+      const opened: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+      place(opened);
+      await vi.waitFor(() => expect(opened.controller.status.state).toBe(PaneState.Refused));
+      texts.push(`${String(opened.controller.status.refusedOrigin)} ${String(opened.controller.status.mayBeUnlisted)}`);
+    }
+
+    expect(texts).toEqual(["https://login.example.com true", "https://login.example.com false", "https://login.example.com false"]);
+  });
+
+  it("opens nothing from one of the person's tabs when the runtime part doesn't take where it comes from, and says so in that tab", async () => {
+    const tab = await openAsync("https://docs.example.com/", "links");
+    context.answerRequest = (method, parameters) => method === BrowserMethods.openFromPage ? Promise.reject(new TypeError("Disconnected.")) : declared(method, parameters);
+
+    viewOf(tab).emit(new ViewNewWindowEvent("https://login.example.com/", true, null, false, true));
+
+    await vi.waitFor(() => expect(tab.controller.status.refusedRequest).toBe(RefusedRequest.NewWindow));
+    expect([context.opened.length, context.logs.length]).toEqual([1, 1]);
+  });
+
   it("opens one page for each press however many windows the page asks for, and blocks the rest, the person's recent input or not, keeping the latest in the address bar", async () => {
     const tab = await openAsync(null, "workspace-2");
     const other = await openAsync(null, "workspace-2");

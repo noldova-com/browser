@@ -22,7 +22,7 @@ import { Resources } from "../../../resources.ts";
   }
 })
 // The teammate's bar over a page: while an agent acts on it, with Take over and Stop teammate, and while the person shares the tab with one,
-// with Stop sharing, also between its calls.
+// with Stop sharing, and Take over once the teammate acted there, also between its calls.
 export class AgentBarComponent {
   private readonly announcer: Announcer = inject(Announcer);
   private readonly message: Signal<string> = computed(() => this.isIdle()
@@ -48,6 +48,8 @@ export class AgentBarComponent {
     const activity: PageActivity | null = this.activity();
     return !this.isIdle() && !Object.isNull(activity) && activity.state !== PageActivityState.Asking;
   });
+  // Between its calls, a shared tab the agent has acted in still keeps to the workspace's sites, so the person can take it over then too.
+  protected readonly canTakeOver: Signal<boolean> = computed(() => this.isActing() || (this.isIdle() && !Object.isNull(this.activity())));
   protected readonly isShared: Signal<boolean> = computed(() => !Object.isNull(this.share()));
   protected readonly phrase: Signal<string> = computed(() => this.isActing() ? Resources.agentActing : Resources.agentAsking);
 

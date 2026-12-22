@@ -29,6 +29,7 @@ describe("PageRequests", () => {
     expect(PageRequests.readRedirect({ instance, profileKey: "workspace-1", url: "https://www.example.com/" }))
       .toEqual({ instance, profileKey: "workspace-1", url: "https://www.example.com/" });
     expect(PageRequests.readPage({ instance })).toEqual({ instance });
+    expect(PageRequests.readOpening({ instance, opener: "7c9e6679-7425-40de-944b-e07fc1f90ae7" })).toEqual({ instance, opener: "7c9e6679-7425-40de-944b-e07fc1f90ae7" });
     expect([PageRequests.readTypedAddress({ profileKey: "workspace-1", url: "https://example.com/", instance }), PageRequests.readTypedAddress({ profileKey: "workspace-1", url: "" })])
       .toEqual([{ profileKey: "workspace-1", url: "https://example.com/", instance }, { profileKey: "workspace-1", url: "", instance: null }]);
     expect([PageRequests.readOpenPages({ instances: [instance] }), PageRequests.readOpenPages({ instances: [] })]).toEqual([{ instances: [instance] }, { instances: [] }]);
@@ -53,6 +54,8 @@ describe("PageRequests", () => {
     }
     for (const params of [null, 1, {}, { instance: 1 }, { instance, extra: true }])
       expect(() => PageRequests.readPage(params), JSON.stringify(params)).toThrow(WindowRequestUnreadException);
+    for (const params of [null, {}, { instance }, { opener: instance }, { instance, opener: 1 }, { instance, opener: instance, extra: true }])
+      expect(() => PageRequests.readOpening(params), JSON.stringify(params)).toThrow(WindowRequestUnreadException);
     for (const params of [null, true, {}, { profileKey: 1 }, { profileKey: "workspace-1", instance }])
       expect(() => PageRequests.readBrowsingData(params), JSON.stringify(params)).toThrow(WindowRequestUnreadException);
     for (const params of [null, { isTakingOver: true }, { instance }, { instance, isTakingOver: "yes" }, { instance, isTakingOver: true, url: "" }])
@@ -75,6 +78,8 @@ describe("PageRequests", () => {
       expect(() => PageRequests.readRedirect(params), JSON.stringify(params)).toThrow(failure);
     }
     expect(() => PageRequests.readPage({ instance: "page" })).toThrow(PageInstanceInvalidException);
+    expect(() => PageRequests.readOpening({ instance: "page", opener: instance })).toThrow(PageInstanceInvalidException);
+    expect(() => PageRequests.readOpening({ instance, opener: "page" })).toThrow(PageInstanceInvalidException);
     expect(() => PageRequests.readTypedAddress({ profileKey: "workspace-1", url: "", instance: "page" })).toThrow(PageInstanceInvalidException);
     expect(() => PageRequests.readTypedAddress({ profileKey: "Workspace", url: "", instance })).toThrow(ProfileKeyInvalidException);
     expect(() => PageRequests.readBrowsingData({ profileKey: "-workspace" })).toThrow(ProfileKeyInvalidException);

@@ -90,9 +90,9 @@ A WebSocket is the exception: `ws:` and `wss:` connect only to allowed origins, 
    A page's own `javascript:` link or location runs as that page's script, as in every browser: it runs in the page's own document and loads nothing, so the page keeps its address and origin.
    A `javascript:` address typed into the pane, or given to the agent's navigate tool, is refused and runs nothing.
    Subframes take these checks too, so a `data:` or `blob:` frame is refused in the preview, even on an allowed page.
-2. **Origin:** the URL's origin must equal an allowed origin.
+2. **Origin:** the URL's origin must equal an allowed origin, except in a [tab of the person's own](#the-persons-own-tabs) that no agent acts in, which opens any public site.
 
-The allowed origins start empty, so nothing loads but `about:blank` until the person allows an origin.
+The allowed origins start empty, so nothing loads in a page of an agent's workspace but `about:blank` until the person allows an origin.
 
 ### Matching
 
@@ -135,12 +135,26 @@ A refused navigation becomes an event to the module, which may ask the person to
 A refused subresource fails in the page, and nobody is asked.
 The allowed origins change only by the person's answer to a request, an address the person types in a page's address field, the person's own click on a link, or the app's settings, never by a tool's arguments, the page's content or the agent's output.
 
+### The person's own tabs
+
+A tab of the person's own browsing, the workspace `links`, opens any public site, as any browser does, whatever starts the navigation: a link, a script, a refresh, a redirect, a form, Back, a restored tab or a new window.
+The allowed origins protect the person from an agent, not from their own browsing, so they apply where an agent acts:
+
+- Only a view whose profile key is `links`, and whose page no agent acts on, is open. The runtime part passes Noldova Desktop's `allowPublicNavigation` for that view alone; every page of an app's workspace always keeps to the list, also while the person clicks in it.
+- Sharing a tab, and an agent's call that only reads it, change nothing.
+- Before an agent's first navigation, click, typing or key in a shared tab does any of its work, the runtime part gives the tab its workspace's list alone, and waits until Noldova Desktop confirms it. Noldova Desktop stops a public load that still runs then; the page already shown stays, and its next navigation is checked. When that fails, the call fails and nothing of it reaches the page.
+- The tab keeps to the list between the agent's calls too, since a click or a key may set off a navigation after its call ended. It opens again only when the agent's control ends: with Take over, Stop teammate, Stop sharing, a share with another recipient, or the session's end. A navigation that began under the list stays under it to its end.
+- A page opened from such a tab, or from one of its pages, keeps to the list as long as that tab does. The window part names both pages in `browser.openFromPage` and waits for the answer before it opens one, and opens nothing when the runtime part doesn't take it, so no agent's click reaches an unlisted site through a new window.
+- Every tab starts on its list, and returns to it when the runtime disconnects, until the runtime part opens it again.
+- Opening a site allows it nowhere: an origin joins `links` only by an address the person types or a link they press, as Noldova Desktop reports with `LinkPressed`, never by where a page forwards to. So an agent the person shares the tab with later still can't go back to a site the tab only visited.
+- Every other check applies to these tabs as to any page: the [address checks](#address-checks) with their never-allowed, loopback and private addresses, and the scheme, user name, password and length rules. An unlisted name must resolve, and only to public addresses, also after a redirect and in a new window.
+
 ### Typed addresses
 
 An address the person types in a page's address field and enters is the person's own action: it raises no permission request, and its origin joins the workspace's allowed origins before the page goes there, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
 
 - The field is in the window's own page, which the page in the view can't reach, and an agent's input goes to the view, never to the field; so only the person's keys enter an address there.
-- The runtime part takes the requests `browser.allowTypedAddress`, `browser.passTypedRedirect`, `browser.endTypedRedirects` and `browser.readyPage` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, such as the command line or a module's own entry, or without a window, which Noldova Desktop also routes methods from.
+- The runtime part takes the requests `browser.allowTypedAddress`, `browser.passTypedRedirect`, `browser.endTypedRedirects`, `browser.readyPage` and `browser.openFromPage` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, such as the command line or a module's own entry, or without a window, which Noldova Desktop also routes methods from.
 - The runtime part judges the address itself before it adds anything, whatever the window part read: it refuses an address that isn't `http:` or `https:`, one with a user name or a password, one over the length limit, a host that holds `*`, written, full-width or percent-encoded, which would be kept as a wildcard entry, and a link-local or unspecified host; an origin with `*` or `%` that an earlier version kept is dropped by a migration when the module updates.
 - A loopback or private origin is never added by typing: it loads only when the app's settings, Sites on this computer or network (`browser.localSites`), already name it exactly when the address takes its workspace's turn to be kept, and otherwise the tab's notice names that setting; so typing never gives an entry the local mark, even when Settings drops the origin while the address waits.
 - An origin is allowed only once the module's database has kept it: until its write succeeds, no view gets it and it stays new to the workspace, and a failed write allows nothing, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
@@ -148,6 +162,7 @@ An address the person types in a page's address field and enters is the person's
   While the typed address loads, the window part takes such a redirect as the person's own, as any browser follows it: it sends the redirect's address to `browser.passTypedRedirect`, which judges it by every check of this list, and the tab goes there, or shows the not-allowed page naming the origin the runtime part refuses.
   The runtime part allows a redirect's origin for that page's view only and keeps none: once the load ends, only the page it landed on joins the workspace, through `browser.allowTypedAddress`, and `browser.endTypedRedirects` gives the view back its workspace's origins alone, so an open redirect on the way widens nothing an agent may open.
   It follows ten such redirects at most, none after the load ends, and none once a teammate's call starts on the page during the load, even after that call ended; the page it lands on then joins nothing.
+  In a tab of the person's own that no agent acts in, the base refuses no such redirect, so none is asked for, and the site the address forwards to doesn't join: the window part can't tell such a redirect from a script's navigation, and refusing an agent that site later is the safe side.
   An agent's call on the page first takes the view's redirect origins away, and the runtime part refuses that view's later redirects, whether or not one passed before the call, until the window ends the load or an address the person types in that page again is kept, so a redirect a click sets off never joins, and an agent's navigation and its redirects stay refused outside the allowed origins.
 - The never-allowed endpoints of [Address checks](#address-checks), such as the app's tool server, are loopback addresses, so a typed address never adds them, and the base refuses them even when the settings name their host.
 - The person's own click on a link in the page chose its address as typing does, so the window part takes it as a typed address: when the view's origin check refuses the link's navigation and Noldova Desktop marks the refusal `fromPress`, the window part sends the link's address to `browser.allowTypedAddress` and goes there through every check of this list.
@@ -161,7 +176,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - `openAsync` sends the address to the runtime part's `browser.allowTypedAddress`, so every check of [Typed addresses](#typed-addresses) applies: the runtime part refuses an address with a user name or a password, one over the length limit, a host that holds `*`, a link-local or unspecified host, and a loopback or private one the app's settings don't name exactly.
   A refused address loads nothing in the module, and Noldova Desktop opens it in the system's browser instead, logging only the error's name.
 - A link's page opens on the module's own workspace, `links`: its cookies, storage and sign-ins are apart from every workspace the app opens pages on for its teammates, and an origin a link allowed there is allowed in no other workspace.
-- An app's `browser.openPage` with no workspace opens its page on `links` too, for a command the person runs for themselves; its address isn't allowed first, as a link's is, but goes through the origin check of `links`, so a site the person hasn't allowed there is refused, and the command refuses an `instance` with no workspace.
+- An app's `browser.openPage` with no workspace opens its page on `links` too, for a command the person runs for themselves; its address doesn't join the list, as a link's does, and opens as any address in [the person's own tabs](#the-persons-own-tabs), and the command refuses an `instance` with no workspace.
 - No teammate acts on a page on `links` unless the person shares its tab, as [Shared tabs](#shared-tabs) says: `browser.openPage` refuses the key by name, and a tool call whose session the app bound to it fails as `browser.unbound`, even on a link's page open there.
 - The site list only sends links to the system's browser, never into the module, so a mistaken entry can't load a page the module would otherwise refuse; it matches a host and its subdomains by the URL parser's canonical host, so a lookalike such as `evilgithub.com` never matches `github.com`, and it reads an entry that holds a host, such as an address, as that host, so no entry matches every link.
 - The log names an ignored site entry only by its place in the list, never its text, which may hold an address's path.
@@ -186,7 +201,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   A second request from the same press, such as a page's handler calling `window.open` twice, and input an agent relayed, which never gives `fromPress`, are blocked so.
 - A middle or Ctrl click on a link, or Cmd click on macOS, opens its page each time: Noldova Desktop gives such a request the disposition `background-tab`, and `fromPress` as any press's.
 - Such a tab's site joins the allowed origins, as a typed address's does, only when Noldova Desktop also marks the request `fromLink`, the link's own activation by the person's press: the window part sends its address to `browser.allowTypedAddress` before it opens the page.
-  The engine gives a page's own `window.open`, run in the handler of the person's middle or Ctrl click, the same disposition and `fromPress` but never `fromLink`, so such a window opens its tab and joins nothing, and its tab shows the refusal as it loads for a site outside the allowed origins; the page never chooses a site that joins.
+  The engine gives a page's own `window.open`, run in the handler of the person's middle or Ctrl click, the same disposition and `fromPress` but never `fromLink`, so such a window opens its tab and joins nothing, and in a tab that keeps to the list it shows the refusal as it loads for a site outside the allowed origins; the page never chooses a site that joins.
 - Only the person changes `browser.popupSites`, in Settings or with Always allow, the person's own click in the toolbar; no tool, page or agent output writes it, and it keys on the asking page's own host, never the referrer's origin, which a page can leave out.
 - The new page's view is the module's own, with the page's isolation and defaults; the opener keeps no reference to it, so neither page can script the other.
 

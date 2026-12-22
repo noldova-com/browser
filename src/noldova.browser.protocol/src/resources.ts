@@ -58,6 +58,7 @@ export class Resources {
   public static readonly isTakingOverField: string = "isTakingOver";
   public static readonly isUpdatingField: string = "isUpdating";
   public static readonly kindField: string = "kind";
+  public static readonly openerField: string = "opener";
   public static readonly originField: string = "origin";
   public static readonly pointField: string = "point";
   public static readonly profileKeyField: string = "profileKey";

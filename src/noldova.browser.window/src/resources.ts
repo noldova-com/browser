@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { AddressKind, AddressKinds, type BlockedHost, BlockingState, PageAction, type PageActivity, PageActivityState, type PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
+import { AddressKind, AddressKinds, AddressLimits, type BlockedHost, BlockingState, PageAction, type PageActivity, PageActivityState, type PageBlocking,
+  TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
 
 import { AddressRefusal } from "./app/enums/address-refusal.ts";
@@ -319,7 +320,14 @@ export class Resources {
     return Resources.refusedAddresses[refusal](Resources.formatBrowserStart(appName));
   }
 
-  public static formatPageStateText(status: PaneStatus, appName: string | null): PageStateText {
+  // Noldova Desktop also refuses a page's address with a username or password, or past the address limit, whatever the site list says.
+  public static mayBeUnlisted(address: string): boolean {
+    const parsed: URL | null = URL.parse(address);
+    return address.length <= AddressLimits.maximumUrlLength && parsed !== null && parsed.username === "" && parsed.password === "";
+  }
+
+  // The agent is the one whose control of a tab the person shared keeps it to the workspace's sites, or null.
+  public static formatPageStateText(status: PaneStatus, appName: string | null, agentName: string | null = null): PageStateText {
     const browser: string = Resources.formatBrowserStart(appName);
     switch (status.state) {
       case PaneState.Empty:
@@ -334,7 +342,8 @@ export class Resources {
           ? new PageStateText("block", `${browser} doesn't open this address`, "Edit the address in the field to open its site.")
           : status.mayBeUnlisted && Object.isNull(status.refusedAddress) && !Object.isNull(status.refusedOrigin) && Resources.isPublicWebOrigin(status.refusedOrigin)
             ? new PageStateText("block", `This workspace doesn't allow ${status.refusedOrigin}`,
-              "This address isn't among the sites this workspace allows. Type it in the address field to open it.")
+              Object.isNull(agentName) ? "This address isn't among the sites this workspace allows. Type it in the address field to open it."
+                : `This tab is shared with ${Resources.formatSharedName(agentName)}, so it opens only the sites this workspace allows. Take over to open any site.`)
             : new PageStateText("block", status.refusedOrigin === Resources.opaqueOrigin ? `${browser} doesn't open this page` : `${browser} doesn't open ${status.refusedOrigin}`,
               `Its address isn't one ${Resources.formatBrowser(appName)} opens.`);
       case PaneState.Crashed:

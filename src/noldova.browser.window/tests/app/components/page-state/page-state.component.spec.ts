@@ -29,7 +29,7 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 @Component({
   imports: [PageStateComponent],
   template: `<div class="frame" style="width: 640px; height: 400px"><nol-browser-page-state [controller]="controller()" [isForgotten]="isForgotten()"
-    [isElsewhere]="isElsewhere()" [refusal]="refusal()" [appName]="appName()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
+    [isElsewhere]="isElsewhere()" [refusal]="refusal()" [appName]="appName()" [agentName]="agentName()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController | null> = signal(new PaneController(null));
@@ -37,6 +37,7 @@ class HostComponent {
   public readonly isElsewhere: WritableSignal<boolean> = signal(false);
   public readonly refusal: WritableSignal<RefusedPage | null> = signal(null);
   public readonly appName: WritableSignal<string | null> = signal(null);
+  public readonly agentName: WritableSignal<string | null> = signal(null);
   public readonly answers: (string | null)[] = [];
   public leaves: number = 0;
   public closes: number = 0;
@@ -191,6 +192,17 @@ describe("PageStateComponent", () => {
 
     await vi.waitFor(() => expect(said.at(-1)).toEqual(["The address wasn't copied.", AnnouncementPoliteness.Polite]));
     expect([clipboard.texts, fixture.componentInstance.leaves]).toEqual([["https://docs.example.com/pricing"], 0]);
+  });
+
+  it("says that the tab is shared with a teammate and that taking over opens any site, naming one the app gave no name as a teammate", async () => {
+    fixture.componentInstance.agentName.set("Scout");
+    await showAsync(state(false), new ViewRefusalEvent("https://blocked.example/page", "https://blocked.example", false));
+    const named: (string | undefined)[] = shown()[2];
+    fixture.componentInstance.agentName.set(" ");
+    await fixture.whenStable();
+
+    expect([...named, ...shown()[2]]).toEqual(["Scout", "a teammate"].map(t => `This tab is shared with ${t}, so it opens only the sites this workspace allows. Take over to open any site.`));
+    expect(shown()[1]).toBe("This workspace doesn't allow https://blocked.example");
   });
 
   it("names the origin the browser refused, and goes back only while the tab has history", async () => {

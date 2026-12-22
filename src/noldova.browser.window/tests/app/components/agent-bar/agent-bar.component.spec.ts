@@ -114,16 +114,17 @@ describe("AgentBarComponent", () => {
     expect(find(".nol-browser-agent-bar-message").textContent?.trim()).toBe("A teammate is using this page");
   });
 
-  it("shows a tab the person shares with a teammate, between its calls, with the site it may use and Stop sharing", async () => {
+  it("shows a tab the person shares with a teammate, between its calls, with the site it may use and Stop sharing, and with Take over once the teammate acted there", async () => {
     fixture.componentInstance.activity.set(null);
     fixture.componentInstance.share.set(SHARE);
     await fixture.whenStable();
-    const bare: (string | undefined)[] = [find(".nol-browser-agent-bar-glyph").textContent?.trim(), find(".nol-browser-agent-bar-message").textContent?.trim()];
+    const bare: (string | undefined)[] = [find(".nol-browser-agent-bar-glyph").textContent?.trim(), find(".nol-browser-agent-bar-message").textContent?.trim(),
+      ...buttons().map(t => t.textContent?.trim())];
     fixture.componentInstance.site.set("mail.test");
     await showAsync({ state: PageActivityState.Idle });
 
     expect([...bare, find(".nol-browser-agent-bar-message").textContent?.trim(), buttons().map(t => t.textContent?.trim())])
-      .toEqual(["group", "Shared with Scout", "Shared with Scout · mail.test", ["Stop sharing"]]);
+      .toEqual(["group", "Shared with Scout", "Stop sharing", "Shared with Scout · mail.test", ["Take over", "Stop sharing"]]);
     expect(said.map(t => t[0])).toEqual(["Scout is using this page", "Shared with Scout", "Shared with Scout · mail.test"]);
     expect(element.querySelector(".nol-browser-agent-bar-shared")).not.toBeNull();
   });
@@ -148,6 +149,15 @@ describe("AgentBarComponent", () => {
     buttons()[0]?.click();
 
     expect(fixture.componentInstance.answers).toEqual(["stop sharing"]);
+  });
+
+  it("tells the page when the person takes a shared tab over between the teammate's calls", async () => {
+    fixture.componentInstance.share.set(SHARE);
+    await showAsync({ state: PageActivityState.Idle });
+
+    buttons()[0]?.click();
+
+    expect(fixture.componentInstance.answers).toEqual(["take over"]);
   });
 
   it("names no one when it shows neither an activity nor a share", async () => {

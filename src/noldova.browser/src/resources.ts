@@ -765,6 +765,14 @@ export class Resources {
     return `The agent of a page wasn't recorded, so a window may not count it after a restart: ${error}`;
   }
 
+  public static formatPageNotOpened(instance: string, error: string): string {
+    return `Page ${instance} still opens only the allowed sites after the agent's control ended: ${error}`;
+  }
+
+  public static formatPressNotAllowed(viewId: string, error: string): string {
+    return `The site of a link the person pressed in view ${viewId} wasn't allowed: ${error}`;
+  }
+
   public static formatNoViewToReady(instance: string): string {
     return `The window asked for the origins of page ${instance}, which has no open view, so its first address may be refused.`;
   }

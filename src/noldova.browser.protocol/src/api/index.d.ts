@@ -218,6 +218,21 @@ export declare class BrowserMethods {
   public static readonly passTypedRedirect: string;
 
   /**
+   * The request that names the page a new page opens from, before the new page opens.
+   * While an agent acts on a tab of the person's, or on one it opened from, the new page may open only the workspace's allowed sites too.
+   * It carries a {@link PageOpeningRequest} and is answered with a boolean, whether the new page may open only those sites.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods, PageOpeningRequest } from "@noldova/browser.protocol";
+   *
+   * const request: PageOpeningRequest = new PageOpeningRequest("7c9e6679-7425-40de-944b-e07fc1f90ae7", "0f8fad5b-d9cb-469f-a165-70867728950e");
+   * const method: string = BrowserMethods.openFromPage;
+   * ```
+   */
+  public static readonly openFromPage: string;
+
+  /**
    * The request that ends the redirects a page's view follows, once the typed load ends: the view has only its workspace's origins again,
    * and the next typed load's redirects may pass.
    * It carries an {@link PageRequest} and is answered with null.
@@ -635,6 +650,69 @@ export declare class PageRecord {
    * import { PageRecord } from "@noldova/browser.protocol";
    *
    * const json: JsonObject = new PageRecord("0f8fad5b-d9cb-469f-a165-70867728950e", "folder-1", "").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names a page document that is about to open, and the one it opens from.
+ */
+export declare class PageOpeningRequest {
+  /**
+   * The new page document's instance, a UUID in lowercase.
+   */
+  public readonly instance: string;
+
+  /**
+   * The instance of the page document it opens from, a UUID in lowercase.
+   */
+  public readonly opener: string;
+
+  /**
+   * Creates the request.
+   *
+   * @param instance The new page document's instance.
+   * @param opener The instance of the page document it opens from.
+   *
+   * @example
+   * ```ts
+   * import { PageOpeningRequest } from "@noldova/browser.protocol";
+   *
+   * const request: PageOpeningRequest = new PageOpeningRequest("7c9e6679-7425-40de-944b-e07fc1f90ae7", "0f8fad5b-d9cb-469f-a165-70867728950e");
+   * ```
+   */
+  public constructor(instance: string, opener: string);
+
+  /**
+   * Reads the request from its wire form, `{ instance, opener }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The request.
+   * @throws JsonException synchronously when the value isn't an object, a field is missing, of the wrong type or not one of these two,
+   * with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { PageOpeningRequest } from "@noldova/browser.protocol";
+   *
+   * const request: PageOpeningRequest = PageOpeningRequest.fromJson({ instance: "7c9e6679-7425-40de-944b-e07fc1f90ae7", opener: "0f8fad5b-d9cb-469f-a165-70867728950e" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PageOpeningRequest;
+
+  /**
+   * Writes the request in its wire form.
+   *
+   * @returns A new JSON object with `instance` and `opener`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { PageOpeningRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new PageOpeningRequest("7c9e6679-7425-40de-944b-e07fc1f90ae7", "0f8fad5b-d9cb-469f-a165-70867728950e").toJson();
    * ```
    */
   public toJson(): JsonObject;

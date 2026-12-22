@@ -33,7 +33,7 @@ describe("module.json", () => {
 
   it("declares the methods the runtime part registers, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { methods: ["browser.allowTypedAddress", "browser.passTypedRedirect",
-      "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName",
+      "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName",
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists"] } });

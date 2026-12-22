@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageRecord, type PageShareRequest, type TypedAddressAnswer,
-  TypedAddressLeft, type TypedAddressRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, type TypedAddressAnswer,
+  TypedAddressLeft, TypedAddressRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -122,6 +122,12 @@ export class RuntimePart implements IRuntimePart {
             context.log.write(Resources.formatNoViewToReady(instance));
           return null;
         }
+      });
+      context.registerMethod(BrowserMethods.openFromPage, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const request: PageOpeningRequest = PageRequests.readOpening(RuntimePart.fromWindow(t).payload);
+          return origins.noteOpening(request.instance, request.opener);
+        })
       });
       context.registerMethod(BrowserMethods.rememberPage, {
         handleAsync: t => RuntimePart.answer(() => {
@@ -302,6 +308,9 @@ export class RuntimePart implements IRuntimePart {
         origins.forgetView(event.view);
         kit.domains.close(event.view);
         break;
+      case WebViewEventKind.LinkPressed:
+        RuntimePart.allowPressed(event, kit, origins, log);
+        break;
       case WebViewEventKind.Crashed:
         sessions.dropReferences(event.view);
         kit.domains.drop(event.view);
@@ -312,6 +321,16 @@ export class RuntimePart implements IRuntimePart {
       default:
         break;
     }
+  }
+
+  // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, though the tab needs no
+  // leave to go there. Where the link forwards to joins nothing.
+  private static allowPressed(event: WebViewEvent, kit: ToolKit, origins: WorkspaceOrigins, log: IModuleLog): void {
+    const profileKey: string | undefined = kit.webViews.list().find(t => t.id === event.view)?.profileKey;
+    if (Object.isUndefined(profileKey))
+      return;
+    void origins.allowTypedAsync(new TypedAddressRequest(profileKey, String(event.details[Resources.addressField])))
+      .catch((error: unknown) => log.write(Resources.formatPressNotAllowed(event.view, String(RuntimePart.unapplied(error)))));
   }
 
   // A shared tab whose page closed, such as with its window, ends its share.

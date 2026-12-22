@@ -72,6 +72,8 @@ export class ScriptedViews {
   public readonly navigations: INavigationCall[] = [];
   public readonly clearedProfiles: string[] = [];
   public readonly allowedOrigins: Map<string, readonly string[]> = new Map();
+  // The views whose last origins came with leave to open any website.
+  public readonly publicViews: Set<string> = new Set();
   public readonly profileKeys: Map<string, string> = new Map();
   public readonly instances: Map<string, string> = new Map();
   public afterNavigation: (viewId: string) => void = () => undefined;
@@ -93,7 +95,7 @@ export class ScriptedViews {
     this.webViews.answer("list", () => this.list());
     this.webViews.answer("navigateAsync", (viewId, url) => this.navigateAsync(viewId, url));
     this.webViews.answer("actAsync", (viewId, action) => this.actAsync(viewId, action));
-    this.webViews.answer("setAllowedOriginsAsync", (viewId, origins) => this.setAllowedOriginsAsync(viewId, origins));
+    this.webViews.answer("setAllowedOriginsAsync", (viewId, origins, allowPublicNavigation) => this.setAllowedOriginsAsync(viewId, origins, allowPublicNavigation === true));
     this.webViews.answer("clearProfileAsync", profileKey => this.clearProfileAsync(profileKey));
     this.webViews.answer("setControlledAsync", () => Promise.resolve());
     this.webViews.relay.answer("sendAsync", (viewId, method, params, timeoutMilliseconds) => {
@@ -290,10 +292,14 @@ export class ScriptedViews {
     return this.navigationOutcome;
   }
 
-  private async setAllowedOriginsAsync(viewId: string, origins: readonly string[]): Promise<void> {
+  private async setAllowedOriginsAsync(viewId: string, origins: readonly string[], isPublic: boolean): Promise<void> {
     this.refuseUnowned(viewId);
     await this.allowing();
     this.allowedOrigins.set(viewId, [...origins]);
+    if (isPublic)
+      this.publicViews.add(viewId);
+    else
+      this.publicViews.delete(viewId);
     const waits: readonly ((origins: readonly string[]) => void)[] = this.allowWaits.get(viewId) ?? [];
     this.allowWaits.delete(viewId);
     waits.forEach(t => t([...origins]));

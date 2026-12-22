@@ -36,7 +36,7 @@ LICENSE file in the root directory of this source tree.
       <nol-browser-page-state [isForgotten]="true" [appName]="appName()" (closed)="close()" />
     } @else if (tab(); as tab) {
       @if (placedTab() === null) {
-        <nol-browser-page-state [controller]="tab.controller" [refusal]="refusal()" [appName]="appName()" [headingId]="stateHeadingId" (focusLeaving)="focusToolbar()"
+        <nol-browser-page-state [controller]="tab.controller" [refusal]="refusal()" [appName]="appName()" [agentName]="sharedAgent()" [headingId]="stateHeadingId" (focusLeaving)="focusToolbar()"
           (refusalAnswered)="answerRefusal(tab, $event)" />
       }
     }

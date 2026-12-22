@@ -100,6 +100,7 @@ export class PageComponent {
     const share = this.pages.targets.tabs().get(this.instance())?.recipient ?? this.pages.shares().get(this.instance());
     return Object.isNull(tab) || Object.isUndefined(share) ? null : share;
   });
+  protected readonly sharedAgent: Signal<string | null> = computed(() => Object.isNull(this.share()) ? null : this.activity()?.agentName ?? null);
   private readonly stopSubject = computed(() => PageComponent.subjectOf(this.share()));
   protected readonly failedStop = linkedSignal({ source: this.stopSubject, computation: (): boolean => false });
   // The host the shared tab shows, while the person lets the agent use that site.

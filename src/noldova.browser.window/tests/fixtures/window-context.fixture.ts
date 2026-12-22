@@ -64,7 +64,7 @@ export class WindowContext extends FakeWindowPartContext {
 
   public static readonly appName: string = "Fixture App";
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
-    "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.rememberPage",
+    "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage",
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
     "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
@@ -84,6 +84,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.readPage", null],
     ["browser.endTypedRedirects", null],
     ["browser.readyPage", null],
+    ["browser.openFromPage", false],
     ["browser.rememberPage", null],
     ["browser.forgetPage", null],
     ["browser.clearBrowsingData", null],

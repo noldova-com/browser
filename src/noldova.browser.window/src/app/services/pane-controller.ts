@@ -83,9 +83,9 @@ export class PaneController {
       this.update(this.current.navigate());
   }
 
-  public refuseNavigation(origin: string, address: string | null = null): void {
+  public refuseNavigation(origin: string, address: string | null = null, mayBeUnlisted: boolean = false): void {
     if (!this.isClosed && this.current !== PaneStatus.unavailable)
-      this.update(this.current.refuse(origin, false, address));
+      this.update(this.current.refuse(origin, false, address, mayBeUnlisted));
   }
 
   public async navigateAsync(url: string): Promise<WebViewNavigation> {

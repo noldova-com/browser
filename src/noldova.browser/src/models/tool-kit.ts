@@ -108,7 +108,7 @@ export class ToolKit {
     this.sessions = sessions;
     this.origins = origins;
     this.shares = shares;
-    this.stops = new PageStops(publish, t => this.letGo(t));
+    this.stops = new PageStops(publish, t => this.letGo(t), t => this.open(t));
     this.recordAgent = recordAgent;
     this.log = log;
     this.pages = new SessionPages(webViews, shares);
@@ -196,6 +196,8 @@ export class ToolKit {
         await this.controlAsync(activity, page.viewId);
         if (!page.isShared)
           return await work(activity);
+        if (PageStops.isMoving(action))
+          await this.origins.holdAsync(page.instance, page.viewId, page.profileKey);
         this.ensureAccess(call, share, access);
         // A navigation asks for the site it goes to rather than the one it leaves.
         const options: CallOptions = ToolKit.optionsFor(activity, call, new ActionProgress(ToolKit.sendNothing), false);
@@ -608,6 +610,14 @@ export class ToolKit {
     this.webViews.setControlledAsync(viewId, false).catch((error: unknown) => {
       if (!(error instanceof WebViewFailureException && error.failure.kind === WebViewFailureKind.ViewClosed))
         this.log.write(Resources.formatControlNotCleared(viewId, String(error)));
+    });
+  }
+
+  // The agent's control of a page ended. A page that can't be opened to any website again keeps to the list, so its failure is only logged.
+  private open(instance: string): void {
+    this.origins.releaseAsync(instance).catch((error: unknown) => {
+      if (!ToolFailures.isViewClosed(error))
+        this.log.write(Resources.formatPageNotOpened(instance, String(error)));
     });
   }
 

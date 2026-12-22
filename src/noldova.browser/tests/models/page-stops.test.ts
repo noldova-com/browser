@@ -18,6 +18,7 @@ import type { JsonObject } from "../../src/types/json-value.ts";
 describe("PageStops", () => {
   let published: JsonObject[];
   let released: string[];
+  let ended: string[];
   let stops: PageStops;
 
   // As the tool kit does as it asks for the view to be marked as controlled.
@@ -40,7 +41,27 @@ describe("PageStops", () => {
   beforeEach(() => {
     published = [];
     released = [];
-    stops = new PageStops(t => published.push(t), t => released.push(t));
+    ended = [];
+    stops = new PageStops(t => published.push(t), t => released.push(t), t => ended.push(t));
+  });
+
+  it("tells the page each time its control ends, once, also when the control marked no view, and not between the control's calls", () => {
+    run("page-1", "session-1");
+    run("page-1", "session-1");
+    const between: string[] = [...ended];
+    run("page-1", "session-2");
+    stops.stop("page-1", true);
+    stops.stop("page-1", true);
+    const unmarked: PageActivity = stops.begin(new SessionPage("view-2", "page-2", "links", "Scout", true), "session-1", PageAction.Clicking, new AbortController().signal);
+    stops.finish(unmarked);
+    stops.endSession("session-1");
+
+    expect([between, ended]).toEqual([[], ["page-1", "page-1", "page-2"]]);
+  });
+
+  it("counts navigating, clicking, typing and pressing a key as moving, and no other action", () => {
+    expect(Object.values(PageAction).filter(t => PageStops.isMoving(t)).sort())
+      .toEqual([PageAction.Clicking, PageAction.Navigating, PageAction.PressingKey, PageAction.Typing].sort());
   });
 
   it("stops the current member's call only when that member is unbound", () => {

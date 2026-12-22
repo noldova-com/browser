@@ -29,6 +29,7 @@ import { PageBox } from "../../src/models/page-box.ts";
 import { ElementFactsScript } from "../../src/models/element-facts-script.ts";
 import { PageChangeScript } from "../../src/models/page-change-script.ts";
 import { PageClaim } from "../../src/models/page-claim.ts";
+import { PageOpeningRequest } from "../../src/models/page-opening-request.ts";
 import { PagePoint } from "../../src/models/page-point.ts";
 import { PageRecord } from "../../src/models/page-record.ts";
 import { PageRefusal } from "../../src/models/page-refusal.ts";
@@ -48,7 +49,7 @@ describe("@noldova/browser.protocol", () => {
   it("exports exactly its public values", () => {
     expect(Object.keys(api).sort()).toEqual([
       "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataRequest", "ElementFactsScript", "FilterLists", "HeldPages", "LocalSites", "OpenPagesRequest",
-      "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PagePoint", "PageRecord", "PageRefusal", "PageRequest",
+      "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRequest",
       "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "SiteList", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
       "TypedAddressLeft", "TypedAddressRefusal", "TypedAddressRefused",
       "TypedAddressRequest", "TypedRedirectRequest"
@@ -59,12 +60,12 @@ describe("@noldova/browser.protocol", () => {
       api.AddressKinds, api.AddressLimits, api.BrowserEvents, api.BrowserMethods, api.BrowserToolNames, api.BrowsingDataRequest, api.ElementFactsScript, api.HeldPages, api.LocalSites, api.OpenPagesRequest,
       api.PageActivity, api.PageAgent, api.PageBox, api.PageChangeScript, api.PageClaim, api.PagePoint, api.PageRecord, api.PageRefusal, api.PageRequest, api.PageStopRequest,
       api.PageShare, api.PageShareRequest, api.PageShares, api.TypedAddressAllowed, api.TypedAddressRefused, api.TypedAddressRequest, api.TypedRedirectRequest,
-      api.TypedAddressAnswerReader, api.TypedAddressLeft
+      api.TypedAddressAnswerReader, api.TypedAddressLeft, api.PageOpeningRequest
     ].map((t, index) => t === [
       AddressKinds, AddressLimits, BrowserEvents, BrowserMethods, BrowserToolNames, BrowsingDataRequest, ElementFactsScript, HeldPages, LocalSites, OpenPagesRequest, PageActivity, PageAgent, PageBox,
       PageChangeScript, PageClaim, PagePoint, PageRecord, PageRefusal, PageRequest, PageStopRequest, PageShare, PageShareRequest, PageShares,
-      TypedAddressAllowed, TypedAddressRefused, TypedAddressRequest, TypedRedirectRequest, TypedAddressAnswerReader, TypedAddressLeft
-    ][index])).toEqual(Array.from({ length: 29 }, () => true));
+      TypedAddressAllowed, TypedAddressRefused, TypedAddressRequest, TypedRedirectRequest, TypedAddressAnswerReader, TypedAddressLeft, PageOpeningRequest
+    ][index])).toEqual(Array.from({ length: 30 }, () => true));
   });
 
   it("spells each enum's wire values as its members' names", () => {

@@ -23,11 +23,18 @@ export class PageStops {
   private readonly begun: Map<string, number> = new Map<string, number>();
   private readonly publish: (payload: JsonObject) => void;
   private readonly release: (viewId: string) => void;
+  private readonly ended: (instance: string) => void;
 
-  // Release hears each control's end with the view it marked, as the view stops being controlled.
-  public constructor(publish: (payload: JsonObject) => void, release: (viewId: string) => void) {
+  // Release hears each control's end with the view it marked, as the view stops being controlled, and ended hears it with the page.
+  public constructor(publish: (payload: JsonObject) => void, release: (viewId: string) => void, ended: (instance: string) => void) {
     this.publish = publish;
     this.release = release;
+    this.ended = ended;
+  }
+
+  // Whether the action can move a page or act in it, rather than only read it.
+  public static isMoving(action: PageAction): boolean {
+    return PageStops.MOVING.has(action);
   }
 
   public generationOf(instance: string): number {
@@ -53,7 +60,7 @@ export class PageStops {
   // Starts a call on the page: the session's control goes on, and another session's control of the page ends.
   public begin(page: SessionPage, session: string, action: PageAction, callSignal: AbortSignal): PageActivity {
     this.last.set(page.instance, session);
-    if (PageStops.MOVING.has(action))
+    if (PageStops.isMoving(action))
       this.begun.set(page.instance, this.movesOn(page.instance) + 1);
     const control: PageActivity | undefined = this.controls.get(page.instance);
     if (control?.session === session) {
@@ -154,5 +161,6 @@ export class PageStops {
     const marked: string | null = control.markedViewId;
     if (marked !== null)
       this.release(marked);
+    this.ended(control.instance);
   }
 }

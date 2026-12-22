@@ -7,8 +7,9 @@
  */
 
 import { PageAction } from "@noldova/browser.protocol";
+import { WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
 import { type IPermissionRequest, PermissionDecision, PermissionDetailKind, PermissionOption, ToolFailureCode, type ToolResult,
-  ToolRisk } from "@noldova/desktop.runtime";
+  ToolRisk, WebViewFailureException } from "@noldova/desktop.runtime";
 import { describe, expect, it } from "vitest";
 
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
@@ -298,5 +299,73 @@ describe("ToolKit.inSharedTab", () => {
     expect(ToolKit.inSharedTab(high))
       .toMatchObject({ action: "browser.typeSecretInSharedTab", labels: { [PermissionOption.TakeOver]: "I'll type it myself" } });
     expect(ToolKit.inSharedTab(bare)).toMatchObject({ labels: {}, isAsking: true });
+  });
+
+  describe("on the workspace's list", () => {
+    const MOVING: readonly PageAction[] = [PageAction.Navigating, PageAction.Clicking, PageAction.Typing, PageAction.PressingKey];
+
+    async function openedAsync(): Promise<ToolBench> {
+      const bench: ToolBench = shared();
+      bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+      await bench.kit.origins.readyAsync("page-1");
+      return bench;
+    }
+
+    it("closes the tab to other sites before each kind of action that can move it does its work, and leaves it so between the calls", async () => {
+      for (const action of MOVING) {
+        using bench: ToolBench = await openedAsync();
+        const before: boolean = bench.surface.publicViews.has(ToolBench.VIEW);
+
+        const during: boolean = await bench.kit.actAsync(bench.call({}), SHARED, action, async () => bench.surface.publicViews.has(ToolBench.VIEW));
+
+        expect([action, before, during, bench.surface.publicViews.has(ToolBench.VIEW)]).toEqual([action, true, false, false]);
+      }
+    });
+
+    it("leaves the tab open while the agent only reads it", async () => {
+      using bench: ToolBench = await openedAsync();
+
+      expect(await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Reading, async () => bench.surface.publicViews.has(ToolBench.VIEW))).toBe(true);
+    });
+
+    it("fails the call and does none of its work when the tab can't be closed to other sites", async () => {
+      using bench: ToolBench = await openedAsync();
+      bench.surface.allowing = () => Promise.reject(new Error("The window is gone."));
+      let isRun: boolean = false;
+
+      await expect(bench.kit.actAsync(bench.call({}), SHARED, PageAction.Clicking, async () => { isRun = true; })).rejects.toThrow();
+
+      expect([isRun, bench.permissions.requests]).toEqual([false, []]);
+    });
+
+    it("opens the tab again as the person takes it over or stops the agent, and as the session ends", async () => {
+      const ends: readonly ((bench: ToolBench) => void)[] = [t => t.kit.stops.stop("page-1", true), t => t.kit.stops.stop("page-1", false),
+        t => t.kit.stops.stopShare("page-1", ToolBench.SESSION), t => t.kit.stops.endSession(ToolBench.SESSION)];
+      for (const end of ends) {
+        using bench: ToolBench = await openedAsync();
+        await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Clicking, async () => null);
+        const given: Promise<readonly string[]> = bench.surface.allowedAsync(ToolBench.VIEW);
+
+        end(bench);
+        await given;
+
+        expect(bench.surface.publicViews.has(ToolBench.VIEW)).toBe(true);
+      }
+    });
+
+    it("logs a tab it couldn't open again, and nothing when its view closed", async () => {
+      const failures: readonly Error[] = [new Error("The window is gone."), new WebViewFailureException(new WebViewFailure(WebViewFailureKind.ViewClosed))];
+      const logged: unknown[] = [];
+      for (const failure of failures) {
+        using bench: ToolBench = await openedAsync();
+        await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Clicking, async () => null);
+        bench.surface.allowing = () => Promise.reject(failure);
+        bench.kit.stops.stop("page-1", false);
+        await ToolBench.settleAsync();
+        logged.push(bench.log.callsOf("write").map(([message]) => message));
+      }
+
+      expect(logged).toEqual([["Page page-1 still opens only the allowed sites after the agent's control ended: Error: The window is gone."], []]);
+    });
   });
 });

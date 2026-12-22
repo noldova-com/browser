@@ -591,7 +591,7 @@ describe("PageComponent", () => {
     expect(errors).toEqual([]);
   });
 
-  async function actAsync(state: "Acting" | "Asking" | "Ended", instance: string = openedInstance(), aimed: JsonObject = {}): Promise<void> {
+  async function actAsync(state: "Acting" | "Asking" | "Idle" | "Ended", instance: string = openedInstance(), aimed: JsonObject = {}): Promise<void> {
     context.emit(BrowserEvents.pageActivity, { instance, activity: "call-1", agentName: "Scout", action: "Clicking", state, box: null, point: null, refusal: null, isHandedOver: false, ...aimed });
     await stableAsync();
   }
@@ -637,6 +637,25 @@ describe("PageComponent", () => {
     context.emit(BrowserEvents.pageShares, { shares: [] });
     await stableAsync();
     expect(element.querySelector("nol-browser-agent-bar")).toBeNull();
+  });
+
+  it("says on a refused page of a shared tab that the teammate acts there, also between its calls, until the person takes the tab over from the bar", async () => {
+    await stateAsync(PaneState.Refused);
+    const instance: string = openedInstance();
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
+    await stableAsync();
+    const detail = (): string | undefined => find(".nol-browser-page-state-detail").textContent?.trim();
+    const unused: string | undefined = detail();
+
+    await actAsync("Idle", instance);
+    const idle: string | undefined = detail();
+    [...find("nol-browser-agent-bar").querySelectorAll("button")].find(t => t.textContent?.trim() === "Take over")?.click();
+    await actAsync("Ended", instance);
+
+    expect([unused, idle, detail()]).toEqual(["This address isn't among the sites this workspace allows. Type it in the address field to open it.",
+      "This tab is shared with Scout, so it opens only the sites this workspace allows. Take over to open any site.",
+      "This address isn't among the sites this workspace allows. Type it in the address field to open it."]);
+    expect(requestsOf(BrowserMethods.stopPage)).toEqual([{ instance, isTakingOver: true }]);
   });
 
   it("stops the share shown on the bar even when its first snapshot is still pending", async () => {

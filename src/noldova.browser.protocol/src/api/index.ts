@@ -30,6 +30,7 @@ export { PageBox } from "../models/page-box.ts";
 export { ElementFactsScript } from "../models/element-facts-script.ts";
 export { PageChangeScript } from "../models/page-change-script.ts";
 export { PageClaim } from "../models/page-claim.ts";
+export { PageOpeningRequest } from "../models/page-opening-request.ts";
 export { PagePoint } from "../models/page-point.ts";
 export { PageRecord } from "../models/page-record.ts";
 export { PageRefusal } from "../models/page-refusal.ts";

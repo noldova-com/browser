@@ -1163,7 +1163,8 @@ export declare class PaneStatus {
    * Whether the workspace's site list may be why the address was refused, while the state is `Refused`: the page's own navigation, such as
    * a link the person clicked, which Noldova Desktop reports as an event, to an address with no username or password and at most
    * `AddressLimits.maximumUrlLength` characters long. `false` for a refusal in the answer to a call, such as navigate, back, forward or
-   * reload, which Desktop also refuses for a host that doesn't resolve or resolves to a local address, and otherwise.
+   * reload, which Desktop also refuses for a host that doesn't resolve or resolves to a local address, and otherwise;
+   * but `true` for the refused first load of a page opened from a tab a teammate acts in, which keeps to the workspace's sites as that tab does.
    */
   public readonly mayBeUnlisted: boolean;
 
@@ -1584,6 +1585,8 @@ export declare class PaneController {
    * @param origin The refused origin, as the URL standard writes it.
    * @param address The refused address, which the page names in place of an opaque origin, `"null"`; `null`, the default, names the origin, and an
    * opaque one as "this page".
+   * @param mayBeUnlisted Whether the site list may be why the address was refused, as {@link PaneStatus.mayBeUnlisted} says; `false`, the
+   * default, otherwise.
    * @example
    * ```ts
    * import type { PaneController } from "@noldova/browser.window";
@@ -1593,7 +1596,7 @@ export declare class PaneController {
    * }
    * ```
    */
-  public refuseNavigation(origin: string, address?: string | null): void;
+  public refuseNavigation(origin: string, address?: string | null, mayBeUnlisted?: boolean): void;
 
   /**
    * Offers a new window the page asked for, which didn't open, in the address bar's Pop-up blocked; listeners hear of the change.

@@ -7,6 +7,16 @@ The module is product-neutral: an app configures it through its published API, a
 
 Each action an agent takes on a page is judged by its risk, and one above low raises a permission request, which the app's policy decides whether to ask the person; [documents/SECURITY-MODEL.md](documents/SECURITY-MODEL.md) says what a page's text can't make an agent do.
 
+Each workspace keeps a list of the sites the person allows, which decides where an agent can go:
+
+| Tab | What it opens |
+|---|---|
+| A page an app opens on a workspace of its own, for its agents | Only the listed sites, whoever clicks. |
+| A tab of the person's own browsing | Any public site. |
+| A tab of the person's own that they share with an agent | Any public site until the agent first navigates, clicks, types or presses a key there; from then on only the listed sites, also between its calls, until the person takes the tab over, stops the agent or stops sharing. |
+
+An address on the person's computer or network opens in none of them unless the app's settings name it.
+
 It targets Windows, macOS and Linux on x64 and ARM64.
 Every package is below 1.0 for now, and its API may change from one version to the next.
 To report a bug or ask for a change, open an issue in this repository, as the organization's [contributing guide](https://github.com/noldova-com/.github/blob/main/CONTRIBUTING.md) says.

@@ -11,6 +11,7 @@ export class BrowserMethods {
   public static readonly passTypedRedirect: string = "browser.passTypedRedirect";
   public static readonly endTypedRedirects: string = "browser.endTypedRedirects";
   public static readonly readyPage: string = "browser.readyPage";
+  public static readonly openFromPage: string = "browser.openFromPage";
   public static readonly rememberPage: string = "browser.rememberPage";
   public static readonly readPage: string = "browser.readPage";
   public static readonly forgetPage: string = "browser.forgetPage";

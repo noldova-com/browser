@@ -374,4 +374,117 @@ describe("WorkspaceOrigins", () => {
     await origins.applyAsync("view-9", "links");
     expect(surface.allowedOrigins.get("view-9")).toEqual(["https://docs.example", "http://localhost:3000", "https://example.com"]);
   });
+
+  describe("in the person's own tabs", () => {
+    function openTab(viewId: string, instance: string): void {
+      surface.instances.set(viewId, instance);
+      surface.open(viewId, "links");
+    }
+
+    beforeEach(() => {
+      openTab("tab-1", "page-1");
+      openTab("tab-2", "page-2");
+    });
+
+    it("opens them to any website, and no agent's view, nor a view of theirs without a page or that isn't open", async () => {
+      surface.instances.set("view-1", "page-9");
+      surface.open("bare", "links");
+
+      await Promise.all([origins.applyAsync("tab-1", "links"), origins.applyAsync("view-1", "workspace-1"), origins.applyAsync("bare", "links")]);
+      const opened: string[] = [...surface.publicViews];
+      surface.close("tab-2");
+
+      await expect(origins.applyAsync("tab-2", "links")).rejects.toThrow();
+      expect([opened, [...surface.publicViews]]).toEqual([["tab-1"], ["tab-1"]]);
+    });
+
+    it("keeps a tab to the list from an agent's first action until its control ends, whatever changes the list meanwhile, and leaves the others open", async () => {
+      await origins.readyAsync("page-1");
+      await origins.readyAsync("page-2");
+
+      await origins.holdAsync("page-1", "tab-1", "links");
+      const held: string[] = [...surface.publicViews];
+      await origins.allowTypedAsync(new TypedAddressRequest("links", "https://example.com/", "page-1"));
+      await origins.changeSettingsAsync([]);
+      const changed: string[] = [...surface.publicViews];
+      await origins.releaseAsync("page-1");
+
+      expect([held, changed, [...surface.publicViews].sort()]).toEqual([["tab-2"], ["tab-2"], ["tab-1", "tab-2"]]);
+      expect(surface.allowedOrigins.get("tab-1")).toEqual(["https://example.com"]);
+    });
+
+    it("closes a tab whose opening still waits for its turn when the agent's action comes", async () => {
+      const held: HeldApplies = new HeldApplies(surface);
+      const first: Promise<unknown> = origins.readyAsync("page-2");
+      const opening: Promise<unknown> = origins.readyAsync("page-1");
+      await held.reached;
+
+      const holding: Promise<void> = origins.holdAsync("page-1", "tab-1", "links");
+      held.release();
+      await Promise.all([first, opening, holding]);
+
+      expect([...surface.publicViews]).toEqual(["tab-2"]);
+    });
+
+    it("keeps a tab on the list when another agent acts there before the release of the one before it", async () => {
+      await origins.holdAsync("page-1", "tab-1", "links");
+
+      const releasing: Promise<void> = origins.releaseAsync("page-1");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      await releasing;
+
+      expect([...surface.publicViews]).toEqual([]);
+    });
+
+    it("doesn't open a tab again after a hold that failed until the agent's control ends", async () => {
+      await origins.readyAsync("page-1");
+      surface.allowing = () => Promise.reject(new Error("The window is gone."));
+      await expect(origins.holdAsync("page-1", "tab-1", "links")).rejects.toThrow("The window is gone.");
+      surface.allowing = async () => undefined;
+
+      await origins.readyAsync("page-1");
+      const after: string[] = [...surface.publicViews];
+      await origins.releaseAsync("page-1");
+
+      expect([after, [...surface.publicViews]]).toEqual([[], ["tab-1"]]);
+    });
+
+    it("gives nothing as the control of a page that was never held ends", async () => {
+      await origins.releaseAsync("page-1");
+
+      expect(surface.allowedOrigins.size).toBe(0);
+    });
+
+    it("keeps the pages opened from a held tab, and from those, on the list until that tab is released, and opens one from any other tab at once", async () => {
+      openTab("tab-3", "page-3");
+      openTab("tab-4", "page-4");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      const noted: boolean[] = [origins.noteOpening("page-2", "page-1"), origins.noteOpening("page-3", "page-2"), origins.noteOpening("page-4", "page-9")];
+      await Promise.all(["page-2", "page-3", "page-4"].map(t => origins.readyAsync(t)));
+      const held: string[] = [...surface.publicViews];
+
+      await origins.releaseAsync("page-1");
+
+      expect([noted, held, [...surface.publicViews].sort()]).toEqual([[true, true, false], ["tab-4"], ["tab-1", "tab-2", "tab-3", "tab-4"]]);
+    });
+
+    it("keeps a page opened from a held tab on the list while an agent acts on it too, until both are released", async () => {
+      openTab("tab-3", "page-3");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-2", "page-1");
+      await origins.holdAsync("page-2", "tab-2", "links");
+      origins.noteOpening("page-3", "page-2");
+
+      await origins.releaseAsync("page-1");
+      const first: string[] = [...surface.publicViews];
+      await origins.releaseAsync("page-2");
+
+      expect([first, [...surface.publicViews].sort()]).toEqual([["tab-1"], ["tab-1", "tab-2", "tab-3"]]);
+    });
+
+    it("still refuses to keep a local address the person typed or pressed there", async () => {
+      expect(await origins.allowTypedAsync(new TypedAddressRequest("links", "http://192.168.1.2/", "page-1"))).toEqual({ kind: "Refused", reason: "Local" });
+      expect(keptOrigins("links")).toEqual([]);
+    });
+  });
 });

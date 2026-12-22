@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, PageAction } from "@noldova/browser.protocol";
 import { FailureCode, ShellClients, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
 import { ClientClosure, type IMethodHandler, MethodFailureException, MethodRegisteredException, ModuleDeactivatedException, ProductFileException, ProductInfo,
   RequestContext, ToolRegisteredException, type ToolSession, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -16,6 +16,7 @@ import { PageInstanceInvalidException } from "../src/exceptions/page-instance-in
 import { StaleReferenceException } from "../src/exceptions/stale-reference.exception.ts";
 import type { WindowRequestMalformedException } from "../src/exceptions/window-request-malformed.exception.ts";
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
+import { SessionPage } from "../src/models/session-page.ts";
 import type { SessionStates } from "../src/models/session-states.ts";
 import { ShownPage } from "../src/models/shown-page.ts";
 import { SnapshotReference } from "../src/models/snapshot-reference.ts";
@@ -438,6 +439,7 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.passTypedRedirect, { instance, profileKey: "workspace-1", url: "https://example.com/" }),
       new MethodRequest(BrowserMethods.endTypedRedirects, { instance }),
       new MethodRequest(BrowserMethods.readyPage, { instance }),
+      new MethodRequest(BrowserMethods.openFromPage, { instance, opener: instance }),
       new MethodRequest(BrowserMethods.sharePage, { instance, session: "session-1", agentName: "Scout" }),
       new MethodRequest(BrowserMethods.stopSharing, { instance }),
       new MethodRequest(BrowserMethods.readShares, null),
@@ -463,7 +465,7 @@ describe("RuntimePart", () => {
     const failures: readonly MalformedRequestCase[] = [
       ...[BrowserMethods.readPage, BrowserMethods.forgetPage, BrowserMethods.claimPage, BrowserMethods.letGoPage, BrowserMethods.endTypedRedirects, BrowserMethods.readyPage]
         .map(t => new MalformedRequestCase(t, PageInstanceInvalidException)),
-      ...[BrowserMethods.rememberPage, BrowserMethods.stopPage, BrowserMethods.passTypedRedirect, BrowserMethods.clearBrowsingData, BrowserMethods.holdPages]
+      ...[BrowserMethods.rememberPage, BrowserMethods.stopPage, BrowserMethods.passTypedRedirect, BrowserMethods.clearBrowsingData, BrowserMethods.holdPages, BrowserMethods.openFromPage]
         .map(t => new MalformedRequestCase(t, WindowRequestUnreadException))
     ];
     for (const { method, failure } of failures)
@@ -567,6 +569,74 @@ describe("RuntimePart", () => {
     expect([Object.fromEntries(surface.allowedOrigins), writtenTo(context.log)]).toEqual([{}, [
       "The window asked for the origins of page 7c9e6679-7425-40de-944b-e07fc1f90ae7, which has no open view, so its first address may be refused."
     ]]);
+  });
+
+  it("opens the person's tabs to any website as it activates and as one opens, and no agent's page", async () => {
+    const surface: ScriptedViews = pageViews("0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40de-944b-e07fc1f90ae7");
+    surface.profileKeys.set("view-1", "links");
+    surface.instances.set("view-3", "4a1c7e2b-9d3f-4e8a-b6c5-0f1e2d3c4b5a");
+    const given: Promise<unknown> = Promise.all(["view-1", "view-2", "view-3"].map(t => surface.allowedAsync(t)));
+    await new RuntimePart().activateAsync(new BrowserContext(surface));
+
+    surface.open("view-3", "links");
+    await given;
+
+    expect([...surface.publicViews].sort()).toEqual(["view-1", "view-3"]);
+  });
+
+  it("keeps a page the window opens from a tab an agent acts on to the allowed sites, and opens it to any once the person takes that tab over", async () => {
+    const opener: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const instance: string = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+    const surface: ScriptedViews = pageViews(opener, instance);
+    surface.profileKeys.set("view-1", "links").set("view-2", "links");
+    const context: BrowserContext = new BrowserContext(surface);
+    const create: MockInstance<typeof BrowserTools.create> = vi.spyOn(BrowserTools, "create");
+    const given: Promise<unknown> = Promise.all(["view-1", "view-2"].map(t => surface.allowedAsync(t)));
+    await new RuntimePart().activateAsync(context);
+    await given;
+    const { origins, stops }: ToolKit = kitOf(create);
+    const control = stops.begin(new SessionPage("view-1", opener, "links", "Scout", true), "session-1", PageAction.Clicking, new AbortController().signal);
+    await origins.holdAsync(opener, "view-1", "links");
+    stops.finish(control);
+
+    const answer: JsonValue = await requestAsync(context, BrowserMethods.openFromPage, { instance, opener });
+    await requestAsync(context, BrowserMethods.readyPage, { instance });
+    const held: string[] = [...surface.publicViews];
+    const opened: Promise<unknown> = Promise.all(["view-1", "view-2"].map(t => surface.allowedAsync(t)));
+    await requestAsync(context, BrowserMethods.stopPage, { instance: opener, isTakingOver: true });
+    await opened;
+
+    expect([answer, held, [...surface.publicViews].sort()]).toEqual([true, [], ["view-1", "view-2"]]);
+  });
+
+  it("lets the site of a link the person pressed join its page's workspace, and nothing of a local link or of a view that isn't open", async () => {
+    const surface: ScriptedViews = pageViews("0f8fad5b-d9cb-469f-a165-70867728950e");
+    surface.profileKeys.set("view-1", "links");
+    const context: BrowserContext = new BrowserContext(surface);
+    const given: Promise<readonly string[]> = surface.allowedAsync("view-1");
+    await new RuntimePart().activateAsync(context);
+    await given;
+    const joined: Promise<readonly string[]> = surface.allowedAsync("view-1");
+
+    surface.emitViewEvent("view-9", WebViewEventKind.LinkPressed, { address: "https://closed.example/" });
+    surface.emitViewEvent("view-1", WebViewEventKind.LinkPressed, { address: "http://192.168.1.2/" });
+    surface.emitViewEvent("view-1", WebViewEventKind.LinkPressed, { address: "https://shop.example/cart" });
+
+    expect([await joined, writtenTo(context.log)]).toEqual([["https://shop.example"], []]);
+  });
+
+  it("logs the site of a pressed link that can't join", async () => {
+    const surface: ScriptedViews = pageViews("0f8fad5b-d9cb-469f-a165-70867728950e");
+    const context: BrowserContext = new BrowserContext(surface);
+    const given: Promise<readonly string[]> = surface.allowedAsync("view-1");
+    await new RuntimePart().activateAsync(context);
+    await given;
+    context.database.run("DROP TABLE allowed_origins");
+    const written: Promise<readonly string[]> = linesAsync(context.log, 1);
+
+    surface.emitViewEvent("view-1", WebViewEventKind.LinkPressed, { address: "https://shop.example/" });
+
+    expect(await written).toEqual([expect.stringMatching(/^The site of a link the person pressed in view view-1 wasn't allowed: Error: no such table: allowed_origins/u)]);
   });
 
   it("answers Left to a typed address whose pane's page an agent's call that can move it started on after its origin was kept", async () => {
