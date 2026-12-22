@@ -12,6 +12,8 @@ import { DocumentContribution, type IWindowPart, type IWindowPartContext } from 
 export class AgentDoubleWindowPart implements IWindowPart {
   private static readonly PAGE_OPENING_EVENT: string = "agent-double.pageOpening";
   private static readonly OPEN_PAGE_COMMAND: string = "browser.openPage";
+  private static readonly PAGE_CLOSING_EVENT: string = "agent-double.pageClosing";
+  private static readonly CLOSE_PAGE_COMMAND: string = "browser.closePage";
   private static readonly LISTEN_METHOD: string = "agent-double.listen";
   private static readonly TAB_SHARING_EVENT: string = "agent-double.tabSharing";
   private static readonly SHARE_TAB_COMMAND: string = "browser.shareTab";
@@ -28,6 +30,7 @@ export class AgentDoubleWindowPart implements IWindowPart {
       () => import("./agent-double-card.component").then(t => t.AgentDoubleCardComponent)));
     this.stopListening = [
       context.onEvent(AgentDoubleWindowPart.PAGE_OPENING_EVENT, t => void AgentDoubleWindowPart.openAsync(context, t)),
+      context.onEvent(AgentDoubleWindowPart.PAGE_CLOSING_EVENT, t => void AgentDoubleWindowPart.closeAsync(context, t)),
       context.onEvent(AgentDoubleWindowPart.TAB_SHARING_EVENT, t => void AgentDoubleWindowPart.shareAsync(context, t)),
       context.onEvent(AgentDoubleWindowPart.CARD_SHOWING_EVENT, t => void AgentDoubleWindowPart.showCardAsync(context, t))
     ];
@@ -87,6 +90,15 @@ export class AgentDoubleWindowPart implements IWindowPart {
     }
     catch (error: unknown) {
       console.error(`The agent double couldn't open the page ${JSON.stringify(opening)}: ${String(error)}`);
+    }
+  }
+
+  private static async closeAsync(context: IWindowPartContext, closing: JsonValue): Promise<void> {
+    try {
+      await context.runCommandAsync(AgentDoubleWindowPart.CLOSE_PAGE_COMMAND, closing);
+    }
+    catch (error: unknown) {
+      console.error(`The agent double couldn't close the page ${JSON.stringify(closing)}: ${String(error)}`);
     }
   }
 }
