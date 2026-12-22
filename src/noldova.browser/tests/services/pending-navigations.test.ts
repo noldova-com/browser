@@ -77,6 +77,14 @@ describe("PendingNavigations", () => {
     expect(navigations.isPending("view-1")).toBe(false);
   });
 
+  it("names the main frame of a view it follows, and none for any other", () => {
+    const surface: ScriptedViews = new ScriptedViews(["view-1"]);
+    const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
+    navigations.watch("view-1", "main");
+
+    expect([navigations.frameOf("view-1"), navigations.frameOf("view-2")]).toEqual(["main", ""]);
+  });
+
   it("follows the main frame a later read names, and listens once per view", () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);

@@ -410,9 +410,14 @@ export class ToolKit {
     return left;
   }
 
-  // Fails unless the view still shows the page a navigate leaves and, when the navigate takes a load's place, still waits for its document.
+  // Whether the view still shows the page a navigate leaves and, when the navigate takes a load's place, still waits for its document.
+  public async isLeavingAsync(viewId: string, left: LeftPage, options: CallOptions): Promise<boolean> {
+    return Object.isNull(left.load) ? left.frame.matchesDocument(await this.readFrameAsync(viewId, options)) : this.navigations.pendingOf(viewId) === left.load;
+  }
+
+  // Fails unless the view still shows the page a navigate leaves, as `isLeavingAsync` says.
   public async confirmLeftAsync(viewId: string, left: LeftPage, options: CallOptions): Promise<void> {
-    if (Object.isNull(left.load) ? !left.frame.matchesDocument(await this.readFrameAsync(viewId, options)) : this.navigations.pendingOf(viewId) !== left.load)
+    if (!await this.isLeavingAsync(viewId, left, options))
       throw new PageChangedAfterGrantException();
   }
 

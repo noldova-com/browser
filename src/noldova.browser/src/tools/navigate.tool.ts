@@ -80,11 +80,8 @@ export class NavigateTool implements IBrowserTool {
           throw new PageChangedAfterGrantException();
       }
 
-      if (page.isShared) {
-        await this.kit.confirmLeftAsync(page.viewId, left, options);
-        if (activity.signal.aborted)
-          throw new PageChangedAfterGrantException();
-      }
+      if (page.isShared && (!await this.kit.isLeavingAsync(page.viewId, left, options) || activity.signal.aborted))
+        throw new PageChangedAfterGrantException();
       const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, move.readWithinDocument(frame, target), frame.frameId, true);
       const refusals: NavigationRefusedException[] = [];
       // Each main-frame load that failed during the call, by its address, the latest for each.
