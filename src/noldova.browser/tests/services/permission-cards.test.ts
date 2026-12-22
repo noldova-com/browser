@@ -114,6 +114,13 @@ describe("PermissionCards", () => {
     ]);
   });
 
+  it("names the page still shown and the address of the load a navigation takes the place of", () => {
+    expect(PermissionCards.replaced("https://docs.example.com/", "https://slow.example.net/")).toEqual([
+      { label: "From", kind: PermissionDetailKind.Text, value: "https://docs.example.com/" },
+      { label: "Still loading", kind: PermissionDetailKind.Text, value: "https://slow.example.net/" }
+    ]);
+  });
+
   it("cuts a long element name at 80 characters, so the title still names the host, and a long form name the same way", () => {
     const name: string = "Pay ".repeat(60);
     const submit: NodeFacts = ElementFactsFixture.node("BUTTON", { type: "submit" });

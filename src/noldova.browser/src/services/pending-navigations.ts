@@ -10,7 +10,9 @@ import { type WebViewEvent, WebViewEventKind, type WebViewInfo } from "@noldova/
 import { type IRuntimeWebViews, ModuleDeactivatedException, WebViewFailureException, type WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
+import type { ExpectedLoad } from "../models/expected-load.ts";
 import type { FrameFacts } from "../models/frame-facts.ts";
+import type { PendingLoad } from "../models/pending-load.ts";
 import { PendingNavigation } from "../models/pending-navigation.ts";
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
@@ -70,6 +72,21 @@ export class PendingNavigations implements Disposable {
     return this.views.get(viewId)?.isPending === true;
   }
 
+  // The view's main frame, or an empty id for a view that isn't followed or whose main frame isn't known.
+  public frameOf(viewId: string): string {
+    return this.views.get(viewId)?.frameId ?? PendingNavigations.UNNAMED;
+  }
+
+  // The navigation whose document the view's main frame waits for, or null when none is pending.
+  public pendingOf(viewId: string): PendingLoad | null {
+    return this.views.get(viewId)?.load ?? null;
+  }
+
+  // Has the view's next navigation at the expected address count as the agent's own, or none with null.
+  public expect(viewId: string, expected: ExpectedLoad | null): void {
+    this.views.get(viewId)?.expect(expected);
+  }
+
   // Settles at the view's next navigation start, never for a view it doesn't watch.
   public startedAsync(viewId: string): Promise<void> {
     return this.views.get(viewId)?.started ?? new Promise<void>(() => undefined);
@@ -118,7 +135,7 @@ export class PendingNavigations implements Disposable {
       if (!Object.isNull(committed))
         navigation.rename(committed);
       if (NavigationEvents.isDocumentStart(event, navigation.frameId))
-        navigation.start();
+        navigation.start(String(event.params[Resources.urlField]));
       else if (NavigationEvents.isCommit(event, navigation.frameId) || NavigationEvents.isStop(event, navigation.frameId))
         navigation.end();
     });

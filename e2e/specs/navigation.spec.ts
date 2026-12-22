@@ -189,8 +189,8 @@ test.describe("navigation", () => {
     }
   });
 
-  // Every call the page answers waits for the document, even on a tab's first load, so the tool says so before its time ends.
-  test("a navigate while the document an earlier open left loading doesn't come fails as the page still loading, and lands once it came", async ({ app, servers }) => {
+  // A document that never comes holds every call the page answers, so the navigate names the page still shown from the view's history.
+  test("a navigate while the document an earlier open left loading doesn't come takes its place and lands on the new page", async ({ app, servers }) => {
     const first = await servers.startAsync("first.localhost", { "/": PAGE });
     const second = await servers.startAsync("second.localhost", { "/": PAGE });
     await app.allowLocalSitesAsync([first.origin, second.origin]);
@@ -199,13 +199,11 @@ test.describe("navigation", () => {
       const page = await app.openPageAsync(first.url("/"));
       await expect.poll(() => first.requests.some(t => t.path === "/"), { message: "The view never asked for the held document." }).toBe(true);
 
-      const result = await navigateAsync(app, page, { url: second.url("/") });
-
-      expect(result, "The navigate didn't fail as the page still loading.").toEqual(expect.objectContaining({ isFailure: true, code: "Unavailable", moduleCode: "browser.pageLoading" }));
-      expect(second.pagePaths, "The failed navigate reached the second server.").toEqual([]);
-      release();
-      await expectAtAsync(app, first, "The view never showed the page whose document came late.");
       await expectNavigatedAsync(app, page, second);
+
+      const questions = JSON.stringify(await questionsAsync(app));
+      expect(questions, "The card didn't say that another page was loading.").toContain("Still loading");
+      expect(questions, "The card didn't name the page that was loading.").toContain(first.url("/"));
     }
     finally {
       release();

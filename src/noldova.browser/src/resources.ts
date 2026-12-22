@@ -271,6 +271,7 @@ export class Resources {
   public static readonly sendsLabel: string = "Sends";
   public static readonly fromLabel: string = "From";
   public static readonly toLabel: string = "To";
+  public static readonly loadingLabel: string = "Still loading";
   public static readonly noNamedFields: string = "No named fields";
   public static readonly plainRole: string = "element";
   public static readonly plainRoles: ReadonlySet<string> = new Set<string>(["", "generic", "none", "presentation", "StaticText"]);
@@ -426,6 +427,7 @@ export class Resources {
   public static readonly lineSeparator: string = "\n";
   public static readonly blank: string = "about:blank";
   public static readonly readMarginMilliseconds: number = 2_000;
+  public static readonly pendingDocumentWaitMilliseconds: number = 3_000;
   public static readonly answerMarginMilliseconds: number = 1_000;
   public static readonly readAttempts: number = 2;
   public static readonly hrefAttribute: string = "href";

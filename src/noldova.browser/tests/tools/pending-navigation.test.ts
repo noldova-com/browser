@@ -6,9 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { ToolResult } from "@noldova/desktop.runtime";
+import { PermissionDecision, type ToolResult } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PageChangedAfterGrantException } from "../../src/exceptions/page-changed-after-grant.exception.ts";
 import { PageLoadingException } from "../../src/exceptions/page-loading.exception.ts";
 import { Resources } from "../../src/resources.ts";
 import { ClickTool } from "../../src/tools/click.tool.ts";
@@ -211,15 +212,165 @@ describe("a call while a navigation is pending", () => {
       ["Page.getNavigationHistory"]]);
   });
 
-  it("fails a navigation as the page still loading when the next document doesn't come in time, and sends no enable, which would wait for it", async () => {
+  const LEFT: JsonValue = { label: "From", kind: "Text", value: "https://shop.test/cart/" };
+  const LOADING: JsonValue = { label: "Still loading", kind: "Text", value: "https://shop.test/help" };
+
+  // A navigation of the view's main frame starts, as the engine reports it.
+  function startAt(url: string, loaderId: string): void {
+    bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.frameStartedNavigating", { frameId: "F1", url, loaderId, navigationType: "differentDocument" });
+  }
+
+  // The tool's own navigation takes its document and loads.
+  function landAt(url: string): void {
+    startAt(url, "L3");
+    bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.frameNavigated", { frame: { id: "F1", loaderId: "L3", url } });
+    bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "F1", loaderId: "L3", url, securityOrigin: new URL(url).origin } } });
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 1, entries: [{ url: "https://shop.test/cart/", title: "Cart" }, { url, title: "Start" }] });
+    bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.loadEventFired", { timestamp: 3 });
+  }
+
+  function navigateTo(url: string, input: JsonObject = {}): Promise<ToolResult> {
+    return bench.runAsync(new NavigateTool(bench.kit), bench.call({ url, ...input }, new AbortController(), ToolBench.SESSION, 15_000));
+  }
+
+  function shareTab(): void {
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.keep("links", ["https://shop.test"]);
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+  }
+
+  it("takes the place of a load whose document doesn't come, naming the page still shown and that load on the card, and asks the page nothing", async () => {
+    bench.keep("workspace-1", ["https://shop.test"]);
     await watchAsync();
     startNavigation();
     const before: number = bench.methods.length;
-    const failing: Promise<void> = CallFailures.expectAsync(bench.runAsync(new NavigateTool(bench.kit), bench.call({ url: "https://shop.test/" })), PageLoadingException,
-      { reason: "Unavailable" });
-    await vi.advanceTimersByTimeAsync(5_000 - Resources.readMarginMilliseconds);
+    let sent: readonly string[] = [];
+    bench.surface.afterNavigation = (): void => {
+      sent = bench.methods.slice(before);
+      landAt("https://shop.test/start");
+    };
+    const running: Promise<ToolResult> = navigateTo("https://shop.test/start");
+    await vi.advanceTimersByTimeAsync(Resources.pendingDocumentWaitMilliseconds - 1);
+    const early: number = bench.permissions.requests.length;
+    await vi.advanceTimersByTimeAsync(1);
+
+    const result: ToolResult = await running;
+
+    expect([early, sent, result.structured]).toEqual([0, ["Page.getNavigationHistory"], { page: { url: "https://shop.test/start", title: "Cart" } }]);
+    expect(bench.permissions.requests.map(t => t.details)).toEqual([[LEFT, { label: "To", kind: "Text", value: "https://shop.test/start" }, LOADING]]);
+  });
+
+  it("leaves the page as usual when its document comes within the short wait", async () => {
+    bench.keep("workspace-1", ["https://shop.test"]);
+    await watchAsync();
+    startNavigation();
+    bench.surface.afterNavigation = (): void => landAt("https://shop.test/start");
+    const running: Promise<ToolResult> = navigateTo("https://shop.test/start");
+    await vi.advanceTimersByTimeAsync(1_000);
+    commit();
+
+    await running;
+
+    expect(bench.permissions.requests.map(t => t.details.map(u => u.label))).toEqual([["From", "To"]]);
+  });
+
+  it.each(["its document comes", "another load takes its place"])("refuses to take a load's place when %s while the person decides", async change => {
+    bench.keep("workspace-1", ["https://shop.test"]);
+    bench.permissions.automaticDecision = null;
+    await watchAsync();
+    startNavigation();
+    const failing: Promise<void> = CallFailures.expectAsync(navigateTo("https://shop.test/start"), PageChangedAfterGrantException, { reason: "Stale" });
+    await vi.advanceTimersByTimeAsync(Resources.pendingDocumentWaitMilliseconds);
+    if (change === "its document comes")
+      commit();
+    else
+      startNavigation();
+    bench.permissions.answerNext(PermissionDecision.AllowedOnce);
 
     await failing;
-    expect(bench.methods.slice(before)).toEqual([]);
+    expect(bench.surface.navigations).toEqual([]);
+  });
+
+  it("still fails as the page loading when the call has no time left to go anywhere", async () => {
+    await watchAsync();
+    startNavigation();
+    const failing: Promise<void> = CallFailures.expectAsync(bench.runAsync(new NavigateTool(bench.kit),
+      bench.call({ url: "https://shop.test/" }, new AbortController(), ToolBench.SESSION, Resources.readMarginMilliseconds)), PageLoadingException, { reason: "Unavailable" });
+
+    await failing;
+    expect(bench.surface.navigations).toEqual([]);
+  });
+
+  it("leaves a load the person started in their own tab alone, and doesn't hold the tab to its list while it runs", async () => {
+    shareTab();
+    void bench.kit.navigations.followAsync(ToolBench.VIEW);
+    await vi.advanceTimersByTimeAsync(0);
+    startNavigation();
+    const failing: Promise<void> = CallFailures.expectAsync(navigateTo("https://shop.test/start", { tab: "page-1" }), PageLoadingException, { reason: "Unavailable" });
+    await vi.advanceTimersByTimeAsync(15_000 - Resources.readMarginMilliseconds);
+
+    await failing;
+    expect([bench.surface.navigations, bench.permissions.requests, [...bench.surface.allowedOrigins]]).toEqual([[], [], []]);
+  });
+
+  it("holds the person's tab to its list only once the person's load there ended", async () => {
+    shareTab();
+    void bench.kit.navigations.followAsync(ToolBench.VIEW);
+    await vi.advanceTimersByTimeAsync(0);
+    startNavigation();
+    bench.surface.afterNavigation = (): void => landAt("https://shop.test/start");
+    const running: Promise<ToolResult> = navigateTo("https://shop.test/start", { tab: "page-1" });
+    await vi.advanceTimersByTimeAsync(1_000);
+    const held: number = bench.surface.allowedOrigins.size;
+    commit();
+
+    await running;
+
+    expect([held, bench.surface.allowedOrigins.size, bench.surface.navigations.length]).toEqual([0, 1, 1]);
+  });
+
+  it.each(["its own", "the person's newer"])("in the person's tab, takes the place of %s load only when it started it", async kind => {
+    shareTab();
+    void bench.kit.navigations.followAsync(ToolBench.VIEW);
+    await vi.advanceTimersByTimeAsync(0);
+    bench.surface.afterNavigation = (): void => startAt("https://shop.test/help", "L2");
+    const first: Promise<ToolResult> = navigateTo("https://shop.test/help", { tab: "page-1" });
+    await vi.advanceTimersByTimeAsync(15_000);
+    await first;
+    const asked: number = bench.permissions.requests.length;
+    if (kind === "the person's newer")
+      startAt("https://shop.test/typed", "L4");
+    bench.surface.afterNavigation = (): void => landAt("https://shop.test/start");
+
+    const second: Promise<unknown> = navigateTo("https://shop.test/start", { tab: "page-1" }).then(t => t.structured, (error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(15_000);
+    const outcome: unknown = await second;
+
+    if (kind === "its own") {
+      expect(outcome).toEqual({ page: { url: "https://shop.test/start", title: "Cart" } });
+      expect(bench.permissions.requests.slice(asked).flatMap(t => t.details)).toContainEqual(LOADING);
+    }
+    else
+      expect([outcome instanceof PageLoadingException, bench.surface.navigations.length]).toEqual([true, 1]);
+  });
+
+  it("names the page still shown and the load it replaces when a move in the person's tab first asks for the site", async () => {
+    shareTab();
+    void bench.kit.navigations.followAsync(ToolBench.VIEW);
+    await vi.advanceTimersByTimeAsync(0);
+    bench.surface.afterNavigation = (): void => startAt("https://shop.test/help", "L2");
+    const first: Promise<ToolResult> = navigateTo("https://shop.test/help", { tab: "page-1" });
+    await vi.advanceTimersByTimeAsync(15_000);
+    await first;
+    const asked: number = bench.permissions.requests.length;
+    bench.surface.afterNavigation = (): void => landAt("https://other.test/");
+    const second: Promise<ToolResult> = navigateTo("https://other.test/", { tab: "page-1" });
+    await vi.advanceTimersByTimeAsync(15_000);
+    await second;
+
+    expect(bench.permissions.requests.slice(asked).map(t => [t.action, t.details.map(u => u.label)])).toEqual([
+      ["browser.useSignedInSite", ["Page", "Uses", "From", "Still loading"]],
+      ["browser.navigateInSharedTab", ["From", "To", "Still loading"]]
+    ]);
   });
 });
