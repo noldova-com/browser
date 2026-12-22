@@ -1460,6 +1460,52 @@ describe("PageComponent", () => {
     expect(forgotten).toBe("This page can't open again");
   });
 
+  it("shows a page the app closed and opened again at once in the tab that showed it, and closes the old view", async () => {
+    const instance: string = pages.open("workspace-1", "https://one.example/");
+    context.openDocuments = [instance];
+    await showAsync(instance);
+    await vi.waitFor(() => expect(surface().views.map(t => t.calls.includes("navigate https://one.example/"))).toEqual([true]));
+
+    await pages.closeAsync("workspace-1", instance);
+    pages.open("workspace-1", "https://two.example/", instance);
+
+    await vi.waitFor(() => expect(surface().views.map(t => [t.isClosed, t.calls.includes("navigate https://two.example/")])).toEqual([[true, false], [false, true]]));
+    await vi.waitFor(() => expect(element.querySelector("nol-browser-toolbar")).not.toBeNull());
+    expect(errors).toEqual([]);
+  });
+
+  it("shows a page the app closed and opened again while the tab was still opening its view", async () => {
+    const instance: string = pages.open("workspace-1", "https://one.example/");
+    context.openDocuments = [instance];
+    const release: () => void = surface().holdNextOpen();
+    mount(instance, 640);
+    await fixture?.whenStable();
+
+    await pages.closeAsync("workspace-1", instance);
+    pages.open("workspace-1", "https://two.example/", instance);
+    release();
+
+    await vi.waitFor(() => expect(surface().views.map(t => [t.isClosed, t.calls.includes("navigate https://two.example/")])).toEqual([[true, false], [false, true]]));
+    await fixture?.whenStable();
+    expect([heading() === "This page can't open again", errors]).toEqual([false, []]);
+  });
+
+  it("opens one view for a page another window had, once the app closed its tab here and opened it again at once", async () => {
+    const instance: string = "4a1c7e2b-9d3f-4e8a-b6c5-0f1e2d3c4b5a";
+    answerWith(BrowserMethods.claimPage, () => ({ agentName: null, isClaimed: false, isHere: false, record: null }));
+    answerWith(BrowserMethods.readPage, () => ({ instance, profileKey: "workspace-1", url: "https://one.example/" }));
+    await showAsync(instance);
+    const before: string | undefined = heading();
+    context.openDocuments = [instance];
+
+    await pages.closeAsync("workspace-1", instance);
+    pages.open("workspace-1", "https://two.example/", instance);
+
+    await vi.waitFor(() => expect(surface().views.map(t => t.calls.includes("navigate https://two.example/"))).toEqual([true]));
+    await fixture?.whenStable();
+    expect([before, requestsOf(BrowserMethods.claimPage).length, errors]).toEqual(["This page moved to another window", 1, []]);
+  });
+
   it("says another window has a restored page, without a toolbar or view, and shows the page once this window claims it on an open", async () => {
     const instance: string = "4a1c7e2b-9d3f-4e8a-b6c5-0f1e2d3c4b5a";
     const record = { instance, profileKey: "workspace-2", url: "https://status.example.com/" };

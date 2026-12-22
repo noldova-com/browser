@@ -531,15 +531,18 @@ export class Pages {
   }
 
   public release(tab: PaneTab): void {
-    const held: ShownPage | undefined = this.shown.get(tab);
-    if (Object.isUndefined(held))
-      return;
-    this.shown.delete(tab);
-    this.noteShown();
-    this.lastAsked.delete(tab.id);
-    held.stop();
-    this.stopFirstLoad(tab);
+    this.letGo(tab);
     tab.controller.close();
+  }
+
+  // Whether the page an app opened here still waits for its tab to show it.
+  public isWaiting(instance: string): boolean {
+    return this.pending.has(instance);
+  }
+
+  // Whether the tab still shows its page, rather than one that closed since.
+  public isShown(tab: PaneTab): boolean {
+    return this.shown.has(tab);
   }
 
   public close(): void {
@@ -718,13 +721,26 @@ export class Pages {
     }
   }
 
+  private letGo(tab: PaneTab): void {
+    const held: ShownPage | undefined = this.shown.get(tab);
+    if (Object.isUndefined(held))
+      return;
+    this.shown.delete(tab);
+    this.noteShown();
+    this.lastAsked.delete(tab.id);
+    held.stop();
+    this.stopFirstLoad(tab);
+  }
+
   private forget(instance: string): void {
     this.markElsewhere(instance, false);
     this.pending.delete(instance);
     this.images.delete(instance);
-    for (const page of this.shown.values())
-      if (page.tab.id === instance)
-        page.stop();
+    // A closed page is no longer held, so an app may open the same instance again before its view or its tab is gone.
+    this.opening.delete(instance);
+    for (const tab of [...this.shown.keys()])
+      if (tab.id === instance)
+        this.letGo(tab);
     for (const showing of this.showing)
       if (showing.instance === instance)
         showing.close();
@@ -826,7 +842,8 @@ export class Pages {
       return null;
     });
     const isTaken: boolean = opening.isTaken;
-    this.opening.delete(instance);
+    if (this.opening.get(instance) === opening)
+      this.opening.delete(instance);
     const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance));
     if (this.isClosed || isTaken || showing.isClosedMeanwhile) {
       tab.controller.close();

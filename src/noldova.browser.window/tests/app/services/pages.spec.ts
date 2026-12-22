@@ -606,6 +606,45 @@ describe("Pages", () => {
       .toEqual([[shown.id, waiting, restored], [{ instance: restored }], [{ instance: shown.id }, { instance: waiting }, { instance: restored }]]);
   });
 
+  it("opens a page again at its new address when the app closed it while its view still opened, and closes the old view", async () => {
+    const instance: string = pages.open("workspace-1", "https://one.example/");
+    context.openDocuments = [instance];
+    const releaseOld = surface().holdNextOpen();
+    const oldShow: Promise<PaneTab | null> = pages.showAsync(instance);
+
+    await pages.closeAsync("workspace-1", instance);
+    pages.open("workspace-1", "https://two.example/", instance);
+    const waits: boolean = pages.isWaiting(instance);
+    const releaseNew = surface().holdNextOpen();
+    const newShow: Promise<PaneTab | null> = pages.showAsync(instance);
+    releaseOld();
+    const old: PaneTab | null = await oldShow;
+    pages.open("workspace-1", null, instance);
+    const waitsTwice: boolean = pages.isWaiting(instance);
+    releaseNew();
+    const shown: PaneTab = shownOf(await newShow);
+
+    expect([waits, old, waitsTwice, pages.isShown(shown), surface().views.map(t => t.isClosed)]).toEqual([true, null, false, true, [true, false]]);
+    expect(context.opened.map(t => t.title)).toEqual(["https://one.example/", "https://two.example/", "https://two.example/"]);
+    await vi.waitFor(() => expect(viewOf(shown).calls).toContain("navigate https://two.example/"));
+  });
+
+  it("opens a page again at its new address when the app closed it while its tab still showed it, on another workspace too", async () => {
+    const instance: string = pages.open("workspace-1", "https://one.example/");
+    const old: PaneTab = shownOf(await pages.showAsync(instance));
+    context.openDocuments = [instance];
+
+    await pages.closeAsync("workspace-1", instance);
+    const isOldShown: boolean = pages.isShown(old);
+    pages.open("workspace-2", "https://two.example/", instance);
+    const shown: PaneTab = shownOf(await pages.showAsync(instance));
+    pages.release(old);
+
+    expect([isOldShown, pages.isShown(shown), surface().views.map(t => [t.profileKey, t.isClosed])]).toEqual([false, true, [["workspace-1", true], ["workspace-2", false]]]);
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ instance, profileKey: "workspace-1", url: "https://one.example/" }, { instance, profileKey: "workspace-2", url: "https://two.example/" }]);
+    await vi.waitFor(() => expect(viewOf(shown).calls).toContain("navigate https://two.example/"));
+  });
+
   it("closes a tab whose page has no record any more", async () => {
     const forgotten: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
     context.openDocuments = [forgotten];

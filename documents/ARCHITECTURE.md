@@ -103,7 +103,7 @@ Its look follows the app's design, whose rules this section writes out.
   Such a tab holds nothing here, so a later run that opens its `instance` claims it again, and once this window has the page the tab opens its view, at the address the record keeps.
   The module opens no page by itself.
 - **Closing by the app:** the app closes a page with the window part's command `browser.closePage`, whose arguments are `{ profileKey, instance }`, both required, since Noldova Desktop lets a module close only its own documents.
-  It does what the person's close of the tab does, forgetting the page's record, and `browser.openPage` with the same `instance` opens the page again as a new one.
+  It does what the person's close of the tab does, forgetting the page's record, and `browser.openPage` with the same `instance` opens the page again as a new one, also right after the close, while the old view still opens or its tab isn't gone yet.
   An `instance` this window doesn't have open changes nothing, and one on another workspace than `profileKey` fails the run and stays open; `links` is refused by name, so no app closes a page of the person's own browsing this way.
   The command doesn't ask whether the person is using the page: the app decides when to run it.
 - **Title:** each page's instance is a new UUID unless the app picked one, and its tab is titled with its address, or "New tab" without one, until the page has a title; then the page's title, or its address while it has none.
