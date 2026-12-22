@@ -14,7 +14,7 @@ import { Resources } from "./resources.js";
 
 export class PlannedAnswers implements IPermissionAnswerer {
   private static readonly ANSWERS: readonly string[] = [Resources.allowAlwaysAnswer, Resources.allowOnceAnswer, Resources.denyAnswer,
-    Resources.denyAlwaysAnswer];
+    Resources.denyAlwaysAnswer, Resources.waitAnswer];
   // A question no test planned an answer for is denied, the double's safe default, so an unplanned request never goes ahead.
   private static readonly UNPLANNED_ANSWER: string = Resources.denyAnswer;
 
@@ -34,12 +34,24 @@ export class PlannedAnswers implements IPermissionAnswerer {
     return asked;
   }
 
-  public async answerAsync(question: PermissionQuestion, _signal: AbortSignal): Promise<PermissionDecision> {
+  public async answerAsync(question: PermissionQuestion, signal: AbortSignal): Promise<PermissionDecision> {
     const planned = this.plans.get(question.request.action) ?? [];
     const answer = planned.shift() ?? PlannedAnswers.UNPLANNED_ANSWER;
+    if (answer === Resources.waitAnswer)
+      return this.waitAsync(question, signal);
     const decision = PlannedAnswers.decide(answer, question.request.options);
     this.asked.push(new AskedQuestion(question, decision));
     return decision;
+  }
+
+  // Stands for a card nobody answers: it is asked with no decision, and asked again as withdrawn once the signal takes it away, as an
+  // app's card goes away.
+  private async waitAsync(question: PermissionQuestion, signal: AbortSignal): Promise<PermissionDecision> {
+    this.asked.push(new AskedQuestion(question, null));
+    if (!signal.aborted)
+      await new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
+    this.asked.push(new AskedQuestion(question, PermissionDecision.Withdrawn));
+    return PermissionDecision.Withdrawn;
   }
 
   private static decide(answer: string, options: readonly PermissionOption[]): PermissionDecision {

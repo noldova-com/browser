@@ -476,16 +476,16 @@ describe("ClickTool", () => {
     expect(bench.surface.calls.slice(asking.length).map(t => [t.method, t.params["arguments"]])).toEqual([["Runtime.callFunctionOn", [{ value: false }]]]);
   });
 
-  it("ends as stopped once the person answers, when they stopped the page while it asked, and clicks nothing", async () => {
+  it("ends as stopped at once when the person stops the page while it asks, takes the card away and clicks nothing", async () => {
     ShopPage.serve(bench, ShopPage.BUTTON_LABEL);
     bench.permissions.automaticDecision = null;
     const clicking: Promise<ToolResult> = bench.runAsync(tool, bench.call({ reference: reference(ShopPage.FORM_BUTTON) }));
     await bench.permissions.raised;
 
     bench.kit.stops.stop("page-1", false);
-    bench.permissions.answerNext(PermissionDecision.AllowedOnce);
 
     await CallFailures.expectAsync(clicking, CallStoppedException, { reason: "Stopped" });
+    expect(bench.permissions.pending).toEqual([]);
     expect([mouseEvents().length, bench.activities.map(t => t["state"]).at(-1)]).toEqual([0, "Ended"]);
   });
 

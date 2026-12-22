@@ -466,7 +466,7 @@ Sharing a tab gives access to that tab alone. The person still decides which sit
 - `browser_tabs` shows only the tab id and site before approval. It omits unresolved or opaque documents. Browser checks the engine's frame origin and document before returning an approved address and title.
 - A snapshot describes a frame without reading its contents. A screenshot requires every frame's origin to be known and approved. An opaque frame's address cannot establish its origin. The console filters entries whose source cannot be established or whose site lacks approval.
 - **Stop sharing**, tab closure and app shutdown end the share. Ending a direct session ends its share. Ending a bound session cancels its calls while the target remains available to other bound sessions. Disposing of the target ends all its shares.
-- Stop cancels pending work immediately. A [Desktop permission card](https://github.com/noldova-com/desktop/issues/674) can remain visible until answered or expired. A late answer grants nothing.
+- Stop cancels pending work immediately and withdraws a waiting permission request, so its card goes away and an answer that comes later grants and keeps nothing.
 - `browser.pageShares` reports direct shares. `browser.targetSharesChanged` carries only the version, epoch and revision. Each window reads the current target recipients for the tabs it holds.
 
 ### Workspace origins

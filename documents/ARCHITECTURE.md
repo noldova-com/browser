@@ -354,7 +354,7 @@ The module blocks ads and trackers on every page, the person's and the teammates
   A rule with a condition, such as `$third-party`, covers no name, nor does one the engine wouldn't match: it looks for a rule's host only where that first stands in a name, so a name that holds it twice passes such a rule.
   Only names on the list are stopped; a new one loads until the list has it, since the module looks up no DNS records.
 - **The scriptlets** the lists name are those of one fixed release of uBlock Origin, `Resources.scriptletSource`, which is under the GPL-3.0, so no package holds any of its code.
-  The runtime part downloads that release's signed archive with the first update, from Mozilla or else from the project's own releases, takes it only when its SHA-256 is the one in this repository, and keeps it as `filters/scriptlets.zip` in the module's work folder, checked again at each update.
+  The runtime part downloads that release's signed archive with the first update while Run scriptlets on pages is on, from Mozilla or else from the project's own releases, takes it only when its SHA-256 is the one in this repository, and keeps it as `filters/scriptlets.zip` in the module's work folder, checked again at each update.
   `scriptlets.json` holds only each scriptlet's names and where its text is in the archive; the runtime part cuts the texts out by it and hands them to the engine, and runs none of them itself.
   A new release changes the addresses and the hash in `Resources` and the index, which `node scripts/index-scriptlets.ts <archive>` writes from the syntax of the archive's files.
   A scriptlet that needs trust, which the archive marks or whose name starts with `trusted-`, runs only for a rule in uBlock Origin's own lists, as it does there; such a rule in another list is left out.
@@ -367,11 +367,12 @@ The module blocks ads and trackers on every page, the person's and the teammates
   A change to what is taken raises `Resources.filterPolicyVersion`.
   A rule that names one of uBlock Origin's replacement scripts instead, such as `noeval`, does nothing here.
 - **An update** downloads every list, and the scriptlets when none are kept; a list that can't be downloaded, or isn't a filter list, goes in as its last good text, which the module keeps for each list in the same folder, or is left out while it has none, so one host never holds the others back.
+  When the scriptlets' archive can't be downloaded, the engine is built from the lists alone, and the next update, within the hour, asks for it again; while Run scriptlets on pages is off nothing asks for it, turning it off stops a download that runs and leaves the lists to go on, and turning it on brings an update at once.
   A worker thread builds the engine from them and collects the classes and ids its hiding rules go by, and their bytes go into a file of their own in the module's work folder, `filters`, put in place by a rename, before the engine in use is replaced.
   The file's name holds its time and a key made of the scriptlets' hash, their index and `filterPolicyVersion`, and `-partial` when a list was missed, so the next start tries again within the hour too; a file with another key is never read, so after a version that changes one of them pages load unblocked until the first update is done.
   An update that no list comes with, or that fails at another step, leaves the engine before it in use.
   A downloaded text is kept only once an engine was built from it, and an update whose missing list has a kept text that can't be read fails, so a list in use is never dropped by accident.
-  Either way the log names each list's address and the reason, and the Filter lists page says it.
+  Either way the log names each address that failed and the reason, and the Filter lists page says whether lists, the scriptlets or both are missing.
   No page waits for the lists: until the first download is done, pages load unblocked, and the shield says so.
 - **Judging:** the runtime part registers one filter with Noldova Desktop's `webViews.registerFilter`, as `webViews.json`'s `filter` declares, and answers each request of the module's views from memory, with no wait.
   It judges a request by the address, the kind of request, and the frame that asked, or the page for a frame with no origin of its own; a page's own address is never blocked.
@@ -478,7 +479,7 @@ Call the function returned by `subscribe` to remove the listener.
   A navigation the person denied the new origin of rests, or ends, with the address it didn't open and its origin, for the page's state above.
 - The person's Stop teammate in a page's bar sends `browser.stopPage`, which aborts every call running on the page with the reason `Stopped`, so each fails as `Stopped`, or as `OutcomeUncertain` past its point of no return; a call that waits for the view's turn when the page is stopped ends as `Stopped` when its turn comes, and runs nothing.
   Take over does the same, and also refuses the later calls on the page of the session that last acted on it, as `Unavailable` with `browser.takenOver`, until that session ends; another session the app binds to the page acts on it.
-  A stop that lands while the call's permission card asks ends the call as `Stopped` once the card is answered, and runs nothing.
+  A stop that lands while the call's permission card asks withdraws the request, so the card goes away, and ends the call as `Stopped` at once; it runs nothing.
 - A press and its release go out together: once a key or button press is handed to the page, its release is sent whatever the press's answer, with 2 seconds of its own, so neither a stop, a cancel, a failed press nor a deadline the press spent leaves anything held on the page; the press's failure stays the call's result.
 
 ### References to page elements
@@ -739,7 +740,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | Snapshot text | At most 128 KB, with the cut marked |
 | Console messages and page errors | A ring of the last 500 entries or 256 KB per pane, each entry's text, address and source cut to 2 KB with the cut marked, so any entry fits a read; read with a cursor, at most 32 KB a read, with each navigation marked; dropped when the pane closes |
 | A filter list | At most 16 MB, within 60 seconds, with no redirect followed |
-| The scriptlets' archive | At most 16 MB, within 5 minutes from each address, redirects followed since its hash is checked; downloaded once for each version |
+| The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |
 | Accessibility tree | Read in parts that each stay under Noldova Desktop's reply limit |

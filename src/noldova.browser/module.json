@@ -1,11 +1,11 @@
 {
   "id": "browser",
-  "version": "0.0.13",
+  "version": "0.0.14",
   "displayName": "Browser",
   "description": "Shows web pages as documents in the app's window and lets the app's agents drive them.",
   "parts": ["runtime", "window"],
   "dependencies": {},
-  "noldovaDesktop": ">=0.0.64 <0.1.0",
+  "noldovaDesktop": ">=0.0.66 <0.1.0",
   "contributes": {
     "commands": ["browser.openPage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"],
     "documents": ["browser.page"],

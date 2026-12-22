@@ -19,11 +19,11 @@ export class PermissionGate {
     return risk !== ToolRisk.Low;
   }
 
-  // A stop of the page ends the wait at once, as the call's own abort does, though Noldova Desktop keeps the request open until the
-  // person answers it or it expires, since only the call's abort withdraws it.
+  // A stop of the page withdraws the request, so its card goes away and the next call on the page doesn't wait behind it.
   public async askAsync(call: ToolCall, request: IPermissionRequest, progress: ActionProgress, stop: AbortSignal | null = null): Promise<void> {
-    const outcome: PermissionOutcome = Object.isNull(stop) ? await call.requestPermissionAsync(request)
-      : await PermissionGate.untilStoppedAsync(call, request, stop);
+    PermissionGate.checkStop(stop);
+    const outcome: PermissionOutcome = await call.requestPermissionAsync(request, stop ?? undefined);
+    PermissionGate.checkStop(stop);
     if (call.signal.aborted)
       throw outcome.decision === PermissionDecision.Withdrawn ? new PermissionWithdrawnException() : ToolFailures.fromAbort(call.signal.reason);
     if (request.requiresPerson === true && (outcome.isRemembered || outcome.decision === PermissionDecision.AllowedAlways))
@@ -34,17 +34,8 @@ export class PermissionGate {
     progress.markGranted();
   }
 
-  private static async untilStoppedAsync(call: ToolCall, request: IPermissionRequest, stop: AbortSignal): Promise<PermissionOutcome> {
-    if (stop.aborted)
+  private static checkStop(stop: AbortSignal | null): void {
+    if (stop?.aborted === true)
       throw ToolFailures.fromAbort(stop.reason);
-    const stopped: PromiseWithResolvers<PermissionOutcome> = Promise.withResolvers<PermissionOutcome>();
-    const end = (): void => stopped.reject(ToolFailures.fromAbort(stop.reason));
-    stop.addEventListener("abort", end, { once: true });
-    try {
-      return await Promise.race([call.requestPermissionAsync(request), stopped.promise]);
-    }
-    finally {
-      stop.removeEventListener("abort", end);
-    }
   }
 }

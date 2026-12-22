@@ -111,7 +111,7 @@ describe("A page that closes during a call", () => {
       expect(await calling).toMatchObject(CLOSED);
     });
 
-    it("ends a navigation at once while its permission card waits, though nobody answers the card", async () => {
+    it("ends a navigation at once while its permission card waits, and takes the card away, though nobody answers it", async () => {
       const calling: Promise<ToolResult | ToolFailure> = session.callAsync("browser_navigate", { url: URL_NEW });
       await answers.raised;
 
@@ -119,6 +119,7 @@ describe("A page that closes during a call", () => {
 
       expect(await calling).toMatchObject(CLOSED);
       expect(context.views.navigations).toEqual([]);
+      expect(answers.pending).toEqual([]);
     });
 
     it("ends a navigation at once while its page loads, as uncertain, saying that the page closed", async () => {

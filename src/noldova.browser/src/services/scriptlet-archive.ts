@@ -27,17 +27,23 @@ export class ScriptletArchive {
     this.readFolderAsync = readFolderAsync;
   }
 
+  // Gives the scriptlets of the archive kept before, with no request, or null when none is kept.
+  public async readKeptAsync(): Promise<string | null> {
+    const kept: Uint8Array | null = await readFile(path.join(await this.readFolderAsync(), Resources.filterFolder, Resources.scriptletFile)).catch(() => null);
+    return Object.isNull(kept) || !this.isNamed(kept) ? null : this.convert(kept);
+  }
+
   public async readAsync(signal: AbortSignal): Promise<string> {
-    const folder: string = path.join(await this.readFolderAsync(), Resources.filterFolder);
-    const file: string = path.join(folder, Resources.scriptletFile);
-    const kept: Uint8Array | null = await readFile(file).catch(() => null);
-    if (!Object.isNull(kept) && this.isNamed(kept))
-      return this.convert(kept);
+    const kept: string | null = await this.readKeptAsync();
+    if (!Object.isNull(kept))
+      return kept;
+    signal.throwIfAborted();
     const bytes: Uint8Array = await this.downloadAsync(signal);
+    const folder: string = path.join(await this.readFolderAsync(), Resources.filterFolder);
     await mkdir(folder, { recursive: true });
     const partial: string = path.join(folder, Resources.partialScriptletFile);
     await writeFile(partial, bytes);
-    await rename(partial, file);
+    await rename(partial, path.join(folder, Resources.scriptletFile));
     return this.convert(bytes);
   }
 

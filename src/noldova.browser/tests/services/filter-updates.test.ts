@@ -12,7 +12,7 @@ import path from "node:path";
 import { FilterLists } from "@noldova/browser.protocol";
 import { WebViewResourceType } from "@noldova/desktop.protocol";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { FilterText } from "../../src/models/filter-text.ts";
 import { FilterTexts } from "../../src/models/filter-texts.ts";
@@ -77,12 +77,20 @@ class Bench implements AsyncDisposable {
 }
 
 describe("FilterUpdates", () => {
+  // Starting the thread that compiles takes 0.3 to 1.4 s on a hosted macOS x64 machine, most of it to load the engine's library, and a test may compile four times.
+  // So the lists are compiled here instead, and FilterCompilation's own tests and the first one below start the real thread.
+  beforeEach(() => void vi.spyOn(FilterCompilation, "runAsync").mockImplementation((texts, signal) => {
+    signal.throwIfAborted();
+    return Promise.resolve(FilterCompiler.compile(texts));
+  }));
+
   afterEach(() => void vi.restoreAllMocks());
 
   it("downloads the lists when it is turned on with none stored, and tells each change", async () => {
+    vi.mocked(FilterCompilation.runAsync).mockRestore();
     await using bench: Bench = await Bench.createAsync();
 
-    await bench.updates.turnAsync(true);
+    await bench.updates.turnAsync(true, true);
     await bench.untilAsync(() => !Object.isNull(bench.updates.engine));
 
     expect([bench.blocks("ads.example"), bench.states.map(t => [t.isUpdating, Object.isNull(t.updatedAt), t.hasFailed]), bench.updates.state.titles])
@@ -92,7 +100,7 @@ describe("FilterUpdates", () => {
   it("makes no request while it is off", async () => {
     await using bench: Bench = await Bench.createAsync();
 
-    await bench.updates.turnAsync(false);
+    await bench.updates.turnAsync(false, true);
 
     expect([bench.updates.engine, bench.server.requests, bench.states]).toEqual([null, [], []]);
   });
@@ -101,7 +109,7 @@ describe("FilterUpdates", () => {
     await using bench: Bench = await Bench.createAsync();
     await bench.writeAsync("stored.example", Date.now());
 
-    await bench.updates.turnAsync(true);
+    await bench.updates.turnAsync(true, true);
 
     expect([bench.blocks("stored.example"), bench.server.requests]).toEqual([true, []]);
   });
@@ -110,7 +118,7 @@ describe("FilterUpdates", () => {
     await using bench: Bench = await Bench.createAsync();
     await bench.writeAsync("stored.example", Date.now() - Resources.filterUpdateMilliseconds - 1);
 
-    await bench.updates.turnAsync(true);
+    await bench.updates.turnAsync(true, true);
     const before: boolean | undefined = bench.blocks("stored.example");
     await bench.untilAsync(() => bench.blocks("ads.example") === true);
 
@@ -124,7 +132,7 @@ describe("FilterUpdates", () => {
     bench.server.list = "<!doctype html>";
     bench.server.lists.clear();
 
-    await bench.updates.turnAsync(true);
+    await bench.updates.turnAsync(true, true);
     await bench.untilAsync(() => bench.updates.state.hasFailed);
     const failed: readonly unknown[] = [bench.blocks("stored.example"), bench.updates.state.updatedAt];
     bench.server.list = "! Title: Test\n||ads.example^\n";
@@ -140,7 +148,7 @@ describe("FilterUpdates", () => {
 
     const first: Promise<void> = bench.updates.updateAsync();
     const second: Promise<void> = bench.updates.updateAsync();
-    await bench.updates.turnAsync(false);
+    await bench.updates.turnAsync(false, true);
     await first;
 
     expect([second === first, bench.server.requests.length, bench.blocks("ads.example")]).toEqual([true, 3, true]);
@@ -151,7 +159,7 @@ describe("FilterUpdates", () => {
     const { promise, resolve }: PromiseWithResolvers<null> = Promise.withResolvers<null>();
     vi.spyOn(bench.store, "readAsync").mockReturnValue(promise);
 
-    const turning: Promise<void> = bench.updates.turnAsync(true);
+    const turning: Promise<void> = bench.updates.turnAsync(true, true);
     await bench.updates.updateAsync();
     const running: Promise<void> = bench.updates.updateAsync();
     resolve(null);
@@ -166,7 +174,7 @@ describe("FilterUpdates", () => {
     await using bench: Bench = await Bench.createAsync();
     await writeFile(path.join(bench.folder.path, "filters"), "");
 
-    await bench.updates.turnAsync(true);
+    await bench.updates.turnAsync(true, true);
     await bench.untilAsync(() => bench.updates.state.hasFailed);
 
     expect([bench.updates.engine, writtenTo(bench.log)]).toEqual([null, [
@@ -188,11 +196,10 @@ describe("FilterUpdates", () => {
     await using bench: Bench = await Bench.createAsync();
     await bench.updates.updateAsync();
     bench.server.list = "! Title: Test\n||broken.example^\n";
-    const building: MockInstance = vi.spyOn(FilterCompilation, "runAsync").mockRejectedValueOnce(new RangeError("no engine"));
+    vi.mocked(FilterCompilation.runAsync).mockRejectedValueOnce(new RangeError("no engine"));
 
     await bench.updates.updateAsync();
     const failed: readonly unknown[] = [bench.blocks("ads.example"), bench.updates.state.hasFailed];
-    building.mockRestore();
     bench.server.status = 503;
     await bench.updates.updateAsync();
 
@@ -208,12 +215,123 @@ describe("FilterUpdates", () => {
     bench.server.status = 200;
     await bench.writeAsync("stored.example", Date.now() - Resources.filterRetryMilliseconds - 1, false);
     const restarted: FilterUpdates = new FilterUpdates(bench.server.twoDownloads(bench.folder.path), bench.store, bench.log, () => undefined);
-    await restarted.turnAsync(true);
+    await restarted.turnAsync(true, true);
     const before: boolean = restarted.state.hasFailed;
     await vi.waitFor(() => expect(restarted.state.hasFailed).toBe(false), { timeout: 10_000 });
     restarted[Symbol.dispose]();
 
     expect([missed, before, restarted.engine?.blocks("https://ads.example/a.js", WebViewResourceType.Script, "https://news.example/")]).toEqual([[true, false, true, false], true, true]);
     expect(writtenTo(bench.log)).toEqual([expect.stringMatching(/^Some of the ad blocker's filter lists weren't updated, .*list\.txt wasn't downloaded: the server answered 503/u)]);
+  });
+
+  it("blocks with the lists alone when the scriptlets can't be downloaded, says so, and gets them with an update within the hour, also after a restart", async () => {
+    await using bench: Bench = await Bench.createAsync();
+    bench.server.archiveStatus = 503;
+
+    await bench.updates.updateAsync();
+    const { hasFailed, lacksScriptlets }: FilterLists = bench.updates.state;
+    const missing: readonly unknown[] = [bench.blocks("ads.example"), hasFailed, lacksScriptlets, bench.updates.engine?.hasScriptlets];
+    vi.spyOn(Resources, "filterRetryMilliseconds", "get").mockReturnValue(1);
+    bench.server.archiveStatus = 200;
+    const got: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const states: boolean[] = [];
+    const restarted: FilterUpdates = new FilterUpdates(bench.server.twoDownloads(bench.folder.path), bench.store, bench.log, () => {
+      states.push(restarted.state.lacksScriptlets);
+      if (restarted.engine?.hasScriptlets === true)
+        got.resolve();
+    });
+    await restarted.turnAsync(true, true);
+    await got.promise;
+    restarted[Symbol.dispose]();
+
+    expect([missing, states.at(0), states.at(-1)]).toEqual([[true, false, true, false], true, false]);
+    expect(writtenTo(bench.log).at(0)).toMatch(/^The ad blocker's scriptlets weren't downloaded, so pages go without them until they are: .*scriptlets\.zip wasn't downloaded/u);
+  });
+
+  it("downloads no scriptlets while the person has them off, says nothing is missing, and gets them at once when they are turned on", async () => {
+    await using bench: Bench = await Bench.createAsync();
+
+    await bench.updates.turnAsync(true, false);
+    await bench.untilAsync(() => !Object.isNull(bench.updates.engine));
+    const off: readonly unknown[] = [bench.server.requests.toSorted(), bench.updates.engine?.hasScriptlets, bench.updates.state.lacksScriptlets];
+    await bench.updates.turnAsync(true, true);
+    const turned: boolean = bench.updates.state.lacksScriptlets;
+    await bench.untilAsync(() => bench.updates.engine?.hasScriptlets === true);
+
+    expect([off, turned, bench.server.requests.includes("/scriptlets.zip")]).toEqual([[["/list.txt", "/other.txt"], false, false], false, true]);
+  });
+
+  it("stops the scriptlets' download when the person turns them off, blocks with the lists at once, and gets them at once when they are turned on again", async () => {
+    for (const isTurnedOnMeanwhile of [false, true]) {
+      await using bench: Bench = await Bench.createAsync();
+      bench.server.holdsArchive = true;
+      await bench.updates.turnAsync(true, true);
+      await bench.server.held;
+
+      await bench.updates.turnAsync(true, false);
+      bench.server.holdsArchive = false;
+      if (!isTurnedOnMeanwhile) {
+        await bench.untilAsync(() => !Object.isNull(bench.updates.engine) && !bench.updates.state.isUpdating);
+        expect([bench.blocks("ads.example"), bench.updates.engine?.hasScriptlets, bench.updates.state.hasFailed, bench.updates.state.lacksScriptlets]).toEqual([true, false, false, false]);
+      }
+      await bench.updates.turnAsync(true, true);
+      await bench.untilAsync(() => bench.updates.engine?.hasScriptlets === true);
+
+      expect([bench.server.requests.filter(t => t === "/scriptlets.zip").length, writtenTo(bench.log)]).toEqual([2, []]);
+    }
+  });
+
+  it("tries again at once, and then only after the wait, when the person turns the scriptlets off and on during a first update that brings no list", async () => {
+    await using bench: Bench = await Bench.createAsync();
+    const wait: number = 7_654_321;
+    vi.spyOn(Resources, "filterRetryMilliseconds", "get").mockReturnValue(wait);
+    const timers: MockInstance<typeof setTimeout> = vi.spyOn(globalThis, "setTimeout");
+    const waits = (): number => timers.mock.calls.filter(t => t[1] === wait).length;
+    bench.server.lists.clear();
+    bench.server.status = 503;
+    bench.server.holdsArchive = true;
+    await bench.updates.turnAsync(true, true);
+    await bench.server.held;
+
+    bench.server.holdsArchive = false;
+    await bench.updates.turnAsync(true, false);
+    await bench.updates.turnAsync(true, true);
+    await bench.untilAsync(() => writtenTo(bench.log).length === 1);
+    const afterFirst: number = waits();
+    await bench.untilAsync(() => writtenTo(bench.log).length === 2);
+
+    expect([afterFirst, waits(), bench.updates.engine, bench.updates.state.hasFailed]).toEqual([0, 1, null, true]);
+    expect(bench.server.requests.filter(t => t === "/scriptlets.zip").length).toBe(2);
+  });
+
+  it("still says that the scriptlets are missing when their archive arrives but no list does, and then needs no second download", async () => {
+    await using bench: Bench = await Bench.createAsync();
+    bench.server.archiveStatus = 503;
+    await bench.updates.updateAsync();
+    bench.server.archiveStatus = 200;
+    const lists: ReadonlyMap<string, string> = new Map<string, string>(bench.server.lists);
+    bench.server.lists.clear();
+    bench.server.status = 503;
+
+    await bench.updates.updateAsync();
+    const { hasFailed, lacksScriptlets }: FilterLists = bench.updates.state;
+    bench.server.status = 200;
+    for (const [url, text] of lists)
+      bench.server.lists.set(url, text);
+    await bench.updates.updateAsync();
+
+    expect([hasFailed, lacksScriptlets, bench.updates.state.hasFailed, bench.updates.state.lacksScriptlets]).toEqual([true, true, false, false]);
+    expect(bench.server.requests.filter(t => t === "/scriptlets.zip").length).toBe(2);
+  });
+
+  it("no longer says that the scriptlets are missing once the person turns them off", async () => {
+    await using bench: Bench = await Bench.createAsync();
+    bench.server.archiveStatus = 503;
+    await bench.updates.updateAsync();
+    const told: number = bench.states.length;
+
+    await bench.updates.turnAsync(false, false);
+
+    expect(bench.states.slice(told - 1).map(t => t.lacksScriptlets)).toEqual([true, false]);
   });
 });

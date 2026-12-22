@@ -103,6 +103,7 @@ export class Resources {
   public static readonly partialFilterFile: string = "partial.bin";
   public static readonly partialFiltersEnding: string = "-partial.bin";
   public static readonly partialListSuffix: string = ".partial";
+  public static readonly noScriptlets: string = JSON.stringify({ redirects: [], scriptlets: [] });
   public static readonly scriptletFile: string = "scriptlets.zip";
   public static readonly partialScriptletFile: string = "partial.zip";
   public static readonly scriptletDownloadMilliseconds: number = 300_000;
@@ -110,12 +111,16 @@ export class Resources {
   public static readonly filterUpdateMilliseconds: number = 86_400_000;
   public static readonly filterRetryMilliseconds: number = 3_600_000;
   public static readonly maximumFilterBytes: number = 16_777_216;
+  public static readonly maximumDownloadRedirects: number = 5;
+  public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
+  public static readonly downloadHeaders: Readonly<Record<string, string>> = { "accept": "*/*", "accept-encoding": "gzip", "user-agent": "node" };
   public static readonly maximumInjectionLength: number = 1_048_576;
   public static readonly maximumBlockedHosts: number = 50;
   public static readonly maximumTrackingChoices: number = 16;
   public static readonly blockingEventMilliseconds: number = 250;
   public static readonly notFilterList: string = "it isn't a filter list";
   public static readonly filterListTooLarge: string = "it is larger than the limit";
+  public static readonly noAnswer: string = "the connection closed without an answer";
   public static readonly scriptletsDiffer: string = "it isn't the file this version takes";
   public static readonly filtersNotCompiled: string = "The thread that reads the filter lists ended without an answer.";
   public static readonly engineResourceTypes: Readonly<Record<WebViewResourceType, RequestType>> = {
@@ -1033,6 +1038,10 @@ export class Resources {
 
   public static formatFiltersNotUpdated(error: string): string {
     return `The ad blocker's filter lists weren't updated, so the ones before stay: ${error}`;
+  }
+
+  public static formatScriptletsNotDownloaded(error: string): string {
+    return `The ad blocker's scriptlets weren't downloaded, so pages go without them until they are: ${error}`;
   }
 
   public static formatFiltersPartlyUpdated(failures: string): string {
