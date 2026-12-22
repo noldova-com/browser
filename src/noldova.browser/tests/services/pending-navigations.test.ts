@@ -159,6 +159,29 @@ describe("PendingNavigations", () => {
     expect([before, answers]).toEqual([[], [true]]);
   });
 
+  it("is ready for a page whose frame tree is refused or malformed too, and follows its view only once a commit names the main frame", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const refused: ScriptedViews = new ScriptedViews(["view-1"]);
+    refused.fail("Page.getFrameTree", new WebViewFailure(WebViewFailureKind.Crashed));
+    const malformed: ScriptedViews = new ScriptedViews(["view-1"]);
+    malformed.answer("Page.getFrameTree", {});
+    const follows: boolean[][] = [];
+
+    for (const surface of [refused, malformed]) {
+      surface.instances.set("view-1", instance);
+      const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
+      void navigations.followAsync("view-1");
+      await navigations.readyAsync(instance);
+      start(surface);
+      const first: boolean = navigations.isPending("view-1");
+      surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://shop.test/" } });
+      start(surface);
+      follows.push([first, navigations.isPending("view-1")]);
+    }
+
+    expect(follows).toEqual([[false, true], [false, true]]);
+  });
+
   it("keeps the main frame a commit named before the frame tree answered, and leaves unnamed a view whose frame tree fails or isn't an object", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const named: ScriptedViews = new ScriptedViews(["view-1"]);

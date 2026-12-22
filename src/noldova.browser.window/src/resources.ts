@@ -106,7 +106,7 @@ export class Resources {
   public static readonly redirectLimit: number = 10;
   public static readonly readyPageLimitMilliseconds: number = 5_000;
   public static readonly notReadyInTime: string =
-    `A page's view didn't get its workspace's origins within ${Resources.readyPageLimitMilliseconds / 1_000} s, so it goes to its first address anyway.`;
+    `A page's view wasn't ready within ${Resources.readyPageLimitMilliseconds / 1_000} s, so it goes to its first address anyway.`;
   public static readonly toolbarLabel: string = "Page";
   public static readonly back: string = "Back";
   public static readonly backGlyph: IconName = "arrow_back";
@@ -501,7 +501,7 @@ export class Resources {
   }
 
   public static formatNotReady(error: unknown): string {
-    return `A page's view didn't get its workspace's origins before its first address: ${Resources.kindOf(error)}.`;
+    return `A page's view wasn't ready before its first address: ${Resources.kindOf(error)}.`;
   }
 
   public static formatNotOpened(error: unknown): string {

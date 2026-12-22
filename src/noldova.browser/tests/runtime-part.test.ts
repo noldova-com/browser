@@ -582,6 +582,18 @@ describe("RuntimePart", () => {
     expect([before, answers]).toEqual([[], [null]]);
   });
 
+  it("answers the window's word on a page whose view refuses its frame tree, so its first load doesn't wait for the limit", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const surface: ScriptedViews = viewsOf(["view-1"]);
+    surface.instances.set("view-1", instance);
+    const context: BrowserContext = new BrowserContext(surface);
+    await new RuntimePart().activateAsync(context);
+
+    const answer: JsonValue = await requestAsync(context, BrowserMethods.readyPage, { instance });
+
+    expect([answer, surface.calls.some(t => t.method === "Page.getFrameTree")]).toEqual([null, true]);
+  });
+
   it("answers null and logs the window's word on a page with no open view, giving no view origins", async () => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const context: BrowserContext = new BrowserContext(surface, await databaseWithAsync("workspace-1", ["https://kept.example"]));

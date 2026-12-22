@@ -1065,7 +1065,7 @@ describe("Pages", () => {
     const tab = await openAsync("https://docs.example.com/pricing");
     await vi.advanceTimersByTimeAsync(0);
 
-    expect([viewOf(tab).calls, context.logs]).toEqual([["navigate https://docs.example.com/pricing"], ["A page's view didn't get its workspace's origins before its first address: TypeError."]]);
+    expect([viewOf(tab).calls, context.logs]).toEqual([["navigate https://docs.example.com/pricing"], ["A page's view wasn't ready before its first address: TypeError."]]);
   });
 
   it("logs a new view whose origins don't come within the limit and sends it to its first address anyway, rather than leave its tab blank", async () => {
@@ -1079,7 +1079,24 @@ describe("Pages", () => {
     const before: string[] = [...viewOf(tab).calls];
     await vi.advanceTimersByTimeAsync(1);
 
-    expect([before, viewOf(tab).calls, context.logs]).toEqual([[], ["navigate https://docs.example.com/pricing"], ["A page's view didn't get its workspace's origins within 5 s, so it goes to its first address anyway."]]);
+    expect([before, viewOf(tab).calls, context.logs]).toEqual([[], ["navigate https://docs.example.com/pricing"], ["A page's view wasn't ready within 5 s, so it goes to its first address anyway."]]);
+  });
+
+  it.each(["answers late", "doesn't answer in time"])("keeps a tab at the address entered while its first load waited for a runtime part that %s, and sends another tab to its own first address", async kind => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise
+      : method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: "https://example.com" }) : declared(method, parameters);
+    const tab = await openAsync("https://docs.example.com/pricing");
+    const other = await openAsync("https://status.example.com/");
+    await vi.advanceTimersByTimeAsync(0);
+
+    const entered: EntryAnswer = await pages.goToAsync(tab, "https://example.com/docs");
+    if (kind === "answers late")
+      ready.resolve(null);
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    expect([entered, viewOf(tab).calls, viewOf(other).calls]).toEqual([EntryAnswer.Gone, ["navigate https://example.com/docs"], ["navigate https://status.example.com/"]]);
   });
 
   it("goes nowhere and logs nothing for a tab released, or a part deactivated, before the runtime part fails to ready its view", async () => {
@@ -1112,7 +1129,7 @@ describe("Pages", () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect([viewOf(released).calls, viewOf(kept).calls, context.logs])
-      .toEqual([["close"], ["navigate https://status.example.com/"], ["A page's view didn't get its workspace's origins before its first address: TypeError."]]);
+      .toEqual([["close"], ["navigate https://status.example.com/"], ["A page's view wasn't ready before its first address: TypeError."]]);
   });
 
   it("goes nowhere and logs nothing for a tab another window takes before the runtime part readies its view", async () => {
@@ -1131,7 +1148,7 @@ describe("Pages", () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect([viewOf(taken).calls, viewOf(kept).calls, context.logs, [...pages.elsewhere()]])
-      .toEqual([["close"], ["navigate https://status.example.com/"], ["A page's view didn't get its workspace's origins before its first address: TypeError."], [taken.id]]);
+      .toEqual([["close"], ["navigate https://status.example.com/"], ["A page's view wasn't ready before its first address: TypeError."], [taken.id]]);
   });
 
   it("asks for no origins for a page that opens without an address", async () => {
