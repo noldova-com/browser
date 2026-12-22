@@ -107,6 +107,9 @@ export class Resources {
   public static readonly filterUpdateMilliseconds: number = 86_400_000;
   public static readonly filterRetryMilliseconds: number = 3_600_000;
   public static readonly maximumFilterBytes: number = 16_777_216;
+  public static readonly maximumDownloadRedirects: number = 5;
+  public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
+  public static readonly downloadHeaders: Readonly<Record<string, string>> = { "accept": "*/*", "accept-encoding": "gzip", "user-agent": "node" };
   public static readonly maximumInjectionLength: number = 1_048_576;
   public static readonly maximumBlockedHosts: number = 50;
   public static readonly blockingEventMilliseconds: number = 250;

@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
@@ -61,8 +62,29 @@ describe("FilterDownloads", () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
 
-    await expect(server.downloads(folder.path, "/moved.txt").readAsync(signal, signal)).rejects.toThrow("/moved.txt wasn't downloaded: TypeError");
+    await expect(server.downloads(folder.path, "/moved.txt").readAsync(signal, signal)).rejects.toThrow("/moved.txt wasn't downloaded: the server answered 302");
     await expect(server.downloads(folder.path).readAsync(AbortSignal.abort(new RangeError("stopped")), signal)).rejects.toThrow(RangeError);
+  });
+
+  // Up to Node 24.23, fetch ended the whole process here: unpacking a list this large falls behind, and the server closes meanwhile.
+  it("reads each large list whole when its server closes the connection while the list is still being unpacked", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+    server.list = `! Title: Test\n${Array.from({ length: 60_000 }, () => `||${randomUUID()}.example^\n`).join("")}`;
+
+    const read: readonly FilterDownloaded[] = await Promise.all(Array.from({ length: 6 }, () => server.downloads(folder.path, "/closed.txt").readAsync(signal, AbortSignal.abort())));
+
+    expect(read.map(t => t.texts.lists[0]?.text === server.list)).toEqual(Array.from({ length: 6 }, () => true));
+  });
+
+  it("unpacks a list sent compressed, and refuses one that ends before its length", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+
+    const { texts }: FilterDownloaded = await server.downloads(folder.path, "/packed.txt").readAsync(signal, signal);
+
+    expect(texts.lists).toEqual([new FilterText(server.list, true)]);
+    await expect(server.downloads(folder.path, "/cut.txt").readAsync(signal, signal)).rejects.toThrow("/cut.txt wasn't downloaded: Error: aborted");
   });
 
   it("keeps a list's last good text when its host fails or gives something else, updates the others, and names the failure", async () => {

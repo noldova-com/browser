@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { deflateRawSync } from "node:zlib";
+import { deflateRawSync, gzipSync } from "node:zlib";
 
 import { FilterSource } from "../../src/models/filter-source.ts";
 import type { ScriptletIndex } from "../../src/models/scriptlet-index.ts";
@@ -46,6 +46,16 @@ export class FilterServer implements AsyncDisposable {
       response.writeHead(302, { location: "/list.txt" }).end();
     else if (request.url === "/old.zip")
       response.writeHead(302, { location: "/scriptlets.zip" }).end();
+    else if (request.url === "/around.zip")
+      response.writeHead(302, { location: "/around.zip" }).end();
+    else if (request.url === "/packed.txt")
+      response.writeHead(200, { "content-encoding": "gzip" }).end(gzipSync(this.list));
+    else if (request.url === "/closed.txt") {
+      request.socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n\r\n");
+      request.socket.end(gzipSync(this.list));
+    }
+    else if (request.url === "/cut.txt")
+      request.socket.end(`HTTP/1.1 200 OK\r\ncontent-length: ${this.list.length + 1}\r\n\r\n${this.list}`);
     else if (request.url?.endsWith(".zip") === true && this.holdsArchive)
       this.reportHeld();
     else if (request.url?.endsWith(".zip") === true)
@@ -77,6 +87,13 @@ export class FilterServer implements AsyncDisposable {
     return new ScriptletArchive(new ScriptletSource(paths.map(t => this.address(t)), hash, () => FilterServer.index), () => Promise.resolve(folder));
   }
 
+  public address(path: string): string {
+    const address: AddressInfo | string | null = this.server.address();
+    if (Object.isNull(address) || Object.isString(address))
+      throw new TypeError("The server isn't listening.");
+    return `http://127.0.0.1:${address.port}${path}`;
+  }
+
   public async [Symbol.asyncDispose](): Promise<void> {
     this.server.closeAllConnections();
     this.server.close();
@@ -90,12 +107,5 @@ export class FilterServer implements AsyncDisposable {
 
   private downloadsOf(folder: string, sources: readonly FilterSource[]): FilterDownloads {
     return new FilterDownloads(sources, this.scriptletArchive(folder, "/scriptlets.zip"), new KeptFilterTexts(() => Promise.resolve(folder)));
-  }
-
-  private address(path: string): string {
-    const address: AddressInfo | string | null = this.server.address();
-    if (Object.isNull(address) || Object.isString(address))
-      throw new TypeError("The server isn't listening.");
-    return `http://127.0.0.1:${address.port}${path}`;
   }
 }
