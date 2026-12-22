@@ -77,7 +77,7 @@ class Bench implements AsyncDisposable {
 }
 
 describe("FilterUpdates", () => {
-  // Starting the thread that compiles takes half a second on a slow machine, most of it to load the engine's library, and a test may compile four times.
+  // Starting the thread that compiles takes 0.3 to 1.4 s on a hosted macOS x64 machine, most of it to load the engine's library, and a test may compile four times.
   // So the lists are compiled here instead, and FilterCompilation's own tests and the first one below start the real thread.
   beforeEach(() => void vi.spyOn(FilterCompilation, "runAsync").mockImplementation((texts, signal) => {
     signal.throwIfAborted();
@@ -196,11 +196,10 @@ describe("FilterUpdates", () => {
     await using bench: Bench = await Bench.createAsync();
     await bench.updates.updateAsync();
     bench.server.list = "! Title: Test\n||broken.example^\n";
-    const building: MockInstance = vi.spyOn(FilterCompilation, "runAsync").mockRejectedValueOnce(new RangeError("no engine"));
+    vi.mocked(FilterCompilation.runAsync).mockRejectedValueOnce(new RangeError("no engine"));
 
     await bench.updates.updateAsync();
     const failed: readonly unknown[] = [bench.blocks("ads.example"), bench.updates.state.hasFailed];
-    building.mockRestore();
     bench.server.status = 503;
     await bench.updates.updateAsync();
 
