@@ -27,7 +27,7 @@ describe("FilterDownloads", () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
 
-    const { texts, failures }: FilterDownloaded = await server.downloads(folder.path).readAsync(signal);
+    const { texts, failures }: FilterDownloaded = await server.downloads(folder.path).readAsync(signal, true);
 
     expect([texts.lists, texts.scriptlets, failures]).toEqual([[new FilterText(server.list, true)], expect.stringContaining("mark.js"), []]);
     expect(server.requests.toSorted()).toEqual(["/list.txt", "/scriptlets.zip"]);
@@ -38,21 +38,21 @@ describe("FilterDownloads", () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
 
     server.status = 503;
-    await expect(server.downloads(folder.path).readAsync(signal)).rejects.toThrow("/list.txt wasn't downloaded: the server answered 503");
+    await expect(server.downloads(folder.path).readAsync(signal, true)).rejects.toThrow("/list.txt wasn't downloaded: the server answered 503");
     server.status = 200;
     server.list = "<!doctype html><p>Sign in to this network</p>";
-    await expect(server.downloads(folder.path).readAsync(signal)).rejects.toThrow("it isn't a filter list");
+    await expect(server.downloads(folder.path).readAsync(signal, true)).rejects.toThrow("it isn't a filter list");
     await server.scriptletArchive(folder.path, "/scriptlets.zip").readAsync(signal);
     server.list = "! Title: Test\n".padEnd(64, "a");
     vi.spyOn(Resources, "maximumFilterBytes", "get").mockReturnValue(32);
-    await expect(server.downloads(folder.path).readAsync(signal)).rejects.toThrow("it is larger than the limit");
+    await expect(server.downloads(folder.path).readAsync(signal, true)).rejects.toThrow("it is larger than the limit");
   });
 
   it("gives each list's text whole with the trust of its source, which has none unless it says so", async () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
 
-    const { texts }: FilterDownloaded = await server.downloads(folder.path, "/list.txt", false).readAsync(signal);
+    const { texts }: FilterDownloaded = await server.downloads(folder.path, "/list.txt", false).readAsync(signal, true);
 
     expect([texts.lists, new FilterSource("Test", "https://lists.example/").isTrusted]).toEqual([[new FilterText(server.list, false)], false]);
   });
@@ -61,8 +61,8 @@ describe("FilterDownloads", () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
 
-    await expect(server.downloads(folder.path, "/moved.txt").readAsync(signal)).rejects.toThrow("/moved.txt wasn't downloaded: TypeError");
-    await expect(server.downloads(folder.path).readAsync(AbortSignal.abort(new RangeError("stopped")))).rejects.toThrow(RangeError);
+    await expect(server.downloads(folder.path, "/moved.txt").readAsync(signal, true)).rejects.toThrow("/moved.txt wasn't downloaded: TypeError");
+    await expect(server.downloads(folder.path).readAsync(AbortSignal.abort(new RangeError("stopped")), true)).rejects.toThrow(RangeError);
   });
 
   it("keeps a list's last good text when its host fails or gives something else, updates the others, and names the failure", async () => {
@@ -70,7 +70,7 @@ describe("FilterDownloads", () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
     server.lists.set("/other.txt", "! First\n");
     const good: string = server.list;
-    const readAsync = (): Promise<FilterDownloaded> => server.twoDownloads(folder.path).readAsync(signal);
+    const readAsync = (): Promise<FilterDownloaded> => server.twoDownloads(folder.path).readAsync(signal, true);
     await server.twoDownloads(folder.path).keepAsync(await readAsync());
 
     server.lists.set("/other.txt", "! Second\n");
@@ -91,11 +91,11 @@ describe("FilterDownloads", () => {
     server.status = 503;
     server.lists.set("/other.txt", "! First\n");
 
-    const { texts, failures }: FilterDownloaded = await server.twoDownloads(folder.path).readAsync(signal);
+    const { texts, failures }: FilterDownloaded = await server.twoDownloads(folder.path).readAsync(signal, true);
     server.lists.clear();
 
     expect([texts.lists, failures.length]).toEqual([[new FilterText("! First\n")], 1]);
-    await expect(server.twoDownloads(folder.path).readAsync(signal)).rejects.toThrow(/\/list\.txt wasn't downloaded: the server answered 503.*\/other\.txt wasn't downloaded: /u);
+    await expect(server.twoDownloads(folder.path).readAsync(signal, true)).rejects.toThrow(/\/list\.txt wasn't downloaded: the server answered 503.*\/other\.txt wasn't downloaded: /u);
   });
 
   it("keeps a text only when it is told to, so one no engine was built from never comes back", async () => {
@@ -103,7 +103,7 @@ describe("FilterDownloads", () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
     server.lists.set("/other.txt", "! First\n");
     const good: string = server.list;
-    const readAsync = (): Promise<FilterDownloaded> => server.twoDownloads(folder.path).readAsync(signal);
+    const readAsync = (): Promise<FilterDownloaded> => server.twoDownloads(folder.path).readAsync(signal, true);
     await server.twoDownloads(folder.path).keepAsync(await readAsync());
 
     server.list = "! Title: Broken\n";
@@ -117,7 +117,7 @@ describe("FilterDownloads", () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
     server.lists.set("/other.txt", "! First\n");
-    await server.twoDownloads(folder.path).keepAsync(await server.twoDownloads(folder.path).readAsync(signal));
+    await server.twoDownloads(folder.path).keepAsync(await server.twoDownloads(folder.path).readAsync(signal, true));
     const kept: string = path.join(folder.path, Resources.filterFolder);
     for (const name of (await readdir(kept)).filter(t => t.startsWith("list-"))) {
       await rm(path.join(kept, name));
@@ -125,6 +125,30 @@ describe("FilterDownloads", () => {
     }
     server.status = 503;
 
-    await expect(server.twoDownloads(folder.path).readAsync(signal)).rejects.toThrow(/EISDIR|EPERM|EACCES/u);
+    await expect(server.twoDownloads(folder.path).readAsync(signal, true)).rejects.toThrow(/EISDIR|EPERM|EACCES/u);
+  });
+
+  it("gives the lists alone and names the failure when the scriptlets' archive can't be downloaded", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+    server.archiveStatus = 503;
+
+    const { texts, failures, scriptletFailure }: FilterDownloaded = await server.downloads(folder.path).readAsync(signal, true);
+
+    expect([texts.lists, JSON.parse(texts.scriptlets), failures]).toEqual([[new FilterText(server.list, true)], { redirects: [], scriptlets: [] }, []]);
+    expect(scriptletFailure).toMatch(/scriptlets\.zip wasn't downloaded: the server answered 503/u);
+  });
+
+  it("asks for no scriptlets when they aren't wanted, and uses the ones it kept", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+
+    const without: FilterDownloaded = await server.downloads(folder.path).readAsync(signal, false);
+    const asked: readonly string[] = [...server.requests];
+    await server.downloads(folder.path).readAsync(signal, true);
+    const kept: FilterDownloaded = await server.downloads(folder.path).readAsync(signal, false);
+
+    expect([JSON.parse(without.texts.scriptlets), without.scriptletFailure, asked]).toEqual([{ redirects: [], scriptlets: [] }, null, ["/list.txt"]]);
+    expect([kept.texts.scriptlets, kept.scriptletFailure]).toEqual([expect.stringContaining("mark.js"), null]);
   });
 });

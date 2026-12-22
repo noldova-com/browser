@@ -46,6 +46,7 @@ export class Resources {
   public static readonly boxField: string = "box";
   public static readonly countField: string = "count";
   public static readonly hasFailedField: string = "hasFailed";
+  public static readonly lacksScriptletsField: string = "lacksScriptlets";
   public static readonly heightField: string = "height";
   public static readonly hostField: string = "host";
   public static readonly hostsField: string = "hosts";

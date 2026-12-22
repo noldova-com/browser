@@ -38,10 +38,13 @@ describe("ScriptletArchive", () => {
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
     const file: string = path.join(folder.path, "filters", "scriptlets.zip");
     await server.scriptletArchive(folder.path, "/scriptlets.zip").readAsync(signal);
+    const kept: string | null = await server.scriptletArchive(folder.path, "/scriptlets.zip").readKeptAsync();
     await writeFile(file, "changed");
+    const changed: string | null = await server.scriptletArchive(folder.path, "/scriptlets.zip").readKeptAsync();
 
     await server.scriptletArchive(folder.path, "/scriptlets.zip").readAsync(signal);
 
+    expect([kept, changed]).toEqual([expect.stringContaining("mark.js"), null]);
     expect([server.requests.length, (await readFile(file)).equals(FilterServer.archive)]).toEqual([2, true]);
   });
 

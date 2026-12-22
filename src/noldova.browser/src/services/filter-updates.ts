@@ -29,6 +29,9 @@ export class FilterUpdates implements Disposable {
   private timer: NodeJS.Timeout | null = null;
   private hasFailed: boolean = false;
   private isOn: boolean = false;
+  private wantsScriptlets: boolean = true;
+  // Whether the person turned the scriptlets on since the last update began, so the next one asks for them without the wait.
+  private owesScriptlets: boolean = false;
 
   public constructor(downloads: FilterDownloads, store: FilterStore, log: IModuleLog, onChanged: () => void) {
     this.downloads = downloads;
@@ -42,17 +45,19 @@ export class FilterUpdates implements Disposable {
   }
 
   public get state(): FilterLists {
-    return new FilterLists(this.downloads.lists.map(t => t.title), this.stored?.updatedAt ?? null, !Object.isNull(this.running), this.hasFailed);
+    return new FilterLists(this.downloads.lists.map(t => t.title), this.stored?.updatedAt ?? null, !Object.isNull(this.running), this.hasFailed,
+      this.lacksScriptlets && !this.owesScriptlets);
   }
 
   // The lists update only while the blocker is on, so a person who turned it off makes no requests for them.
-  public async turnAsync(isOn: boolean): Promise<void> {
+  public async turnAsync(isOn: boolean, wantsScriptlets: boolean): Promise<void> {
     this.isOn = isOn;
+    this.wantScriptlets(wantsScriptlets);
     this.cancelTimer();
     if (!isOn)
       return;
     await (this.loading ??= this.loadAsync());
-    this.schedule(Object.isNull(this.stored) ? 0 : this.stored.updatedAt + FilterUpdates.pauseAfter(this.stored.isWhole) - Date.now());
+    this.schedule(Object.isNull(this.stored) ? 0 : this.stored.updatedAt + this.pauseAfter(this.stored.isWhole) - Date.now());
   }
 
   public updateAsync(): Promise<void> {
@@ -68,6 +73,21 @@ export class FilterUpdates implements Disposable {
   public [Symbol.dispose](): void {
     this.closing.abort();
     this.cancelTimer();
+  }
+
+  // The engine is built only from the scriptlets there were, so it tells whether they are missing, also after a restart.
+  private get lacksScriptlets(): boolean {
+    return this.wantsScriptlets && this.engine?.hasScriptlets === false;
+  }
+
+  private wantScriptlets(wantsScriptlets: boolean): void {
+    if (wantsScriptlets === this.wantsScriptlets)
+      return;
+    const lacked: boolean = this.state.lacksScriptlets;
+    this.owesScriptlets = wantsScriptlets;
+    this.wantsScriptlets = wantsScriptlets;
+    if (lacked)
+      this.onChanged();
   }
 
   private async loadAsync(): Promise<void> {
@@ -86,15 +106,18 @@ export class FilterUpdates implements Disposable {
 
   private async runAsync(): Promise<void> {
     const { signal } = this.closing;
+    this.owesScriptlets = false;
     try {
-      const downloaded: FilterDownloaded = await this.downloads.readAsync(signal);
-      const { texts, failures }: FilterDownloaded = downloaded;
+      const downloaded: FilterDownloaded = await this.downloads.readAsync(signal, this.wantsScriptlets);
+      const { texts, failures, scriptletFailure }: FilterDownloaded = downloaded;
       const bytes: Uint8Array = await FilterCompilation.runAsync(texts, signal);
       await this.downloads.keepAsync(downloaded);
       this.stored = await this.store.writeAsync(bytes, Date.now(), failures.length === 0);
       this.hasFailed = !this.stored.isWhole;
       if (this.hasFailed)
         this.log.write(Resources.formatFiltersPartlyUpdated(failures.join(" ")));
+      if (!Object.isNull(scriptletFailure))
+        this.log.write(Resources.formatScriptletsNotDownloaded(scriptletFailure));
     }
     catch (error: unknown) {
       this.hasFailed = true;
@@ -105,11 +128,13 @@ export class FilterUpdates implements Disposable {
     if (signal.aborted)
       return;
     this.onChanged();
-    this.schedule(FilterUpdates.pauseAfter(!this.hasFailed));
+    this.schedule(this.pauseAfter(!this.hasFailed));
   }
 
-  private static pauseAfter(isWhole: boolean): number {
-    return isWhole ? Resources.filterUpdateMilliseconds : Resources.filterRetryMilliseconds;
+  private pauseAfter(isWhole: boolean): number {
+    if (this.lacksScriptlets && this.owesScriptlets)
+      return 0;
+    return isWhole && !this.lacksScriptlets ? Resources.filterUpdateMilliseconds : Resources.filterRetryMilliseconds;
   }
 
   private schedule(milliseconds: number): void {

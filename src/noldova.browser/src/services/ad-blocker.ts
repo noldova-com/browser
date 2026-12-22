@@ -44,6 +44,10 @@ export class AdBlocker implements IWebViewFilter, Disposable {
     return this.isOn;
   }
 
+  public get runsScriptlets(): boolean {
+    return this.hasScriptlets;
+  }
+
   public judge(request: WebViewRequest): WebViewVerdict {
     const engine: AdBlockEngine | null = this.readEngine();
     if (Object.isNull(engine) || !this.readPageUrls(request).every(t => this.stateOf(t) === BlockingState.On && engine.blocks(request.url, request.resourceType, AdBlocker.sourceOf(request, t))))

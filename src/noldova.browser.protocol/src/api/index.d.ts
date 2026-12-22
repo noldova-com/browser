@@ -2478,24 +2478,30 @@ export declare class FilterLists {
   public readonly hasFailed: boolean;
 
   /**
+   * Whether pages go without the scriptlets, though the person wants them, since their archive couldn't be downloaded.
+   */
+  public readonly lacksScriptlets: boolean;
+
+  /**
    * Creates the message.
    *
    * @param titles The lists' titles.
    * @param updatedAt When they were last updated, or `null`.
    * @param isUpdating Whether an update runs.
    * @param hasFailed Whether the last update failed.
+   * @param lacksScriptlets Whether the scriptlets the person wants are missing.
    *
    * @example
    * ```ts
    * import { FilterLists } from "@noldova/browser.protocol";
    *
-   * const message: FilterLists = new FilterLists(["EasyList"], null, true, false);
+   * const message: FilterLists = new FilterLists(["EasyList"], null, true, false, false);
    * ```
    */
-  public constructor(titles: readonly string[], updatedAt: number | null, isUpdating: boolean, hasFailed: boolean);
+  public constructor(titles: readonly string[], updatedAt: number | null, isUpdating: boolean, hasFailed: boolean, lacksScriptlets: boolean);
 
   /**
-   * Reads the message from its wire form, `{ titles, updatedAt, isUpdating, hasFailed }`.
+   * Reads the message from its wire form, `{ titles, updatedAt, isUpdating, hasFailed, lacksScriptlets }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -2506,7 +2512,7 @@ export declare class FilterLists {
    * ```ts
    * import { FilterLists } from "@noldova/browser.protocol";
    *
-   * const read: FilterLists = FilterLists.fromJson(new FilterLists(["EasyList"], null, true, false).toJson());
+   * const read: FilterLists = FilterLists.fromJson(new FilterLists(["EasyList"], null, true, false, false).toJson());
    * ```
    */
   public static fromJson(value: unknown, path?: string): FilterLists;
@@ -2521,7 +2527,7 @@ export declare class FilterLists {
    * import type { JsonObject } from "@noldova/context.json";
    * import { FilterLists } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new FilterLists(["EasyList"], null, true, false).toJson();
+   * const json: JsonObject = new FilterLists(["EasyList"], null, true, false, false).toJson();
    * ```
    */
   public toJson(): JsonObject;

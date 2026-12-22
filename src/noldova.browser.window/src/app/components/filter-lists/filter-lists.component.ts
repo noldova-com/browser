@@ -32,9 +32,13 @@ export class FilterListsComponent {
   });
   protected readonly failure: Signal<string | null> = computed(() => {
     const lists: FilterLists | null = this.lists();
-    if (Object.isNull(lists) || !lists.hasFailed || lists.isUpdating)
+    if (Object.isNull(lists) || lists.isUpdating)
       return null;
-    return Object.isNull(lists.updatedAt) ? Resources.listsNotDownloaded : Resources.listsNotUpdated;
+    if (!lists.hasFailed)
+      return lists.lacksScriptlets ? Resources.scriptletsNotDownloaded : null;
+    if (Object.isNull(lists.updatedAt))
+      return Resources.listsNotDownloaded;
+    return lists.lacksScriptlets ? Resources.listsAndScriptletsNotUpdated : Resources.listsNotUpdated;
   });
 
   public constructor() {

@@ -62,13 +62,17 @@ describe("RuntimePart, the ad blocker", () => {
     const on: readonly unknown[] = [filter?.judge(REQUEST), await requestAsync(context, BrowserMethods.readBlocking, { instance: INSTANCE })];
     context.changeSetting("browser.unblockedSites", "news.example");
     const site: unknown = filter?.judge(REQUEST);
+    context.changeSetting("browser.runScriptlets", false);
+    await requestAsync(context, BrowserMethods.updateFilterLists);
+    const asked: readonly unknown[] = read.mock.calls.map(t => t[1]);
     context.views.emitViewEvent("view-1", WebViewEventKind.Closed);
 
     expect(before).toEqual([expect.objectContaining({ updatedAt: null, isUpdating: false, hasFailed: false }), WebViewVerdict.Allow, 0]);
     expect(updated).toEqual({
       titles: ["EasyList", "EasyPrivacy", "uBlock filters", "uBlock filters: Privacy", "uBlock filters: Badware risks", "uBlock filters: Unbreak", "uBlock filters: Quick fixes"],
-      updatedAt: expect.any(Number), isUpdating: false, hasFailed: false
+      updatedAt: expect.any(Number), isUpdating: false, hasFailed: false, lacksScriptlets: false
     });
+    expect([asked.at(0), asked.at(-1)]).toEqual([true, false]);
     expect([on, site]).toEqual([[WebViewVerdict.Block, { instance: INSTANCE, state: "On", count: 1, hosts: [{ host: "ads.example", count: 1 }] }], WebViewVerdict.Allow]);
     expect(await requestAsync(context, BrowserMethods.readBlocking, { instance: INSTANCE })).toMatchObject({ count: 0 });
     expect(context.events.get(BrowserEvents.filterListsChanged)).toContainEqual(updated);

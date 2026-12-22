@@ -23,7 +23,7 @@ describe("FilterListUpdates", () => {
     const read: unknown = updates.lists()?.updatedAt;
     await updates.updateAsync();
     const updated: unknown = updates.lists()?.updatedAt;
-    context.emit(BrowserEvents.filterListsChanged, { titles: ["EasyList"], updatedAt: 9, isUpdating: true, hasFailed: false });
+    context.emit(BrowserEvents.filterListsChanged, { titles: ["EasyList"], updatedAt: 9, isUpdating: true, hasFailed: false, lacksScriptlets: false });
 
     expect([before, read, updated, updates.lists()?.updatedAt, FilterListUpdates.of(context) === updates]).toEqual([null, null, 5, 9, true]);
     expect(context.requests.map(t => t.method)).toEqual(["browser.readFilterLists", "browser.updateFilterLists"]);
