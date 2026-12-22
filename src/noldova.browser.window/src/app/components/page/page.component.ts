@@ -170,8 +170,12 @@ export class PageComponent {
     });
     effect(onCleanup => {
       const tab = this.tab();
-      if (!Object.isNull(tab))
-        onCleanup(tab.controller.onChange(() => this.version.update(t => t + 1)));
+      if (Object.isNull(tab))
+        return;
+      onCleanup(tab.controller.onChange(() => this.version.update(t => t + 1)));
+      // This effect waits while Noldova Desktop hides the document, but the render effect that places the view doesn't and may have read
+      // the page's state by then; so a state that came before this listened is read again.
+      this.version.update(t => t + 1);
     });
     effect(() => {
       const tab = this.tab();
