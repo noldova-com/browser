@@ -173,15 +173,13 @@ test.describe("navigation", () => {
       await expectAtAsync(app, first, "The view didn't keep the first page.");
     });
 
-  // The left page's load ends as the next navigation starts, which mustn't read as the move opening nothing. Every page call hangs while
-  // the view's page still loads until noldova-com/desktop#662 is fixed, so these wait for that fix: #206 enables them once a Desktop with
-  // it is in range.
+  // The left page's load ends as the next navigation starts, which mustn't read as the move opening nothing.
   const heldLoads: readonly HeldLoad[] = [
     new HeldLoad("an image of the page it leaves", "/", "/slow.png"),
     new HeldLoad("the document an earlier open left loading", "/held", "/held"),
   ];
   for (const held of heldLoads)
-    test.fixme(`a navigate while ${held.kind} still loads lands on the new page`, async ({ app, servers }) => {
+    test(`a navigate while ${held.kind} still loads lands on the new page`, async ({ app, servers }) => {
       const first = await servers.startAsync("first.localhost", { "/": SLOW_PAGE, "/held": PAGE, "/slow.png": "" });
       const second = await servers.startAsync("second.localhost", { "/": PAGE });
       await app.allowLocalSitesAsync([first.origin, second.origin]);
