@@ -12,7 +12,7 @@ import path from "node:path";
 import { FilterLists } from "@noldova/browser.protocol";
 import { WebViewResourceType } from "@noldova/desktop.protocol";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
-import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 import { FilterText } from "../../src/models/filter-text.ts";
 import { FilterTexts } from "../../src/models/filter-texts.ts";
@@ -77,9 +77,17 @@ class Bench implements AsyncDisposable {
 }
 
 describe("FilterUpdates", () => {
+  // Starting the thread that compiles takes 0.3 to 1.4 s on a hosted macOS x64 machine, most of it to load the engine's library, and a test may compile four times.
+  // So the lists are compiled here instead, and FilterCompilation's own tests and the first one below start the real thread.
+  beforeEach(() => void vi.spyOn(FilterCompilation, "runAsync").mockImplementation((texts, signal) => {
+    signal.throwIfAborted();
+    return Promise.resolve(FilterCompiler.compile(texts));
+  }));
+
   afterEach(() => void vi.restoreAllMocks());
 
   it("downloads the lists when it is turned on with none stored, and tells each change", async () => {
+    vi.mocked(FilterCompilation.runAsync).mockRestore();
     await using bench: Bench = await Bench.createAsync();
 
     await bench.updates.turnAsync(true, true);
@@ -188,11 +196,10 @@ describe("FilterUpdates", () => {
     await using bench: Bench = await Bench.createAsync();
     await bench.updates.updateAsync();
     bench.server.list = "! Title: Test\n||broken.example^\n";
-    const building: MockInstance = vi.spyOn(FilterCompilation, "runAsync").mockRejectedValueOnce(new RangeError("no engine"));
+    vi.mocked(FilterCompilation.runAsync).mockRejectedValueOnce(new RangeError("no engine"));
 
     await bench.updates.updateAsync();
     const failed: readonly unknown[] = [bench.blocks("ads.example"), bench.updates.state.hasFailed];
-    building.mockRestore();
     bench.server.status = 503;
     await bench.updates.updateAsync();
 
