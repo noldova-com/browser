@@ -99,6 +99,7 @@ export class Resources {
   public static readonly partialFilterFile: string = "partial.bin";
   public static readonly partialFiltersEnding: string = "-partial.bin";
   public static readonly partialListSuffix: string = ".partial";
+  public static readonly noScriptlets: string = JSON.stringify({ redirects: [], scriptlets: [] });
   public static readonly scriptletFile: string = "scriptlets.zip";
   public static readonly partialScriptletFile: string = "partial.zip";
   public static readonly scriptletDownloadMilliseconds: number = 300_000;
@@ -1024,6 +1025,10 @@ export class Resources {
 
   public static formatFiltersNotUpdated(error: string): string {
     return `The ad blocker's filter lists weren't updated, so the ones before stay: ${error}`;
+  }
+
+  public static formatScriptletsNotDownloaded(error: string): string {
+    return `The ad blocker's scriptlets weren't downloaded, so pages go without them until they are: ${error}`;
   }
 
   public static formatFiltersPartlyUpdated(failures: string): string {

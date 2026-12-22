@@ -34,7 +34,11 @@ export class FilterServer implements AsyncDisposable {
   public list: string = "! Title: Test\n||ads.example^\n";
   public archive: Buffer = FilterServer.archive;
   public archiveStatus: number = 200;
+  public holdsArchive: boolean = false;
   public status: number = 200;
+  private reportHeld: () => void = () => undefined;
+  // Settles once the server holds an archive's request back, which it never answers.
+  public readonly held: Promise<void> = new Promise<void>(resolve => this.reportHeld = resolve);
   public readonly lists: Map<string, string> = new Map<string, string>();
   private readonly server: Server = createServer((request, response) => {
     this.requests.push(String(request.url));
@@ -42,6 +46,8 @@ export class FilterServer implements AsyncDisposable {
       response.writeHead(302, { location: "/list.txt" }).end();
     else if (request.url === "/old.zip")
       response.writeHead(302, { location: "/scriptlets.zip" }).end();
+    else if (request.url?.endsWith(".zip") === true && this.holdsArchive)
+      this.reportHeld();
     else if (request.url?.endsWith(".zip") === true)
       response.writeHead(this.archiveStatus).end(this.archive);
     else if (this.lists.has(String(request.url)))

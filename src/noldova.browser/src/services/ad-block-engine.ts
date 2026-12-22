@@ -31,6 +31,10 @@ export class AdBlockEngine {
     return new AdBlockEngine(FiltersEngine.deserialize(engine), names);
   }
 
+  public get hasScriptlets(): boolean {
+    return this.engine.resources.scriptlets.length > 0;
+  }
+
   public blocks(url: string, resourceType: WebViewResourceType, sourceUrl: string): boolean {
     return this.engine.match(Request.fromRawDetails({ url, sourceUrl, type: Resources.engineResourceTypes[resourceType] })).match;
   }

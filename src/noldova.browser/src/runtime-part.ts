@@ -76,12 +76,12 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(blocker, { [Symbol.dispose]: context.webViews.filter(blocker) });
       const applyBlocking = (): void => {
         blocker.readSettings();
-        void updates.turnAsync(blocker.isBlocking);
+        void updates.turnAsync(blocker.isBlocking, blocker.runsScriptlets);
       };
-      context.settings.onChanged(Resources.blockAdsSetting, applyBlocking);
-      for (const setting of [Resources.runScriptletsSetting, Resources.unblockedSitesSetting])
-        context.settings.onChanged(setting, () => blocker.readSettings());
-      void updates.turnAsync(blocker.isBlocking);
+      for (const setting of [Resources.blockAdsSetting, Resources.runScriptletsSetting])
+        context.settings.onChanged(setting, applyBlocking);
+      context.settings.onChanged(Resources.unblockedSitesSetting, () => blocker.readSettings());
+      void updates.turnAsync(blocker.isBlocking, blocker.runsScriptlets);
       const shares: TabShares = new TabShares(t => shared.publish(t), () => context.permissions.supportsPersonOnly === true,
         (instance, session) => kit.stops.stopShare(instance, session),
         () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }), id => context.tools.isSessionActive(id));

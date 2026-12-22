@@ -56,6 +56,8 @@ export class Resources {
   public static readonly updatingLists: string = "Updating…";
   public static readonly listsNeverUpdated: string = "Not downloaded yet";
   public static readonly listsNotUpdated: string = "Not every list could be updated, so those keep the version they had. Browser tries again within an hour, or update again now.";
+  public static readonly scriptletsMissing: string = "The lists are up to date, but the scriptlets are still missing, so some ads can still show. Browser tries again within an hour, or update again now.";
+  public static readonly listsNotUpdatedScriptletsMissing: string = "Not every list could be updated, so those keep the version they had, and the scriptlets are still missing, so some ads can still show. Browser tries again within an hour, or update again now.";
   public static readonly listsNotDownloaded: string = "The lists couldn't be downloaded, so nothing is blocked yet. Check the connection and update again.";
   public static readonly blockingGlyph: IconName = "shield";
   public static readonly blockingOffGlyph: IconName = "remove_moderator";

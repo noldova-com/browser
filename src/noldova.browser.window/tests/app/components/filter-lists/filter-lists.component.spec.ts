@@ -28,7 +28,7 @@ describe("FilterListsComponent", () => {
   }
 
   async function tellAsync(state: JsonObject): Promise<void> {
-    context.emit(BrowserEvents.filterListsChanged, { titles: ["EasyList", "EasyPrivacy"], updatedAt: null, isUpdating: false, hasFailed: false, ...state });
+    context.emit(BrowserEvents.filterListsChanged, { titles: ["EasyList", "EasyPrivacy"], updatedAt: null, isUpdating: false, hasFailed: false, lacksScriptlets: false, ...state });
     await fixture.whenStable();
   }
 
@@ -57,6 +57,20 @@ describe("FilterListsComponent", () => {
     await tellAsync({});
 
     expect([running, button()?.disabled, button()?.textContent?.trim()]).toEqual([[true, "Updating…", ""], false, "Update now"]);
+  });
+
+  it("says that only the scriptlets are missing, or some lists too, and nothing while an update runs", async () => {
+    const said: (string | undefined)[] = [];
+    for (const state of [{ hasFailed: false }, { hasFailed: true }, { hasFailed: false, isUpdating: true }]) {
+      await tellAsync({ updatedAt: 5, lacksScriptlets: true, ...state });
+      said.push(text("[role='status']"));
+    }
+
+    expect(said).toEqual([
+      "The lists are up to date, but the scriptlets are still missing, so some ads can still show. Browser tries again within an hour, or update again now.",
+      "Not every list could be updated, so those keep the version they had, and the scriptlets are still missing, so some ads can still show. Browser tries again within an hour, or update again now.",
+      ""
+    ]);
   });
 
   it("says that a failed update left the lists before it, or none", async () => {

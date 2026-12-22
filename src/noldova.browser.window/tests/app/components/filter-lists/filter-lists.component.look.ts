@@ -30,8 +30,8 @@ describe("FilterListsComponent in the design's look", () => {
   const screenshots: string = "../../../../../../_build/window/screenshots";
   const titles: readonly string[] = ["EasyList", "EasyPrivacy", "uBlock filters", "uBlock filters: Privacy", "uBlock filters: Badware risks"];
   const states: readonly [string, JsonObject][] = [
-    ["updated", { updatedAt: Date.UTC(2026, 11, 13, 12), isUpdating: false, hasFailed: false }],
-    ["failed", { updatedAt: null, isUpdating: false, hasFailed: true }]
+    ["updated", { updatedAt: Date.UTC(2026, 11, 13, 12), isUpdating: false, hasFailed: false, lacksScriptlets: false }],
+    ["failed", { updatedAt: null, isUpdating: false, hasFailed: true, lacksScriptlets: false }]
   ];
 
   afterEach(() => AppearanceFixture.reset());
