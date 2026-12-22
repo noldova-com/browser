@@ -31,13 +31,18 @@ export class PageListings {
 
   // Whether a page opens only its workspace's sites. A page of an app's workspace always does.
   public keepsToList(instance: string, profileKey: string): boolean {
-    return profileKey !== Resources.linkProfile || this.isHeld(instance) || this.current().opened.includes(instance);
+    return profileKey !== Resources.linkProfile || this.isListed(instance);
+  }
+
+  // Whether one of the person's tabs opens only the workspace's sites because of an agent.
+  public isListed(instance: string): boolean {
+    return this.isHeld(instance) || this.current().opened.includes(instance);
   }
 
   // The person goes on in a page themself, which opens it to any public site again if no agent has it, before the page goes there. Null for a
   // page that keeps to no list because of an agent, which has nothing to wait for.
   public resume(instance: string): Promise<void> | null {
-    return this.isHeld(instance) || this.current().opened.includes(instance)
+    return this.isListed(instance)
       ? this.context.requestAsync(BrowserMethods.resumePage, new PageRequest(instance).toJson())
         .then(() => undefined, (error: unknown) => this.context.log(Resources.formatPageNotResumed(error)))
       : null;

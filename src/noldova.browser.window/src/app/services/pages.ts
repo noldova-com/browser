@@ -831,10 +831,10 @@ export class Pages {
       .catch((error: unknown) => this.context.log(Resources.formatNotOpened(error)));
   }
 
-  // The answer to a refused navigation doesn't say why it was refused, but a page that keeps to the workspace's sites because of the tab it
-  // opened from was most likely refused for them, so its state says what helps.
+  // The answer to a refused navigation doesn't say why it was refused, but a page that keeps to the workspace's sites because of an
+  // agent, such as one opened from its tab or restored after a restart, was most likely refused for them, so its state says what helps.
   private async loadFirstAsync(tab: PaneTab, url: string): Promise<void> {
-    const isListed: boolean = this.listed.delete(tab.id);
+    const isListed: boolean = this.listed.delete(tab.id) || this.listings.isListed(tab.id);
     const answer: WebViewNavigation = await tab.controller.navigateAsync(url);
     if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
       tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, true));

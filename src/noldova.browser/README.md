@@ -21,10 +21,11 @@ It is licensed under the [MIT License](https://github.com/noldova-com/browser/bl
 
 ## Data
 
-The runtime part's migrations make two tables in the module's database:
+The runtime part's migrations make three tables in the module's database:
 
 - `allowed_origins`: each workspace's allowed origins, by `profile_key`, in their `position` order;
-- `pages`: each open page's `instance`, its workspace's `profile_key` and its `url`, so a page opens again where it was, and `agent_name`, the agent whose call last acted on it, which the migration `add-page-agent` adds. The migration `add-page-image` adds a nullable `image` for the last tab icon.
+- `pages`: each open page's `instance`, its workspace's `profile_key` and its `url`, so a page opens again where it was, and `agent_name`, the agent whose call last acted on it, which the migration `add-page-agent` adds. The migration `add-page-image` adds a nullable `image` for the last tab icon;
+- `held_pages`: the `instance` of each of the person's tabs that opens only the allowed sites because of an agent, so a restart keeps it so.
 
 ## Behaviour
 

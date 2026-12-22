@@ -21,6 +21,7 @@ import { TabShares } from "./models/tab-shares.ts";
 import { ToolKit } from "./models/tool-kit.ts";
 import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
+import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
 import { FilterDownloads } from "./services/filter-downloads.ts";
@@ -40,12 +41,13 @@ export class RuntimePart implements IRuntimePart {
   private stopEvents: (() => void) | null = null;
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
-    DatabasePageStore.imageMigration];
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration];
 
   public activateAsync(context: IRuntimePartContext): Promise<void> {
     const sessions: SessionStates = new SessionStates();
     const host: ToolHost = new ToolHost(context.tools, sessions, context.settings);
-    const origins: WorkspaceOrigins = new WorkspaceOrigins(context.webViews, new DatabaseOriginStore(context.database), RuntimePart.readLocalSites(context));
+    const origins: WorkspaceOrigins = new WorkspaceOrigins(context.webViews, new DatabaseOriginStore(context.database), new DatabaseHoldStore(context.database),
+      RuntimePart.readLocalSites(context));
     context.settings.onChanged(Resources.localSitesSetting, () => void origins.changeSettingsAsync(RuntimePart.readLocalSites(context))
       .catch((error: unknown) => context.log.write(Resources.formatLocalSitesNotApplied(String(RuntimePart.unapplied(error))))));
     const pages: DatabasePageStore = new DatabasePageStore(context.database);

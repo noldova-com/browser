@@ -532,6 +532,12 @@ export class Resources {
   public static readonly readPageAgentStatement: string = "SELECT agent_name FROM pages WHERE instance = ?";
   public static readonly writePageAgentStatement: string = "UPDATE pages SET agent_name = ? WHERE instance = ?";
   public static readonly agentNameColumn: string = "agent_name";
+  public static readonly heldPagesMigrationId: string = "create-held-pages";
+  public static readonly createHeldPagesTable: string = "CREATE TABLE held_pages (instance TEXT NOT NULL PRIMARY KEY) STRICT";
+  public static readonly readHeldPagesStatement: string = "SELECT instance FROM held_pages ORDER BY rowid";
+  public static readonly insertHeldPageStatement: string = "INSERT OR IGNORE INTO held_pages (instance) VALUES (?)";
+  public static readonly deleteHeldPageStatement: string = "DELETE FROM held_pages WHERE instance = ?";
+  public static readonly instanceColumn: string = "instance";
   public static readonly frameTreeField: string = "frameTree";
   public static readonly securityOriginField: string = "securityOrigin";
   public static readonly loaderIdField: string = "loaderId";

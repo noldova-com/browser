@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TypedRedirectAfterAgentException } from "../../src/exceptions/typed-redirect-after-agent.exception.ts";
 import { AddressRefusedException } from "../../src/exceptions/address-refused.exception.ts";
 import { TypedRedirectPageNotOpenException } from "../../src/exceptions/typed-redirect-page-not-open.exception.ts";
+import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { WorkspaceOrigins } from "../../src/services/workspace-origins.ts";
 import { SqliteModuleDatabase } from "../fixtures/desktop-fakes.fixture.ts";
@@ -42,6 +43,7 @@ describe("WorkspaceOrigins", () => {
   let surface: ScriptedViews;
   let database: SqliteModuleDatabase;
   let origins: WorkspaceOrigins;
+  let readsBefore: number;
 
   function keep(profileKey: string, kept: readonly string[]): void {
     kept.forEach((origin, position) => database.run("INSERT INTO allowed_origins (profile_key, origin, position) VALUES (?, ?, ?)", profileKey, origin, position));
@@ -56,14 +58,15 @@ describe("WorkspaceOrigins", () => {
   }
 
   function reads(): number {
-    return database.callsOf("readAll").length;
+    return database.callsOf("readAll").length - readsBefore;
   }
 
   beforeEach(() => {
     surface = new ScriptedViews(["view-1", "view-2", "view-3"]);
     surface.profileKeys.set("view-3", "workspace-2");
-    database = new SqliteModuleDatabase(DatabaseOriginStore.migrations);
-    origins = new WorkspaceOrigins(surface.webViews, new DatabaseOriginStore(database), SETTINGS);
+    database = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, DatabaseHoldStore.migration]);
+    origins = new WorkspaceOrigins(surface.webViews, new DatabaseOriginStore(database), new DatabaseHoldStore(database), SETTINGS);
+    readsBefore = database.callsOf("readAll").length;
   });
 
   afterEach(() => {
@@ -492,6 +495,62 @@ describe("WorkspaceOrigins", () => {
       origins.forgetPage("page-2");
 
       expect([kept, told]).toEqual([[], [{ held: [], opened: ["page-2"] }, { held: [], opened: [] }]]);
+    });
+
+    it("keeps a held tab and each page opened from it on the list after a restart, until the person goes on in each", async () => {
+      openTab("tab-3", "page-3");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-2", "page-1");
+      const again: WorkspaceOrigins = new WorkspaceOrigins(surface.webViews, new DatabaseOriginStore(database), new DatabaseHoldStore(database), SETTINGS);
+      const listed: unknown = again.listed.toJson();
+      for (const page of ["page-1", "page-2", "page-3"])
+        await again.readyAsync(page);
+      const opened: string[] = [...surface.publicViews];
+
+      await again.resumeAsync("page-1");
+      const resumed: string[] = [...surface.publicViews].sort();
+      await again.resumeAsync("page-2");
+
+      expect(listed).toEqual({ held: ["page-1", "page-2"], opened: [] });
+      expect([opened, resumed, [...surface.publicViews].sort()]).toEqual([["tab-3"], ["tab-1", "tab-3"], ["tab-1", "tab-2", "tab-3"]]);
+      expect(new DatabaseHoldStore(database).read()).toEqual([]);
+    });
+
+    it("keeps the mark of a page another held tab still keeps to the list, and drops each mark once its page is freed or gone", async () => {
+      const marks = (): readonly string[] => new DatabaseHoldStore(database).read();
+      await origins.holdAsync("page-1", "tab-1", "links");
+      await origins.holdAsync("page-2", "tab-2", "links");
+      origins.noteOpening("page-3", "page-1");
+      origins.noteOpening("page-4", "page-3");
+      const read: (readonly string[])[] = [marks()];
+
+      await origins.releaseAsync("page-1");
+      read.push(marks());
+      origins.noteOpening("page-1", "page-2");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      await origins.releaseAsync("page-1");
+      read.push(marks());
+      origins.forgetPage("page-1");
+      read.push(marks());
+      await origins.releaseAsync("page-2");
+
+      expect([...read, marks()]).toEqual([["page-1", "page-2", "page-3", "page-4"], ["page-2"], ["page-2", "page-1"], ["page-2"], []]);
+    });
+
+    it("holds no tab and opens no page whose mark can't be kept, and opens a freed one whose mark can't be dropped", async () => {
+      await origins.readyAsync("page-1");
+      database.failNext("run", new Error("disk I/O error"));
+      await expect(origins.holdAsync("page-1", "tab-1", "links")).rejects.toThrow("disk I/O error");
+      const unheld: unknown = origins.listed.toJson();
+      await origins.holdAsync("page-1", "tab-1", "links");
+      database.failNext("run", new Error("disk I/O error"));
+      expect(() => origins.noteOpening("page-2", "page-1")).toThrow("disk I/O error");
+      const listed: unknown = origins.listed.toJson();
+      database.failNext("run", new Error("disk I/O error"));
+
+      await expect(origins.releaseAsync("page-1")).rejects.toThrow("disk I/O error");
+
+      expect([unheld, listed, [...surface.publicViews]]).toEqual([{ held: [], opened: [] }, { held: ["page-1"], opened: [] }, ["tab-1"]]);
     });
 
     it("gives nothing as a page that was never held is released", async () => {

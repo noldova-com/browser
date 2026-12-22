@@ -16,6 +16,7 @@ import { ToolReply } from "../fixtures/tool-reply.ts";
 const AGENT = "Scout";
 const AGENT_BAR = "nol-browser-agent-bar";
 const VIEW = ".nol-browser-page-view";
+const ADDRESS_FIELD = ".nol-browser-toolbar-field";
 const STATE_HEADING = ".nol-browser-page-state-heading";
 const STATE_DETAIL = ".nol-browser-page-state-detail";
 const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
@@ -183,6 +184,27 @@ test.describe("the person's own tabs", () => {
     await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
 
     await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after Take over." }).toEqual(["Pay"]);
+  });
+
+  test("a tab the agent acted in still opens only the listed sites after a restart of the app, until the person types an address there", async ({ app, servers }) => {
+    const { shop, pay } = await PublicSites.startAsync(servers);
+    await openAsync(app, shop.url("/"), "Shop");
+    await agentClicksPayAsync(app, await sharedTabAsync(app));
+    const heading = app.window.locator(STATE_HEADING).filter({ visible: true });
+    await expect(heading).toHaveText(`This workspace doesn't allow ${pay.origin}`);
+
+    await app.restartAsync();
+
+    const restored = app.window.locator(STATE_HEADING).filter({ visible: true });
+    await expect(restored, "The restored tab opened a site outside the list.").toHaveText(`This workspace doesn't allow ${shop.origin}`);
+    await expect(app.window.locator(STATE_DETAIL).filter({ visible: true })).toContainText("Type it in the address field to open it.");
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await field.fill(shop.url("/"));
+    await field.press("Enter");
+    await expect.poll(() => titlesAsync(app), { message: "The address the person typed didn't open." }).toEqual(["Shop"]);
+    await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
+
+    await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after the person's own step." }).toEqual(["Pay"]);
   });
 
   test("a new window from a tab the agent acts in keeps to the listed sites until the person takes that tab over", async ({ app, servers }) => {

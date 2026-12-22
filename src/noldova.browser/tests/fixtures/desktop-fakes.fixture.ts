@@ -15,6 +15,7 @@ import { type ClientClosure, EventChannel, EventDeclaredException, type IMethodH
   SettingUnknownException, ToolDescriptor, ToolRegistry } from "@noldova/desktop.runtime";
 import { FakeModuleDatabase, type FakeModuleLog, FakeRuntimePartContext, type FakeRuntimeWebViews, type FakeToolsContext } from "@noldova/desktop.runtime/testing";
 
+import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { DatabasePageStore } from "../../src/services/database-page-store.ts";
 import type { JsonValue } from "../../src/types/json-value.ts";
@@ -127,7 +128,7 @@ export class BrowserContext extends FakeRuntimePartContext {
   public readonly events: Map<string, JsonValue[]> = new Map<string, JsonValue[]>();
 
   public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
-    DatabasePageStore.imageMigration])) {
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration])) {
     super();
     this.answer("publishService", () => undefined);
     this.permissions.answer("supportsPersonOnly", true);

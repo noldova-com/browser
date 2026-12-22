@@ -502,6 +502,38 @@ describe("RuntimePart's shared tabs", () => {
       }
   });
 
+  it("keeps a tab an agent acted in to the allowed sites after the runtime part starts again, for the view still there and for the restored one, until the person goes on there", async () => {
+    for (const isRestored of [false, true]) {
+      const surface: ScriptedViews = views();
+      const context: BrowserContext = new BrowserContext(surface);
+      const part: RuntimePart = new RuntimePart();
+      await part.activateAsync(context);
+      const session: ToolSession = context.tools.openSession("one", BINDINGS);
+      await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: session.id, agentName: "Scout" });
+      await session.callAsync("browser_navigate", { tab: SHARED, url: `${MAIL}/next` });
+      await part.deactivateAsync();
+
+      const later: ScriptedViews = isRestored ? views() : surface;
+      const view: string = isRestored ? "view-9" : "view-2";
+      if (isRestored)
+        later.close("view-2");
+      later.instances.set(view, SHARED);
+      const again: BrowserContext = new BrowserContext(later, context.database);
+      const applied: Promise<unknown> = later.allowedAsync(view);
+      await new RuntimePart().activateAsync(again);
+      if (isRestored)
+        later.open(view, "links");
+      await applied;
+      await requestAsync(again, BrowserMethods.readyPage, { instance: SHARED });
+      const listed: JsonValue = await requestAsync(again, BrowserMethods.readListedPages, null);
+      const kept: boolean = later.publicViews.has(view);
+      await requestAsync(again, BrowserMethods.resumePage, { instance: SHARED });
+
+      expect([listed, kept, later.publicViews.has(view)], `restored ${isRestored}`).toEqual([{ held: [SHARED], opened: [] }, false, true]);
+      expect(await requestAsync(again, BrowserMethods.readListedPages, null)).toEqual({ held: [], opened: [] });
+    }
+  });
+
   it("opens a tab an agent acted in as the person stops sharing it or shares it with another, each way they can", async () => {
     const acts: readonly ((context: BrowserContext, tab: JsonObject, target: IShareTarget, other: ToolSession, session: ToolSession) => Promise<unknown>)[] = [
       context => requestAsync(context, BrowserMethods.stopSharing, { instance: SHARED }),

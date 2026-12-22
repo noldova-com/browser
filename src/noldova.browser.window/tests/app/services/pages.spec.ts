@@ -1520,6 +1520,26 @@ describe("Pages", () => {
     expect(texts).toEqual(["https://login.example.com Sites", "https://login.example.com Name", "https://login.example.com Address"]);
   });
 
+  it("says a restored tab an agent acted in was refused for the workspace's sites, and one no agent acted in for its name", async () => {
+    const restored: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const other: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+    const url: string = "https://shop.example.com/";
+    surface().script(url, { kind: "refuse" });
+    context.emit(BrowserEvents.listedPages, { held: [restored], opened: [] });
+    context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+      ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: { instance: PageRequest.fromJson(parameters).instance, profileKey: "links", url } }) : declared(method, parameters);
+    const causes: string[] = [];
+
+    for (const instance of [restored, other]) {
+      const tab: PaneTab = shownOf(await pages.showAsync(instance));
+      place(tab);
+      await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Refused));
+      causes.push(tab.controller.status.refusalCause);
+    }
+
+    expect(causes).toEqual(["Sites", "Name"]);
+  });
+
   it("tells the runtime part before the person reloads a tab an agent acted in or opens a link there in a new tab", async () => {
     const tab: PaneTab = await openAsync("https://docs.example.com/", "links");
     await tab.controller.reloadAsync();
