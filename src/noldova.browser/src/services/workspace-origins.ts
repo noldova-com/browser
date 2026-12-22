@@ -238,23 +238,23 @@ export class WorkspaceOrigins {
   }
 
   // Gives the pages' views their origins again, and drops the marks of those that keep to the list no longer. When a mark can't be dropped, the
-  // page opens all the same, and only a restart brings its list back. The window hears of it once the views have their origins.
+  // page opens all the same, and only a restart brings its list back. The window hears of it once every view has its
+  // origins or failed, so one that closed meanwhile takes no other page off the list too early.
   private async openAsync(pages: ListedPages): Promise<void> {
     const instances: readonly string[] = [...new Set<string>([...pages.held, ...pages.opened])];
     this.opening.add(pages);
-    const applying: Promise<unknown> = Promise.all(instances.map(t => this.readyAsync(t)));
+    const applying: Promise<PromiseSettledResult<void>[]> = Promise.allSettled(instances.flatMap(t => this.viewsOf(t)).map(t => this.applyAsync(t.id, t.profileKey)));
     try {
       this.holds.remove(instances.filter(t => this.holdersOf(t).length === 0));
     }
     finally {
-      try {
-        await applying;
-      }
-      finally {
-        this.opening.delete(pages);
-        this.publish(this.listed);
-      }
+      await applying;
+      this.opening.delete(pages);
+      this.publish(this.listed);
     }
+    const failed: PromiseRejectedResult | undefined = (await applying).find((t): t is PromiseRejectedResult => t.status === "rejected");
+    if (!Object.isUndefined(failed))
+      throw failed.reason;
   }
 
   private async applyToWorkspaceAsync(profileKey: string): Promise<void> {

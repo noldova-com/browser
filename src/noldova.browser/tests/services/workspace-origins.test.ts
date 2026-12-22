@@ -509,6 +509,32 @@ describe("WorkspaceOrigins", () => {
       expect(told).toEqual([{ held: [], opened: [] }]);
     });
 
+    it("keeps a page opened from a held tab on the list until its view is open when that tab closes right after the person took it back", async () => {
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-2", "page-1");
+      const told: unknown[] = [];
+      origins.onListed(t => told.push([t.toJson(), [...surface.publicViews]]));
+      const reached: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      const holding: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      surface.allowing = () => {
+        surface.allowing = () => {
+          reached.resolve();
+          return holding.promise;
+        };
+        return Promise.reject(new Error("The tab closed."));
+      };
+
+      const releasing: Promise<unknown> = origins.releaseAsync("page-1").catch((error: unknown) => String(error));
+      const step: Promise<boolean> = origins.resumeAsync("page-2").then(() => surface.publicViews.has("tab-2"));
+      await reached.promise;
+      const listed: unknown = origins.listed.toJson();
+      const toldBefore: number = told.length;
+      holding.resolve();
+
+      expect([await releasing, await step, listed, toldBefore]).toEqual(["Error: The tab closed.", true, { held: ["page-1"], opened: ["page-2"] }, 0]);
+      expect(told).toEqual([[{ held: [], opened: [] }, ["tab-2"]]]);
+    });
+
     it("opens a page the person goes on in, also one opened from a held tab, and leaves the other pages from there", async () => {
       openTab("tab-3", "page-3");
       await origins.holdAsync("page-1", "tab-1", "links");
