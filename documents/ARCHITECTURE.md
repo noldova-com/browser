@@ -626,7 +626,7 @@ A tool that fails rejects with Noldova Desktop's `ToolFailureException`, whose `
 | `Expired` | Nobody answered the permission request in time |
 | `Withdrawn` | The call was aborted while its permission request waited, for any reason: cancelled, its session ended, stopped, timed out or switched off |
 | `Cancelled` | The call was cancelled, or its session ended, before its point of no return and outside the permission wait |
-| `Stopped` | The person stopped the call before its point of no return and outside the permission wait, with the app's stop or the page's Stop teammate or Take over |
+| `Stopped` | The person stopped the call before its point of no return and outside the permission wait, with the app's stop or the page's Stop teammate, Take over or, in a shared tab, Stop sharing; a call in a shared tab also ends so when the tab goes to another recipient, or its session loses the share, while the call runs |
 | `Stale` | The page changed after the grant, so nothing ran; a snapshot's page went to another document during each of its two reads; or a screenshot's page went to another document during its capture; take a new snapshot or screenshot |
 | `TimedOut` | The call's time limit passed before its point of no return |
 | `OutcomeUncertain` | A non-resumable tool ended after its point of no return, for any reason, since its input may have reached the page, except an element or page that changed when the only call sent was a focus, and a key refused as one of the app's shortcuts, which the page never got; the message keeps the reason it ended with, and for a navigation Noldova Desktop refused, the refusal and the refused origin |
@@ -653,7 +653,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.unknownReference` | `Refused` | An element reference no snapshot of the session gave, such as one from another session, before any request; take a snapshot and use a reference from it |
 | `browser.staleCursor` | `Refused` | A console cursor later than any the session was given, such as another session's |
 | `browser.noHistory` | `Refused` | Back or forward with no entry to go to |
-| `browser.notShared` | `Unavailable` | The `tab` isn't shared with the session, or the person stopped sharing it, so nothing was done; list the session's pages with `browser_tabs` |
+| `browser.notShared` | `Unavailable` | The `tab` isn't shared with the session, or the person stopped sharing it before the call began, so nothing was done; a share that ends while a call runs in the tab ends that call as `Stopped`, and as `browser.notShared` only when nothing stopped the call; list the session's pages with `browser_tabs` |
 | `browser.siteNotShared` | `Unavailable` | A read's shared tab went to a site the person didn't let the session use while the call ran, so it gave nothing back |
 | `browser.frameNotShared` | `Unavailable` | A screenshot's shared tab holds a frame from another site the person didn't let the session use there, which the image would show, so none was taken |
 | `browser.secretInSharedTab` | `Refused` | Typing or a key into a secret field of a shared tab, which never takes one, so nothing was typed; the person fills it in |
