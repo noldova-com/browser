@@ -24,6 +24,7 @@ export class RuntimePart implements IRuntimePart {
   private session: ToolSession | null = null;
   private bindings: string = "";
   private opening: HeldEvent | null = null;
+  private closing: HeldEvent | null = null;
   private sharing: HeldEvent | null = null;
   private showing: HeldEvent | null = null;
   private endpoint: IToolEndpoint | null = null;
@@ -37,15 +38,18 @@ export class RuntimePart implements IRuntimePart {
     context.registerMethod(Resources.endSessionMethod, { handleAsync: async () => this.endSession() });
     const opening = new HeldEvent(context.declareEvent(Resources.pageOpeningEvent));
     this.opening = opening;
-    context.registerMethod(Resources.openPageMethod, { handleAsync: async t => RuntimePart.openPage(opening, t) });
+    context.registerMethod(Resources.openPageMethod, { handleAsync: async t => RuntimePart.publish(opening, t) });
+    const closing = new HeldEvent(context.declareEvent(Resources.pageClosingEvent));
+    this.closing = closing;
+    context.registerMethod(Resources.closePageMethod, { handleAsync: async t => RuntimePart.publish(closing, t) });
     const sharing = new HeldEvent(context.declareEvent(Resources.tabSharingEvent));
     this.sharing = sharing;
     context.registerMethod(Resources.shareTabMethod, { handleAsync: async t => this.shareTab(context, sharing, t) });
     context.registerMethod(Resources.joinTargetMethod, { handleAsync: async () => this.joinTarget(context.tools) });
     const showing = new HeldEvent(context.declareEvent(Resources.cardShowingEvent));
     this.showing = showing;
-    context.registerMethod(Resources.showCardMethod, { handleAsync: async t => RuntimePart.openPage(showing, t) });
-    context.registerMethod(Resources.listenMethod, { handleAsync: async () => RuntimePart.listen(opening, sharing, showing) });
+    context.registerMethod(Resources.showCardMethod, { handleAsync: async t => RuntimePart.publish(showing, t) });
+    context.registerMethod(Resources.listenMethod, { handleAsync: async () => RuntimePart.listen(opening, closing, sharing, showing) });
     context.registerMethod(Resources.openToolEndpointMethod, { handleAsync: () => this.openEndpointAsync(context.tools) });
   }
 
@@ -57,6 +61,8 @@ export class RuntimePart implements IRuntimePart {
     this.answerer = null;
     this.opening?.[Symbol.dispose]();
     this.opening = null;
+    this.closing?.[Symbol.dispose]();
+    this.closing = null;
     this.sharing?.[Symbol.dispose]();
     this.sharing = null;
     this.showing?.[Symbol.dispose]();
@@ -84,8 +90,8 @@ export class RuntimePart implements IRuntimePart {
     response.writeHead(204).end();
   }
 
-  private static openPage(opening: HeldEvent, request: RequestContext): null {
-    opening.publish(request.payload);
+  private static publish(event: HeldEvent, request: RequestContext): null {
+    event.publish(request.payload);
     return null;
   }
 

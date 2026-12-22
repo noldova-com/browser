@@ -102,6 +102,10 @@ Its look follows the app's design, whose rules this section writes out.
   A shown page that another window takes while the focus is inside it, such as in its address field, hands the focus to that Close.
   Such a tab holds nothing here, so a later run that opens its `instance` claims it again, and once this window has the page the tab opens its view, at the address the record keeps.
   The module opens no page by itself.
+- **Closing by the app:** the app closes a page with the window part's command `browser.closePage`, whose arguments are `{ profileKey, instance }`, both required, since Noldova Desktop lets a module close only its own documents.
+  It does what the person's close of the tab does, forgetting the page's record, and `browser.openPage` with the same `instance` opens the page again as a new one, also right after the close, while the old view still opens or its tab isn't gone yet.
+  An `instance` this window doesn't have open changes nothing, and one on another workspace than `profileKey` fails the run and stays open; `links` is refused by name, so no app closes a page of the person's own browsing this way.
+  The command doesn't ask whether the person is using the page: the app decides when to run it.
 - **Title:** each page's instance is a new UUID unless the app picked one, and its tab is titled with its address, or "New tab" without one, until the page has a title; then the page's title, or its address while it has none.
   Noldova Desktop starts each new view at `about:blank`, titled with that address, and the window part may hear that start or not, so the pane's status counts `about:blank` as no address and that title as no title: the tab reads "New tab", the address field stays empty and the page's record keeps no address either way ([#61](https://github.com/noldova-com/browser/issues/61)).
   Noldova Desktop's working mark, its spinner, shows on the tab while the page loads, and leaves when the load ends, fails, is refused or is stopped, so a failed or refused page shows its glyph alone.
@@ -805,7 +809,7 @@ How an unanswered, expired or withdrawn request fails is in [SECURITY-MODEL.md](
 ### Hosting
 
 Noldova Desktop's runtime and window host the module's parts and give them their contexts: the window part, `windowPart`, keeps its context's web views while it is active, and the runtime part, `RuntimePart`, activates and deactivates with the module.
-The window part contributes the page document `browser.page`, the commands `browser.openPage` and `browser.newPage` and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
+The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage` and `browser.newPage` and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
 It registers as the in-app browser of Noldova Desktop's open-link path, `registerInAppBrowser`, with `LinkPlace` from Noldova Desktop's window package and `LinkGesture` from the UI kit.
 The window part sends the runtime part its requests through its context's `requestAsync`, and the runtime part takes each with `registerMethod`, which `module.json` contributes, only from the app's main process for one of its windows, as [SECURITY-MODEL.md](SECURITY-MODEL.md#typed-addresses) says.
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.
