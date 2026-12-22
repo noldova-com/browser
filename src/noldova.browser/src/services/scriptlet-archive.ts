@@ -37,6 +37,7 @@ export class ScriptletArchive {
     const kept: string | null = await this.readKeptAsync();
     if (!Object.isNull(kept))
       return kept;
+    signal.throwIfAborted();
     const bytes: Uint8Array = await this.downloadAsync(signal);
     const folder: string = path.join(await this.readFolderAsync(), Resources.filterFolder);
     await mkdir(folder, { recursive: true });

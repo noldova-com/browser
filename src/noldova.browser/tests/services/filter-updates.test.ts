@@ -254,6 +254,46 @@ describe("FilterUpdates", () => {
     expect([off, turned, bench.server.requests.includes("/scriptlets.zip")]).toEqual([[["/list.txt", "/other.txt"], false, false], false, true]);
   });
 
+  it("stops the scriptlets' download when the person turns them off, blocks with the lists at once, and gets them at once when they are turned on again", async () => {
+    for (const isTurnedOnMeanwhile of [false, true]) {
+      await using bench: Bench = await Bench.createAsync();
+      bench.server.holdsArchive = true;
+      await bench.updates.turnAsync(true, true);
+      await bench.server.held;
+
+      await bench.updates.turnAsync(true, false);
+      bench.server.holdsArchive = false;
+      if (!isTurnedOnMeanwhile) {
+        await bench.untilAsync(() => !Object.isNull(bench.updates.engine) && !bench.updates.state.isUpdating);
+        expect([bench.blocks("ads.example"), bench.updates.engine?.hasScriptlets, bench.updates.state.hasFailed, bench.updates.state.lacksScriptlets]).toEqual([true, false, false, false]);
+      }
+      await bench.updates.turnAsync(true, true);
+      await bench.untilAsync(() => bench.updates.engine?.hasScriptlets === true);
+
+      expect([bench.server.requests.filter(t => t === "/scriptlets.zip").length, writtenTo(bench.log)]).toEqual([2, []]);
+    }
+  });
+
+  it("still says that the scriptlets are missing when their archive arrives but no list does, and then needs no second download", async () => {
+    await using bench: Bench = await Bench.createAsync();
+    bench.server.archiveStatus = 503;
+    await bench.updates.updateAsync();
+    bench.server.archiveStatus = 200;
+    const lists: ReadonlyMap<string, string> = new Map<string, string>(bench.server.lists);
+    bench.server.lists.clear();
+    bench.server.status = 503;
+
+    await bench.updates.updateAsync();
+    const { hasFailed, lacksScriptlets }: FilterLists = bench.updates.state;
+    bench.server.status = 200;
+    for (const [url, text] of lists)
+      bench.server.lists.set(url, text);
+    await bench.updates.updateAsync();
+
+    expect([hasFailed, lacksScriptlets, bench.updates.state.hasFailed, bench.updates.state.lacksScriptlets]).toEqual([true, true, false, false]);
+    expect(bench.server.requests.filter(t => t === "/scriptlets.zip").length).toBe(2);
+  });
+
   it("no longer says that the scriptlets are missing once the person turns them off", async () => {
     await using bench: Bench = await Bench.createAsync();
     bench.server.archiveStatus = 503;

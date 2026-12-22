@@ -29,7 +29,8 @@ export class FilterUpdates implements Disposable {
   private timer: NodeJS.Timeout | null = null;
   private hasFailed: boolean = false;
   private isOn: boolean = false;
-  private wantsScriptlets: boolean = true;
+  // Aborted while the person has the scriptlets off, which also stops an archive that is still on its way.
+  private wanting: AbortController = new AbortController();
   // Whether the person turned the scriptlets on since the last update began, so the next one asks for them without the wait.
   private owesScriptlets: boolean = false;
 
@@ -75,6 +76,10 @@ export class FilterUpdates implements Disposable {
     this.cancelTimer();
   }
 
+  private get wantsScriptlets(): boolean {
+    return !this.wanting.signal.aborted;
+  }
+
   // The engine is built only from the scriptlets there were, so it tells whether they are missing, also after a restart.
   private get lacksScriptlets(): boolean {
     return this.wantsScriptlets && this.engine?.hasScriptlets === false;
@@ -85,7 +90,10 @@ export class FilterUpdates implements Disposable {
       return;
     const lacked: boolean = this.state.lacksScriptlets;
     this.owesScriptlets = wantsScriptlets;
-    this.wantsScriptlets = wantsScriptlets;
+    if (wantsScriptlets)
+      this.wanting = new AbortController();
+    else
+      this.wanting.abort();
     if (lacked)
       this.onChanged();
   }
@@ -108,7 +116,7 @@ export class FilterUpdates implements Disposable {
     const { signal } = this.closing;
     this.owesScriptlets = false;
     try {
-      const downloaded: FilterDownloaded = await this.downloads.readAsync(signal, this.wantsScriptlets);
+      const downloaded: FilterDownloaded = await this.downloads.readAsync(signal, this.wanting.signal);
       const { texts, failures, scriptletFailure }: FilterDownloaded = downloaded;
       const bytes: Uint8Array = await FilterCompilation.runAsync(texts, signal);
       await this.downloads.keepAsync(downloaded);

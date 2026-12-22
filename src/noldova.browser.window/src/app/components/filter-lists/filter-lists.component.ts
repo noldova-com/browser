@@ -35,10 +35,10 @@ export class FilterListsComponent {
     if (Object.isNull(lists) || lists.isUpdating)
       return null;
     if (!lists.hasFailed)
-      return lists.lacksScriptlets ? Resources.scriptletsNotDownloaded : null;
+      return lists.lacksScriptlets ? Resources.scriptletsMissing : null;
     if (Object.isNull(lists.updatedAt))
       return Resources.listsNotDownloaded;
-    return lists.lacksScriptlets ? Resources.listsAndScriptletsNotUpdated : Resources.listsNotUpdated;
+    return lists.lacksScriptlets ? Resources.listsNotUpdatedScriptletsMissing : Resources.listsNotUpdated;
   });
 
   public constructor() {

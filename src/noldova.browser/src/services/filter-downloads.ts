@@ -28,12 +28,12 @@ export class FilterDownloads {
   }
 
   // A list that can't be downloaded keeps its last good text, or is left out when it has none, so one host never holds the others back.
-  // Nor does the scriptlets' archive, which is asked for only when the person wants scriptlets and none is kept.
-  public async readAsync(signal: AbortSignal, wantsScriptlets: boolean): Promise<FilterDownloaded> {
+  // Nor does the scriptlets' archive, which is asked for only when none is kept, and only until `wanting` aborts, as when the person turns them off.
+  public async readAsync(signal: AbortSignal, wanting: AbortSignal): Promise<FilterDownloaded> {
     let scriptletFailure: string | null = null;
-    const readingScriptlets: Promise<string> = this.readScriptletsAsync(signal, wantsScriptlets).catch((error: unknown) => {
+    const readingScriptlets: Promise<string> = this.readScriptletsAsync(signal, wanting).catch((error: unknown) => {
       signal.throwIfAborted();
-      scriptletFailure = String(error);
+      scriptletFailure = wanting.aborted ? null : String(error);
       return Resources.noScriptlets;
     });
     const [scriptlets, ...downloads] = await Promise.all([readingScriptlets, ...this.lists.map(t => FilterDownloads.downloadAsync(t, signal))]);
@@ -50,8 +50,8 @@ export class FilterDownloads {
     await Promise.all([...downloaded].map(([url, text]) => this.kept.writeAsync(url, text)));
   }
 
-  private async readScriptletsAsync(signal: AbortSignal, wantsScriptlets: boolean): Promise<string> {
-    return wantsScriptlets ? this.scriptlets.readAsync(signal) : await this.scriptlets.readKeptAsync() ?? Resources.noScriptlets;
+  private async readScriptletsAsync(signal: AbortSignal, wanting: AbortSignal): Promise<string> {
+    return wanting.aborted ? await this.scriptlets.readKeptAsync() ?? Resources.noScriptlets : this.scriptlets.readAsync(AbortSignal.any([signal, wanting]));
   }
 
   private async settleAsync(source: FilterSource, downloaded: unknown): Promise<FilterText | null> {

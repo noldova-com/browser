@@ -67,8 +67,8 @@ describe("FilterListsComponent", () => {
     }
 
     expect(said).toEqual([
-      "The lists are up to date, but the scriptlets couldn't be downloaded, so some ads can still show. Browser tries again within an hour, or update again now.",
-      "Not every list could be updated, so those keep the version they had, and the scriptlets couldn't be downloaded, so some ads can still show. Browser tries again within an hour, or update again now.",
+      "The lists are up to date, but the scriptlets are still missing, so some ads can still show. Browser tries again within an hour, or update again now.",
+      "Not every list could be updated, so those keep the version they had, and the scriptlets are still missing, so some ads can still show. Browser tries again within an hour, or update again now.",
       ""
     ]);
   });
