@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
+import { ChangeDetectorRef, Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -411,6 +411,22 @@ describe("PageComponent", () => {
       expect([document.activeElement, errors]).toEqual([button("Reload", "Stop"), []]);
     });
   }
+
+  it("shows a page that loaded while its document was hidden from right after it opened, once the document shows again", async () => {
+    mount(pages.open("workspace-1", null));
+    const changes: ChangeDetectorRef | undefined = fixture?.componentRef.injector.get(ChangeDetectorRef);
+    changes?.detach();
+    await vi.waitFor(() => expect(surface().views.at(-1)?.calls).toContain("mount"));
+    const view: FakeWebView | undefined = surface().views.at(-1);
+    await view?.navigateAsync("https://one.example/");
+    const before: boolean | undefined = view?.isShown;
+
+    changes?.reattach();
+    changes?.markForCheck();
+
+    await vi.waitFor(() => expect([heading(), view?.isShown]).toEqual([undefined, true]));
+    expect(before).toBe(false);
+  });
 
   it("moves the focus to Reload when the message holding it goes because its page loads", async () => {
     const view: FakeWebView = await stateAsync(PaneState.Failed);
