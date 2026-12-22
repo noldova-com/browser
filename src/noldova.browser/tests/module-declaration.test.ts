@@ -35,12 +35,12 @@ describe("module.json", () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { methods: ["browser.allowTypedAddress", "browser.passTypedRedirect",
       "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName",
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage",
-      "browser.stopSharing", "browser.readShares", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
+      "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists"] } });
   });
 
   it("declares the page activity, shared tabs, ad blocker and cleared icon events the runtime part publishes, and no other", async () => {
-    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.targetSharesChanged",
+    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged",
       "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared"] } });
   });
 });

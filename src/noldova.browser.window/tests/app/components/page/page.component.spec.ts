@@ -639,22 +639,26 @@ describe("PageComponent", () => {
     expect(element.querySelector("nol-browser-agent-bar")).toBeNull();
   });
 
-  it("says on a refused page of a shared tab that the teammate acts there, also between its calls, until the person takes the tab over from the bar", async () => {
+  it("says on a refused page of a shared tab that taking over opens any site, with Take over on the bar, once the teammate acted there, also when no call or control is left", async () => {
     await stateAsync(PaneState.Refused);
     const instance: string = openedInstance();
     context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
     await stableAsync();
     const detail = (): string | undefined => find(".nol-browser-page-state-detail").textContent?.trim();
-    const unused: string | undefined = detail();
-
+    const takeOvers = (): HTMLButtonElement[] => [...find("nol-browser-agent-bar").querySelectorAll("button")].filter(t => t.textContent?.trim() === "Take over");
     await actAsync("Idle", instance);
-    const idle: string | undefined = detail();
-    [...find("nol-browser-agent-bar").querySelectorAll("button")].find(t => t.textContent?.trim() === "Take over")?.click();
-    await actAsync("Ended", instance);
+    const read: (string | undefined)[] = [detail(), ...takeOvers().map(t => t.textContent?.trim())];
 
-    expect([unused, idle, detail()]).toEqual(["This address isn't among the sites this workspace allows. Type it in the address field to open it.",
+    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [] });
+    await actAsync("Ended", instance);
+    const held: string | undefined = detail();
+    takeOvers()[0]?.click();
+    context.emit(BrowserEvents.listedPages, { held: [], opened: [] });
+    await stableAsync();
+
+    expect([...read, held, detail(), takeOvers().length]).toEqual(["This address isn't among the sites this workspace allows. Type it in the address field to open it.",
       "This tab is shared with Scout, so it opens only the sites this workspace allows. Take over to open any site.",
-      "This address isn't among the sites this workspace allows. Type it in the address field to open it."]);
+      "This address isn't among the sites this workspace allows. Type it in the address field to open it.", 0]);
     expect(requestsOf(BrowserMethods.stopPage)).toEqual([{ instance, isTakingOver: true }]);
   });
 

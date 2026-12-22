@@ -21,6 +21,7 @@ export { BrowserToolNames } from "../models/browser-tool-names.ts";
 export { BrowsingDataRequest } from "../models/browsing-data-request.ts";
 export { FilterLists } from "../models/filter-lists.ts";
 export { HeldPages } from "../models/held-pages.ts";
+export { ListedPages } from "../models/listed-pages.ts";
 export { LocalSites } from "../models/local-sites.ts";
 export { OpenPagesRequest } from "../models/open-pages-request.ts";
 export { PageActivity } from "../models/page-activity.ts";

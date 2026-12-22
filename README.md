@@ -13,7 +13,7 @@ Each workspace keeps a list of the sites the person allows, which decides where 
 |---|---|
 | A page an app opens on a workspace of its own, for its agents | Only the listed sites, whoever clicks. |
 | A tab of the person's own browsing | Any public site. |
-| A tab of the person's own that they share with an agent | Any public site until the agent first navigates, clicks, types or presses a key there; from then on only the listed sites, also between its calls, until the person takes the tab over, stops the agent or stops sharing. |
+| A tab of the person's own that they share with an agent | Any public site until the agent first navigates, clicks, types or presses a key there; from then on only the listed sites, also between its calls, until the person takes the tab over, stops the agent or stops sharing, or, once the agent is gone, goes on in the tab themself. |
 
 An address on the person's computer or network opens in none of them unless the app's settings name it.
 

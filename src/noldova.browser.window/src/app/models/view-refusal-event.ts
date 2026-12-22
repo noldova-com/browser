@@ -29,9 +29,9 @@ export class ViewRefusalEvent extends ViewEvent {
     this.isFromPress = isFromPress;
   }
 
-  public applyTo(status: PaneStatus): PaneStatus {
+  public applyTo(status: PaneStatus, keepsToList: boolean = true): PaneStatus {
     const isBeforeItsLoad: boolean = status.state !== PaneState.Loading;
-    return status.refuse(this.origin, isBeforeItsLoad, this.address, Resources.mayBeUnlisted(this.address));
+    return status.refuse(this.origin, isBeforeItsLoad, this.address, Resources.refusalCauseOf(this.address, keepsToList));
   }
 
   public followIn(hearing: PaneHearing): void {

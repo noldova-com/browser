@@ -108,7 +108,7 @@ export class ToolKit {
     this.sessions = sessions;
     this.origins = origins;
     this.shares = shares;
-    this.stops = new PageStops(publish, t => this.letGo(t), t => this.open(t));
+    this.stops = new PageStops(publish, t => this.letGo(t), t => void this.openAsync(t, this.origins.releaseAsync(t)));
     this.recordAgent = recordAgent;
     this.log = log;
     this.pages = new SessionPages(webViews, shares);
@@ -229,6 +229,13 @@ export class ToolKit {
         this.stops.finish(activity);
       }
     }));
+  }
+
+  // The person takes their own next step in a page: an address they typed, a link they pressed, back, forward or reload. A page an agent acted
+  // in, or one opened from there, opens any website from then on, unless a tab that holds it is still shared or an agent's call still runs there.
+  public async resumeAsync(instance: string): Promise<void> {
+    if (!this.origins.holdersOf(instance).some(t => !Object.isNull(this.shares.find(t)) || this.stops.isCalled(t)))
+      await this.openAsync(instance, this.origins.resumeAsync(instance));
   }
 
   // A view marked from an earlier start of the runtime part, which no control holds now, stops being marked.
@@ -613,12 +620,15 @@ export class ToolKit {
     });
   }
 
-  // The agent's control of a page ended. A page that can't be opened to any website again keeps to the list, so its failure is only logged.
-  private open(instance: string): void {
-    this.origins.releaseAsync(instance).catch((error: unknown) => {
+  // A page that can't be opened to any website again keeps to the list, so its failure is only logged.
+  private async openAsync(instance: string, opening: Promise<void>): Promise<void> {
+    try {
+      await opening;
+    }
+    catch (error) {
       if (!ToolFailures.isViewClosed(error))
         this.log.write(Resources.formatPageNotOpened(instance, String(error)));
-    });
+    }
   }
 
   private async allowShownSiteAsync(activity: PageActivity, call: ToolCall, page: SessionPage, options: CallOptions): Promise<FrameFacts> {

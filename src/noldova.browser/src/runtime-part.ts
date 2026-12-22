@@ -7,7 +7,7 @@
  */
 
 import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, type TypedAddressAnswer,
-  TypedAddressLeft, TypedAddressRequest } from "@noldova/browser.protocol";
+  TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -56,6 +56,9 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(activities);
       const shared: EventChannel = context.declareEvent(BrowserEvents.pageShares);
       registrations.push(shared);
+      const listed: EventChannel = context.declareEvent(BrowserEvents.listedPages);
+      registrations.push(listed);
+      origins.onListed(t => listed.publish(t.toJson()));
       const cleared: EventChannel = context.declareEvent(BrowserEvents.iconsCleared);
       registrations.push(cleared);
       const changed: EventChannel = context.declareEvent(BrowserEvents.targetSharesChanged);
@@ -85,7 +88,7 @@ export class RuntimePart implements IRuntimePart {
       const shares: TabShares = new TabShares(t => shared.publish(t), () => context.permissions.supportsPersonOnly === true,
         (instance, session) => kit.stops.stopShare(instance, session),
         () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }), id => context.tools.isSessionActive(id));
-      const targets: TargetTabs = new TargetTabs(context.webViews, holders, shares, context.log);
+      const targets: TargetTabs = new TargetTabs(context.webViews, holders, shares, t => kit.stops.free(t), context.log);
       const kit: ToolKit = new ToolKit(context.webViews, sessions, origins, shares, t => activities.publish(t),
         t => RuntimePart.recordAgent(pages, t, context.log), context.log);
       registrations.unshift(shares);
@@ -103,7 +106,11 @@ export class RuntimePart implements IRuntimePart {
           const movesOn = (): number | null => Object.isNull(request.instance) ? null : kit.stops.movesOn(request.instance);
           const moves: number | null = movesOn();
           const answer: TypedAddressAnswer = await origins.allowTypedAsync(request, () => movesOn() !== moves);
-          return (movesOn() === moves ? answer : new TypedAddressLeft()).toJson();
+          if (movesOn() !== moves)
+            return new TypedAddressLeft().toJson();
+          if (answer.kind === TypedAddressAnswerKind.Allowed && !Object.isNull(request.instance))
+            await kit.resumeAsync(request.instance);
+          return answer.toJson();
         }
       });
       context.registerMethod(BrowserMethods.passTypedRedirect, {
@@ -151,6 +158,7 @@ export class RuntimePart implements IRuntimePart {
             holders.letGo(instance);
             targets.release(instance);
             kit.stops.close(instance);
+            origins.forgetPage(instance);
           }
           return null;
         })
@@ -197,6 +205,7 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const { instance, isTakingOver } = PageRequests.readStop(RuntimePart.fromWindow(t).payload);
           kit.stops.stop(instance, isTakingOver);
+          kit.stops.free(instance);
           return null;
         })
       });
@@ -213,8 +222,10 @@ export class RuntimePart implements IRuntimePart {
             && u.profileKey === Resources.linkProfile))
             throw new TabNotPersonsException();
           const ended: TabShare | null = shares.share(request.instance, request.session, request.agentName);
-          if (!Object.isNull(ended) && ended.session !== request.session)
+          if (!Object.isNull(ended) && ended.session !== request.session) {
             kit.stops.stop(request.instance, false);
+            kit.stops.free(request.instance);
+          }
           kit.stops.giveBack(request.instance, request.session);
           return null;
         })
@@ -222,8 +233,10 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.stopSharing, {
         handleAsync: t => RuntimePart.answer(() => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
-          if (Object.isNull(shares.find(instance)?.target) && !Object.isNull(shares.end(instance)))
+          if (Object.isNull(shares.find(instance)?.target) && !Object.isNull(shares.end(instance))) {
             kit.stops.stop(instance, false);
+            kit.stops.free(instance);
+          }
           return null;
         })
       });
@@ -232,6 +245,18 @@ export class RuntimePart implements IRuntimePart {
           RuntimePart.fromWindow(t);
           return shares.toPayload();
         })
+      });
+      context.registerMethod(BrowserMethods.readListedPages, {
+        handleAsync: t => RuntimePart.answer(() => {
+          RuntimePart.fromWindow(t);
+          return origins.listed.toJson();
+        })
+      });
+      context.registerMethod(BrowserMethods.resumePage, {
+        handleAsync: async t => {
+          await kit.resumeAsync(PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance);
+          return null;
+        }
       });
       context.registerMethod(BrowserMethods.readTargetShares, {
         handleAsync: t => RuntimePart.answer(() => targets.read(RuntimePart.fromWindow(t)))

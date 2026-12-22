@@ -72,6 +72,15 @@ async function openAsync(app: TestApp, url: string, title: string): Promise<void
   await expect(app.window.locator(AGENT_BAR).filter({ visible: true })).toContainText(`Shared with ${AGENT}`);
 }
 
+// The window in both modes, for the person who reviews its words.
+async function pictureAsync(app: TestApp, name: string): Promise<void> {
+  for (const mode of ["Light", "Dark"]) {
+    await app.setSettingAsync("desktop.mode", mode);
+    await expect.poll(() => app.window.evaluate(() => Number(getComputedStyle(document.body).color.match(/\d+/u)?.[0]) > 127 ? "Dark" : "Light")).toBe(mode);
+    await app.window.screenshot({ path: test.info().outputPath(`${name}-${mode}.png`) });
+  }
+}
+
 async function pressAsync(app: TestApp, url: string): Promise<void> {
   await expect.poll(() => app.viewPages.runAtAsync(url, "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: "The page never painted." }).toBe("true");
   const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
@@ -119,9 +128,14 @@ test.describe("the person's own tabs", () => {
     const { shop, pay, intranet } = await PublicSites.startAsync(servers);
     await openAsync(app, shop.url("/"), "Shop");
     const heading = app.window.locator(STATE_HEADING).filter({ visible: true });
-    for (const [url, origin] of [[intranet.url("/"), intranet.origin], ["http://10.0.0.1/", "http://10.0.0.1"], [shop.url("/redirect-inside"), intranet.origin]] as const) {
+    const leadsInside = "The site's name wasn't found, or it leads to this computer or its network.";
+    for (const [url, origin, detail] of [[intranet.url("/"), intranet.origin, leadsInside], ["http://10.0.0.1/", "http://10.0.0.1", "Its address isn't one"],
+      [shop.url("/redirect-inside"), intranet.origin, leadsInside]] as const) {
       await app.viewPages.runAsync(`location.href = ${JSON.stringify(url)}`);
       await expect(heading, `${url} wasn't refused.`).toContainText(origin);
+      await expect(app.window.locator(STATE_DETAIL).filter({ visible: true })).toContainText(detail);
+      if (url === intranet.url("/"))
+        await pictureAsync(app, "refused-in-open-tab");
       await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
       await expect(heading, "The tab opened no site after the refusal.").toHaveCount(0);
     }
@@ -162,11 +176,7 @@ test.describe("the person's own tabs", () => {
     expect(pay.pagePaths.length, "The refused site's server received a request.").toBe(visited);
     const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
     await expect(takeOver, "The bar offers no Take over between the agent's calls.").toBeVisible();
-    for (const mode of ["Light", "Dark"]) {
-      await app.setSettingAsync("desktop.mode", mode);
-      await expect.poll(() => app.window.evaluate(() => Number(getComputedStyle(document.body).color.match(/\d+/u)?.[0]) > 127 ? "Dark" : "Light")).toBe(mode);
-      await app.window.screenshot({ path: test.info().outputPath(`refused-in-shared-tab-${mode}.png`) });
-    }
+    await pictureAsync(app, "refused-in-shared-tab");
 
     await takeOver.click();
     await expect(takeOver).toHaveCount(0);

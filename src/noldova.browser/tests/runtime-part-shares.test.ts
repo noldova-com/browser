@@ -436,6 +436,101 @@ describe("RuntimePart's shared tabs", () => {
     expect([before, share.allows(MAIL), stops.mock.calls]).toEqual([true, true, []]);
   });
 
+  it("keeps a tab shared with a target to the allowed sites after the member that acted there is followed by one that reads and both end, until the person takes it over", async () => {
+    const surface: ScriptedViews = views();
+    const context: BrowserContext = new BrowserContext(surface);
+    const create: MockInstance<typeof BrowserTools.create> = vi.spyOn(BrowserTools, "create");
+    const opened: Promise<unknown> = surface.allowedAsync("view-2");
+    await new RuntimePart().activateAsync(context);
+    await opened;
+    const kit: ToolKit = kitOf(create);
+    const target: IShareTarget = kit.shares.service.register({ targetLabel: "Research", audienceNotice: "Everyone in Research can use this site." });
+    kit.shares.select(SHARED, 0, target.targetId, "Research");
+    const bindings: JsonObject = { ...BINDINGS, shareTargetId: target.targetId };
+    const first: ToolSession = context.tools.openSession("one", bindings);
+    const second: ToolSession = context.tools.openSession("two", bindings);
+    target.bind(first);
+    target.bind(second);
+    const isOpen: boolean[] = [surface.publicViews.has("view-2")];
+
+    await first.callAsync("browser_navigate", { tab: SHARED, url: `${MAIL}/next` });
+    isOpen.push(surface.publicViews.has("view-2"));
+    await second.callAsync("browser_snapshot", { tab: SHARED });
+    isOpen.push(surface.publicViews.has("view-2"));
+    first.end();
+    second.end();
+    await requestAsync(context, BrowserMethods.readyPage, { instance: SHARED });
+    isOpen.push(surface.publicViews.has("view-2"));
+    const listed: JsonValue = await requestAsync(context, BrowserMethods.readListedPages, null);
+    const given: Promise<unknown> = surface.allowedAsync("view-2");
+    await requestAsync(context, BrowserMethods.stopPage, { instance: SHARED, isTakingOver: true });
+    await given;
+
+    expect([...isOpen, surface.publicViews.has("view-2")]).toEqual([true, false, false, false, true]);
+    expect(listed).toEqual({ held: [SHARED], opened: [] });
+    expect(context.events.get(BrowserEvents.listedPages)).toEqual([{ held: [SHARED], opened: [] }, { held: [], opened: [] }]);
+  });
+
+  it("keeps a tab an agent acted in to the allowed sites as its share ends without the person, until the person types an address or goes back there", async () => {
+    for (const isTarget of [true, false])
+      for (const isTyping of [true, false]) {
+        const surface: ScriptedViews = views();
+        const context: BrowserContext = new BrowserContext(surface);
+        const create: MockInstance<typeof BrowserTools.create> = vi.spyOn(BrowserTools, "create");
+        await new RuntimePart().activateAsync(context);
+        const kit: ToolKit = kitOf(create);
+        const target: IShareTarget = kit.shares.service.register({ targetLabel: "Research", audienceNotice: "Everyone in Research can use this site." });
+        const session: ToolSession = context.tools.openSession("one", isTarget ? { ...BINDINGS, shareTargetId: target.targetId } : BINDINGS);
+        if (isTarget) {
+          target.bind(session);
+          kit.shares.select(SHARED, 0, target.targetId, "Research");
+        }
+        else
+          await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: session.id, agentName: "Scout" });
+        await session.callAsync("browser_navigate", { tab: SHARED, url: `${MAIL}/next` });
+        session.end();
+        target.dispose();
+        await requestAsync(context, BrowserMethods.allowTypedAddress, { instance: SHARED, profileKey: "links", url: "http://192.168.1.2/" });
+        const ended: unknown[] = [kit.shares.find(SHARED), surface.publicViews.has("view-2")];
+
+        if (isTyping)
+          await requestAsync(context, BrowserMethods.allowTypedAddress, { instance: SHARED, profileKey: "links", url: `${MAIL}/typed` });
+        else
+          await requestAsync(context, BrowserMethods.resumePage, { instance: SHARED });
+
+        expect([ended, surface.publicViews.has("view-2")], `target ${isTarget}, typing ${isTyping}`).toEqual([[null, false], true]);
+      }
+  });
+
+  it("opens a tab an agent acted in as the person stops sharing it or shares it with another, each way they can", async () => {
+    const acts: readonly ((context: BrowserContext, tab: JsonObject, target: IShareTarget, other: ToolSession, session: ToolSession) => Promise<unknown>)[] = [
+      context => requestAsync(context, BrowserMethods.stopSharing, { instance: SHARED }),
+      (context, _tab, _target, other) => requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: other.id, agentName: "Helper" }),
+      (context, tab, _target, _other, session) => requestAsync(context, BrowserMethods.stopTargetShare, { ...tab, session: session.id }),
+      (context, tab, target) => requestAsync(context, BrowserMethods.sharePageWithTarget, { ...tab, targetId: target.targetId, targetLabel: "Research" })
+    ];
+    for (const [index, act] of acts.entries()) {
+      const surface: ScriptedViews = views();
+      const context: BrowserContext = new BrowserContext(surface);
+      const create: MockInstance<typeof BrowserTools.create> = vi.spyOn(BrowserTools, "create");
+      await new RuntimePart().activateAsync(context);
+      await requestAsync(context, BrowserMethods.claimPage, { instance: SHARED });
+      const target: IShareTarget = kitOf(create).shares.service.register({ targetLabel: "Research", audienceNotice: "Everyone in Research can use this site." });
+      const session: ToolSession = context.tools.openSession("one", BINDINGS);
+      await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: session.id, agentName: "Scout" });
+      await session.callAsync("browser_navigate", { tab: SHARED, url: `${MAIL}/next` });
+      const read: JsonValue = await requestAsync(context, BrowserMethods.readTargetShares, null);
+      const { epoch, tabs } = JSON.parse(JSON.stringify(read)) as { epoch: string; tabs: { generation: number }[] };
+      const held: boolean = surface.publicViews.has("view-2");
+      const given: Promise<unknown> = surface.allowedAsync("view-2");
+
+      await act(context, { version: 1, epoch, instance: SHARED, generation: tabs[0]?.generation ?? -1 }, target, context.tools.openSession("two", BINDINGS), session);
+      await given;
+
+      expect([held, surface.publicViews.has("view-2")], `act ${index}`).toEqual([false, true]);
+    }
+  });
+
   it("ends a share when its page closes, and keeps it while another page closes", async () => {
     const surface: ScriptedViews = views();
     const context: BrowserContext = new BrowserContext(surface);

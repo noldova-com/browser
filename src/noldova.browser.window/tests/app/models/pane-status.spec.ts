@@ -10,6 +10,7 @@ import { TypedAddressRefusal } from "@noldova/browser.protocol";
 import { describe, expect, it } from "vitest";
 
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
+import { RefusalCause } from "../../../src/app/enums/refusal-cause.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import { PaneStatus } from "../../../src/app/models/pane-status.ts";
 import { PopupOffer } from "../../../src/app/models/popup-offer.ts";
@@ -147,9 +148,9 @@ describe("PaneStatus", () => {
       byEvent.apply(new ViewCrashEvent())
     ];
 
-    expect(kept.map(t => [t.state, t.mayBeUnlisted])).toEqual(new Array<[PaneState, boolean]>(kept.length).fill([PaneState.Refused, true]));
-    expect(ended.map(t => t.mayBeUnlisted)).toEqual([false, false, false, false]);
-    expect(byEvent.refuse("https://refused.example", true, null, true)).toBe(byEvent);
+    expect(kept.map(t => [t.state, t.refusalCause])).toEqual(new Array<[PaneState, RefusalCause]>(kept.length).fill([PaneState.Refused, RefusalCause.Sites]));
+    expect(ended.map(t => t.refusalCause)).toEqual(new Array<RefusalCause>(ended.length).fill(RefusalCause.Address));
+    expect(byEvent.refuse("https://refused.example", true, null, RefusalCause.Sites)).toBe(byEvent);
   });
 
   it("names the refused address in place of an opaque origin, and a refused origin otherwise, by an event or a refusal", () => {

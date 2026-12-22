@@ -25,6 +25,8 @@ export class BrowserMethods {
   public static readonly sharePage: string = "browser.sharePage";
   public static readonly stopSharing: string = "browser.stopSharing";
   public static readonly readShares: string = "browser.readShares";
+  public static readonly readListedPages: string = "browser.readListedPages";
+  public static readonly resumePage: string = "browser.resumePage";
   public static readonly readTargetShares: string = "browser.readTargetShares";
   public static readonly sharePageWithTarget: string = "browser.sharePageWithTarget";
   public static readonly stopTargetShare: string = "browser.stopTargetShare";

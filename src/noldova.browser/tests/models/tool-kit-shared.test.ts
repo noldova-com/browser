@@ -338,19 +338,41 @@ describe("ToolKit.inSharedTab", () => {
       expect([isRun, bench.permissions.requests]).toEqual([false, []]);
     });
 
-    it("opens the tab again as the person takes it over or stops the agent, and as the session ends", async () => {
-      const ends: readonly ((bench: ToolBench) => void)[] = [t => t.kit.stops.stop("page-1", true), t => t.kit.stops.stop("page-1", false),
-        t => t.kit.stops.stopShare("page-1", ToolBench.SESSION), t => t.kit.stops.endSession(ToolBench.SESSION)];
+    it("opens the tab again once the person has it back, and not before by any stop or end of the agent's", async () => {
+      const ends: readonly ((bench: ToolBench) => void)[] = [t => t.kit.stops.stop("page-1", true), t => t.kit.stops.stopShare("page-1", null),
+        t => t.kit.stops.stopShare("page-1", ToolBench.SESSION), t => t.kit.stops.endSession(ToolBench.SESSION), t => t.kit.stops.close("page-1")];
       for (const end of ends) {
         using bench: ToolBench = await openedAsync();
         await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Clicking, async () => null);
+        end(bench);
+        await bench.kit.origins.readyAsync("page-1");
+        const before: boolean = bench.surface.publicViews.has(ToolBench.VIEW);
         const given: Promise<readonly string[]> = bench.surface.allowedAsync(ToolBench.VIEW);
 
-        end(bench);
+        bench.kit.stops.free("page-1");
         await given;
 
-        expect(bench.surface.publicViews.has(ToolBench.VIEW)).toBe(true);
+        expect([before, bench.surface.publicViews.has(ToolBench.VIEW)]).toEqual([false, true]);
       }
+    });
+
+    it("opens the tab at the person's own next step there only once it is no longer shared and no call runs there", async () => {
+      using bench: ToolBench = await openedAsync();
+      const isOpen: boolean[] = [];
+      const resumeAsync = async (): Promise<void> => {
+        await bench.kit.resumeAsync("page-1");
+        isOpen.push(bench.surface.publicViews.has(ToolBench.VIEW));
+      };
+      await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Clicking, async () => null);
+      await resumeAsync();
+      await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Clicking, async () => {
+        bench.shares.endSession(ToolBench.SESSION);
+        await resumeAsync();
+      }).catch(() => undefined);
+
+      await resumeAsync();
+
+      expect(isOpen).toEqual([false, false, true]);
     });
 
     it("logs a tab it couldn't open again, and nothing when its view closed", async () => {
@@ -360,12 +382,12 @@ describe("ToolKit.inSharedTab", () => {
         using bench: ToolBench = await openedAsync();
         await bench.kit.actAsync(bench.call({}), SHARED, PageAction.Clicking, async () => null);
         bench.surface.allowing = () => Promise.reject(failure);
-        bench.kit.stops.stop("page-1", false);
+        bench.kit.stops.free("page-1");
         await ToolBench.settleAsync();
         logged.push(bench.log.callsOf("write").map(([message]) => message));
       }
 
-      expect(logged).toEqual([["Page page-1 still opens only the allowed sites after the agent's control ended: Error: The window is gone."], []]);
+      expect(logged).toEqual([["Page page-1 still opens only the allowed sites after the person got it back: Error: The window is gone."], []]);
     });
   });
 });

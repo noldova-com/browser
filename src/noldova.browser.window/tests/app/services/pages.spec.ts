@@ -1502,7 +1502,7 @@ describe("Pages", () => {
     expect(requestsOf(BrowserMethods.openFromPage)).toEqual(context.opened.slice(1).map(t => ({ instance: t.instance, opener: tab.id })));
   });
 
-  it("says a page opened from a tab a teammate acts in was refused for the workspace's sites, but not one from another tab or whose address the browser never opens", async () => {
+  it("says a page opened from a tab a teammate acts in was refused for the workspace's sites, one from another tab for its name, and neither for an address the browser never opens", async () => {
     const tab = await openAsync("https://docs.example.com/", "links");
     const texts: (string | null)[] = [];
     for (const [isHeld, url] of [[true, "https://login.example.com/"], [false, "https://login.example.com/"], [true, "https://user@login.example.com/"]] as const) {
@@ -1514,10 +1514,26 @@ describe("Pages", () => {
       const opened: PaneTab = shownOf(await pages.showAsync(lastOpened()));
       place(opened);
       await vi.waitFor(() => expect(opened.controller.status.state).toBe(PaneState.Refused));
-      texts.push(`${String(opened.controller.status.refusedOrigin)} ${String(opened.controller.status.mayBeUnlisted)}`);
+      texts.push(`${String(opened.controller.status.refusedOrigin)} ${opened.controller.status.refusalCause}`);
     }
 
-    expect(texts).toEqual(["https://login.example.com true", "https://login.example.com false", "https://login.example.com false"]);
+    expect(texts).toEqual(["https://login.example.com Sites", "https://login.example.com Name", "https://login.example.com Address"]);
+  });
+
+  it("tells the runtime part before the person reloads a tab an agent acted in or opens a link there in a new tab", async () => {
+    const tab: PaneTab = await openAsync("https://docs.example.com/", "links");
+    await tab.controller.reloadAsync();
+    const before: number = requestsOf(BrowserMethods.resumePage).length;
+    context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [] });
+
+    await tab.controller.reloadAsync();
+    const reloaded: number = requestsOf(BrowserMethods.resumePage).length;
+    viewOf(tab).emit(new ViewNewWindowEvent("https://help.example.com/", true, null, false, true, true));
+    await vi.waitFor(() => expect(context.opened).toHaveLength(2));
+
+    const methods: readonly string[] = context.requests.map(t => t.method);
+    expect([before, reloaded, requestsOf(BrowserMethods.resumePage)]).toEqual([0, 1, [{ instance: tab.id }, { instance: tab.id }]]);
+    expect(methods.lastIndexOf(BrowserMethods.resumePage)).toBeLessThan(methods.lastIndexOf(BrowserMethods.openFromPage));
   });
 
   it("opens nothing from one of the person's tabs when the runtime part doesn't take where it comes from, and says so in that tab", async () => {

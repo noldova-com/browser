@@ -49,6 +49,7 @@ import { AgentPages } from "./agent-pages.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
+import { PageListings } from "./page-listings.ts";
 import { PopupSites } from "./popup-sites.ts";
 
 export class Pages {
@@ -91,6 +92,7 @@ export class Pages {
 
   public readonly targets: WindowTargets;
   public readonly blockings: PageBlockings;
+  public readonly listings: PageListings;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
@@ -104,6 +106,7 @@ export class Pages {
     this.context = context;
     this.targets = new WindowTargets(context, before => this.updateMarkers(this.sharing(), before));
     this.blockings = new PageBlockings(context);
+    this.listings = new PageListings(context);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -141,6 +144,7 @@ export class Pages {
       this.request(BrowserMethods.forgetPage, new PageRequest(t).toJson(), Resources.formatNotKept);
     });
     void this.readSharesAsync();
+    void this.listings.readAsync();
     context.requestAsync(BrowserMethods.readAppName, null).then(t => this.receiveAppName(PageAnswers.readAppName(t)))
       .catch((error: unknown) => context.log(Resources.formatNoAppName(error)));
   }
@@ -540,6 +544,7 @@ export class Pages {
     this.images.clear();
     this.targets.close();
     this.blockings.close();
+    this.listings.close();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
@@ -783,7 +788,7 @@ export class Pages {
     });
     const isTaken: boolean = opening.isTaken;
     this.opening.delete(instance);
-    const tab: PaneTab = new PaneTab(instance, view);
+    const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance));
     if (this.isClosed || isTaken || showing.isClosedMeanwhile) {
       tab.controller.close();
       if (isTaken && !showing.isClosedMeanwhile)
@@ -832,7 +837,7 @@ export class Pages {
     const isListed: boolean = this.listed.delete(tab.id);
     const answer: WebViewNavigation = await tab.controller.navigateAsync(url);
     if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
-      tab.controller.refuseNavigation(answer.origin, url, Resources.mayBeUnlisted(url));
+      tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, true));
   }
 
   private stopFirstLoad(tab: PaneTab): void {
@@ -999,11 +1004,13 @@ export class Pages {
     this.open(place.profileKey, url, instance, tab, isBehind);
   }
 
-  // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order of the presses.
+  // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order
+  // of the presses, and the press is their own next step in the tab.
   private openLinkTab(tab: PaneTab, place: PagePlace, event: ViewNewWindowEvent): void {
     this.linkTabs = this.linkTabs
       .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
+      .then(() => this.listings.resume(tab.id))
       .then(() => this.openWindow(tab, place, event.address, event.isBackgroundTab));
   }
 

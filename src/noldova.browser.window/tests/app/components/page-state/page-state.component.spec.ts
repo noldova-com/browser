@@ -205,6 +205,18 @@ describe("PageStateComponent", () => {
     expect(shown()[1]).toBe("This workspace doesn't allow https://blocked.example");
   });
 
+  it("says in a tab that opens any public site that the site's name wasn't found or leads inside, whoever it is shared with, and nothing of a list", async () => {
+    fixture.componentInstance.controller.set(new PaneController(view, () => false));
+    fixture.componentInstance.agentName.set("Scout");
+    fixture.componentInstance.appName.set("Fixture App");
+    await showAsync(state(false), new ViewRefusalEvent("https://gone.example/page", "https://gone.example", false));
+    const named: unknown = shown();
+    await showAsync(new ViewRefusalEvent("http://192.168.1.2/", "http://192.168.1.2", false));
+
+    expect(named).toEqual(["block", "Fixture App's browser doesn't open https://gone.example", ["The site's name wasn't found, or it leads to this computer or its network."], []]);
+    expect(shown()[2]).toEqual(["Its address isn't one Fixture App's browser opens."]);
+  });
+
   it("names the origin the browser refused, and goes back only while the tab has history", async () => {
     await showAsync(state(false), new ViewRefusalEvent("https://blocked.example/page", "https://blocked.example", false));
 

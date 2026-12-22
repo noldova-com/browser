@@ -9,6 +9,7 @@
 import { Resources } from "../../resources.ts";
 import type { AddressRefusal } from "../enums/address-refusal.ts";
 import { PaneState } from "../enums/pane-state.ts";
+import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
 import type { PopupOffer } from "./popup-offer.ts";
 import type { ViewEvent } from "./view-event.ts";
@@ -34,7 +35,7 @@ export class PaneStatus {
   public readonly refusedTarget: string | null;
   public readonly refusedAddress: AddressRefusal | null;
   public readonly popup: PopupOffer | null;
-  public readonly mayBeUnlisted: boolean;
+  public readonly refusalCause: RefusalCause;
 
   private constructor(
     state: PaneState,
@@ -50,7 +51,7 @@ export class PaneStatus {
     popup: PopupOffer | null,
     replaced: PaneStatus | null = null,
     holdsRefusedLoad: boolean = false,
-    mayBeUnlisted: boolean = false) {
+    refusalCause: RefusalCause = RefusalCause.Address) {
     this.state = state;
     this.url = url;
     this.title = title;
@@ -64,11 +65,11 @@ export class PaneStatus {
     this.popup = popup;
     this.replaced = replaced;
     this.holdsRefusedLoad = holdsRefusedLoad;
-    this.mayBeUnlisted = mayBeUnlisted;
+    this.refusalCause = refusalCause;
   }
 
-  public apply(event: ViewEvent): PaneStatus {
-    return event.applyTo(this);
+  public apply(event: ViewEvent, keepsToList: boolean = true): PaneStatus {
+    return event.applyTo(this, keepsToList);
   }
 
   // Noldova Desktop starts each new view at about:blank, titled with that address, and the window part may hear that start or not, so
@@ -79,12 +80,12 @@ export class PaneStatus {
     const title: string = isBlank && state.title === state.address ? "" : state.title;
     if (state.isLoading && this.holdsRefusedLoad && address === this.url)
       return new PaneStatus(PaneState.Refused, this.url, this.title, state.canGoBack, state.canGoForward, null, this.refusedOrigin, this.refusedRequest, this.refusedTarget, null,
-        this.popup, null, false, this.mayBeUnlisted);
+        this.popup, null, false, this.refusalCause);
     if (state.isLoading)
       return new PaneStatus(PaneState.Loading, address, title, state.canGoBack, state.canGoForward, null, null, this.loadRequest(), this.loadTarget(), this.loadAddress(),
         this.loadPopup());
     return new PaneStatus(this.state === PaneState.Loading ? PaneState.Loaded : this.state, address, title, state.canGoBack, state.canGoForward, this.failureReason,
-      this.refusedOrigin, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup, this.replaced, false, this.mayBeUnlisted);
+      this.refusedOrigin, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup, this.replaced, false, this.refusalCause);
   }
 
   public fail(failure: ViewLoadFailureEvent): PaneStatus {
@@ -97,13 +98,13 @@ export class PaneStatus {
   }
 
   // An opaque origin, such as about:srcdoc's, names nothing a person could recognize, so the refusal names the address instead.
-  public refuse(origin: string, holdsRefusedLoad: boolean = false, address: string | null = null, mayBeUnlisted: boolean = false): PaneStatus {
+  public refuse(origin: string, holdsRefusedLoad: boolean = false, address: string | null = null, refusalCause: RefusalCause = RefusalCause.Address): PaneStatus {
     const named: string = origin === Resources.opaqueOrigin && address !== null ? address : origin;
     return this.state === PaneState.Refused && this.refusedOrigin === named && this.refusedAddress === null && this.holdsRefusedLoad === holdsRefusedLoad
-      && this.mayBeUnlisted === mayBeUnlisted
+      && this.refusalCause === refusalCause
       ? this
       : new PaneStatus(PaneState.Refused, this.url, this.title, this.canGoBack, this.canGoForward, null, named, this.refusedRequest, this.refusedTarget, null, this.popup,
-        null, holdsRefusedLoad, mayBeUnlisted);
+        null, holdsRefusedLoad, refusalCause);
   }
 
   public navigate(): PaneStatus {
@@ -111,7 +112,7 @@ export class PaneStatus {
     if (!this.holdsRefusedLoad && this.refusedRequest === null && (!isLoading || (this.refusedAddress === null && this.popup === null)))
       return this;
     return new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, null,
-      isLoading ? null : this.refusedAddress, isLoading ? null : this.popup, this.replaced, false, this.mayBeUnlisted);
+      isLoading ? null : this.refusedAddress, isLoading ? null : this.popup, this.replaced, false, this.refusalCause);
   }
 
   public refuseAddress(reason: AddressRefusal, origin: string | null = null): PaneStatus {
@@ -122,14 +123,14 @@ export class PaneStatus {
     return this.refusedAddress === reason
       ? this
       : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, null, reason, this.popup,
-        this.replaced, false, this.mayBeUnlisted);
+        this.replaced, false, this.refusalCause);
   }
 
   public dismissRequest(): PaneStatus {
     return this.refusedRequest === null
       ? this
       : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, null, this.refusedAddress, this.popup,
-        this.replaced, false, this.mayBeUnlisted);
+        this.replaced, false, this.refusalCause);
   }
 
   public dismissPopup(): PaneStatus {
@@ -142,7 +143,7 @@ export class PaneStatus {
     return this.refusedAddress === null
       ? this
       : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, this.refusedRequest, this.refusedTarget, null,
-        this.popup, null, false, this.mayBeUnlisted);
+        this.popup, null, false, this.refusalCause);
   }
 
   public refuseRequest(request: RefusedRequest, target: string | null = null): PaneStatus {
@@ -150,7 +151,7 @@ export class PaneStatus {
     return this.refusedRequest === request && this.refusedTarget === target
       ? this
       : new PaneStatus(base.state, base.url, base.title, base.canGoBack, base.canGoForward, base.failureReason, base.refusedOrigin, request, target, null, this.popup,
-        null, false, base.mayBeUnlisted);
+        null, false, base.refusalCause);
   }
 
   public offerPopup(popup: PopupOffer): PaneStatus {
@@ -161,7 +162,7 @@ export class PaneStatus {
     return this.popup === popup
       ? this
       : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, this.refusedRequest, this.refusedTarget,
-        this.refusedAddress, popup, this.replaced, this.holdsRefusedLoad, this.mayBeUnlisted);
+        this.refusedAddress, popup, this.replaced, this.holdsRefusedLoad, this.refusalCause);
   }
 
   private loadRequest(): RefusedRequest | null {

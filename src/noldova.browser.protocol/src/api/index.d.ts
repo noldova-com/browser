@@ -145,6 +145,20 @@ export declare class BrowserEvents {
   public static readonly pageShares: string;
 
   /**
+   * The event that tells every window which of the person's tabs open only the workspace's sites because of an agent, sent after each change.
+   * It carries a {@link ListedPages} in its wire form, with every such tab.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents, ListedPages } from "@noldova/browser.protocol";
+   *
+   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], []);
+   * const event: string = BrowserEvents.listedPages;
+   * ```
+   */
+  public static readonly listedPages: string;
+
+  /**
    * Invalidate target snapshots without broadcasting any tab metadata.
    *
    * @example
@@ -442,6 +456,33 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly readShares: string;
+
+  /**
+   * The request that reads which of the person's tabs open only the workspace's sites because of an agent, as a window does when it starts or
+   * reconnects. It carries null and is answered with a {@link ListedPages} in its wire form.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const method: string = BrowserMethods.readListedPages;
+   * ```
+   */
+  public static readonly readListedPages: string;
+
+  /**
+   * The request that says the person goes back, forward or loads a page again themself, before the page goes there. A tab that still opens
+   * only the workspace's sites because of an agent, though it is no longer shared, opens any public site from then on; it changes nothing in
+   * any other tab. It carries a {@link PageRequest} and is answered with null once the tab is open.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const method: string = BrowserMethods.resumePage;
+   * ```
+   */
+  public static readonly resumePage: string;
 
   /**
    * Stop the observed tab generation with its target share id or direct session id.
@@ -1034,6 +1075,71 @@ export declare class PageShares {
    * import { PageShares } from "@noldova/browser.protocol";
    *
    * const json: JsonObject = new PageShares([]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The person's own tabs that open only the workspace's sites because of an agent, which the runtime part sends with each change and answers
+ * when a window asks. Every other tab of the person's own browsing opens any public site.
+ */
+export declare class ListedPages {
+  /**
+   * The page document instances of the person's tabs an agent acted in, from before its first action there until the person takes the tab
+   * over, stops the agent, stops sharing or shares the tab with another; or, when the share ended without them, until their own next step there.
+   */
+  public readonly held: readonly string[];
+
+  /**
+   * The page document instances of the pages opened from those tabs, or from one of these pages, which keep to the sites as long as those do, or until the person's own next step there once those are no longer shared.
+   */
+  public readonly opened: readonly string[];
+
+  /**
+   * Creates the lists.
+   *
+   * @param held The shared tabs an agent acted in; the object keeps the array it is given.
+   * @param opened The pages opened from them; the object keeps the array it is given.
+   *
+   * @example
+   * ```ts
+   * import { ListedPages } from "@noldova/browser.protocol";
+   *
+   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], ["7c9e6679-7425-40de-944b-e07fc1f90ae7"]);
+   * ```
+   */
+  public constructor(held: readonly string[], opened: readonly string[]);
+
+  /**
+   * Reads the lists from their wire form, `{ held, opened }`, each an array of instances.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The lists.
+   * @throws JsonException synchronously when the value isn't an object, a list is missing or isn't an array of strings, or it holds another
+   * field, with the path of the field or the item, such as `$.held.0`.
+   *
+   * @example
+   * ```ts
+   * import { ListedPages } from "@noldova/browser.protocol";
+   *
+   * const listed: ListedPages = ListedPages.fromJson({ held: [], opened: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): ListedPages;
+
+  /**
+   * Writes the lists in their wire form.
+   *
+   * @returns A new JSON object with `held` and `opened`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { ListedPages } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new ListedPages([], []).toJson();
    * ```
    */
   public toJson(): JsonObject;

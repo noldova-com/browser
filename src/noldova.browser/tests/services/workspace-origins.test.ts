@@ -436,7 +436,7 @@ describe("WorkspaceOrigins", () => {
       expect([...surface.publicViews]).toEqual([]);
     });
 
-    it("doesn't open a tab again after a hold that failed until the agent's control ends", async () => {
+    it("doesn't open a tab again after a hold that failed until the tab is released", async () => {
       await origins.readyAsync("page-1");
       surface.allowing = () => Promise.reject(new Error("The window is gone."));
       await expect(origins.holdAsync("page-1", "tab-1", "links")).rejects.toThrow("The window is gone.");
@@ -449,7 +449,52 @@ describe("WorkspaceOrigins", () => {
       expect([after, [...surface.publicViews]]).toEqual([[], ["tab-1"]]);
     });
 
-    it("gives nothing as the control of a page that was never held ends", async () => {
+    it("tells each change of the held tabs and the pages opened from them, and nothing when none changes", async () => {
+      const told: unknown[] = [];
+      origins.onListed(t => told.push(t.toJson()));
+
+      await origins.holdAsync("page-1", "tab-1", "links");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-3", "page-9");
+      origins.noteOpening("page-2", "page-1");
+      const listed: unknown = origins.listed.toJson();
+      await origins.releaseAsync("page-1");
+      await origins.releaseAsync("page-1");
+
+      expect(told).toEqual([{ held: ["page-1"], opened: [] }, { held: ["page-1"], opened: ["page-2"] }, { held: [], opened: [] }]);
+      expect(listed).toEqual({ held: ["page-1"], opened: ["page-2"] });
+    });
+
+    it("opens a page the person goes on in, also one opened from a held tab, and leaves the other pages from there", async () => {
+      openTab("tab-3", "page-3");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-2", "page-1");
+      origins.noteOpening("page-3", "page-1");
+      const holders: unknown = ["page-1", "page-2", "page-9"].map(t => origins.holdersOf(t));
+      await origins.resumeAsync("page-9");
+      await origins.resumeAsync("page-2");
+      const opened: string[] = [...surface.publicViews];
+      await origins.resumeAsync("page-1");
+
+      expect([holders, opened, [...surface.publicViews].sort()]).toEqual([[["page-1"], ["page-1"], []], ["tab-2"], ["tab-1", "tab-2", "tab-3"]]);
+    });
+
+    it("forgets a page that is gone, and keeps those opened from it on the list until the person goes on in them", async () => {
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-2", "page-1");
+      const told: unknown[] = [];
+      origins.onListed(t => told.push(t.toJson()));
+
+      origins.forgetPage("page-9");
+      origins.forgetPage("page-1");
+      await origins.readyAsync("page-2");
+      const kept: string[] = [...surface.publicViews];
+      origins.forgetPage("page-2");
+
+      expect([kept, told]).toEqual([[], [{ held: [], opened: ["page-2"] }, { held: [], opened: [] }]]);
+    });
+
+    it("gives nothing as a page that was never held is released", async () => {
       await origins.releaseAsync("page-1");
 
       expect(surface.allowedOrigins.size).toBe(0);
@@ -480,6 +525,20 @@ describe("WorkspaceOrigins", () => {
       await origins.releaseAsync("page-2");
 
       expect([first, [...surface.publicViews].sort()]).toEqual([["tab-1"], ["tab-1", "tab-2", "tab-3"]]);
+    });
+
+    it("keeps a page opened from a held tab on the list when an agent's control of another tab ends", async () => {
+      openTab("tab-3", "page-3");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      await origins.holdAsync("page-2", "tab-2", "links");
+      origins.noteOpening("page-3", "page-1");
+      await origins.readyAsync("page-3");
+
+      await origins.releaseAsync("page-2");
+      const first: string[] = [...surface.publicViews];
+      await origins.releaseAsync("page-1");
+
+      expect([first, [...surface.publicViews].sort()]).toEqual([["tab-2"], ["tab-1", "tab-2", "tab-3"]]);
     });
 
     it("still refuses to keep a local address the person typed or pressed there", async () => {

@@ -27,7 +27,7 @@ const ACTING: PageActivity = PageActivity.fromJson({
 
 @Component({
   imports: [AgentBarComponent],
-  template: `<div class="frame" [style.width.px]="width()"><nol-browser-agent-bar [activity]="activity()" [share]="share()" [site]="site()"
+  template: `<div class="frame" [style.width.px]="width()"><nol-browser-agent-bar [activity]="activity()" [share]="share()" [isHeld]="isHeld()" [site]="site()"
       (tookOver)="answers.push('take over')" (stopped)="answers.push('stop')"
       (sharingStopped)="answers.push('stop sharing')" /></div>
     <div class="probe" style="background: var(--nol-hover-widget); border-top: var(--nol-border-width) solid var(--nol-accent); color: var(--nol-accent);
@@ -36,6 +36,7 @@ const ACTING: PageActivity = PageActivity.fromJson({
 class HostComponent {
   public readonly activity: WritableSignal<PageActivity | null> = signal(ACTING);
   public readonly share: WritableSignal<PageShare | null> = signal(null);
+  public readonly isHeld: WritableSignal<boolean> = signal(false);
   public readonly site: WritableSignal<string | null> = signal(null);
   public readonly width: WritableSignal<number> = signal(640);
   public readonly answers: string[] = [];
@@ -114,7 +115,7 @@ describe("AgentBarComponent", () => {
     expect(find(".nol-browser-agent-bar-message").textContent?.trim()).toBe("A teammate is using this page");
   });
 
-  it("shows a tab the person shares with a teammate, between its calls, with the site it may use and Stop sharing, and with Take over once the teammate acted there", async () => {
+  it("shows a tab the person shares with a teammate, between its calls, with the site it may use and Stop sharing, and with Take over while the teammate's action keeps the tab to the workspace's sites, also with no control left", async () => {
     fixture.componentInstance.activity.set(null);
     fixture.componentInstance.share.set(SHARE);
     await fixture.whenStable();
@@ -122,9 +123,15 @@ describe("AgentBarComponent", () => {
       ...buttons().map(t => t.textContent?.trim())];
     fixture.componentInstance.site.set("mail.test");
     await showAsync({ state: PageActivityState.Idle });
+    const read: (string | undefined)[] = buttons().map(t => t.textContent?.trim());
+    fixture.componentInstance.isHeld.set(true);
+    await fixture.whenStable();
+    const held: (string | undefined)[] = buttons().map(t => t.textContent?.trim());
+    fixture.componentInstance.activity.set(null);
+    await fixture.whenStable();
 
-    expect([...bare, find(".nol-browser-agent-bar-message").textContent?.trim(), buttons().map(t => t.textContent?.trim())])
-      .toEqual(["group", "Shared with Scout", "Stop sharing", "Shared with Scout · mail.test", ["Take over", "Stop sharing"]]);
+    expect([...bare, find(".nol-browser-agent-bar-message").textContent?.trim(), read, held, buttons().map(t => t.textContent?.trim())])
+      .toEqual(["group", "Shared with Scout", "Stop sharing", "Shared with Scout · mail.test", ["Stop sharing"], ["Take over", "Stop sharing"], ["Take over", "Stop sharing"]]);
     expect(said.map(t => t[0])).toEqual(["Scout is using this page", "Shared with Scout", "Shared with Scout · mail.test"]);
     expect(element.querySelector(".nol-browser-agent-bar-shared")).not.toBeNull();
   });
@@ -153,6 +160,7 @@ describe("AgentBarComponent", () => {
 
   it("tells the page when the person takes a shared tab over between the teammate's calls", async () => {
     fixture.componentInstance.share.set(SHARE);
+    fixture.componentInstance.isHeld.set(true);
     await showAsync({ state: PageActivityState.Idle });
 
     buttons()[0]?.click();

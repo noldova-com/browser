@@ -13,6 +13,7 @@ import { BrowserWindowPart } from "../app/services/browser-window-part.ts";
 
 export { AddressRefusal } from "../app/enums/address-refusal.ts";
 export { PaneState } from "../app/enums/pane-state.ts";
+export { RefusalCause } from "../app/enums/refusal-cause.ts";
 export { RefusedRequest } from "../app/enums/refused-request.ts";
 export { ViewEventKind } from "../app/enums/view-event-kind.ts";
 export { BrowserWindowException } from "../app/exceptions/browser-window.exception.ts";

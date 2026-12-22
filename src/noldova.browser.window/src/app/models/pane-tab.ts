@@ -20,10 +20,10 @@ export class PaneTab {
   public readonly view: IWebViewHandle | null;
   public readonly controller: PaneController;
 
-  public constructor(id: string, view: IWebViewHandle | null) {
+  public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null) {
     this.id = id;
     this.view = view;
-    this.controller = new PaneController(view);
+    this.controller = new PaneController(view, keepsToList, resume);
   }
 
   public get title(): string {

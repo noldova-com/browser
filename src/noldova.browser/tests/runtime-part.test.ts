@@ -443,6 +443,8 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.sharePage, { instance, session: "session-1", agentName: "Scout" }),
       new MethodRequest(BrowserMethods.stopSharing, { instance }),
       new MethodRequest(BrowserMethods.readShares, null),
+      new MethodRequest(BrowserMethods.readListedPages, null),
+      new MethodRequest(BrowserMethods.resumePage, { instance }),
       new MethodRequest(BrowserMethods.readTargetShares, null),
       new MethodRequest(BrowserMethods.sharePageWithTarget, null),
       new MethodRequest(BrowserMethods.stopTargetShare, null)
@@ -463,7 +465,8 @@ describe("RuntimePart", () => {
     await new RuntimePart().activateAsync(context);
 
     const failures: readonly MalformedRequestCase[] = [
-      ...[BrowserMethods.readPage, BrowserMethods.forgetPage, BrowserMethods.claimPage, BrowserMethods.letGoPage, BrowserMethods.endTypedRedirects, BrowserMethods.readyPage]
+      ...[BrowserMethods.readPage, BrowserMethods.forgetPage, BrowserMethods.claimPage, BrowserMethods.letGoPage, BrowserMethods.endTypedRedirects, BrowserMethods.readyPage,
+        BrowserMethods.resumePage]
         .map(t => new MalformedRequestCase(t, PageInstanceInvalidException)),
       ...[BrowserMethods.rememberPage, BrowserMethods.stopPage, BrowserMethods.passTypedRedirect, BrowserMethods.clearBrowsingData, BrowserMethods.holdPages, BrowserMethods.openFromPage]
         .map(t => new MalformedRequestCase(t, WindowRequestUnreadException))

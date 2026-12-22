@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import * as api from "../../src/api/index.ts";
 import { AddressRefusal } from "../../src/app/enums/address-refusal.ts";
+import { RefusalCause } from "../../src/app/enums/refusal-cause.ts";
 import { PaneState } from "../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../src/app/enums/refused-request.ts";
 import { ViewEventKind } from "../../src/app/enums/view-event-kind.ts";
@@ -38,7 +39,7 @@ import { PlaceholderTracker } from "../../src/app/services/placeholder-tracker.t
 describe("@noldova/browser.window", () => {
   it("exports exactly its public values", () => {
     expect(Object.fromEntries(Object.entries(api))).toEqual({
-      AddressRefusal, BrowserWindowException, PaneController, PaneHearing, PaneState, PaneStates, PaneStatus, PaneUnavailableException, PlaceholderTracker, PopupOffer, RefusedRequest,
+      AddressRefusal, BrowserWindowException, PaneController, PaneHearing, PaneState, PaneStates, PaneStatus, PaneUnavailableException, PlaceholderTracker, PopupOffer, RefusalCause, RefusedRequest,
       ViewCloseEvent, ViewCrashEvent, ViewEvent, ViewEventKind, ViewFaviconEvent, ViewKeyEvent, ViewLoadFailureEvent, ViewNewWindowEvent, ViewProfileClearedEvent, ViewRefusalEvent,
       ViewRequestRefusalEvent, ViewStateEvent, ViewZoomEvent, windowPart: expect.any(BrowserWindowPart)
     });

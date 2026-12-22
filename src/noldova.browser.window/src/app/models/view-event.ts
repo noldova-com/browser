@@ -13,7 +13,7 @@ import type { PaneStatus } from "./pane-status.ts";
 export abstract class ViewEvent {
   public abstract readonly kind: ViewEventKind;
 
-  public abstract applyTo(status: PaneStatus): PaneStatus;
+  public abstract applyTo(status: PaneStatus, keepsToList?: boolean): PaneStatus;
 
   public abstract followIn(hearing: PaneHearing): void;
 }

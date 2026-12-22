@@ -766,7 +766,7 @@ export class Resources {
   }
 
   public static formatPageNotOpened(instance: string, error: string): string {
-    return `Page ${instance} still opens only the allowed sites after the agent's control ended: ${error}`;
+    return `Page ${instance} still opens only the allowed sites after the person got it back: ${error}`;
   }
 
   public static formatPressNotAllowed(viewId: string, error: string): string {
