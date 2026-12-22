@@ -37,6 +37,7 @@ import { JsonShapes } from "../services/json-shapes.ts";
 import { NavigationWatch } from "../services/navigation-watch.ts";
 import { NodeFactsReader } from "../services/node-facts.reader.ts";
 import { PageChanges } from "../services/page-changes.ts";
+import { PageOrigin } from "../services/page-origin.ts";
 import { PendingNavigations } from "../services/pending-navigations.ts";
 import { PermissionCards } from "../services/permission-cards.ts";
 import { PermissionGate } from "../services/permission-gate.ts";
@@ -59,6 +60,7 @@ import { ElementReference } from "./element-reference.ts";
 import { ExpectedLoad } from "./expected-load.ts";
 import { FrameFacts } from "./frame-facts.ts";
 import { LeftPage } from "./left-page.ts";
+import type { MainFrame } from "./main-frame.ts";
 import type { NodeFacts } from "./node-facts.ts";
 import type { OriginPage } from "./origin-page.ts";
 import type { PendingLoad } from "./pending-load.ts";
@@ -343,7 +345,7 @@ export class ToolKit {
 
   public async readFrameAsync(viewId: string, options: CallOptions): Promise<FrameFacts> {
     const frame: FrameFacts = FrameTreeReader.read(await this.calls.sendAsync(viewId, Resources.getFrameTreeMethod, {}, options));
-    this.navigations.watch(viewId, frame.frameId);
+    this.navigations.watch(viewId, frame.frameId, frame.address);
     return frame;
   }
 
@@ -393,7 +395,7 @@ export class ToolKit {
   }
 
   // The page a navigate leaves. A navigation whose document doesn't come within a short wait is one the navigate may take the place of, so the
-  // page still shown is read from the view's history then; in a tab of the person's only one this share's navigate started is. Any other still
+  // page still shown is the one its main frame last showed; in a tab of the person's only one this share's navigate started is. Any other still
   // waiting by the call's read margin fails the call, and so does each one when that short wait leaves the call no time to go anywhere.
   public async readLeftAsync(call: ToolCall, page: SessionPage, options: CallOptions): Promise<LeftPage> {
     const latest: number = options.deadline - Resources.readMarginMilliseconds;
@@ -404,15 +406,14 @@ export class ToolKit {
     const load: PendingLoad | null = this.navigations.pendingOf(page.viewId);
     if (Object.isNull(load) || Date.now() >= latest || (page.isShared && load.share !== this.findShare(call, page)))
       return new LeftPage(await this.readActingFrameAsync(page.viewId, options));
-    const shown: OriginPage = await HistoryPageReader.readAsync(this.calls, page.viewId, options);
-    const left: LeftPage = new LeftPage(new FrameFacts(shown.page.url, shown.origin, "", this.navigations.frameOf(page.viewId), null), load);
-    await this.confirmLeftAsync(page.viewId, left, options);
-    return left;
+    const { id, address }: MainFrame = load.frame;
+    return new LeftPage(new FrameFacts(address, PageOrigin.of(URL.parse(address)?.origin ?? Resources.opaqueOrigin), "", id, null), load);
   }
 
   // Whether the view still shows the page a navigate leaves and, when the navigate takes a load's place, still waits for its document.
   public async isLeavingAsync(viewId: string, left: LeftPage, options: CallOptions): Promise<boolean> {
-    return Object.isNull(left.load) ? left.frame.matchesDocument(await this.readFrameAsync(viewId, options)) : this.navigations.pendingOf(viewId) === left.load;
+    return Object.isNull(left.load) ? left.frame.matchesDocument(await this.readFrameAsync(viewId, options))
+      : this.navigations.pendingOf(viewId) === left.load && left.load.frame.address === left.frame.url;
   }
 
   // Fails unless the view still shows the page a navigate leaves, as `isLeavingAsync` says.

@@ -256,7 +256,7 @@ describe("a call while a navigation is pending", () => {
 
     const result: ToolResult = await running;
 
-    expect([early, sent, result.structured]).toEqual([0, ["Page.getNavigationHistory"], { page: { url: "https://shop.test/start", title: "Cart" } }]);
+    expect([early, sent, result.structured]).toEqual([0, [], { page: { url: "https://shop.test/start", title: "Cart" } }]);
     expect(bench.permissions.requests.map(t => t.details)).toEqual([[LEFT, { label: "To", kind: "Text", value: "https://shop.test/start" }, LOADING]]);
   });
 
@@ -274,7 +274,27 @@ describe("a call while a navigation is pending", () => {
     expect(bench.permissions.requests.map(t => t.details.map(u => u.label))).toEqual([["From", "To"]]);
   });
 
-  it.each(["its document comes", "another load takes its place"])("refuses to take a load's place when %s while the person decides", async change => {
+  it("names the page still shown when it takes the place of a pending Back, whose history already gives the page it goes to, and lands", async () => {
+    bench.keep("workspace-1", ["https://shop.test"]);
+    const entries: readonly JsonValue[] = ["https://shop.test/", "https://shop.test/list", "https://shop.test/cart/"].map(t => ({ url: t, title: "Shop" }));
+    await watchAsync();
+    startAt("https://shop.test/list", "L2");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 1, entries });
+    bench.surface.afterNavigation = (): void => {
+      landAt("https://shop.test/start");
+      bench.surface.answer("Page.getNavigationHistory", { currentIndex: 3, entries: [...entries, { url: "https://shop.test/start", title: "Start" }] });
+    };
+    const running: Promise<ToolResult> = navigateTo("https://shop.test/start");
+    await vi.advanceTimersByTimeAsync(Resources.pendingDocumentWaitMilliseconds);
+
+    const result: ToolResult = await running;
+
+    expect(bench.permissions.requests.map(t => t.details)).toEqual([[LEFT, { label: "To", kind: "Text", value: "https://shop.test/start" },
+      { label: "Still loading", kind: "Text", value: "https://shop.test/list" }]]);
+    expect(result.structured).toEqual({ page: { url: "https://shop.test/start", title: "Cart" } });
+  });
+
+  it.each(["its document comes", "another load takes its place", "the page shown moves within its document"])("refuses to take a load's place when %s while the person decides", async change => {
     bench.keep("workspace-1", ["https://shop.test"]);
     bench.permissions.automaticDecision = null;
     await watchAsync();
@@ -283,8 +303,10 @@ describe("a call while a navigation is pending", () => {
     await vi.advanceTimersByTimeAsync(Resources.pendingDocumentWaitMilliseconds);
     if (change === "its document comes")
       commit();
-    else
+    else if (change === "another load takes its place")
       startNavigation();
+    else
+      bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.navigatedWithinDocument", { frameId: "F1", url: "https://shop.test/cart/#pay" });
     bench.permissions.answerNext(PermissionDecision.AllowedOnce);
 
     await failing;

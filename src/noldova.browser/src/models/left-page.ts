@@ -10,7 +10,7 @@ import type { FrameFacts } from "./frame-facts.ts";
 import type { PendingLoad } from "./pending-load.ts";
 
 // The page a navigate leaves: the document its frame shows and, when the navigate takes the place of a load whose document hasn't come, that
-// load. The frame then comes from the view's history, which gives no document id.
+// load. The frame then has the address it still shows and no document id.
 export class LeftPage {
   public readonly frame: FrameFacts;
   public readonly load: PendingLoad | null;

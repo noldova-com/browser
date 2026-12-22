@@ -26,13 +26,13 @@ describe("PendingNavigation", () => {
   };
 
   it("waits for no navigation at first, so its end settles at once", async () => {
-    const navigation: PendingNavigation = new PendingNavigation("main");
+    const navigation: PendingNavigation = new PendingNavigation("main", "https://shop.test/");
 
     expect([navigation.frameId, navigation.isPending, await isSettledAsync(navigation.ended)]).toEqual(["main", false, true]);
   });
 
   it("is pending from a navigation's start until its end, which settles the end it gave while pending", async () => {
-    const navigation: PendingNavigation = new PendingNavigation("main");
+    const navigation: PendingNavigation = new PendingNavigation("main", "https://shop.test/");
     navigation.start("https://shop.test/help");
     const ended: Promise<void> = navigation.ended;
     const pending: [boolean, boolean] = [navigation.isPending, await isSettledAsync(ended)];
@@ -43,7 +43,7 @@ describe("PendingNavigation", () => {
   });
 
   it("keeps one end through a second start while pending, and settles each start's promise at the next start", async () => {
-    const navigation: PendingNavigation = new PendingNavigation("main");
+    const navigation: PendingNavigation = new PendingNavigation("main", "https://shop.test/");
     const first: Promise<void> = navigation.started;
     navigation.start("https://shop.test/help");
     const ended: Promise<void> = navigation.ended;
@@ -57,7 +57,7 @@ describe("PendingNavigation", () => {
   });
 
   it("gives a new end to a navigation that starts after the last one ended", async () => {
-    const navigation: PendingNavigation = new PendingNavigation("main");
+    const navigation: PendingNavigation = new PendingNavigation("main", "https://shop.test/");
     navigation.start("https://shop.test/help");
     navigation.end();
     navigation.start("https://shop.test/help");
@@ -66,7 +66,7 @@ describe("PendingNavigation", () => {
   });
 
   it("gives each start its own load, by its address, until the navigation ends", () => {
-    const navigation: PendingNavigation = new PendingNavigation("main");
+    const navigation: PendingNavigation = new PendingNavigation("main", "https://shop.test/");
     const loads: (PendingLoad | null)[] = [navigation.load];
     navigation.start("https://shop.test/help");
     loads.push(navigation.load);
@@ -81,7 +81,7 @@ describe("PendingNavigation", () => {
 
   it("counts only the next start at the expected address as the share's own, with or without its fragment", () => {
     const share: TabShare = new TabShare("page-1", "session-1", "Scout");
-    const navigation: PendingNavigation = new PendingNavigation("main");
+    const navigation: PendingNavigation = new PendingNavigation("main", "https://shop.test/");
     const shares: (TabShare | null | undefined)[] = [];
     const start = (url: string): void => {
       navigation.start(url);
@@ -99,16 +99,17 @@ describe("PendingNavigation", () => {
   });
 
   it("ignores an end while no navigation is pending", () => {
-    const navigation: PendingNavigation = new PendingNavigation("main");
+    const navigation: PendingNavigation = new PendingNavigation("main", "https://shop.test/");
     navigation.end();
 
     expect(navigation.isPending).toBe(false);
   });
 
   it("follows the main frame a later read names", () => {
-    const navigation: PendingNavigation = new PendingNavigation("main");
-    navigation.rename("main-2");
+    const navigation: PendingNavigation = new PendingNavigation("main", "https://shop.test/");
+    navigation.show("main-2", "https://shop.test/cart");
+    navigation.start("https://shop.test/help");
 
-    expect(navigation.frameId).toBe("main-2");
+    expect([navigation.frameId, navigation.load?.frame.address]).toEqual(["main-2", "https://shop.test/cart"]);
   });
 });

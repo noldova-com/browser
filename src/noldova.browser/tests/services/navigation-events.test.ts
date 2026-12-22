@@ -63,6 +63,26 @@ describe("NavigationEvents", () => {
     expect(named).toEqual(["main", null, null, null, null]);
   });
 
+  it("gives the address a commit shows, with its fragment, a failed page's own, and the empty page's without a frame", () => {
+    const addresses: string[] = [
+      event("Page.frameNavigated", { frame: { id: "main", url: "https://shop.test/", urlFragment: "#top" } }),
+      event("Page.frameNavigated", { frame: { id: "main", url: "chrome-error://chromewebdata/", unreachableUrl: "https://down.test/" } }),
+      event("Page.frameNavigated", { frame: "main" })
+    ].map(t => NavigationEvents.committedAddressOf(t));
+
+    expect(addresses).toEqual(["https://shop.test/#top", "https://down.test/", "about:blank"]);
+  });
+
+  it("finds the frame's move within its document, and none of another frame or event", () => {
+    const moves: boolean[] = [
+      event("Page.navigatedWithinDocument", { frameId: "main", url: "https://shop.test/#top" }),
+      event("Page.navigatedWithinDocument", { frameId: "inner", url: "https://shop.test/#top" }),
+      event("Page.frameStoppedLoading", { frameId: "main" })
+    ].map(t => NavigationEvents.isMove(t, "main"));
+
+    expect(moves).toEqual([true, false, false]);
+  });
+
   it("finds the frame's stop, and none of another frame or event", () => {
     const stops: boolean[] = [
       event("Page.frameStoppedLoading", { frameId: "main" }),

@@ -48,7 +48,7 @@ describe("PendingNavigations", () => {
   it("is pending from the main frame's start of a navigation to another document until its commit", async () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    navigations.watch("view-1", "main", "https://shop.test/");
     start(surface);
     const pending: boolean = navigations.isPending("view-1");
 
@@ -60,7 +60,7 @@ describe("PendingNavigations", () => {
   it("ends a pending navigation when the main frame stops loading without a commit, as for a download", () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    navigations.watch("view-1", "main", "https://shop.test/");
     start(surface);
     surface.emitProtocolEvent("view-1", "Page.frameStoppedLoading", { frameId: "main" });
 
@@ -70,26 +70,39 @@ describe("PendingNavigations", () => {
   it("ignores a move within the document and the navigations of another frame", () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    navigations.watch("view-1", "main", "https://shop.test/");
     surface.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "main", url: "https://shop.test/#top", navigationType: "sameDocument" });
     start(surface, "inner");
 
     expect(navigations.isPending("view-1")).toBe(false);
   });
 
-  it("names the main frame of a view it follows, and none for any other", () => {
+  it("gives a pending load the address its frame still shows: the last read's, commit's or move's, and a failed page's own", () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    const shown: (string | undefined)[] = [];
+    const note = (): void => {
+      start(surface);
+      shown.push(navigations.pendingOf("view-1")?.frame.address);
+    };
+    navigations.watch("view-1", "main", "https://shop.test/cart");
+    note();
+    surface.emitProtocolEvent("view-1", "Page.navigatedWithinDocument", { frameId: "inner", url: "https://shop.test/ad#1" });
+    surface.emitProtocolEvent("view-1", "Page.navigatedWithinDocument", { frameId: "main", url: "https://shop.test/cart#pay" });
+    note();
+    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://shop.test/help", urlFragment: "#top" } });
+    note();
+    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "chrome-error://chromewebdata/", unreachableUrl: "https://down.test/" } });
+    note();
 
-    expect([navigations.frameOf("view-1"), navigations.frameOf("view-2")]).toEqual(["main", ""]);
+    expect(shown).toEqual(["https://shop.test/cart", "https://shop.test/cart#pay", "https://shop.test/help#top", "https://down.test/"]);
   });
 
   it("follows the main frame a later read names, and listens once per view", () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
-    navigations.watch("view-1", "main-2");
+    navigations.watch("view-1", "main", "https://shop.test/");
+    navigations.watch("view-1", "main-2", "https://shop.test/");
     start(surface, "main");
     const old: boolean = navigations.isPending("view-1");
     start(surface, "main-2");
@@ -245,7 +258,7 @@ describe("PendingNavigations", () => {
     surface.hang("Page.getFrameTree");
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
     void navigations.followAsync("view-1");
-    navigations.watch("view-2", "main");
+    navigations.watch("view-2", "main", "https://shop.test/");
     start(surface, "main", "view-2");
 
     navigations[Symbol.dispose]();
@@ -258,7 +271,7 @@ describe("PendingNavigations", () => {
   it("ends a pending navigation on the view's crash and keeps watching it, and forgets the view once it closed", () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1", "view-2"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    navigations.watch("view-1", "main", "https://shop.test/");
     start(surface);
     surface.emitViewEvent("view-2", WebViewEventKind.Crashed);
     const otherView: boolean = navigations.isPending("view-1");
@@ -277,7 +290,7 @@ describe("PendingNavigations", () => {
   it("settles the next start of a navigation in a watched view", async () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    navigations.watch("view-1", "main", "https://shop.test/");
     const started: Promise<void> = navigations.startedAsync("view-1");
     start(surface);
 
@@ -288,7 +301,7 @@ describe("PendingNavigations", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    navigations.watch("view-1", "main", "https://shop.test/");
     start(surface);
     const late: boolean = await settleAsync(navigations);
     const settling: Promise<boolean> = navigations.settleAsync("view-1", Date.now() + 1_000, new AbortController().signal);
@@ -303,7 +316,7 @@ describe("PendingNavigations", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    navigations.watch("view-1", "main", "https://shop.test/");
     start(surface);
     const settling: Promise<boolean> = navigations.settleAsync("view-1", Date.now(), new AbortController().signal);
 
@@ -314,7 +327,7 @@ describe("PendingNavigations", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
-    navigations.watch("view-1", "main");
+    navigations.watch("view-1", "main", "https://shop.test/");
     start(surface);
     const before: AbortController = new AbortController();
     before.abort(ToolAbortReason.Cancelled);

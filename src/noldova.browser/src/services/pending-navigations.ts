@@ -39,9 +39,9 @@ export class PendingNavigations implements Disposable {
     this.webViews = webViews;
   }
 
-  // Watches the view's main frame, which the latest read of its frame tree named.
-  public watch(viewId: string, frameId: string): void {
-    this.navigationOf(viewId).rename(frameId);
+  // Watches the view's main frame, which the latest read of its frame tree named with the address it shows.
+  public watch(viewId: string, frameId: string, address: string): void {
+    this.navigationOf(viewId).show(frameId, address);
   }
 
   // Follows the view's navigations once a commit or a read names its main frame. A view the module meets after its first commit has no
@@ -70,11 +70,6 @@ export class PendingNavigations implements Disposable {
 
   public isPending(viewId: string): boolean {
     return this.views.get(viewId)?.isPending === true;
-  }
-
-  // The view's main frame, or an empty id for a view that isn't followed or whose main frame isn't known.
-  public frameOf(viewId: string): string {
-    return this.views.get(viewId)?.frameId ?? PendingNavigations.UNNAMED;
   }
 
   // The navigation whose document the view's main frame waits for, or null when none is pending.
@@ -128,12 +123,14 @@ export class PendingNavigations implements Disposable {
     const known: PendingNavigation | undefined = this.views.get(viewId);
     if (!Object.isUndefined(known))
       return known;
-    const navigation: PendingNavigation = new PendingNavigation(PendingNavigations.UNNAMED);
+    const navigation: PendingNavigation = new PendingNavigation(PendingNavigations.UNNAMED, Resources.blank);
     this.views.set(viewId, navigation);
     const stopProtocol: () => void = this.webViews.relay.onProtocolEvent(viewId, (event: WebViewProtocolEvent) => {
       const committed: string | null = NavigationEvents.mainCommitOf(event);
       if (!Object.isNull(committed))
-        navigation.rename(committed);
+        navigation.show(committed, NavigationEvents.committedAddressOf(event));
+      if (NavigationEvents.isMove(event, navigation.frameId))
+        navigation.move(String(event.params[Resources.urlField]));
       if (NavigationEvents.isDocumentStart(event, navigation.frameId))
         navigation.start(String(event.params[Resources.urlField]));
       else if (NavigationEvents.isCommit(event, navigation.frameId) || NavigationEvents.isStop(event, navigation.frameId))
@@ -168,7 +165,7 @@ export class PendingNavigations implements Disposable {
     if (!JsonShapes.isObject(reply) || navigation.frameId !== PendingNavigations.UNNAMED)
       return null;
     const frame: FrameFacts = FrameTreeReader.read(reply);
-    navigation.rename(frame.frameId);
+    navigation.show(frame.frameId, frame.address);
     return frame.address;
   }
 }
