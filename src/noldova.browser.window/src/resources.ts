@@ -27,6 +27,7 @@ export class Resources {
   public static readonly blankPage: string = "about:blank";
   public static readonly pageDocument: string = "browser.page";
   public static readonly openPageCommand: string = "browser.openPage";
+  public static readonly closePageCommand: string = "browser.closePage";
   public static readonly newPageCommand: string = "browser.newPage";
   public static readonly pageTabRowPlace: string = "browser.pageTabRow";
   public static readonly shareTabCommand: string = "browser.shareTab";
@@ -39,6 +40,7 @@ export class Resources {
   public static readonly agentPagesItem: string = "browser.agentPages";
   public static readonly agentPagesSeparator: string = ", ";
   public static readonly openPageTitle: string = "Open a page";
+  public static readonly closePageTitle: string = "Close a page";
   public static readonly newPageTitle: string = "New page";
   public static readonly newPageGlyph: IconName = "add";
   public static readonly documentArgument: string = "document";
@@ -85,6 +87,7 @@ export class Resources {
   public static readonly blockingReloads: string = "Changing these settings reloads the page.";
   public static readonly linkProfile: string = "links";
   public static readonly openPageArguments: string = "browser.openPage needs { profileKey?, url?, instance? }: a profile key of lowercase letters, digits and hyphens other than links, or none for the person's own browsing, the address as text, and the instance as a lowercase UUID, with a profile key.";
+  public static readonly closePageArguments: string = "browser.closePage needs { profileKey, instance }: the profile key of the page's workspace, of lowercase letters, digits and hyphens other than links, and the page's instance as a lowercase UUID.";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/u;
   public static readonly maximumSessionLength: number = 256;
   public static readonly maximumAgentNameLength: number = 80;

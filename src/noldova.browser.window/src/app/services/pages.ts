@@ -125,24 +125,7 @@ export class Pages {
         this.context.updateDocument(Resources.pageDocument, instance, { image: null });
       }
     });
-    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
-      this.markElsewhere(t, false);
-      this.pending.delete(t);
-      this.images.delete(t);
-      for (const page of this.shown.values())
-        if (page.tab.id === t)
-          page.stop();
-      for (const showing of this.showing)
-        if (showing.instance === t)
-          showing.close();
-      this.dismissRefusal(t);
-      this.listed.delete(t);
-      if (this.current().has(t))
-        this.closed.add(t);
-      this.agentPages.closeTab(t);
-      this.blockings.forget(t);
-      this.request(BrowserMethods.forgetPage, new PageRequest(t).toJson(), Resources.formatNotKept);
-    });
+    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t));
     void this.readSharesAsync();
     void this.listings.readAsync();
     context.requestAsync(BrowserMethods.readAppName, null).then(t => this.receiveAppName(PageAnswers.readAppName(t)))
@@ -195,6 +178,20 @@ export class Pages {
     return opened;
   }
 
+  // Desktop reports only the person's closes, so this one forgets the page itself.
+  public async closeAsync(profileKey: string, instance: string): Promise<void> {
+    const open: readonly string[] | null = await this.context.listOpenDocumentsAsync(Resources.pageDocument);
+    if (!open?.includes(instance))
+      return;
+    const workspace: string | undefined = this.heldPlace(instance)?.profileKey ?? (await this.readAsync(instance))?.profileKey;
+    if (this.isClosed)
+      throw new PagesInactiveException(this.appName());
+    if (!Object.isUndefined(workspace) && workspace !== profileKey)
+      throw new PageOnOtherWorkspaceException(instance, profileKey);
+    this.context.closeDocument(Resources.pageDocument, instance);
+    this.forget(instance);
+  }
+
   public async reportOpenAsync(): Promise<boolean> {
     let open: readonly string[] | null;
     try {
@@ -244,8 +241,8 @@ export class Pages {
   private openAt(next: PagePlace, picked: string | null, opener: PaneTab | null, isBehind: boolean): string {
     const { profileKey, url } = next;
     const instance: string = picked ?? crypto.randomUUID();
-    const shown: ShownPage | undefined = [...this.shown.values()].find(t => t.tab.id === instance);
-    const place: PagePlace | undefined = Object.isUndefined(shown) ? this.pending.get(instance) ?? this.heldOpening(instance)?.place : shown.place;
+    const shown: ShownPage | undefined = this.shownPage(instance);
+    const place: PagePlace | undefined = this.heldPlace(instance);
     if (!Object.isUndefined(place)) {
       if (place.profileKey !== profileKey)
         throw new PageOnOtherWorkspaceException(instance, profileKey);
@@ -691,6 +688,14 @@ export class Pages {
     return this.pending.has(instance) || !Object.isUndefined(this.heldOpening(instance)) || [...this.shown.keys()].some(t => t.id === instance);
   }
 
+  private shownPage(instance: string): ShownPage | undefined {
+    return [...this.shown.values()].find(t => t.tab.id === instance);
+  }
+
+  private heldPlace(instance: string): PagePlace | undefined {
+    return this.shownPage(instance)?.place ?? this.pending.get(instance) ?? this.heldOpening(instance)?.place;
+  }
+
   private heldOpening(instance: string): OpeningPage | undefined {
     const opening: OpeningPage | undefined = this.opening.get(instance);
     return opening?.isTaken === false ? opening : undefined;
@@ -711,6 +716,25 @@ export class Pages {
       tab.controller.close();
       this.markElsewhere(instance, true);
     }
+  }
+
+  private forget(instance: string): void {
+    this.markElsewhere(instance, false);
+    this.pending.delete(instance);
+    this.images.delete(instance);
+    for (const page of this.shown.values())
+      if (page.tab.id === instance)
+        page.stop();
+    for (const showing of this.showing)
+      if (showing.instance === instance)
+        showing.close();
+    this.dismissRefusal(instance);
+    this.listed.delete(instance);
+    if (this.current().has(instance))
+      this.closed.add(instance);
+    this.agentPages.closeTab(instance);
+    this.blockings.forget(instance);
+    this.request(BrowserMethods.forgetPage, new PageRequest(instance).toJson(), Resources.formatNotKept);
   }
 
   private markElsewhere(instance: string, isElsewhere: boolean): void {

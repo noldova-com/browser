@@ -588,6 +588,70 @@ describe("Pages", () => {
     expect(tab.controller.status.url).toBe("https://docs.example.com/guide");
   });
 
+  it("closes a page the app names as the person's close does, whether it shows, waits to show or was restored, and forgets its record", async () => {
+    const shown: PaneTab = await openAsync();
+    const waiting: string = pages.open("workspace-1", "https://docs.example.com/");
+    const restored: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    context.openDocuments = [shown.id, waiting, restored];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+      ? Promise.resolve({ instance: restored, profileKey: "workspace-1", url: "https://docs.example.com/" }) : declared(method, parameters);
+    context.emit(BrowserEvents.pageActivity, { instance: shown.id, activity: "call-1", agentName: "Scout", action: "Clicking", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false });
+    const counted: string = agentPagesText();
+
+    for (const instance of [shown.id, waiting, restored])
+      await pages.closeAsync("workspace-1", instance);
+
+    expect([counted, agentPagesText()]).toEqual(["Scout · 1 page open", ""]);
+    expect([context.closed, requestsOf(BrowserMethods.readPage), requestsOf(BrowserMethods.forgetPage)])
+      .toEqual([[shown.id, waiting, restored], [{ instance: restored }], [{ instance: shown.id }, { instance: waiting }, { instance: restored }]]);
+  });
+
+  it("closes a tab whose page has no record any more", async () => {
+    const forgotten: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    context.openDocuments = [forgotten];
+
+    await pages.closeAsync("workspace-1", forgotten);
+
+    expect(context.closed).toEqual([forgotten]);
+  });
+
+  it("changes nothing for a page the app closes that isn't open here", async () => {
+    for (const open of [[], null]) {
+      context.openDocuments = open;
+
+      await pages.closeAsync("workspace-1", "0f8fad5b-d9cb-469f-a165-70867728950e");
+    }
+
+    expect([context.closed, requestsOf(BrowserMethods.forgetPage)]).toEqual([[], []]);
+  });
+
+  it("refuses to close a page of another workspace, the person's own browsing among them, and leaves it open", async () => {
+    const person: string = pages.open("links", "https://docs.example.com/");
+    const restored: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    context.openDocuments = [person, restored];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+      ? Promise.resolve({ instance: restored, profileKey: "links", url: "https://docs.example.com/" }) : declared(method, parameters);
+
+    for (const instance of [person, restored])
+      await expect(pages.closeAsync("workspace-1", instance)).rejects.toThrow(PageOnOtherWorkspaceException);
+
+    expect([context.closed, requestsOf(BrowserMethods.forgetPage)]).toEqual([[], []]);
+  });
+
+  it("closes nothing once the part closed while the page's record was read", async () => {
+    const restored: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    context.openDocuments = [restored];
+    context.answerRequest = (method, parameters) => {
+      if (method === BrowserMethods.readPage)
+        pages.close();
+      return declared(method, parameters);
+    };
+
+    await expect(pages.closeAsync("workspace-1", restored)).rejects.toThrow(PagesInactiveException);
+
+    expect(context.closed).toEqual([]);
+  });
+
   it("refuses to open a picked instance that is already opening or open on another workspace, and opens nothing", async () => {
     const picked: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
     pages.open("workspace-1", "https://docs.example.com/", picked);
