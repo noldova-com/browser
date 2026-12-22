@@ -96,6 +96,7 @@ export class ScriptedViews {
     this.webViews.answer("setAllowedOriginsAsync", (viewId, origins) => this.setAllowedOriginsAsync(viewId, origins));
     this.webViews.answer("clearProfileAsync", profileKey => this.clearProfileAsync(profileKey));
     this.webViews.answer("setControlledAsync", () => Promise.resolve());
+    this.webViews.answer("setPrivacyAsync", () => Promise.resolve());
     this.webViews.relay.answer("sendAsync", (viewId, method, params, timeoutMilliseconds) => {
       this.calls.push({ viewId, method, params, timeoutMilliseconds });
       return this.sendAsync(viewId, method, params);

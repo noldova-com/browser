@@ -20,9 +20,9 @@ describe("PageBlockings", () => {
   it("keeps what each page's event says last, until the page is forgotten or the part stops", () => {
     const context: WindowContext = new WindowContext();
     const blockings: PageBlockings = new PageBlockings(context);
-    context.emit(BrowserEvents.pageBlocking, { instance: ONE, state: "On", count: 1, hosts: [] });
-    context.emit(BrowserEvents.pageBlocking, { instance: ONE, state: "On", count: 2, hosts: [] });
-    context.emit(BrowserEvents.pageBlocking, { instance: "two", state: "On", count: 5, hosts: [] });
+    context.emit(BrowserEvents.pageBlocking, { instance: ONE, state: "On", count: 1, hosts: [], tracking: "Off", isTrackingPending: false });
+    context.emit(BrowserEvents.pageBlocking, { instance: ONE, state: "On", count: 2, hosts: [], tracking: "Off", isTrackingPending: false });
+    context.emit(BrowserEvents.pageBlocking, { instance: "two", state: "On", count: 5, hosts: [], tracking: "Off", isTrackingPending: false });
     const counts: readonly unknown[] = [blockings.pages().get(ONE)?.count, blockings.pages().get("two")?.count];
     blockings.forget("two");
     const kept: readonly string[] = [...blockings.pages().keys()];
@@ -53,14 +53,14 @@ describe("PageBlockings", () => {
     const blockings: PageBlockings = new PageBlockings(context);
     context.settings.set(SETTING, "blog.example");
 
-    await blockings.turnAsync("https://www.news.example/story", false);
+    await blockings.turnAsync(SETTING, "https://www.news.example/story", false);
     const off: unknown = context.settings.get(SETTING);
-    await blockings.turnAsync("about:blank", false);
-    await blockings.turnAsync("https://shop.news.example/", true);
+    await blockings.turnAsync(SETTING, "about:blank", false);
+    await blockings.turnAsync(SETTING, "https://shop.news.example/", true);
 
     const on: unknown = context.settings.get(SETTING);
     context.settings.set(SETTING, 7);
-    await blockings.turnAsync("https://first.example/", false);
+    await blockings.turnAsync(SETTING, "https://first.example/", false);
 
     expect([off, on, context.settings.get(SETTING)]).toEqual(["blog.example, news.example", "blog.example", "first.example"]);
     blockings.close();

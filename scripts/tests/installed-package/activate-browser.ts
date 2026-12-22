@@ -81,6 +81,7 @@ context.webViews.answer("setAllowedOriginsAsync", (viewId, origins) => {
   return Promise.resolve();
 });
 context.webViews.answer("setControlledAsync", () => Promise.resolve());
+context.webViews.answer("setPrivacyAsync", () => Promise.resolve());
 // The part reads each view's frame tree as it opens; the installed view doesn't answer, as a view that went away doesn't.
 context.webViews.relay.answer("sendAsync", () => Promise.reject(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.ViewClosed))));
 const following: () => readonly number[] = (): readonly number[] => [context.webViews.activeCallsOf("onViewEvent").length, context.tools.activeCallsOf("onSessionEnded").length];

@@ -88,8 +88,8 @@ export class FilterServer implements AsyncDisposable {
     return started;
   }
 
-  public downloads(folder: string, list: string = "/list.txt", isTrusted: boolean = true): FilterDownloads {
-    return this.downloadsOf(folder, [new FilterSource("Test", this.address(list), isTrusted)]);
+  public downloads(folder: string, list: string = "/list.txt", isTrusted: boolean = true, isSupplement: boolean = false): FilterDownloads {
+    return this.downloadsOf(folder, [new FilterSource("Test", this.address(list), isTrusted, isSupplement)]);
   }
 
   // The list each test puts at /list.txt, and one of its own at another address.

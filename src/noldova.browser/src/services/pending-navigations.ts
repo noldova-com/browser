@@ -10,6 +10,7 @@ import { type WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IRuntimeWebViews, ModuleDeactivatedException, WebViewFailureException, type WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
+import type { FrameFacts } from "../models/frame-facts.ts";
 import { PendingNavigation } from "../models/pending-navigation.ts";
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
@@ -42,11 +43,12 @@ export class PendingNavigations implements Disposable {
 
   // Follows the view's navigations once a commit or a read names its main frame. A view the module meets after its first commit has no
   // commit left to name it, so its frame tree does; a view that doesn't answer, or whose frame tree is malformed, leaves that to its next
-  // commit or read. Settles once the frame tree is read or refused, and fails with any other failure, which is a bug.
-  public async followAsync(viewId: string): Promise<void> {
+  // commit or read. Settles once the frame tree is read or refused, with the address it gives when no commit came first, and fails with any
+  // other failure, which is a bug.
+  public async followAsync(viewId: string): Promise<string | null> {
     if (this.views.has(viewId))
-      return;
-    await this.nameAsync(viewId, this.navigationOf(viewId)).catch((error: unknown) => PendingNavigations.unnamed(error));
+      return null;
+    return this.nameAsync(viewId, this.navigationOf(viewId)).catch((error: unknown) => PendingNavigations.unnamed(error));
   }
 
   // Stops following every view, as the module stops.
@@ -128,14 +130,18 @@ export class PendingNavigations implements Disposable {
     return navigation;
   }
 
-  private static unnamed(error: unknown): void {
+  private static unnamed(error: unknown): null {
     if (!(error instanceof WebViewFailureException || error instanceof ModuleDeactivatedException || error instanceof MalformedReplyException))
       throw error;
+    return null;
   }
 
-  private async nameAsync(viewId: string, navigation: PendingNavigation): Promise<void> {
+  private async nameAsync(viewId: string, navigation: PendingNavigation): Promise<string | null> {
     const reply: JsonValue = await this.webViews.relay.sendAsync(viewId, Resources.getFrameTreeMethod, {}, Resources.maximumTimeoutMilliseconds);
-    if (JsonShapes.isObject(reply) && navigation.frameId === PendingNavigations.UNNAMED)
-      navigation.rename(FrameTreeReader.read(reply).frameId);
+    if (!JsonShapes.isObject(reply) || navigation.frameId !== PendingNavigations.UNNAMED)
+      return null;
+    const frame: FrameFacts = FrameTreeReader.read(reply);
+    navigation.rename(frame.frameId);
+    return frame.address;
   }
 }
