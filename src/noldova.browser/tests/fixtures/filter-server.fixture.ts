@@ -61,6 +61,14 @@ export class FilterServer implements AsyncDisposable {
       request.socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n\r\n");
       request.socket.end(packed.subarray(0, packed.length / 2));
     }
+    else if (request.url === "/unpacks.txt") {
+      request.socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n\r\n");
+      request.socket.end(gzipSync(Buffer.alloc(100_000_000)));
+    }
+    else if (request.url === "/upgraded.txt")
+      request.socket.write("HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n");
+    else if (request.url === "/stalled.txt")
+      response.writeHead(200).write(this.list);
     else if (request.url === "/cut.txt")
       request.socket.end(`HTTP/1.1 200 OK\r\ncontent-length: ${this.list.length + 1}\r\n\r\n${this.list}`);
     else if (request.url?.endsWith(".zip") === true && this.holdsArchive)

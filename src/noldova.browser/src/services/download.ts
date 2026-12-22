@@ -8,8 +8,7 @@
 
 import http, { type IncomingMessage } from "node:http";
 import https from "node:https";
-import { PassThrough, type Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import { addAbortSignal, PassThrough, type Transform } from "node:stream";
 import { createGunzip } from "node:zlib";
 
 import { FilterDownloadException } from "../exceptions/filter-download.exception.ts";
@@ -26,7 +25,7 @@ export class Download {
         response.destroy();
         throw new FilterDownloadException(url, Resources.formatHttpStatus(Number(response.statusCode)));
       }
-      return await Download.readBodyAsync(url, response);
+      return await Download.readBodyAsync(url, response, stopping);
     }
     catch (error: unknown) {
       stopping.throwIfAborted();
@@ -38,7 +37,8 @@ export class Download {
   private static async openAsync(url: URL, redirects: number, signal: AbortSignal): Promise<IncomingMessage> {
     const response: IncomingMessage = await new Promise<IncomingMessage>((resolve, reject) => {
       const options: https.RequestOptions = { headers: Resources.downloadHeaders, signal };
-      (url.protocol === "https:" ? https : http).get(url, options, resolve).on("error", reject);
+      // A connection can close with neither an answer nor an error, as after a 101 that nobody asked for.
+      (url.protocol === "https:" ? https : http).get(url, options, resolve).on("error", reject).on("close", () => reject(new FilterDownloadException(url.href, Resources.noAnswer)));
     });
     const { location }: http.IncomingHttpHeaders = response.headers;
     if (redirects === 0 || Object.isUndefined(location) || !Resources.redirectStatuses.includes(Number(response.statusCode)))
@@ -50,18 +50,24 @@ export class Download {
     return Download.openAsync(next, redirects - 1, signal);
   }
 
-  private static async readBodyAsync(url: string, response: IncomingMessage): Promise<Uint8Array> {
+  // The decoder alone decides when the reading ends: at its last byte, at the answer's error, at the signal or past the size limit. Waiting for the answer
+  // to close too, as pipeline does, never ends once the server closed the connection while the decoder still had more to give.
+  private static async readBodyAsync(url: string, response: IncomingMessage, signal: AbortSignal): Promise<Uint8Array> {
     const parts: Uint8Array[] = [];
     let length: number = 0;
-    const decoder: Transform = response.headers["content-encoding"] === "gzip" ? createGunzip() : new PassThrough();
-    await pipeline(response, decoder, async (body: AsyncIterable<Uint8Array>) => {
-      for await (const part of body) {
+    const decoder: Transform = addAbortSignal(signal, response.headers["content-encoding"] === "gzip" ? createGunzip() : new PassThrough());
+    response.on("error", error => decoder.destroy(error)).pipe(decoder);
+    try {
+      for await (const part of decoder as AsyncIterable<Uint8Array>) {
         length += part.byteLength;
         if (length > Resources.maximumFilterBytes)
           throw new FilterDownloadException(url, Resources.filterListTooLarge);
         parts.push(part);
       }
-    });
+    }
+    finally {
+      response.destroy();
+    }
     return Buffer.concat(parts);
   }
 }

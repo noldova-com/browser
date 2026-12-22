@@ -42,6 +42,24 @@ describe("Download", () => {
     await expect(Download.readAsync(server.address("/scriptlets.zip"), "error", 50, signal)).rejects.toMatchObject({ name: "TimeoutError" });
   });
 
+  it("stops an answer that stalls after its first bytes once its time is over", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+
+    await expect(Download.readAsync(server.address("/stalled.txt"), "error", 500, signal)).rejects.toMatchObject({ name: "TimeoutError" });
+  });
+
+  it("refuses a small answer that unpacks past the limit, also when its server closed the connection meanwhile", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+
+    await expect(Download.readAsync(server.address("/unpacks.txt"), "error", 40_000, signal)).rejects.toThrow(Resources.filterListTooLarge);
+  });
+
+  it("gives up on a connection that closes without an answer", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+
+    await expect(Download.readAsync(server.address("/upgraded.txt"), "error", 40_000, signal)).rejects.toThrow(Resources.noAnswer);
+  });
+
   it("asks an https address over TLS alone", async () => {
     await using server: FilterServer = await FilterServer.startAsync();
 

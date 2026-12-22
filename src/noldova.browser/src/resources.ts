@@ -115,6 +115,7 @@ export class Resources {
   public static readonly blockingEventMilliseconds: number = 250;
   public static readonly notFilterList: string = "it isn't a filter list";
   public static readonly filterListTooLarge: string = "it is larger than the limit";
+  public static readonly noAnswer: string = "the connection closed without an answer";
   public static readonly scriptletsDiffer: string = "it isn't the file this version takes";
   public static readonly filtersNotCompiled: string = "The thread that reads the filter lists ended without an answer.";
   public static readonly engineResourceTypes: Readonly<Record<WebViewResourceType, RequestType>> = {
