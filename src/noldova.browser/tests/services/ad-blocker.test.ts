@@ -218,6 +218,16 @@ describe("AdBlocker", () => {
     expect([unnamed, ownSite, tabsSite, await ask()]).toEqual([WebViewVerdict.Allow, [WebViewVerdict.Allow, null], [WebViewVerdict.Allow, null], [WebViewVerdict.Allow, null]]);
   });
 
+  it("changes nothing in a pop-up's page that the lists hide nothing on, and still blocks its ads", async () => {
+    const bench: Bench = new Bench();
+    bench.engine = AdBlockEngine.read(FilterCompiler.compile(new FilterTexts([new FilterText("||ads.example^")], FilterServer.scriptlets)));
+    await bench.openAsync();
+
+    const injection: WebViewInjection | null = await bench.loadPopUpAsync("https://accounts.example/sign-in");
+
+    expect([injection, bench.judgePopUp("https://ads.example/a.js", "https://accounts.example")]).toEqual([null, WebViewVerdict.Block]);
+  });
+
   it("blocks in a pop-up whose tab has shown no page yet", () => {
     const bench: Bench = new Bench();
 
