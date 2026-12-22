@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.14
+
+- A filter list's download no longer ends the app's runtime. In 0.0.13, Node's own `fetch` stopped the whole process when a server closed the connection while a compressed list was still being unpacked, and no code could catch that. The lists and the scriptlets now come over Node's HTTP client, with the same limits for size and time and the same check of the scriptlets (#331).
+- Browser blocks with the lists alone when only the scriptlets couldn't be downloaded, and gets them within an hour. Before, it blocked nothing. The Filter lists page says what is missing, `FilterLists` gains the field `lacksScriptlets`, and with Run scriptlets on pages off the scriptlets aren't downloaded (#321).
+- A permission card goes away when its page closes or the person stops sharing the tab. Before, it stayed until someone answered it or it expired (#326).
+- A call in a shared tab that the person stops right at its start ends as `Stopped`, where it could end as `Unavailable` with `browser.notShared` (#317).
+- Browser requires Noldova Desktop 0.0.66 or later in the range `>=0.0.66 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.66 and the UI kit, `@noldova/ui.components.angular`, to 0.0.104 (#325).
+
 ## 0.0.13
 
 - Browser blocks ads and trackers on every page, the person's and the teammates', on by default. A shield in the address field shows how many requests the page had blocked and opens Site details, which names the three hosts blocked most and turns blocking off for the site. Settings gains Block ads and trackers, Run scriptlets on pages, the sites blocking is off on, and a Filter lists page with Update now (#262).
