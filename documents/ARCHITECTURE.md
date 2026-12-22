@@ -708,7 +708,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | Snapshot text | At most 128 KB, with the cut marked |
 | Console messages and page errors | A ring of the last 500 entries or 256 KB per pane, each entry's text, address and source cut to 2 KB with the cut marked, so any entry fits a read; read with a cursor, at most 32 KB a read, with each navigation marked; dropped when the pane closes |
 | A filter list | At most 16 MB, within 60 seconds, with no redirect followed |
-| The scriptlets' archive | At most 16 MB, within 5 minutes from each address, redirects followed since its hash is checked; downloaded once for each version, and only while Run scriptlets on pages is on |
+| The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |
 | Accessibility tree | Read in parts that each stay under Noldova Desktop's reply limit |
