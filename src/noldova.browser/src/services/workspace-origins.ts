@@ -35,6 +35,9 @@ export class WorkspaceOrigins {
   private readonly acting: Set<string>;
   // Each page opened from such a tab, or from one of its pages, with those of these tabs it came from.
   private readonly openedFrom: Map<string, Set<string>> = new Map<string, Set<string>>();
+  // The pages the person has back whose views Noldova Desktop hasn't opened yet. They count as listed until then, so the window neither says
+  // that such a page opens any website nor goes there too early.
+  private readonly opening: Set<ListedPages> = new Set<ListedPages>();
 
   private publish: (listed: ListedPages) => void = () => undefined;
 
@@ -48,7 +51,9 @@ export class WorkspaceOrigins {
 
   // The person's tabs that may open only the workspace's sites because of an agent.
   public get listed(): ListedPages {
-    return new ListedPages([...this.acting], [...this.openedFrom.keys()]);
+    const opening: readonly ListedPages[] = [...this.opening];
+    return new ListedPages([...new Set<string>([...this.acting, ...opening.flatMap(t => t.held)])],
+      [...new Set<string>([...this.openedFrom.keys(), ...opening.flatMap(t => t.opened)])]);
   }
 
   public onListed(publish: (listed: ListedPages) => void): void {
@@ -130,15 +135,14 @@ export class WorkspaceOrigins {
   public async releaseAsync(instance: string): Promise<void> {
     if (!this.acting.delete(instance))
       return;
-    const freed: Set<string> = new Set<string>([instance]);
+    const freed: string[] = [];
     for (const [page, holders] of this.openedFrom)
       if (holders.delete(instance)) {
-        freed.add(page);
+        freed.push(page);
         if (holders.size === 0)
           this.openedFrom.delete(page);
       }
-    this.publish(this.listed);
-    await this.openAsync([...freed]);
+    await this.openAsync(new ListedPages([instance], freed));
   }
 
   // The held tabs that keep a page to the list: itself, or those it came from.
@@ -147,14 +151,15 @@ export class WorkspaceOrigins {
   }
 
   // The person goes on in a page themself, so it opens any website again, whichever tab it came from. The other pages from there stay as they are.
+  // A page that is already opening settles once it is open.
   public async resumeAsync(instance: string): Promise<void> {
     const wasOpened: boolean = this.openedFrom.delete(instance);
     if (this.acting.has(instance))
       return this.releaseAsync(instance);
-    if (!wasOpened)
-      return;
-    this.publish(this.listed);
-    await this.openAsync([instance]);
+    if (wasOpened)
+      await this.openAsync(new ListedPages([], [instance]));
+    else if ([...this.opening].some(t => t.held.includes(instance) || t.opened.includes(instance)))
+      await this.readyAsync(instance);
   }
 
   // The page is gone for good. Those opened from it stay on the list until the person goes on in them.
@@ -233,14 +238,22 @@ export class WorkspaceOrigins {
   }
 
   // Gives the pages' views their origins again, and drops the marks of those that keep to the list no longer. When a mark can't be dropped, the
-  // page opens all the same, and only a restart brings its list back.
-  private async openAsync(instances: readonly string[]): Promise<void> {
+  // page opens all the same, and only a restart brings its list back. The window hears of it once the views have their origins.
+  private async openAsync(pages: ListedPages): Promise<void> {
+    const instances: readonly string[] = [...new Set<string>([...pages.held, ...pages.opened])];
+    this.opening.add(pages);
     const applying: Promise<unknown> = Promise.all(instances.map(t => this.readyAsync(t)));
     try {
       this.holds.remove(instances.filter(t => this.holdersOf(t).length === 0));
     }
     finally {
-      await applying;
+      try {
+        await applying;
+      }
+      finally {
+        this.opening.delete(pages);
+        this.publish(this.listed);
+      }
     }
   }
 

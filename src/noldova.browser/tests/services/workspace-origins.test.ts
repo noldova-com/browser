@@ -468,6 +468,47 @@ describe("WorkspaceOrigins", () => {
       expect(listed).toEqual({ held: ["page-1"], opened: ["page-2"] });
     });
 
+    it("tells that a tab and the pages opened from it are off the list only once their views are open, and lets the person's next step there wait for that", async () => {
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-2", "page-1");
+      const told: unknown[] = [];
+      origins.onListed(t => told.push([t.toJson(), [...surface.publicViews].sort()]));
+      const held: HeldApplies = new HeldApplies(surface);
+
+      const releasing: Promise<void> = origins.releaseAsync("page-1");
+      const steps: Promise<unknown> = Promise.all(["page-1", "page-2"].map(t => origins.resumeAsync(t).then(() => surface.publicViews.has(t === "page-1" ? "tab-1" : "tab-2"))));
+      await held.reached;
+      const listed: unknown = origins.listed.toJson();
+      const toldBefore: number = told.length;
+      held.release();
+      await releasing;
+
+      expect([listed, toldBefore, await steps]).toEqual([{ held: ["page-1"], opened: ["page-2"] }, 0, [true, true]]);
+      expect(told).toEqual([[{ held: [], opened: [] }, ["tab-1", "tab-2"]]]);
+    });
+
+    it("tells that a page opened from a held tab is off the list only once its view is open, as the person goes on there", async () => {
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-2", "page-1");
+      const told: unknown[] = [];
+      origins.onListed(t => told.push([t.toJson(), [...surface.publicViews]]));
+
+      await origins.resumeAsync("page-2");
+
+      expect(told).toEqual([[{ held: ["page-1"], opened: [] }, ["tab-2"]]]);
+    });
+
+    it("takes a tab off the list also when its view couldn't be opened, as one that closed meanwhile", async () => {
+      await origins.holdAsync("page-1", "tab-1", "links");
+      const told: unknown[] = [];
+      origins.onListed(t => told.push(t.toJson()));
+      surface.allowing = () => Promise.reject(new Error("The window is gone."));
+
+      await expect(origins.releaseAsync("page-1")).rejects.toThrow("The window is gone.");
+
+      expect(told).toEqual([{ held: [], opened: [] }]);
+    });
+
     it("opens a page the person goes on in, also one opened from a held tab, and leaves the other pages from there", async () => {
       openTab("tab-3", "page-3");
       await origins.holdAsync("page-1", "tab-1", "links");
