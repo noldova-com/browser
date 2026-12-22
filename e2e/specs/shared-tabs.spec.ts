@@ -164,6 +164,22 @@ test.describe("shared tabs", () => {
     await expect(app.window.locator(AGENT_BAR).filter({ visible: true })).not.toContainText(new URL(mail.origin).host);
   });
 
+  test("the site's card goes away as the person stops sharing while nobody answered it, and the call ends at once", async ({ app, servers }) => {
+    const mail = await servers.startAsync("mail.localhost", { "/": PAGE });
+    await app.allowLocalSitesAsync([mail.origin]);
+    const tab = await shareAsync(app, mail.url("/"));
+    const card = { action: "browser.useSignedInSite", subject: mail.origin };
+    await app.requestAsync("agent-double.planAnswer", { action: card.action, answer: "wait" });
+    const reading = callAsync(app, "browser_snapshot", { tab });
+    await expect.poll(() => takeQuestionsAsync(app), { message: "The read never asked for the site." }).toEqual([expect.objectContaining({ ...card, decision: null })]);
+
+    await app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Stop sharing" }).click();
+
+    expect(await reading, "The read didn't end as the person stopped sharing.").toEqual(expect.objectContaining({ isFailure: true, code: "Stopped" }));
+    await expect.poll(() => takeQuestionsAsync(app), { message: "The card stayed after Stop sharing." }).toEqual([expect.objectContaining({ ...card, decision: "Withdrawn" })]);
+    expect(await callAsync(app, "browser_snapshot", { tab }), "The next call waited behind the card.").toEqual(expect.objectContaining(NOT_SHARED));
+  });
+
   test("Stop sharing cuts a call running in the tab, and an unshared tab of the person's workspace stays out of reach", async ({ app, servers }) => {
     const mail = await servers.startAsync("mail.localhost", { "/": PAGE });
     await app.allowLocalSitesAsync([mail.origin]);

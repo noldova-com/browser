@@ -11,9 +11,10 @@ import { type PermissionDecision, PermissionOption, type PermissionQuestion } fr
 
 export class AskedQuestion {
   public readonly question: PermissionQuestion;
-  public readonly decision: PermissionDecision;
+  // Null while the question waits for an answer.
+  public readonly decision: PermissionDecision | null;
 
-  public constructor(question: PermissionQuestion, decision: PermissionDecision) {
+  public constructor(question: PermissionQuestion, decision: PermissionDecision | null) {
     this.question = question;
     this.decision = decision;
   }
