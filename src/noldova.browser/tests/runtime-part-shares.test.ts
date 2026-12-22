@@ -468,7 +468,7 @@ describe("RuntimePart's shared tabs", () => {
 
     expect([...isOpen, surface.publicViews.has("view-2")]).toEqual([true, false, false, false, true]);
     expect(listed).toEqual({ held: [SHARED], opened: [] });
-    expect(context.events.get(BrowserEvents.listedPages)).toEqual([{ held: [SHARED], opened: [] }, { held: [], opened: [] }]);
+    await vi.waitFor(() => expect(context.events.get(BrowserEvents.listedPages)).toEqual([{ held: [SHARED], opened: [] }, { held: [], opened: [] }]));
   });
 
   it("keeps a tab an agent acted in to the allowed sites as its share ends without the person, until the person types an address or goes back there", async () => {
