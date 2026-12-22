@@ -16,7 +16,7 @@ import { ViewPage } from "../fixtures/view-pages.ts";
 
 const TITLE = "News";
 const RULES: readonly string[] = ["||ads.localhost^", "news.localhost##.sponsor", "news.localhost##+js(mark, marked)"];
-const SITE_SWITCH = ".nol-browser-site-details nol-switch input";
+const SITE_SWITCH = ".nol-browser-site-details nol-switch input[aria-label='Block ads and trackers']";
 
 // What the page itself sees: whether each script ran, its own text and its ad's box show, and the scriptlet ran before the page's first script.
 const STATE = "JSON.stringify([window.own === true, window.ad === true, document.querySelector('.story').checkVisibility(), "
@@ -67,7 +67,7 @@ test("blocks a page's ads and leaves the rest of it, and the shield turns blocki
   await app.openPageAsync(site.news.url("/"));
   await expectStateAsync(app, site, INTACT, "The page didn't show whole while blocking is off.");
   expect(site.adRequests).toBe(1);
-  await expect(app.window.locator(".nol-browser-toolbar-blocking")).toHaveCount(0);
+  await expect(app.window.getByRole("button", { name: "Cross-site tracking is stopped on this site", exact: true })).toBeVisible();
 
   await StoredFilters.writeAsync(app.dataDirectory, RULES);
   await app.setSettingAsync("browser.blockAds", true);

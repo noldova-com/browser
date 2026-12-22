@@ -2564,7 +2564,7 @@ export declare class BlockedHost {
 }
 
 /**
- * What the ad blocker did on a page document since the page began to load.
+ * What the ad blocker did on a page document since the page began to load, and whether cross-site tracking is stopped there.
  */
 export declare class PageBlocking {
   /**
@@ -2588,24 +2588,36 @@ export declare class PageBlocking {
   public readonly hosts: readonly BlockedHost[];
 
   /**
+   * Whether the person has cross-site tracking stopped for the page: `On`, `SiteOff` or `Off`, never `NoLists`, since it needs none.
+   */
+  public readonly tracking: BlockingState;
+
+  /**
+   * Whether the page has to load again before it surely goes by that choice, which a page takes as it loads.
+   */
+  public readonly isTrackingPending: boolean;
+
+  /**
    * Creates the message.
    *
    * @param instance The page document's instance.
    * @param state Whether it works on the page.
    * @param count How many requests it blocked.
    * @param hosts The hosts of the blocked requests.
+   * @param tracking Whether the person has cross-site tracking stopped for the page.
+   * @param isTrackingPending Whether the page has to load again before it surely goes by that choice.
    *
    * @example
    * ```ts
    * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
    *
-   * const message: PageBlocking = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []);
+   * const message: PageBlocking = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, [], BlockingState.On, false);
    * ```
    */
-  public constructor(instance: string, state: BlockingState, count: number, hosts: readonly BlockedHost[]);
+  public constructor(instance: string, state: BlockingState, count: number, hosts: readonly BlockedHost[], tracking: BlockingState, isTrackingPending: boolean);
 
   /**
-   * Reads the message from its wire form, `{ instance, state, count, hosts }`.
+   * Reads the message from its wire form, `{ instance, state, count, hosts, tracking, isTrackingPending }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -2616,7 +2628,7 @@ export declare class PageBlocking {
    * ```ts
    * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
    *
-   * const read: PageBlocking = PageBlocking.fromJson(new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []).toJson());
+   * const read: PageBlocking = PageBlocking.fromJson(new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, [], BlockingState.On, false).toJson());
    * ```
    */
   public static fromJson(value: unknown, path?: string): PageBlocking;
@@ -2631,7 +2643,7 @@ export declare class PageBlocking {
    * import type { JsonObject } from "@noldova/context.json";
    * import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, []).toJson();
+   * const json: JsonObject = new PageBlocking("0f8fad5b-d9cb-469f-a165-70867728950e", BlockingState.On, 0, [], BlockingState.On, false).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -2814,4 +2826,71 @@ export declare class SiteList {
    * ```
    */
   public matches(url: string): boolean;
+}
+
+/**
+ * The sites cross-site tracking isn't stopped on, as Noldova Desktop takes them: names of small letters, digits, hyphens and dots, at most 1,000.
+ * It compares them with a page's host as that is written, so a host that ends in a dot, such as `example.com.`, is none of them.
+ */
+export declare class TrackingSites {
+  /**
+   * Reads the setting's text.
+   *
+   * @param text The text.
+   * @returns The hosts Noldova Desktop takes, in order and each once.
+   *
+   * @example
+   * ```ts
+   * import { TrackingSites } from "@noldova/browser.protocol";
+   *
+   * const hosts: readonly string[] = TrackingSites.read("example.com, docs.example.net");
+   * ```
+   */
+  public static read(text: string): readonly string[];
+
+  /**
+   * Names the hosts of the setting's text that Noldova Desktop doesn't take.
+   *
+   * @param text The text.
+   * @returns The hosts, such as one with an underscore or one past the first 1,000.
+   *
+   * @example
+   * ```ts
+   * import { TrackingSites } from "@noldova/browser.protocol";
+   *
+   * const refused: readonly string[] = TrackingSites.refusedIn("example.com, log_in.example.net");
+   * ```
+   */
+  public static refusedIn(text: string): readonly string[];
+
+  /**
+   * Says whether a page's site can be one of them.
+   *
+   * @param url The page's address.
+   * @returns Whether it can.
+   *
+   * @example
+   * ```ts
+   * import { TrackingSites } from "@noldova/browser.protocol";
+   *
+   * const canHold: boolean = TrackingSites.canHold("https://www.example.com/a");
+   * ```
+   */
+  public static canHold(url: string): boolean;
+
+  /**
+   * Says whether a page's host is one of the hosts or under one.
+   *
+   * @param url The page's address.
+   * @param hosts The hosts.
+   * @returns Whether it is.
+   *
+   * @example
+   * ```ts
+   * import { TrackingSites } from "@noldova/browser.protocol";
+   *
+   * const isNamed: boolean = TrackingSites.matches("https://www.example.com/", ["example.com"]);
+   * ```
+   */
+  public static matches(url: string, hosts: readonly string[]): boolean;
 }

@@ -32,6 +32,7 @@ import { PageRequests } from "./services/page-requests.ts";
 import { ScriptletArchive } from "./services/scriptlet-archive.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
+import { TrackingProtection } from "./services/tracking-protection.ts";
 import { WorkspaceOrigins } from "./services/workspace-origins.ts";
 import { BrowserTools } from "./tools/browser-tools.ts";
 import type { JsonValue } from "./types/json-value.ts";
@@ -77,7 +78,9 @@ export class RuntimePart implements IRuntimePart {
         blocker.tellAll();
       });
       registrations.push(updates);
-      const blocker: AdBlocker = new AdBlocker(context.webViews, context.settings, () => updates.engine, t => blocking.publish(t.toJson()));
+      const tracking: TrackingProtection = new TrackingProtection(context.webViews, context.settings, context.log);
+      const blocker: AdBlocker = new AdBlocker(context.webViews, context.settings, () => updates.engine, tracking,
+        t => blocking.publish(t.toJson()));
       registrations.push(blocker, { [Symbol.dispose]: context.webViews.filter(blocker) });
       const applyBlocking = (): void => {
         blocker.readSettings();
@@ -86,6 +89,11 @@ export class RuntimePart implements IRuntimePart {
       for (const setting of [Resources.blockAdsSetting, Resources.runScriptletsSetting])
         context.settings.onChanged(setting, applyBlocking);
       context.settings.onChanged(Resources.unblockedSitesSetting, () => blocker.readSettings());
+      for (const setting of [Resources.stopTrackingSetting, Resources.trackingSitesSetting])
+        context.settings.onChanged(setting, () => {
+          tracking.readSettings();
+          blocker.tellAll();
+        });
       void updates.turnAsync(blocker.isBlocking, blocker.runsScriptlets);
       const shares: TabShares = new TabShares(t => shared.publish(t), () => context.permissions.supportsPersonOnly === true,
         (instance, session) => kit.stops.stopShare(instance, session),
@@ -127,7 +135,8 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.readyPage, {
         handleAsync: async t => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
-          if (!await origins.readyAsync(instance))
+          const [hasView]: readonly [boolean, void] = await Promise.all([origins.readyAsync(instance), tracking.readyAsync(instance)]);
+          if (!hasView)
             context.log.write(Resources.formatNoViewToReady(instance));
           return null;
         }
@@ -294,11 +303,17 @@ export class RuntimePart implements IRuntimePart {
         targets.follow(t);
         if (t.kind === WebViewEventKind.Closed)
           blocker.forget(t.view);
-        RuntimePart.follow(t, sessions, kit, origins, context.log);
+        if (t.kind === WebViewEventKind.Opened) {
+          blocker.follow(t.view);
+          void tracking.applyAsync(String(t.details[Resources.profileKeyField]));
+        }
+        RuntimePart.follow(t, sessions, kit, origins, blocker, context.log);
       });
       for (const view of context.webViews.list()) {
         kit.letGoUnheld(view.id);
-        void kit.navigations.followAsync(view.id);
+        blocker.follow(view.id);
+        void tracking.applyAsync(view.profileKey);
+        void RuntimePart.meetAsync(kit, blocker, view.id);
       }
     }
     catch (error) {
@@ -319,14 +334,18 @@ export class RuntimePart implements IRuntimePart {
     return Promise.resolve();
   }
 
+  private static async meetAsync(kit: ToolKit, blocker: AdBlocker, viewId: string): Promise<void> {
+    blocker.meet(viewId, await kit.navigations.followAsync(viewId));
+  }
+
   // Noldova Desktop keeps a view's control mark through a restart of the runtime part, whose controls end with it, and lists or reports the
   // views again after it, so each that no control holds stops being marked.
-  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, log: IModuleLog): void {
+  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, blocker: AdBlocker, log: IModuleLog): void {
     switch (event.kind) {
       case WebViewEventKind.Opened:
         RuntimePart.apply(origins, event.view, String(event.details[Resources.profileKeyField]), log);
         kit.letGoUnheld(event.view);
-        void kit.navigations.followAsync(event.view);
+        void RuntimePart.meetAsync(kit, blocker, event.view);
         break;
       case WebViewEventKind.Closed:
         kit.stops.closeView(event.view);

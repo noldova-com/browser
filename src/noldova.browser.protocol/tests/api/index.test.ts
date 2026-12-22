@@ -51,7 +51,7 @@ describe("@noldova/browser.protocol", () => {
     expect(Object.keys(api).sort()).toEqual([
       "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataRequest", "ElementFactsScript", "FilterLists", "HeldPages", "ListedPages", "LocalSites", "OpenPagesRequest",
       "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRequest",
-      "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "SiteList", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
+      "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "SiteList", "TrackingSites", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
       "TypedAddressLeft", "TypedAddressRefusal", "TypedAddressRefused",
       "TypedAddressRequest", "TypedRedirectRequest"
     ]);

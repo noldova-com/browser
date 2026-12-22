@@ -949,7 +949,7 @@ describe("RuntimePart", () => {
     const listening: number = surface.protocolListenerCount - before;
     kept.consoles?.start("view-1", "https://shop.test");
 
-    expect([listening, kept.consoles?.read("view-1", 0).next]).toEqual([0, 0]);
+    expect([listening, kept.consoles?.read("view-1", 0).next]).toEqual([-1, 0]);
   });
 
   it("follows the navigations of each view open at its start and of each view that opens later, from before any read", async () => {
@@ -964,6 +964,29 @@ describe("RuntimePart", () => {
     });
 
     expect(pending).toEqual([true, true]);
+  });
+
+  it.each([
+    ["named", false, "https://shop.test/", true],
+    ["blank", false, "about:blank", false],
+    ["refused", true, "https://shop.test/", true]
+  ])("tells the window after a restart whether an open view's page has to load again, by a frame tree that is %s, until a page shows", async (_, isRefused, url, isPending) => {
+    const surface: ScriptedViews = pageViews();
+    if (isRefused)
+      surface.fail("Page.getFrameTree", new WebViewFailure(WebViewFailureKind.TimedOut));
+    else
+      surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "F1", loaderId: "L1", url, securityOrigin: "https://shop.test" } } });
+    const context: BrowserContext = new BrowserContext(surface);
+    await new RuntimePart().activateAsync(context);
+    const instance: string = crypto.randomUUID();
+    surface.instances.set("view-1", instance);
+    surface.open("view-1", "workspace-1");
+    const readAsync = (): Promise<JsonValue> => requestAsync(context, BrowserMethods.readBlocking, { instance });
+    await vi.waitFor(async () => expect(await readAsync()).toMatchObject({ isTrackingPending: isPending }));
+    surface.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "F1", loaderId: "L2", navigationType: "differentDocument" });
+    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F1", loaderId: "L2", url: "https://shop.test/help" } });
+
+    expect(await readAsync()).toMatchObject({ isTrackingPending: false });
   });
 
   it("drops the Runtime tracker of a view that crashed, keeping its ring's entries, so its next use starts the new debugging session's Runtime again", async () => {

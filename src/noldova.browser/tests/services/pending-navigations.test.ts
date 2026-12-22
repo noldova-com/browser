@@ -108,6 +108,21 @@ describe("PendingNavigations", () => {
 
   const TREE: JsonValue = { frameTree: { frame: { id: "main", loaderId: "L1", url: "https://shop.test/", securityOrigin: "https://shop.test" } } };
 
+  it("gives the address a followed view shows when no commit came first, the one that failed rather than the error page's, and nothing otherwise", async () => {
+    const shown: ScriptedViews = new ScriptedViews(["view-1"]);
+    shown.answer("Page.getFrameTree", TREE);
+    const failed: ScriptedViews = new ScriptedViews(["view-1"]);
+    failed.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "L1", url: "chrome-error://chromewebdata/", unreachableUrl: "https://shop.test/a", securityOrigin: "://" } } });
+    const committed: ScriptedViews = new ScriptedViews(["view-1"]);
+    committed.answer("Page.getFrameTree", TREE);
+    const navigations: PendingNavigations = new PendingNavigations(committed.webViews);
+    const following: Promise<string | null> = navigations.followAsync("view-1");
+    committed.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://shop.test/" } });
+
+    expect([await new PendingNavigations(shown.webViews).followAsync("view-1"), await new PendingNavigations(failed.webViews).followAsync("view-1"), await following, await navigations.followAsync("view-1")])
+      .toEqual(["https://shop.test/", "https://shop.test/a", null, null]);
+  });
+
   it("names a followed view's main frame from its frame tree, read within the longest wait Noldova Desktop takes, so a navigation that starts before any commit is followed", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
@@ -164,9 +179,9 @@ describe("PendingNavigations", () => {
       throw bug;
     });
 
-    await expect(new PendingNavigations(failing.webViews).followAsync("view-1")).resolves.toBeUndefined();
-    await expect(new PendingNavigations(stopped.webViews).followAsync("view-1")).resolves.toBeUndefined();
-    await expect(new PendingNavigations(malformed.webViews).followAsync("view-1")).resolves.toBeUndefined();
+    await expect(new PendingNavigations(failing.webViews).followAsync("view-1")).resolves.toBeNull();
+    await expect(new PendingNavigations(stopped.webViews).followAsync("view-1")).resolves.toBeNull();
+    await expect(new PendingNavigations(malformed.webViews).followAsync("view-1")).resolves.toBeNull();
     await expect(new PendingNavigations(broken.webViews).followAsync("view-1")).rejects.toBe(bug);
   });
 

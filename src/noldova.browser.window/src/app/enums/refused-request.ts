@@ -15,7 +15,8 @@ export const RefusedRequest = {
   Certificate: "Certificate",
   NestedView: "NestedView",
   PopupSites: "PopupSites",
-  UnblockedSites: "UnblockedSites"
+  UnblockedSites: "UnblockedSites",
+  TrackingSites: "TrackingSites"
 } as const;
 
 export type RefusedRequest = (typeof RefusedRequest)[keyof typeof RefusedRequest];

@@ -41,6 +41,7 @@ export { PageShareRequest } from "../models/page-share-request.ts";
 export { PageShares } from "../models/page-shares.ts";
 export { PageStopRequest } from "../models/page-stop-request.ts";
 export { SiteList } from "../models/site-list.ts";
+export { TrackingSites } from "../models/tracking-sites.ts";
 export { TypedAddressAllowed } from "../models/typed-address-allowed.ts";
 export { TypedAddressLeft } from "../models/typed-address-left.ts";
 export { TypedAddressRefused } from "../models/typed-address-refused.ts";

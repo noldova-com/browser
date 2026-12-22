@@ -148,7 +148,7 @@ describe("PageComponent in the design's look", () => {
       loaded(view, "https://news.example/story", true);
       context.emit(BrowserEvents.pageBlocking, {
         instance: fixture?.componentInstance.instance() ?? "", state: "On", count: 12,
-        hosts: [{ host: "ads.example", count: 8 }, { host: "metrics.example", count: 3 }, { host: "pixel.example", count: 1 }]
+        hosts: [{ host: "ads.example", count: 8 }, { host: "metrics.example", count: 3 }, { host: "pixel.example", count: 1 }], tracking: "On", isTrackingPending: false
       });
       await fixture?.whenStable();
       await chooseAsync("12 requests blocked on this page");
@@ -156,7 +156,7 @@ describe("PageComponent in the design's look", () => {
     }, Shot.Whole],
     ["shield-off", async view => {
       loaded(view, "https://news.example/story", true);
-      context.emit(BrowserEvents.pageBlocking, { instance: fixture?.componentInstance.instance() ?? "", state: "SiteOff", count: 0, hosts: [] });
+      context.emit(BrowserEvents.pageBlocking, { instance: fixture?.componentInstance.instance() ?? "", state: "SiteOff", count: 0, hosts: [], tracking: "On", isTrackingPending: false });
       await fixture?.whenStable();
       await chooseAsync("Ads and trackers aren't blocked on this site");
       await vi.waitFor(() => expect(document.querySelector(".nol-browser-site-details")).not.toBeNull());
@@ -164,7 +164,7 @@ describe("PageComponent in the design's look", () => {
     ["shield-narrow", async view => {
       frame().style.width = "15rem";
       loaded(view, "https://news.example/story", true);
-      context.emit(BrowserEvents.pageBlocking, { instance: fixture?.componentInstance.instance() ?? "", state: "On", count: 3, hosts: [] });
+      context.emit(BrowserEvents.pageBlocking, { instance: fixture?.componentInstance.instance() ?? "", state: "On", count: 3, hosts: [], tracking: "On", isTrackingPending: false });
       await fixture?.whenStable();
     }, Shot.Frame],
     ["menu", async view => {

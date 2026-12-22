@@ -63,6 +63,7 @@ export class FixtureServer {
   private readonly holds: Map<string, Promise<void>> = new Map();
   private listened: number | null = null;
   private readonly received: FixtureRequest[] = [];
+  private readonly tracked: string[] = [];
   private readonly logLines: FixtureLogLine[] = [];
 
   private constructor(name: string, address: string, pages: Readonly<Record<string, string>>, certificate: TestCertificate | null) {
@@ -114,6 +115,11 @@ export class FixtureServer {
     return this.received.map(t => t.path).filter(t => t !== FixtureServer.FAVICON);
   }
 
+  // Each request with what could follow a person: its path, cookies, referrer and Global Privacy Control, a dash for each it doesn't have.
+  public get trackingLog(): readonly string[] {
+    return this.tracked.filter(t => !t.startsWith(FixtureServer.FAVICON));
+  }
+
   // Each request with its time, the client's port and the headers that say what kind of request it is, for a failed test's attachment.
   public get log(): readonly FixtureLogLine[] {
     return [...this.logLines];
@@ -150,6 +156,7 @@ export class FixtureServer {
 
   private note(request: IncomingMessage, path: string): void {
     this.received.push(new FixtureRequest(request.headers.host ?? "", path));
+    this.tracked.push([path, request.headers.cookie ?? "-", request.headers.referer ?? "-", String(request.headers["sec-gpc"] ?? "-")].join(" "));
     const kinds = FixtureServer.FETCH_HEADERS.filter(t => request.headers[t] !== undefined).map(t => `${t}=${String(request.headers[t])}`);
     FixtureServer.logged += 1;
     this.logLines.push(new FixtureLogLine(FixtureServer.logged, [new Date().toISOString(), `${this.name}:${this.port}`, path, `from port ${String(request.socket.remotePort)}`, ...kinds].join(" ")));

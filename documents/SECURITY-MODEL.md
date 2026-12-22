@@ -232,6 +232,11 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - Only the person changes `browser.blockAds`, `browser.runScriptlets` and `browser.unblockedSites`, in Settings or from Site details; no tool, page or agent output writes them.
 - The blocked hosts and counts stay in memory, reach only the app's own windows, and never go to a log or a tool result.
 
+### Tracking protection
+
+- [Tracking protection](ARCHITECTURE.md#tracking-protection) is privacy, not a boundary: it fails open, so a page still loads when the engine doesn't take it in time, and nothing above relies on it.
+- Only the person changes `browser.stopTracking` and `browser.trackingSites`, in Settings or from Site details; no tool, page or agent output writes them.
+
 ### Blocked origins
 
 Each row is a named test in [TESTING.md](TESTING.md).

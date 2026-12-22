@@ -46,9 +46,9 @@ describe("module.json", () => {
 });
 
 describe("settings.json", () => {
-  it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, and the ad blocker's switch, on by default, and its sites on the group Ads and trackers", async () => {
+  it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, and the ad blocker's switch, on by default, its sites, the switch that stops cross-site tracking, on by default, and the sites it leaves out on the group Ads and trackers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
-      "browser.agentTools", "browser.localSites", "browser.popupSites", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites"], settingsPages: ["browser.filterLists"] } });
+      "browser.agentTools", "browser.localSites", "browser.popupSites", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites"], settingsPages: ["browser.filterLists"] } });
     expect(await readDeclarationAsync("../settings.json")).toMatchObject({ settings: [
       expect.objectContaining({ name: "browser.linkClick", default: "InApp", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "InApp", title: "In the app's browser" }, { value: "System", title: "In your browser" }] } }),
@@ -61,7 +61,9 @@ describe("settings.json", () => {
         group: "Sites" }),
       expect.objectContaining({ name: "browser.blockAds", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Ads and trackers" }),
       expect.objectContaining({ name: "browser.runScriptlets", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Ads and trackers" }),
-      expect.objectContaining({ name: "browser.unblockedSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" })
+      expect.objectContaining({ name: "browser.unblockedSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" }),
+      expect.objectContaining({ name: "browser.stopTracking", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Ads and trackers" }),
+      expect.objectContaining({ name: "browser.trackingSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" })
     ], pages: [{ name: "browser.filterLists", title: "Filter lists" }] });
   });
 });
@@ -94,6 +96,10 @@ describe("webViews.json", () => {
   it("declares the pane's keys the window part takes from its views: reload on Ctrl+R and F5, and Cmd+R on macOS, a new page on Ctrl+T, the address field on Ctrl+L, and find on Ctrl+F", async () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ keys: [{ name: "reload", keys: ["Mod+R", "F5"], macKeys: ["Mod+R"] }, { name: "newPage", keys: ["Mod+T"] },
       { name: "focusAddress", keys: ["Mod+L"] }, { name: "find", keys: ["Mod+F"] }] });
+  });
+
+  it("declares that it sets its pages' privacy and keeps their connections apart by site", async () => {
+    expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ privacy: { settings: true, partitionConnections: true } });
   });
 
   it("declares Escape as the loading key that stops a loading page, which reaches the page once it has loaded", async () => {

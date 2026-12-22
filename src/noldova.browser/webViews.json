@@ -82,5 +82,6 @@
   "loadingKeys": [
     { "name": "stop", "keys": ["Escape"] }
   ],
-  "filter": { "requests": true, "inject": true }
+  "filter": { "requests": true, "inject": true },
+  "privacy": { "settings": true, "partitionConnections": true }
 }

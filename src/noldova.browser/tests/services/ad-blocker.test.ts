@@ -8,7 +8,8 @@
 
 import { BlockingState, type PageBlocking } from "@noldova/browser.protocol";
 import type { JsonObject } from "@noldova/context.json";
-import { WebViewDocument, type WebViewInjection, WebViewRequest, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewDocument, WebViewFailure, WebViewFailureKind, type WebViewInjection, WebViewRequest, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
+import { WebViewFailureException } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FilterText } from "../../src/models/filter-text.ts";
@@ -16,6 +17,7 @@ import { FilterTexts } from "../../src/models/filter-texts.ts";
 import { AdBlockEngine } from "../../src/services/ad-block-engine.ts";
 import { AdBlocker } from "../../src/services/ad-blocker.ts";
 import { FilterCompiler } from "../../src/services/filter-compiler.ts";
+import { TrackingProtection } from "../../src/services/tracking-protection.ts";
 import { BrowserContext } from "../fixtures/desktop-fakes.fixture.ts";
 import { FilterServer } from "../fixtures/filter-server.fixture.ts";
 import { ScriptedViews } from "../fixtures/scripted-views.fixture.ts";
@@ -26,14 +28,23 @@ class Bench {
   public readonly context: BrowserContext;
   public readonly told: PageBlocking[] = [];
   public readonly blocker: AdBlocker;
-  public readonly views: ScriptedViews = new ScriptedViews(["view-1", "view-2"]);
+  public readonly tracking: TrackingProtection;
+  // Empty until the blocker is there, as Noldova Desktop reports the views only then, one after another.
+  public readonly views: ScriptedViews = new ScriptedViews([]);
+  private ready: Promise<void> | null = null;
+  private load: number = 0;
   public engine: AdBlockEngine | null = AdBlockEngine.read(FilterCompiler.compile(new FilterTexts([new FilterText("||ads.example^\n||own.example^$domain=frame.example\n##.ad-box\nnews.example##+js(mark, first)")], FilterServer.scriptlets)));
 
   public constructor() {
     this.views.instances.set("view-1", "one");
     this.context = new BrowserContext(this.views);
     this.context.settingValues.set("browser.blockAds", true);
-    this.blocker = new AdBlocker(this.context.webViews, this.context.settings, () => this.engine, t => this.told.push(t));
+    this.tracking = new TrackingProtection(this.context.webViews, this.context.settings, this.context.log);
+    this.blocker = new AdBlocker(this.context.webViews, this.context.settings, () => this.engine, this.tracking, t => this.told.push(t));
+    for (const view of ["view-1", "view-2"]) {
+      this.views.open(view, "workspace-1");
+      this.blocker.follow(view);
+    }
   }
 
   public judge(url: string, pageOrigin: string = PAGE, frameOrigin: string | null = pageOrigin, view: string = "view-1"): WebViewVerdict {
@@ -47,12 +58,32 @@ class Bench {
   }
 
   // Asks for a page the engine doesn't show yet, or never does, as for a download.
-  public loadAsync(url: string, view: string = "view-1"): Promise<WebViewInjection | null> {
+  public async loadAsync(url: string, view: string = "view-1"): Promise<WebViewInjection | null> {
+    this.ready ??= this.tracking.applyAsync("workspace-1");
+    await this.ready;
+    this.start(view);
     return this.blocker.injectAsync(new WebViewDocument(view, url));
   }
 
+  // The engine's word that a load starts, long before a slow server lets its page show.
+  public start(view: string = "view-1"): void {
+    this.load++;
+    this.views.emitProtocolEvent(view, "Page.frameStartedNavigating", { frameId: "F1", loaderId: `L${this.load}`, navigationType: "differentDocument" });
+  }
+
   public show(frame: JsonObject, view: string = "view-1"): void {
-    this.views.emitProtocolEvent(view, "Page.frameNavigated", { frame: { id: "F1", ...frame } });
+    this.views.emitProtocolEvent(view, "Page.frameNavigated", { frame: { id: "F1", loaderId: `L${this.load}`, ...frame } });
+  }
+
+  public get pending(): readonly boolean[] {
+    return ["one", "two"].map(t => this.blocker.read(t).isTrackingPending);
+  }
+
+  public async chooseAsync(name: string, value: string | boolean): Promise<void> {
+    this.context.settingValues.set(name, value);
+    this.tracking.readSettings();
+    this.blocker.tellAll();
+    await this.tracking.applyAsync("workspace-1");
   }
 
   public get shown(): readonly unknown[] {
@@ -78,7 +109,7 @@ describe("AdBlocker", () => {
     vi.runAllTimers();
 
     expect(verdicts).toEqual([WebViewVerdict.Block, WebViewVerdict.Block, WebViewVerdict.Allow]);
-    expect(bench.told.map(t => t.toJson())).toEqual([{ instance: "one", state: "On", count: 2, hosts: [{ host: "ads.example", count: 2 }] }]);
+    expect(bench.told.map(t => t.toJson())).toEqual([{ instance: "one", state: "On", count: 2, hosts: [{ host: "ads.example", count: 2 }], tracking: "On", isTrackingPending: false }]);
     expect(bench.blocker.read("one")).toEqual(bench.told.at(0));
   });
 
@@ -208,6 +239,179 @@ describe("AdBlocker", () => {
     vi.runAllTimers();
 
     expect(bench.views.protocolListenerCount).toBe(0);
-    expect([told, bench.told.length, bench.blocker.read("none").toJson()]).toEqual([[["one", "On"], ["one", "Off"]], 2, { instance: "none", state: "Off", count: 0, hosts: [] }]);
+    expect([told, bench.told.length, bench.blocker.read("none").toJson()]).toEqual([[["one", "On"], ["one", "Off"]], 2, { instance: "none", state: "Off", count: 0, hosts: [], tracking: "On", isTrackingPending: false }]);
+  });
+
+  it("says in every tab whose page was loaded under another choice about tracking that it needs a reload, until that page loads again", async () => {
+    const bench: Bench = new Bench();
+    bench.views.instances.set("view-2", "two");
+    bench.context.settingValues.set("browser.trackingSites", "news.example");
+    bench.tracking.readSettings();
+    await bench.openAsync();
+    await bench.openAsync(`${PAGE}/other`, "view-2");
+    const left: readonly boolean[] = bench.pending;
+    vi.runAllTimers();
+    bench.told.length = 0;
+    await bench.chooseAsync("browser.trackingSites", "");
+    vi.runAllTimers();
+    const told: readonly unknown[] = bench.told.map(t => [t.instance, t.tracking, t.isTrackingPending]);
+    await bench.openAsync();
+    const reloaded: readonly boolean[] = bench.pending;
+    await bench.chooseAsync("browser.stopTracking", false);
+
+    expect([left, told, reloaded, bench.pending]).toEqual([
+      [false, false], [["one", BlockingState.On, true], ["two", BlockingState.On, true]],
+      [false, true], [true, false]
+    ]);
+  });
+
+  it.each([
+    ["turned on", "news.example", [""]],
+    ["turned off", "", ["news.example"]],
+    ["turned on and off again", "news.example", ["", "news.example"]]
+  ])("asks for a reload of a page whose site the protection was %s for while its server held the answer, since nobody knows what it got", async (_, before, changes) => {
+    const bench: Bench = new Bench();
+    await bench.chooseAsync("browser.trackingSites", before);
+    bench.start();
+    for (const sites of changes)
+      await bench.chooseAsync("browser.trackingSites", sites);
+    await bench.blocker.injectAsync(new WebViewDocument("view-1", PAGE));
+    bench.show({ url: PAGE });
+    const held: boolean | undefined = bench.pending[0];
+    await bench.openAsync();
+
+    expect([held, bench.pending[0]]).toEqual([true, false]);
+  });
+
+  it("asks for no reload when the choice changed for another site while the page's server held the answer", async () => {
+    const bench: Bench = new Bench();
+    await bench.chooseAsync("browser.trackingSites", "");
+    bench.start();
+    await bench.chooseAsync("browser.trackingSites", "other.example");
+    bench.show({ url: PAGE });
+
+    expect(bench.pending[0]).toBe(false);
+  });
+
+  it("asks for a reload of a page nothing said the load of had started, when the choice changed since the page before it", async () => {
+    const bench: Bench = new Bench();
+    await bench.openAsync();
+    bench.show({ url: PAGE });
+    const same: boolean | undefined = bench.pending[0];
+    await bench.chooseAsync("browser.trackingSites", "news.example");
+    bench.show({ url: PAGE });
+
+    expect([same, bench.pending[0]]).toEqual([false, true]);
+  });
+
+  it("asks for a reload while a choice was refused, tries it again as a page loads, and stops asking once a page loaded with it", async () => {
+    const bench: Bench = new Bench();
+    bench.context.settingValues.set("browser.trackingSites", "news.example");
+    bench.tracking.readSettings();
+    await bench.openAsync();
+    bench.views.webViews.answer("setPrivacyAsync", () => Promise.reject(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed))));
+    await bench.chooseAsync("browser.trackingSites", "");
+    const refused: boolean | undefined = bench.pending[0];
+    bench.views.webViews.answer("setPrivacyAsync", () => Promise.resolve());
+    await bench.openAsync();
+    await bench.tracking.applyAsync("workspace-1");
+    const taken: boolean | undefined = bench.pending[0];
+    await bench.openAsync();
+
+    expect([refused, taken, bench.pending[0]]).toEqual([true, true, false]);
+  });
+
+  it("asks for nothing in a view that closed as its page was asked for", async () => {
+    const bench: Bench = new Bench();
+    await bench.tracking.applyAsync("workspace-1");
+    const given: number = bench.views.webViews.callsOf("setPrivacyAsync").length;
+    bench.views.webViews.answer("setPrivacyAsync", () => Promise.reject(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.NotAllowed))));
+    await bench.chooseAsync("browser.trackingSites", "news.example");
+    await bench.blocker.injectAsync(new WebViewDocument("closed", PAGE));
+
+    expect(bench.views.webViews.callsOf("setPrivacyAsync").length).toBe(given + 1);
+  });
+
+  it("says of a page a view showed before it was followed, as after a restart of the runtime part, that it has to load again", async () => {
+    const bench: Bench = new Bench();
+    bench.blocker.meet("view-1", `${PAGE}/story`);
+    vi.runAllTimers();
+    const before: readonly unknown[] = bench.told.map(t => [t.instance, t.state, t.isTrackingPending]);
+    await bench.openAsync();
+
+    expect([before, bench.pending[0]]).toEqual([[["one", BlockingState.On, true]], false]);
+  });
+
+  it("asks for a reload of a view whose page nobody could name as it was followed, tells the window, and stops once its page loads", async () => {
+    const bench: Bench = new Bench();
+    bench.blocker.meet("view-1", null);
+    vi.runAllTimers();
+    const before: readonly unknown[] = [bench.told.map(t => [t.instance, t.isTrackingPending]), bench.pending[0]];
+    bench.judge("https://ads.example/a.js");
+    await bench.openAsync();
+    bench.blocker.meet("view-1", null);
+
+    expect([before, bench.pending[0]]).toEqual([[[["one", true]], true], false]);
+  });
+
+  it("tells the window of a view whose page nobody could name about a later change of the tracking setting, still asking for a reload", async () => {
+    const bench: Bench = new Bench();
+    bench.blocker.meet("view-1", null);
+    vi.runAllTimers();
+    const before: number = bench.told.length;
+    await bench.chooseAsync("browser.stopTracking", false);
+    vi.runAllTimers();
+
+    expect([before, bench.told.slice(before).map(t => t.toJson())]).toEqual([1, [{ instance: "one", state: "On", count: 0, hosts: [], tracking: "Off", isTrackingPending: true }]]);
+  });
+
+  it("goes by a slow page's start however often its view's frames load meanwhile, and by the page before once another load of the main frame started", async () => {
+    const bench: Bench = new Bench();
+    const loadFrames = (): void => {
+      for (let index: number = 0; index < 50; index++) {
+        bench.views.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "F2", loaderId: `F2-${index}`, navigationType: "differentDocument" });
+        bench.views.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "F2", parentId: "F1", loaderId: `F2-${index}`, url: "https://frame.example/" } });
+      }
+    };
+    await bench.openAsync();
+    await bench.chooseAsync("browser.trackingSites", "news.example");
+    await bench.chooseAsync("browser.trackingSites", "");
+    bench.start();
+    loadFrames();
+    bench.show({ url: PAGE });
+    const slow: boolean | undefined = bench.pending[0];
+    await bench.chooseAsync("browser.trackingSites", "news.example");
+    await bench.chooseAsync("browser.trackingSites", "");
+    bench.start();
+    bench.views.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "F1", loaderId: "download", navigationType: "differentDocument" });
+    bench.show({ url: PAGE });
+
+    expect([slow, bench.pending[0]]).toEqual([false, true]);
+  });
+
+  it("asks for a reload of a page that loaded before Noldova Desktop reported its view, since nothing says what it got", async () => {
+    const bench: Bench = new Bench();
+    bench.start("view-3");
+    await bench.blocker.injectAsync(new WebViewDocument("view-3", PAGE));
+    bench.views.instances.set("view-3", "three");
+    bench.views.open("view-3", "workspace-1");
+    bench.show({ url: PAGE }, "view-3");
+    const early: boolean = bench.blocker.read("three").isTrackingPending;
+    await bench.openAsync(PAGE, "view-3");
+
+    expect([early, bench.blocker.read("three").isTrackingPending]).toEqual([true, false]);
+  });
+
+  it("takes no page from a new view, from one that showed its page since, or from one that closed", async () => {
+    const bench: Bench = new Bench();
+    bench.blocker.meet("view-1", "about:blank");
+    const fresh: boolean = bench.blocker.read("one").isTrackingPending;
+    await bench.openAsync();
+    bench.blocker.meet("view-1", `${PAGE}/older`);
+    const shown: boolean = bench.blocker.read("one").isTrackingPending;
+    bench.blocker.forget("view-1");
+    bench.blocker.meet("view-1", PAGE);
+
+    expect([fresh, shown, bench.blocker.read("one").isTrackingPending]).toEqual([false, false, false]);
   });
 });

@@ -98,7 +98,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.resumePage", null],
     ["browser.sharePage", null],
     ["browser.stopSharing", null],
-    ["browser.readBlocking", { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", state: "Off", count: 0, hosts: [] }],
+    ["browser.readBlocking", { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", state: "Off", count: 0, hosts: [], tracking: "Off", isTrackingPending: false }],
     ["browser.readFilterLists", { titles: ["EasyList"], updatedAt: null, isUpdating: false, hasFailed: false, lacksScriptlets: false }],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false, lacksScriptlets: false }]
   ]);
@@ -109,7 +109,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.agentTools", true],
     ["browser.localSites", ""],
     ["browser.popupSites", ""],
-    ["browser.unblockedSites", ""]
+    ["browser.unblockedSites", ""],
+    ["browser.trackingSites", ""]
   ]);
   public override readonly webViews: FakeWindowWebViews;
   public readonly views: FakeWebViews = new FakeWebViews();
