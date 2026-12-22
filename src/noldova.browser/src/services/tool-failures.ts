@@ -25,6 +25,7 @@ import { NoHistoryException } from "../exceptions/no-history.exception.ts";
 import { OutcomeUncertainException } from "../exceptions/outcome-uncertain.exception.ts";
 import { PageAnswerTimedOutException } from "../exceptions/page-answer-timed-out.exception.ts";
 import { PageChangedAfterGrantException } from "../exceptions/page-changed-after-grant.exception.ts";
+import { PageClosedException } from "../exceptions/page-closed.exception.ts";
 import { PageCrashedException } from "../exceptions/page-crashed.exception.ts";
 import { PageNotShowingException } from "../exceptions/page-not-showing.exception.ts";
 import { PermissionDeniedException } from "../exceptions/permission-denied.exception.ts";
@@ -44,8 +45,8 @@ import { Resources } from "../resources.ts";
 export class ToolFailures {
   private static readonly ABORT_REASONS: ReadonlySet<unknown> = new Set<unknown>(Object.values(ToolAbortReason));
 
-  public static fromAbort(reason: unknown, cause?: unknown): CallInterruptedException {
-    return ToolFailures.interrupted(ToolFailures.readKind(reason), cause);
+  public static fromAbort(reason: unknown, cause?: unknown): CallFailureException {
+    return reason instanceof PageClosedException ? reason : ToolFailures.interrupted(ToolFailures.readKind(reason), cause);
   }
 
   public static interrupted(kind: ToolAbortReason, cause?: unknown): CallInterruptedException {
@@ -129,6 +130,12 @@ export class ToolFailures {
     return new InternalFailureException(cause);
   }
 
+  // Whether the failure comes from a view that had closed, however deep its cause lies.
+  public static isViewClosed(error: unknown): boolean {
+    return error instanceof WebViewFailureException ? error.failure.kind === WebViewFailureKind.ViewClosed
+      : error instanceof CallFailureException && ToolFailures.isViewClosed(error.cause);
+  }
+
   // Whether the call failed with none of the action's own input reaching the page: Noldova Desktop refuses a key that is one of the app's
   // shortcuts before the page gets it, and a page can replace an element as it takes the focus, as some search fields do, so an element or
   // page that changed when only the focus was sent got nothing either.
@@ -141,16 +148,16 @@ export class ToolFailures {
   public static forCall(cause: unknown, progress: ActionProgress, isNonResumable: boolean): ToolFailure {
     const plain: CallFailureException = ToolFailures.toException(cause, false);
     if (isNonResumable && progress.isInputSent && !ToolFailures.isNothingSent(cause, progress))
-      return new OutcomeUncertainException(plain.moduleCode ?? plain.reason, cause, ToolFailures.isNavigationEnd(plain) ? plain.message : null).toFailure();
+      return new OutcomeUncertainException(plain.moduleCode ?? plain.reason, cause, ToolFailures.saysHowItEnded(plain) ? plain.message : null).toFailure();
     if (progress.isGranted && plain instanceof StaleReferenceException)
       return new PageChangedAfterGrantException(cause).toFailure();
     return plain.toFailure();
   }
 
-  // Whether the failure says how a navigation ended without the page it named, which the uncertain outcome passes on, as the agent can't
-  // read it from the page.
-  private static isNavigationEnd(plain: CallFailureException): boolean {
-    return plain instanceof NavigationRefusedException || plain instanceof NavigationNotOpenedException || plain instanceof LoadFailedException;
+  // Whether the failure says how a navigation ended without the page it named, or that the page closed, which the uncertain outcome passes
+  // on, as the agent can't read it from the page.
+  private static saysHowItEnded(plain: CallFailureException): boolean {
+    return plain instanceof PageClosedException || plain instanceof NavigationRefusedException || plain instanceof NavigationNotOpenedException || plain instanceof LoadFailedException;
   }
 
   private static readKind(reason: unknown): ToolAbortReason {
