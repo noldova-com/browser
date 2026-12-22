@@ -127,6 +127,28 @@ describe("ToolKit in a shared tab", () => {
     expect(bench.shares.find("page-1")?.allows(MAIL)).toBe(false);
   });
 
+  it("ends the call as stopped when the person stops sharing while its view is still being marked as controlled", async () => {
+    using bench: ToolBench = shared();
+    const marking = Promise.withResolvers<void>();
+    const marked = Promise.withResolvers<void>();
+    bench.surface.webViews.answer("setControlledAsync", (_, isControlled) => {
+      if (!isControlled)
+        return Promise.resolve();
+      marking.resolve();
+      return marked.promise;
+    });
+    let isRun = false;
+    const calling = bench.kit.actAsync(bench.call({}), SHARED, PageAction.Waiting, async () => { isRun = true; });
+    await marking.promise;
+
+    bench.shares.end("page-1");
+    bench.kit.stops.stopShare("page-1", null);
+    marked.resolve();
+
+    await expect(calling).rejects.toBeInstanceOf(CallStoppedException);
+    expect([isRun, bench.permissions.requests]).toEqual([false, []]);
+  });
+
   it("refuses to read an opaque page and leaves a navigation to ask for its destination", async () => {
     using bench: ToolBench = shared();
     show(bench, "about:blank", "");
