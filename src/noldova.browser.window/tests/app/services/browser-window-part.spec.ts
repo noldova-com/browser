@@ -17,6 +17,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FilterListsComponent } from "../../../src/app/components/filter-lists/filter-lists.component.ts";
 import { PageComponent } from "../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
+import { ClosePageArgumentsInvalidException } from "../../../src/app/exceptions/close-page-arguments-invalid.exception.ts";
 import { OpenPageArgumentsInvalidException } from "../../../src/app/exceptions/open-page-arguments-invalid.exception.ts";
 import { PagesInactiveException } from "../../../src/app/exceptions/pages-inactive.exception.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
@@ -179,7 +180,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([4, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([5, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -223,6 +224,30 @@ describe("BrowserWindowPart", () => {
     expect([command.isApplicable({ profileKey: "workspace-1" }), command.isApplicable(null), command.isEnabled(null)]).toEqual([true, false, true]);
     await expect(command.runAsync(null)).rejects.toThrow(OpenPageArgumentsInvalidException);
     expect(context.opened).toEqual([]);
+  });
+
+  it("registers browser.closePage, which closes the page it names, answers nothing, and leaves browser.openPage to open it again", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+    const instance: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+    const target: JsonObject = { profileKey: "workspace-1", instance };
+    await commandAt(context, 0).runAsync(target);
+    context.openDocuments = [instance];
+    const command: CommandContribution = commandAt(context, 4);
+
+    expect([command.name, command.title, await command.runAsync(target), context.closed]).toEqual(["browser.closePage", "Close a page", null, [instance]]);
+    expect(await commandAt(context, 0).runAsync(target)).toBe(instance);
+    expect(context.opened.map(t => t.instance)).toEqual([instance, instance]);
+  });
+
+  it("applies browser.closePage only to its arguments, and rejects others", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+    const command: CommandContribution = commandAt(context, 4);
+
+    expect([command.isApplicable({ profileKey: "workspace-1", instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" }), command.isApplicable(null), command.isEnabled(null)]).toEqual([true, false, true]);
+    await expect(command.runAsync({ profileKey: "links", instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" })).rejects.toThrow(ClosePageArgumentsInvalidException);
+    expect(context.closed).toEqual([]);
   });
 
   it("registers browser.newPage, New page with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {

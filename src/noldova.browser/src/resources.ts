@@ -298,7 +298,8 @@ export class Resources {
   public static readonly pressed: string = "Pressed.";
   public static readonly waitMet: string = "The wait was met.";
   public static readonly navigateTitle: string = "Open a page";
-  public static readonly navigateDescription: string = "Opens a URL in the browser pane, or goes back, forward or reloads. Origins outside the allowed list are refused until the person allows them.";
+  public static readonly navigateDescription: string = "Opens a URL in the browser pane, or goes back, forward or reloads. Origins outside the allowed list are refused until the person allows them. "
+    + "When the app has a tool that closes the page, close it once you no longer need it, and never one the person is using.";
   public static readonly snapshotTitle: string = "Read the page";
   public static readonly snapshotDescription: string = "Returns the page's accessibility tree as text, with a reference for each element you can act on, and the page's URL and title, up to 128 KiB, cut at a line with a note saying so. interactive returns only the elements you can act on and the headings; depth stops at that many levels, giving a reference to each element whose lines it left out; part returns only the lines of the element an earlier snapshot's reference names. References last until the next snapshot or navigation.";
   public static readonly clickTitle: string = "Click an element";

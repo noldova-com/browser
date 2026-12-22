@@ -13,9 +13,11 @@ export class Resources {
   public static readonly takeQuestionsMethod: string = "agent-double.takeQuestions";
   public static readonly endSessionMethod: string = "agent-double.endSession";
   public static readonly openPageMethod: string = "agent-double.openPage";
+  public static readonly closePageMethod: string = "agent-double.closePage";
   public static readonly listenMethod: string = "agent-double.listen";
   public static readonly openToolEndpointMethod: string = "agent-double.openToolEndpoint";
   public static readonly pageOpeningEvent: string = "agent-double.pageOpening";
+  public static readonly pageClosingEvent: string = "agent-double.pageClosing";
   public static readonly joinTargetMethod: string = "agent-double.joinTarget";
   public static readonly shareTargetsService: string = "browser.shareTargets";
   public static readonly targetLabelField: string = "targetLabel";

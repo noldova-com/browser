@@ -14,6 +14,7 @@
       "agent-double.takeQuestions",
       "agent-double.endSession",
       "agent-double.openPage",
+      "agent-double.closePage",
       "agent-double.listen",
       "agent-double.openToolEndpoint",
       "agent-double.shareTab",
@@ -22,6 +23,7 @@
     ],
     "events": [
       "agent-double.pageOpening",
+      "agent-double.pageClosing",
       "agent-double.tabSharing",
       "agent-double.cardShowing"
     ],

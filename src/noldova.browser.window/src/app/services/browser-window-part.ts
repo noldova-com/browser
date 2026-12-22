@@ -12,6 +12,7 @@ import { CommandContribution, ContentPadding, DocumentContribution, type IWindow
 
 import { Resources } from "../../resources.ts";
 import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
+import { ClosePageArguments } from "./close-page-arguments.ts";
 import { FilterListUpdates } from "./filter-list-updates.ts";
 import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
@@ -75,6 +76,11 @@ export class BrowserWindowPart implements IWindowPart {
         await stop();
         return null;
       }, t => BrowserWindowPart.captureStop(pages, stops, t), null, t => BrowserWindowPart.captureStop(pages, stops, t)));
+    context.registerCommand(new CommandContribution(Resources.closePageCommand, Resources.closePageTitle, null, null, async (commandArguments: JsonValue) => {
+      const { profileKey, instance } = ClosePageArguments.read(commandArguments);
+      await pages.closeAsync(profileKey, instance);
+      return null;
+    }, () => true, null, t => ClosePageArguments.isValid(t)));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
