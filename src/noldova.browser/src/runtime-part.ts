@@ -296,6 +296,7 @@ export class RuntimePart implements IRuntimePart {
         void kit.navigations.followAsync(event.view);
         break;
       case WebViewEventKind.Closed:
+        kit.stops.closeView(event.view);
         RuntimePart.endClosedShares(kit);
         sessions.dropView(event.view);
         origins.forgetView(event.view);

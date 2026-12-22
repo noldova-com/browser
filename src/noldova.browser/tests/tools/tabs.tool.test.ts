@@ -6,9 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
 import type { ToolResult } from "@noldova/desktop.runtime";
 import { describe, expect, it, type MockInstance, vi } from "vitest";
 
+import { PageCrashedException } from "../../src/exceptions/page-crashed.exception.ts";
 import type { TabShare } from "../../src/models/tab-share.ts";
 import { ToolDescriptors } from "../../src/models/tool-descriptors.ts";
 import { TabsTool } from "../../src/tools/tabs.tool.ts";
@@ -53,6 +55,26 @@ describe("TabsTool", () => {
     expect(texts(after)[3]).toEqual([`${SHARED_PAGE}; the person allowed this site`,
       "https://mail.test"]);
     expect(bench.permissions.requests).toEqual([]);
+  });
+
+  it("omits a page that closes while the list reads it, its own or a shared one, and fails for another reason", async () => {
+    using bench: ToolBench = shared();
+    bench.shares.share("page-2", ToolBench.SESSION, "Scout");
+    const closed: WebViewFailure = new WebViewFailure(WebViewFailureKind.ViewClosed);
+    const listAsync = async (): Promise<readonly string[]> => {
+      const result: ToolResult = await bench.runAsync(new TabsTool(bench.kit), bench.call({}));
+      return texts(result).map(t => String(t[0])).filter(t => t.startsWith("- tab")).map(t => t.slice(0, "- tab page-1".length));
+    };
+
+    bench.surface.fail("Page.getNavigationHistory", closed);
+    const withoutOwn: readonly string[] = await listAsync();
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://mail.test/inbox", title: "Inbox" }] });
+    bench.surface.fail("Page.getFrameTree", closed);
+    const withoutShared: readonly string[] = await listAsync();
+    bench.surface.fail("Page.getNavigationHistory", new WebViewFailure(WebViewFailureKind.Crashed));
+
+    expect([withoutOwn, withoutShared]).toEqual([["- tab page-2"], ["- tab page-1"]]);
+    await expect(listAsync()).rejects.toBeInstanceOf(PageCrashedException);
   });
 
   it("omits opaque, closed and moved tabs", async () => {

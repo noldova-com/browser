@@ -25,6 +25,7 @@ import type { ToolKit } from "../models/tool-kit.ts";
 import { Resources } from "../resources.ts";
 import { HistoryPageReader } from "../services/history-page.reader.ts";
 import { InputValidator } from "../services/input.validator.ts";
+import { ToolFailures } from "../services/tool-failures.ts";
 import { ToolResults } from "../services/tool-results.ts";
 
 // Lists the pages a session can use: its own page, while the app bound one that is open, and each tab the person shared with it, by the
@@ -43,9 +44,10 @@ export class TabsTool implements IBrowserTool {
     const content: ToolContent[] = [];
     const own: SessionPage | null = this.findOwn(call);
     if (!Object.isNull(own)) {
-      const shown: OriginPage = await HistoryPageReader.readAsync(this.kit.calls, own.viewId, options);
-      content.push(...ToolResults.untrusted(shown.origin,
-        [ToolContent.fromText(Resources.formatOwnPage(own.instance, shown.page.url, shown.page.title), shown.origin)]));
+      const shown: OriginPage | null = await this.readOpenAsync(own.viewId, options);
+      if (!Object.isNull(shown))
+        content.push(...ToolResults.untrusted(shown.origin,
+          [ToolContent.fromText(Resources.formatOwnPage(own.instance, shown.page.url, shown.page.title), shown.origin)]));
     }
     // A different tab can be revoked while another entry waits for the engine. Check every
     // captured binding again in the same turn that hands the list back.
@@ -69,6 +71,18 @@ export class TabsTool implements IBrowserTool {
     return new ToolResult(content.length === 0 ? [ToolContent.fromText(Resources.noPages, null)] : content);
   }
 
+  // The page the view shows, or null for one that closed while the list read it.
+  private async readOpenAsync(viewId: string, options: CallOptions): Promise<OriginPage | null> {
+    try {
+      return await HistoryPageReader.readAsync(this.kit.calls, viewId, options);
+    }
+    catch (error) {
+      if (ToolFailures.isViewClosed(error))
+        return null;
+      throw error;
+    }
+  }
+
   private async sharedEntryAsync(share: TabShare, viewId: string, options: CallOptions): Promise<readonly ToolContent[] | null> {
     try {
       const frame: FrameFacts = await this.kit.readFrameAsync(viewId, options);
@@ -87,7 +101,7 @@ export class TabsTool implements IBrowserTool {
       return ToolResults.untrusted(frame.origin, [ToolContent.fromText(line, frame.origin)]);
     }
     catch (error) {
-      if (error instanceof MalformedReplyException)
+      if (error instanceof MalformedReplyException || ToolFailures.isViewClosed(error))
         return null;
       throw error;
     }

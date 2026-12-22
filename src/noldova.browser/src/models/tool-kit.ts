@@ -14,6 +14,7 @@ import { type IModuleLog, type IPermissionDetail, type IPermissionRequest, type 
 import { CallFailureException } from "../exceptions/call-failure.exception.ts";
 import { HandedOverException } from "../exceptions/handed-over.exception.ts";
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
+import { PageClosedException } from "../exceptions/page-closed.exception.ts";
 import { PageLoadingException } from "../exceptions/page-loading.exception.ts";
 import { PageNotControlledException } from "../exceptions/page-not-controlled.exception.ts";
 import { ProtocolFailedException } from "../exceptions/protocol-failed.exception.ts";
@@ -175,7 +176,7 @@ export class ToolKit {
     const generation: number = this.stops.generationOf(page.instance);
     const share: TabShare | null = page.isShared ? this.findShare(call, page) : null;
     const access = Object.isNull(share) ? null : this.shares.access(call, share);
-    return this.queue.runAsync(page.viewId, async () => {
+    return this.queue.runAsync(page.viewId, () => this.whileOpenAsync(page.viewId, async () => {
       if (call.signal.aborted)
         throw ToolFailures.fromAbort(call.signal.reason);
       this.ensureFree(call, page, generation);
@@ -221,7 +222,7 @@ export class ToolKit {
       finally {
         this.stops.finish(activity);
       }
-    });
+    }));
   }
 
   // A view marked from an earlier start of the runtime part, which no control holds now, stops being marked.
@@ -634,6 +635,22 @@ export class ToolKit {
     if (Object.isNull(share) || Object.isNull(this.shares.access(call, share)))
       throw new TabNotSharedException();
     return share;
+  }
+
+  // Runs a call's turn on its view, which says that the page closed when the view is gone before the turn or by the time it fails.
+  private async whileOpenAsync<T>(viewId: string, turn: () => Promise<T>): Promise<T> {
+    if (!this.isOpen(viewId))
+      throw new PageClosedException();
+    try {
+      return await turn();
+    }
+    catch (error) {
+      throw ToolFailures.isViewClosed(error) || !this.isOpen(viewId) ? new PageClosedException(error) : error;
+    }
+  }
+
+  private isOpen(viewId: string): boolean {
+    return this.webViews.list().some(t => t.id === viewId);
   }
 
   private ensureFree(call: ToolCall, page: SessionPage, generation: number): void {

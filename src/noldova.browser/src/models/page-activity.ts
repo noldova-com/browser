@@ -9,6 +9,7 @@
 import { type PageAction, PageActivity as PageActivityMessage, PageActivityState, type PageBox, type PagePoint, type PageRefusal } from "@noldova/browser.protocol";
 import { ToolAbortReason } from "@noldova/desktop.runtime";
 
+import { PageClosedException } from "../exceptions/page-closed.exception.ts";
 import type { JsonObject } from "../types/json-value.ts";
 import type { SessionPage } from "./session-page.ts";
 
@@ -56,7 +57,7 @@ export class PageActivity implements Disposable {
     return this.marked;
   }
 
-  // The running call's signal, which also aborts when the person stops the agent.
+  // The running call's signal, which also aborts when the person stops the agent or the page closes.
   public get signal(): AbortSignal {
     return this.callSignal;
   }
@@ -99,6 +100,11 @@ export class PageActivity implements Disposable {
 
   public stop(): void {
     this.stopper.abort(ToolAbortReason.Stopped);
+  }
+
+  // The page closed: the running call ends at once, whatever it waits for.
+  public close(): void {
+    this.stopper.abort(new PageClosedException());
   }
 
   public release(): void {
