@@ -219,6 +219,10 @@ export class ToolKit {
         this.ensureAccess(call, share, access);
         return result;
       }
+      catch (error) {
+        // The page's row names the agent from the call's start, so a call the person stopped from it ends as stopped, not as one that came too late.
+        throw error instanceof TabNotSharedException && activity.stopSignal.aborted ? ToolFailures.fromAbort(activity.stopSignal.reason, error) : error;
+      }
       finally {
         this.stops.finish(activity);
       }
