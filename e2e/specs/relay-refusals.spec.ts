@@ -190,6 +190,8 @@ test.describe("relay refusals", () => {
       t.serve("/worker.js", worker, { ...isolated, "content-type": "text/javascript" });
     });
     expect(await app.viewPages.runAsync("String(crossOriginIsolated)"), "The held page didn't load cross-origin isolated.").toBe("true");
+    // The page can't start its worker while it holds its main thread, and only a worker that runs can end the hold.
+    await expect.poll(() => server.pagePaths, { message: "The held page's worker never asked whether to release it." }).toContain("/release");
     expect(await sendAsync(app, "DOM.getDocument", DOCUMENT_ROOT, FREE_PAGE_LIMIT), `The free page didn't answer within ${FREE_PAGE_LIMIT} ms.`).toBe(ANSWERED);
 
     try {
