@@ -6,13 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { inflateSync } from "node:zlib";
-
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
+import { PngPicture } from "../fixtures/png-picture.ts";
 import { TestApp } from "../fixtures/test-app.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
@@ -67,51 +66,6 @@ function referenceOf(snapshot: string, line: RegExp): string {
   const reference = snapshot.split("\n").map(t => line.exec(t)?.[1]).find(t => !Object.isUndefined(t)) ?? "";
   expect(reference, `No line matches ${String(line)}: ${snapshot}`).not.toBe("");
   return reference;
-}
-
-// The width and height a PNG's header holds, which follow its 8-byte signature and the IHDR chunk's length and type.
-class PngSize {
-  public readonly width: number;
-  public readonly height: number;
-
-  public constructor(bytes: Buffer) {
-    expect(bytes.subarray(0, 8).toString("hex"), "The image isn't a PNG.").toBe("89504e470d0a1a0a");
-    this.width = bytes.readUInt32BE(16);
-    this.height = bytes.readUInt32BE(20);
-  }
-}
-
-// The red, green and blue of an 8-bit RGB or RGBA PNG's pixel, from its IDAT chunks inflated and its rows unfiltered down to the pixel's.
-function pngPixelOf(bytes: Buffer, x: number, y: number): readonly number[] {
-  const width = new PngSize(bytes).width;
-  const [depth = 0, colour = 0] = [bytes[24], bytes[25]];
-  expect([depth, [2, 6].includes(colour)], "The PNG isn't 8-bit RGB or RGBA.").toEqual([8, true]);
-  const channels = colour === 6 ? 4 : 3;
-  const parts: Buffer[] = [];
-  for (let at = 8; at < bytes.length; at += 12 + bytes.readUInt32BE(at))
-    if (bytes.toString("latin1", at + 4, at + 8) === "IDAT")
-      parts.push(bytes.subarray(at + 8, at + 8 + bytes.readUInt32BE(at)));
-  const raw = inflateSync(Buffer.concat(parts));
-  const stride = width * channels;
-  let above = new Uint8Array(stride);
-  let row = new Uint8Array(stride);
-  for (let line = 0; line <= y; line++) {
-    const filter = raw[line * (stride + 1)] ?? 0;
-    row = new Uint8Array(stride);
-    for (let i = 0; i < stride; i++) {
-      const value = raw[line * (stride + 1) + 1 + i] ?? 0;
-      const left = i >= channels ? row[i - channels] ?? 0 : 0;
-      const up = above[i] ?? 0;
-      const corner = i >= channels ? above[i - channels] ?? 0 : 0;
-      const guess = left + up - corner;
-      const [toLeft, toUp, toCorner] = [Math.abs(guess - left), Math.abs(guess - up), Math.abs(guess - corner)];
-      const paeth = toLeft <= toUp && toLeft <= toCorner ? left : toUp <= toCorner ? up : corner;
-      const predictor = [0, left, up, (left + up) >> 1, paeth][filter] ?? 0;
-      row[i] = (value + predictor) & 0xff;
-    }
-    above = row;
-  }
-  return Array.from(row.subarray(x * channels, x * channels + 3));
 }
 
 async function callAsync(app: TestApp, bindings: JsonObject, name: string, input: JsonObject = {}): Promise<JsonValue> {
@@ -366,11 +320,12 @@ test.describe("the agent tools on a real page", () => {
     expect(images, "The result holds no one PNG image.").toHaveLength(1);
     const data = images[0]?.["data"];
     const bytes = Buffer.from(Object.isString(data) ? data : "", "base64");
-    const { width, height } = new PngSize(bytes);
+    const picture = new PngPicture(bytes);
+    const { width, height } = picture;
     expect(ToolReply.textsOf(result)[0]).toBe(`A screenshot of ${width} by ${height} pixels.`);
     expect(Math.abs(width / height - Number(viewWidth) / Number(viewHeight)), "The image's shape isn't the view's.").toBeLessThan(0.02);
     // Left of the button and above it, so only the page's background is there.
-    expect(pngPixelOf(bytes, 4, 4).map((t, i) => Math.abs(t - (BACKGROUND[i] ?? 0)) <= 3), "The image doesn't show the page's background.")
+    expect(picture.pixelAt(4, 4).map((t, i) => Math.abs(t - (BACKGROUND[i] ?? 0)) <= 3), "The image doesn't show the page's background.")
       .toEqual([true, true, true]);
   });
 

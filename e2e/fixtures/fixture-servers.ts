@@ -62,6 +62,7 @@ export class FixtureServer {
   private readonly redirects: Map<string, string> = new Map();
   private readonly holds: Map<string, Promise<void>> = new Map();
   private listened: number | null = null;
+  private connected: number = 0;
   private readonly received: FixtureRequest[] = [];
   private readonly tracked: string[] = [];
   private readonly logLines: FixtureLogLine[] = [];
@@ -73,6 +74,9 @@ export class FixtureServer {
     const listener = (request: IncomingMessage, response: ServerResponse): void => this.answer(request, response);
     this.scheme = certificate === null ? "http" : "https";
     this.server = certificate === null ? createServer(listener) : createSecureServer({ key: certificate.key, cert: certificate.certificate }, listener);
+    this.server.on("connection", () => {
+      this.connected += 1;
+    });
     this.server.on("upgrade", (request, socket) => {
       this.note(request, request.url ?? "");
       socket.destroy();
@@ -108,6 +112,11 @@ export class FixtureServer {
 
   public get requests(): readonly FixtureRequest[] {
     return [...this.received];
+  }
+
+  // How many connections it took, a secure server's also when the client ended one at the certificate, before any request.
+  public get connections(): number {
+    return this.connected;
   }
 
   // The paths of the requests it received without the favicon, which a view asks for after a page, at times of its own.
