@@ -21,6 +21,7 @@ import { ActionProgress } from "../../src/models/action-progress.ts";
 import { BrowserLimits } from "../../src/models/browser-limits.ts";
 import { CallOptions } from "../../src/models/call-options.ts";
 import { FrameFacts } from "../../src/models/frame-facts.ts";
+import { LeftPage } from "../../src/models/left-page.ts";
 import { SessionPage } from "../../src/models/session-page.ts";
 import type { TabShare } from "../../src/models/tab-share.ts";
 import { ToolDescriptors } from "../../src/models/tool-descriptors.ts";
@@ -214,7 +215,7 @@ describe("ToolKit in a shared tab", () => {
     const call = bench.call({});
     await expect(bench.kit.actAsync(call, SHARED, PageAction.Navigating, activity =>
       bench.kit.allowSiteAsync(activity, call, SHARED, "browser:opaque", "about:blank", null,
-        new FrameFacts(MAIL + "/inbox", MAIL, "doc", "main", null)))).rejects.toBeInstanceOf(TabNotSharedException);
+        new LeftPage(new FrameFacts(MAIL + "/inbox", MAIL, "doc", "main", null))))).rejects.toBeInstanceOf(TabNotSharedException);
     expect(bench.permissions.requests).toEqual([]);
   });
 

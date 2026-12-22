@@ -10,7 +10,9 @@ import { type WebViewEvent, WebViewEventKind, type WebViewInfo } from "@noldova/
 import { type IRuntimeWebViews, ModuleDeactivatedException, WebViewFailureException, type WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
+import type { ExpectedLoad } from "../models/expected-load.ts";
 import type { FrameFacts } from "../models/frame-facts.ts";
+import type { PendingLoad } from "../models/pending-load.ts";
 import { PendingNavigation } from "../models/pending-navigation.ts";
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
@@ -37,9 +39,9 @@ export class PendingNavigations implements Disposable {
     this.webViews = webViews;
   }
 
-  // Watches the view's main frame, which the latest read of its frame tree named.
-  public watch(viewId: string, frameId: string): void {
-    this.navigationOf(viewId).rename(frameId);
+  // Watches the view's main frame, which the latest read of its frame tree named with the address it shows.
+  public watch(viewId: string, frameId: string, address: string): void {
+    this.navigationOf(viewId).show(frameId, address);
   }
 
   // Follows the view's navigations once a commit or a read names its main frame. A view the module meets after its first commit has no
@@ -68,6 +70,16 @@ export class PendingNavigations implements Disposable {
 
   public isPending(viewId: string): boolean {
     return this.views.get(viewId)?.isPending === true;
+  }
+
+  // The navigation whose document the view's main frame waits for, or null when none is pending.
+  public pendingOf(viewId: string): PendingLoad | null {
+    return this.views.get(viewId)?.load ?? null;
+  }
+
+  // Has the view's next navigation at the expected address count as the agent's own, or none with null.
+  public expect(viewId: string, expected: ExpectedLoad | null): void {
+    this.views.get(viewId)?.expect(expected);
   }
 
   // Settles at the view's next navigation start, never for a view it doesn't watch.
@@ -111,14 +123,16 @@ export class PendingNavigations implements Disposable {
     const known: PendingNavigation | undefined = this.views.get(viewId);
     if (!Object.isUndefined(known))
       return known;
-    const navigation: PendingNavigation = new PendingNavigation(PendingNavigations.UNNAMED);
+    const navigation: PendingNavigation = new PendingNavigation(PendingNavigations.UNNAMED, Resources.blank);
     this.views.set(viewId, navigation);
     const stopProtocol: () => void = this.webViews.relay.onProtocolEvent(viewId, (event: WebViewProtocolEvent) => {
       const committed: string | null = NavigationEvents.mainCommitOf(event);
       if (!Object.isNull(committed))
-        navigation.rename(committed);
+        navigation.show(committed, NavigationEvents.committedAddressOf(event));
+      if (NavigationEvents.isMove(event, navigation.frameId))
+        navigation.move(String(event.params[Resources.urlField]));
       if (NavigationEvents.isDocumentStart(event, navigation.frameId))
-        navigation.start();
+        navigation.start(String(event.params[Resources.urlField]));
       else if (NavigationEvents.isCommit(event, navigation.frameId) || NavigationEvents.isStop(event, navigation.frameId))
         navigation.end();
     });
@@ -151,7 +165,7 @@ export class PendingNavigations implements Disposable {
     if (!JsonShapes.isObject(reply) || navigation.frameId !== PendingNavigations.UNNAMED)
       return null;
     const frame: FrameFacts = FrameTreeReader.read(reply);
-    navigation.rename(frame.frameId);
+    navigation.show(frame.frameId, frame.address);
     return frame.address;
   }
 }

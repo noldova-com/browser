@@ -37,6 +37,7 @@ import { JsonShapes } from "../services/json-shapes.ts";
 import { NavigationWatch } from "../services/navigation-watch.ts";
 import { NodeFactsReader } from "../services/node-facts.reader.ts";
 import { PageChanges } from "../services/page-changes.ts";
+import { PageOrigin } from "../services/page-origin.ts";
 import { PendingNavigations } from "../services/pending-navigations.ts";
 import { PermissionCards } from "../services/permission-cards.ts";
 import { PermissionGate } from "../services/permission-gate.ts";
@@ -56,9 +57,13 @@ import { CallOptions } from "./call-options.ts";
 import { ApprovedElement } from "./approved-element.ts";
 import { ElementFacts } from "./element-facts.ts";
 import { ElementReference } from "./element-reference.ts";
-import type { FrameFacts } from "./frame-facts.ts";
+import { ExpectedLoad } from "./expected-load.ts";
+import { FrameFacts } from "./frame-facts.ts";
+import { LeftPage } from "./left-page.ts";
+import type { MainFrame } from "./main-frame.ts";
 import type { NodeFacts } from "./node-facts.ts";
 import type { OriginPage } from "./origin-page.ts";
+import type { PendingLoad } from "./pending-load.ts";
 import type { PageActivity } from "./page-activity.ts";
 import { PageStops } from "./page-stops.ts";
 import { PaneQueue } from "./pane-queue.ts";
@@ -196,8 +201,10 @@ export class ToolKit {
         await this.controlAsync(activity, page.viewId);
         if (!page.isShared)
           return await work(activity);
-        if (PageStops.isMoving(action))
+        if (PageStops.isMoving(action)) {
+          await this.settleOthersLoadAsync(call, page, share, activity.signal);
           await this.origins.holdAsync(page.instance, page.viewId, page.profileKey);
+        }
         this.ensureAccess(call, share, access);
         // A navigation asks for the site it goes to rather than the one it leaves.
         const options: CallOptions = ToolKit.optionsFor(activity, call, new ActionProgress(ToolKit.sendNothing), false);
@@ -269,13 +276,15 @@ export class ToolKit {
 
   // Only this live share keeps the person's site decision.
   public async allowSiteAsync(activity: PageActivity, call: ToolCall, page: SessionPage, origin: string, url: string, title: string | null,
-    source: FrameFacts): Promise<void> {
+    source: LeftPage): Promise<void> {
     const share: TabShare = this.findShare(call, page);
     if (origin === Resources.opaquePageOrigin)
       throw new TabNotSharedException();
     if (share.allows(origin))
       return;
     const details: IPermissionDetail[] = [PermissionCards.page(url, title), PermissionCards.signIns()];
+    if (!Object.isNull(source.load))
+      details.push(...PermissionCards.replaced(source.frame.address, source.load.url));
     if (!Object.isNull(share.target))
       details.push(PermissionCards.audience(share.target.audienceNotice));
     const request: IPermissionRequest = {
@@ -293,8 +302,7 @@ export class ToolKit {
       activity.act();
     }
     const options = ToolKit.optionsFor(activity, call, new ActionProgress(ToolKit.sendNothing), false);
-    if (!source.matchesDocument(await this.readFrameAsync(page.viewId, options)))
-      throw new PageChangedAfterGrantException();
+    await this.confirmLeftAsync(page.viewId, source, options);
     // The person may stop sharing the tab while the card waits.
     if (this.findShare(call, page) !== share)
       throw new TabNotSharedException();
@@ -337,7 +345,7 @@ export class ToolKit {
 
   public async readFrameAsync(viewId: string, options: CallOptions): Promise<FrameFacts> {
     const frame: FrameFacts = FrameTreeReader.read(await this.calls.sendAsync(viewId, Resources.getFrameTreeMethod, {}, options));
-    this.navigations.watch(viewId, frame.frameId);
+    this.navigations.watch(viewId, frame.frameId, frame.address);
     return frame;
   }
 
@@ -384,6 +392,40 @@ export class ToolKit {
   public async confirmDocumentAsync(viewId: string, documentId: string, options: CallOptions): Promise<void> {
     if ((await this.readFrameAsync(viewId, options)).documentId !== documentId)
       throw new PageChangedAfterGrantException();
+  }
+
+  // The page a navigate leaves. A navigation whose document doesn't come within a short wait is one the navigate may take the place of, so the
+  // page still shown is the one its main frame last showed; in a tab of the person's only one this share's navigate started is. Any other still
+  // waiting by the call's read margin fails the call, and so does each one when that short wait leaves the call no time to go anywhere.
+  public async readLeftAsync(call: ToolCall, page: SessionPage, options: CallOptions): Promise<LeftPage> {
+    const latest: number = options.deadline - Resources.readMarginMilliseconds;
+    const until: number = Math.min(Date.now() + Resources.pendingDocumentWaitMilliseconds, latest);
+    const frame: FrameFacts | null = await this.readSettledAsync(page.viewId, until, options.signal, () => this.readFrameAsync(page.viewId, options));
+    if (!Object.isNull(frame))
+      return new LeftPage(frame);
+    const load: PendingLoad | null = this.navigations.pendingOf(page.viewId);
+    if (Object.isNull(load) || Date.now() >= latest || (page.isShared && load.share !== this.findShare(call, page)))
+      return new LeftPage(await this.readActingFrameAsync(page.viewId, options));
+    const { id, address }: MainFrame = load.frame;
+    return new LeftPage(new FrameFacts(address, PageOrigin.ofAddress(address), "", id, null), load);
+  }
+
+  // Whether the view still shows the page a navigate leaves and, when the navigate takes a load's place, still waits for its document.
+  public async isLeavingAsync(viewId: string, left: LeftPage, options: CallOptions): Promise<boolean> {
+    return Object.isNull(left.load) ? left.frame.matchesDocument(await this.readFrameAsync(viewId, options))
+      : this.navigations.pendingOf(viewId) === left.load && left.load.frame.address === left.frame.url;
+  }
+
+  // Fails unless the view still shows the page a navigate leaves, as `isLeavingAsync` says.
+  public async confirmLeftAsync(viewId: string, left: LeftPage, options: CallOptions): Promise<void> {
+    if (!await this.isLeavingAsync(viewId, left, options))
+      throw new PageChangedAfterGrantException();
+  }
+
+  // Has the load a navigate is about to start in a tab of the person's count as this share's own.
+  public expectLoad(call: ToolCall, page: SessionPage, url: string): void {
+    if (page.isShared)
+      this.navigations.expect(page.viewId, new ExpectedLoad(url, this.findShare(call, page)));
   }
 
   public async approveElementAsync(call: ToolCall, page: SessionPage, frame: FrameFacts, element: ElementReference, options: CallOptions,
@@ -639,9 +681,16 @@ export class ToolKit {
       const shown = await HistoryPageReader.readAsync(this.calls, page.viewId, options);
       if (shown.origin !== source.origin || shown.page.url !== source.url)
         throw new PageChangedAfterGrantException();
-      await this.allowSiteAsync(activity, call, page, source.origin, source.url, shown.page.title, source);
+      await this.allowSiteAsync(activity, call, page, source.origin, source.url, shown.page.title, new LeftPage(source));
     }
     return source;
+  }
+
+  // Holding a tab to its list stops a load that still runs there, so a load the person started ends first, or fails the call by its read margin.
+  private async settleOthersLoadAsync(call: ToolCall, page: SessionPage, share: TabShare | null, signal: AbortSignal): Promise<void> {
+    const load: PendingLoad | null = this.navigations.pendingOf(page.viewId);
+    if (!Object.isNull(load) && load.share !== share && !await this.navigations.settleAsync(page.viewId, call.deadline - Resources.readMarginMilliseconds, signal))
+      throw new PageLoadingException();
   }
 
   private ensureSite(call: ToolCall, page: SessionPage, origin: string): void {

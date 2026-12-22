@@ -31,6 +31,6 @@ export class HistoryPageReader {
     const title: JsonValue | undefined = entry[Resources.titleField];
     if (!Object.isString(url) || !Object.isString(title))
       throw new MalformedReplyException();
-    return new OriginPage(PageOrigin.of(URL.parse(url)?.origin ?? Resources.opaqueOrigin), new ShownPage(url, title));
+    return new OriginPage(PageOrigin.ofAddress(url), new ShownPage(url, title));
   }
 }
