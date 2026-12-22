@@ -48,11 +48,18 @@ export class FilterServer implements AsyncDisposable {
       response.writeHead(302, { location: "/scriptlets.zip" }).end();
     else if (request.url === "/around.zip")
       response.writeHead(302, { location: "/around.zip" }).end();
+    else if (request.url === "/other-scheme.zip")
+      response.writeHead(302, { location: this.address("/scriptlets.zip").replace("http:", "https:") }).end();
     else if (request.url === "/packed.txt")
       response.writeHead(200, { "content-encoding": "gzip" }).end(gzipSync(this.list));
     else if (request.url === "/closed.txt") {
       request.socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n\r\n");
       request.socket.end(gzipSync(this.list));
+    }
+    else if (request.url === "/half.txt") {
+      const packed: Buffer = gzipSync(this.list);
+      request.socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n\r\n");
+      request.socket.end(packed.subarray(0, packed.length / 2));
     }
     else if (request.url === "/cut.txt")
       request.socket.end(`HTTP/1.1 200 OK\r\ncontent-length: ${this.list.length + 1}\r\n\r\n${this.list}`);

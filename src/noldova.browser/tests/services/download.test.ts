@@ -28,6 +28,13 @@ describe("Download", () => {
     expect(server.requests.length).toBe(Resources.maximumDownloadRedirects + 1);
   });
 
+  it("follows no redirect to another scheme, so a list asked over https never comes over http", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+
+    await expect(Download.readAsync(server.address("/other-scheme.zip"), "follow", 40_000, signal)).rejects.toThrow("the server answered 302");
+    expect(server.requests).toEqual(["/other-scheme.zip"]);
+  });
+
   it("stops an answer that never comes once its time is over", async () => {
     await using server: FilterServer = await FilterServer.startAsync();
     server.holdsArchive = true;

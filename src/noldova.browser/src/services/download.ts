@@ -34,17 +34,20 @@ export class Download {
     }
   }
 
-  // Gives the first answer that isn't a redirect, or the redirect itself once no more of them may be followed.
+  // Gives the first answer that isn't a redirect, or the redirect itself when it leaves the address's scheme, as https for http, or once no more may be followed.
   private static async openAsync(url: URL, redirects: number, signal: AbortSignal): Promise<IncomingMessage> {
     const response: IncomingMessage = await new Promise<IncomingMessage>((resolve, reject) => {
-      const options: https.RequestOptions = { agent: false, headers: Resources.downloadHeaders, signal };
+      const options: https.RequestOptions = { headers: Resources.downloadHeaders, signal };
       (url.protocol === "https:" ? https : http).get(url, options, resolve).on("error", reject);
     });
     const { location }: http.IncomingHttpHeaders = response.headers;
     if (redirects === 0 || Object.isUndefined(location) || !Resources.redirectStatuses.includes(Number(response.statusCode)))
       return response;
+    const next: URL = new URL(location, url);
+    if (next.protocol !== url.protocol)
+      return response;
     response.destroy();
-    return Download.openAsync(new URL(location, url), redirects - 1, signal);
+    return Download.openAsync(next, redirects - 1, signal);
   }
 
   private static async readBodyAsync(url: string, response: IncomingMessage): Promise<Uint8Array> {

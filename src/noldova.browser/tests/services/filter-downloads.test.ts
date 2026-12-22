@@ -77,13 +77,14 @@ describe("FilterDownloads", () => {
     expect(read.map(t => t.texts.lists[0]?.text === server.list)).toEqual(Array.from({ length: 6 }, () => true));
   });
 
-  it("unpacks a list sent compressed, and refuses one that ends before its length", async () => {
+  it("unpacks a list sent compressed, and refuses one whose server closes the connection in the middle of it", async () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
 
     const { texts }: FilterDownloaded = await server.downloads(folder.path, "/packed.txt").readAsync(signal, signal);
 
     expect(texts.lists).toEqual([new FilterText(server.list, true)]);
+    await expect(server.downloads(folder.path, "/half.txt").readAsync(signal, signal)).rejects.toThrow("/half.txt wasn't downloaded: Error: unexpected end of file");
     await expect(server.downloads(folder.path, "/cut.txt").readAsync(signal, signal)).rejects.toThrow("/cut.txt wasn't downloaded: Error: aborted");
   });
 
