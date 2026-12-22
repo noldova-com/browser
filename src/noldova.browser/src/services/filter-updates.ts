@@ -140,7 +140,7 @@ export class FilterUpdates implements Disposable {
   }
 
   private pauseAfter(isWhole: boolean): number {
-    if (this.lacksScriptlets && this.owesScriptlets)
+    if (this.owesScriptlets && this.engine?.hasScriptlets !== true)
       return 0;
     return isWhole && !this.lacksScriptlets ? Resources.filterUpdateMilliseconds : Resources.filterRetryMilliseconds;
   }

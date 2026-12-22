@@ -274,6 +274,29 @@ describe("FilterUpdates", () => {
     }
   });
 
+  it("tries again at once, and then only after the wait, when the person turns the scriptlets off and on during a first update that brings no list", async () => {
+    await using bench: Bench = await Bench.createAsync();
+    const wait: number = 7_654_321;
+    vi.spyOn(Resources, "filterRetryMilliseconds", "get").mockReturnValue(wait);
+    const timers: MockInstance<typeof setTimeout> = vi.spyOn(globalThis, "setTimeout");
+    const waits = (): number => timers.mock.calls.filter(t => t[1] === wait).length;
+    bench.server.lists.clear();
+    bench.server.status = 503;
+    bench.server.holdsArchive = true;
+    await bench.updates.turnAsync(true, true);
+    await bench.server.held;
+
+    bench.server.holdsArchive = false;
+    await bench.updates.turnAsync(true, false);
+    await bench.updates.turnAsync(true, true);
+    await bench.untilAsync(() => writtenTo(bench.log).length === 1);
+    const afterFirst: number = waits();
+    await bench.untilAsync(() => writtenTo(bench.log).length === 2);
+
+    expect([afterFirst, waits(), bench.updates.engine, bench.updates.state.hasFailed]).toEqual([0, 1, null, true]);
+    expect(bench.server.requests.filter(t => t === "/scriptlets.zip").length).toBe(2);
+  });
+
   it("still says that the scriptlets are missing when their archive arrives but no list does, and then needs no second download", async () => {
     await using bench: Bench = await Bench.createAsync();
     bench.server.archiveStatus = 503;

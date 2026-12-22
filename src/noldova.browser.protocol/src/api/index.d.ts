@@ -2478,7 +2478,7 @@ export declare class FilterLists {
   public readonly hasFailed: boolean;
 
   /**
-   * Whether pages go without the scriptlets, though the person wants them, since their archive couldn't be downloaded.
+   * Whether pages go without the scriptlets, though the person wants them, since the lists in use were prepared without them.
    */
   public readonly lacksScriptlets: boolean;
 

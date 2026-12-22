@@ -18,7 +18,7 @@ export class FilterLists {
   public readonly updatedAt: number | null;
   public readonly isUpdating: boolean;
   public readonly hasFailed: boolean;
-  // Whether pages go without the scriptlets, though the person wants them, since their archive could not be downloaded.
+  // Whether pages go without the scriptlets, though the person wants them, since the lists in use were prepared without them.
   public readonly lacksScriptlets: boolean;
 
   public constructor(titles: readonly string[], updatedAt: number | null, isUpdating: boolean, hasFailed: boolean, lacksScriptlets: boolean) {
