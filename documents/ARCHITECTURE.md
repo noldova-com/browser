@@ -138,6 +138,9 @@ Its look follows the app's design, whose rules this section writes out.
   A handler's new window, even on the person's press, joins nothing.
   Its page opens behind the asking page, with `openDocument`'s `activate: false`, as a browser opens such a link, so the asking page keeps the focus and the person's next click.
   The tab loads its page once the person shows it, since Noldova Desktop mounts a document's view only then ([desktop#274](https://github.com/noldova-com/desktop/issues/274)).
+- **Sign-in pop-ups:** the page's view also asks for `popUps`, so a window a page opens with a popup's features on the person's own press, as sites do for a provider's sign-in, is a small window Noldova Desktop opens over the app's, in the page's workspace and with its tab's allowed sites, which can answer the page that opened it.
+  Its title is its page's site, it closes itself, when the person closes it, or with its tab, and a page has at most one at a time.
+  Neither the window part nor the runtime part hears that it opened, and it has no tab, toolbar, shield or record, and no agent acts in it or reads it; every other new window takes the path above, an agent's click on the same button included.
 - **Placement:** the window part mounts the page's view as it opens, hidden until its document shows, since a view loads its page only once it is mounted; it mounts it once in the view's place, under the toolbar and any notice and 0.25rem in from the document's sides and bottom, where Noldova Desktop's `<webview>` element fills it as the window lays it out.
   The view follows each resize and each move of the document between groups and windows, as its place does, with no call.
 - **Visibility:** Noldova Desktop hides the view while its document is inactive or out of place.
@@ -394,6 +397,9 @@ The module blocks ads and trackers on every page, the person's and the teammates
   It judges a request by the address, the kind of request, and the frame that asked, or the page for a frame with no origin of its own; a page's own address is never blocked.
   Noldova Desktop asks for a page's styles and scriptlets before it knows whether the load shows a page, so the view's page changes only once the engine's `Page.frameNavigated` says that its main frame shows the new one; a link that downloads a file, an answer with no content or a load the person stops leaves the page its count, its shield and its blocking.
   A request whose page the engine can't name yet is blocked only where both the page shown and the one that loads would block it.
+- **A sign-in pop-up** is asked about under its tab's view id with `isPopUp`, and is judged by its own page's site, apart from its tab's page.
+  What it blocks counts nowhere, since the shield's number is about the page in the tab.
+  The tab's shield is the person's only switch for it, so blocking is off in it when it is off for its own site or for the page in its tab; a request whose page the engine can't name goes through.
 - **Hiding and scriptlets:** before a page's own scripts run, the filter gives the styles that hide the page's ad boxes and the scriptlets the lists name for its site.
   The styles hold every hiding rule that goes by a class or an id, since nothing of the module's reads the page to choose among them, so a rule with another selector that isn't for a site is in them too.
   Each scriptlet runs in a function of its own, and `ScriptletLibrary` writes its call from the archive's text, with the rule's arguments as JSON, so a list can name a scriptlet and never give code; the engine's own script, which puts arguments into code, is never used; Settings' Run scriptlets on pages, `browser.runScriptlets`, turns them off and leaves blocking and hiding on.
@@ -429,7 +435,7 @@ The module keeps sites from following a person to other sites, on the person's p
   `browser.pageBlocking` carries its state as `tracking`, and while Settings turns blocking off, the shield speaks of tracking instead.
 - **What stops working:** a sign-in, a comment box or a player in another site's frame that needs that site's own cookies shows as signed out, and a sign-in made in such a frame isn't kept.
   A sign-in that leads the page to the other site and back works, since each site is then the page's own.
-  A pop-up opens as a tab of its own and the page that opened it gets no window, with or without this protection, so a sign-in whose pop-up reports back to its page doesn't work either way.
+  A sign-in in a [pop-up](#5-page-documents) that reports back to its page works too, since the other site is the pop-up's own; a new window that opens as a tab gives the page that opened it no window, with or without this protection.
 - **What it can't stop:** a site the person signs in to knows them, and so does anyone who shares data with it, and the person's IP address stays visible.
 
 ## 7. Agent tools
@@ -774,7 +780,7 @@ Noldova Desktop has each of these from the first version in `module.json`'s `nol
 
 ### Web views
 
-- one view per page document, each on its own persistent partition per profile key, with a call that clears it, and the page's new windows as events when `webViews.json` asks for `newWindows`;
+- one view per page document, each on its own persistent partition per profile key, with a call that clears it, and the page's new windows as events when `webViews.json` asks for `newWindows`, or as [sign-in pop-ups](#5-page-documents) when it asks for `popUps`;
 - the [defaults](SECURITY-MODEL.md#denied-by-default) refused;
 - the origin check that section 6 describes, with the request backstop on the partition;
 - a bridge for the window part, its context's `webViews`, `IWindowWebViews`: open a view for its pane, mount it in the pane's element, show, hide and close it, lay a layer over it, and navigate, back, forward, reload and stop it, each answered as started, refused with the origin, or with no history to move to; with each view's `WebViewEvent`, a kind and its details, for the state (the address, the title, loading, and whether back and forward are possible), a failed load, a refused navigation, a crash, a cleared profile, a request the host refused and a close, which the window part's one reader turns into the pane's own events, one class per kind under the abstract `ViewEvent`; a rejected `openAsync` leaves the pane with no view;

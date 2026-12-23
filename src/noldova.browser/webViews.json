@@ -73,6 +73,7 @@
   "events": ["Page.loadEventFired", "Page.frameRequestedNavigation", "Page.frameStartedNavigating", "Page.frameStoppedLoading", "Page.frameNavigated", "Page.navigatedWithinDocument", "Runtime.consoleAPICalled", "Runtime.exceptionThrown", "Runtime.executionContextCreated",
     "Runtime.executionContextDestroyed", "Runtime.executionContextsCleared", "Runtime.bindingCalled", "Log.entryAdded"],
   "newWindows": true,
+  "popUps": true,
   "keys": [
     { "name": "reload", "keys": ["Mod+R", "F5"], "macKeys": ["Mod+R"] },
     { "name": "newPage", "keys": ["Mod+T"] },

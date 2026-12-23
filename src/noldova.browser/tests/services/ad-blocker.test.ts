@@ -57,6 +57,14 @@ class Bench {
     return injection;
   }
 
+  public judgePopUp(url: string, pageOrigin: string, frameOrigin: string | null = pageOrigin): WebViewVerdict {
+    return this.blocker.judge(new WebViewRequest("view-1", url, WebViewResourceType.Script, pageOrigin, frameOrigin, true));
+  }
+
+  public loadPopUpAsync(url: string): Promise<WebViewInjection | null> {
+    return this.blocker.injectAsync(new WebViewDocument("view-1", url, true));
+  }
+
   // Asks for a page the engine doesn't show yet, or never does, as for a download.
   public async loadAsync(url: string, view: string = "view-1"): Promise<WebViewInjection | null> {
     this.ready ??= this.tracking.applyAsync("workspace-1");
@@ -175,6 +183,55 @@ describe("AdBlocker", () => {
     expect([kept, early, next, reloading, bench.shown]).toEqual([
       [[BlockingState.On, 1], WebViewVerdict.Block, [BlockingState.On, 2]], [WebViewVerdict.Block, [BlockingState.On, 2]], [BlockingState.On, 1], [BlockingState.On, 2], [BlockingState.On, 1]
     ]);
+  });
+
+  it("blocks in a tab's pop-up by the pop-up's own page, and leaves the tab its page, its state and its count", async () => {
+    const bench: Bench = new Bench();
+    await bench.openAsync();
+    bench.judge("https://ads.example/a.js");
+    vi.runAllTimers();
+    bench.told.length = 0;
+
+    const injection: WebViewInjection | null = await bench.loadPopUpAsync("https://accounts.example/sign-in");
+    const verdicts: readonly WebViewVerdict[] = [bench.judgePopUp("https://ads.example/b.js", "https://accounts.example"), bench.judgePopUp("https://accounts.example/app.js", "https://accounts.example"),
+      bench.judgePopUp("https://own.example/c.js", "https://accounts.example", "https://frame.example"), bench.judgePopUp("https://own.example/c.js", "https://accounts.example")];
+    vi.runAllTimers();
+    const during: readonly unknown[] = bench.shown;
+    bench.show({ url: "https://accounts.example/sign-in" });
+
+    expect([injection?.styles, injection?.script, verdicts, bench.told, during, bench.shown]).toEqual([expect.stringContaining(".ad-box"), null,
+      [WebViewVerdict.Block, WebViewVerdict.Allow, WebViewVerdict.Block, WebViewVerdict.Allow], [], [BlockingState.On, 1], [BlockingState.On, 0]]);
+  });
+
+  it("blocks nothing in a pop-up when the person turned it off for the pop-up's site or its tab's, when no page is named, or without lists", async () => {
+    const bench: Bench = new Bench();
+    await bench.openAsync();
+    const ask = async (): Promise<readonly unknown[]> => [bench.judgePopUp("https://ads.example/a.js", "https://accounts.example"), await bench.loadPopUpAsync("https://accounts.example/")];
+    const unnamed: WebViewVerdict = bench.judgePopUp("https://ads.example/a.js", "null");
+    bench.change("browser.unblockedSites", "accounts.example");
+    const ownSite: readonly unknown[] = await ask();
+    bench.change("browser.unblockedSites", "news.example");
+    const tabsSite: readonly unknown[] = await ask();
+    bench.change("browser.unblockedSites", "");
+    bench.engine = null;
+
+    expect([unnamed, ownSite, tabsSite, await ask()]).toEqual([WebViewVerdict.Allow, [WebViewVerdict.Allow, null], [WebViewVerdict.Allow, null], [WebViewVerdict.Allow, null]]);
+  });
+
+  it("changes nothing in a pop-up's page that the lists hide nothing on, and still blocks its ads", async () => {
+    const bench: Bench = new Bench();
+    bench.engine = AdBlockEngine.read(FilterCompiler.compile(new FilterTexts([new FilterText("||ads.example^")], FilterServer.scriptlets)));
+    await bench.openAsync();
+
+    const injection: WebViewInjection | null = await bench.loadPopUpAsync("https://accounts.example/sign-in");
+
+    expect([injection, bench.judgePopUp("https://ads.example/a.js", "https://accounts.example")]).toEqual([null, WebViewVerdict.Block]);
+  });
+
+  it("blocks in a pop-up whose tab has shown no page yet", () => {
+    const bench: Bench = new Bench();
+
+    expect(bench.judgePopUp("https://ads.example/a.js", "https://accounts.example")).toBe(WebViewVerdict.Block);
   });
 
   it("follows the page the view really shows: one it never asked for, one that failed, and no frame, other event or page without an address", async () => {

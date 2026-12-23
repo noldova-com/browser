@@ -60,6 +60,8 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   }
 
   public judge(request: WebViewRequest): WebViewVerdict {
+    if (request.isPopUp)
+      return this.judgePopUp(request);
     const engine: AdBlockEngine | null = this.readEngine();
     if (Object.isNull(engine) || !this.readPageUrls(request).every(t => this.stateOf(t) === BlockingState.On && engine.blocks(request.url, request.resourceType, AdBlocker.sourceOf(request, t))))
       return WebViewVerdict.Allow;
@@ -70,6 +72,8 @@ export class AdBlocker implements IWebViewFilter, Disposable {
   }
 
   public injectAsync(document: WebViewDocument): Promise<WebViewInjection | null> {
+    if (document.isPopUp)
+      return Promise.resolve(this.blocksInPopUp(document.viewId, document.url) ? this.readEngine()?.injectionFor(document.url, this.hasScriptlets) ?? null : null);
     this.follow(document.viewId);
     this.loads.set(document.viewId, new BlockedPage(document.url));
     const profileKey: string | undefined = this.findView(document.viewId)?.profileKey;
@@ -157,6 +161,19 @@ export class AdBlocker implements IWebViewFilter, Disposable {
     const view: WebViewInfo | null = this.findView(viewId);
     if (!Object.isNull(view))
       this.marks.set(viewId, this.tracking.markOf(view.profileKey));
+  }
+
+  // A pop-up has a page of its own and no shield, so what it blocks counts nowhere. A request whose page the engine can't name goes through,
+  // since no event says which page a pop-up shows.
+  private judgePopUp(request: WebViewRequest): WebViewVerdict {
+    const isBlocked: boolean = request.pageOrigin !== Resources.opaqueOrigin && this.blocksInPopUp(request.viewId, request.pageOrigin) &&
+      this.readEngine()?.blocks(request.url, request.resourceType, AdBlocker.sourceOf(request, request.pageOrigin)) === true;
+    return isBlocked ? WebViewVerdict.Block : WebViewVerdict.Allow;
+  }
+
+  // The shield of the tab that opened a pop-up is the person's only switch for it, so blocking is off there when it is off for either page.
+  private blocksInPopUp(viewId: string, url: string): boolean {
+    return this.stateOf(url) === BlockingState.On && this.stateOf(this.pages.get(viewId)?.url ?? "") === BlockingState.On;
   }
 
   private notePage(viewId: string, event: WebViewProtocolEvent): void {

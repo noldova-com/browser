@@ -73,6 +73,7 @@ describe("FixtureServers", () => {
     await once(socket, "close");
 
     expect(server.requests).toEqual([new FixtureRequest(`allowed.localhost:${server.port}`, "/ws")]);
+    expect(server.connections).toBe(1);
   });
 
   it("listens on the address it was started on, and names it among its hosts", async () => {

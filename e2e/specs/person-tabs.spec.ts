@@ -11,6 +11,8 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { PopUp, PopUps } from "../fixtures/pop-ups.ts";
+import { TestCertificate } from "../fixtures/test-certificate.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
 
 const AGENT = "Scout";
@@ -90,6 +92,26 @@ async function pressAsync(app: TestApp, url: string): Promise<void> {
   await app.window.mouse.click(box.x + 50, box.y + 20);
 }
 
+// A shop whose first control is the link Pay, which goes nowhere, and whose second opens the address in a sign-in pop-up.
+function serveSignIn(shop: FixtureServer, url: string): void {
+  shop.serve("/", pageOf("Shop", `<a href="#here" style="${LINK_BOX}">Pay</a><button style="${LINK_BOX}" onclick="window.open('${url}', 'sign-in', 'popup,width=480,height=560')">Sign in</button>`));
+}
+
+async function pressSignInAsync(app: TestApp): Promise<void> {
+  const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
+  if (Object.isNull(box))
+    throw new Error("The page's view has no box.");
+  await app.window.mouse.click(box.x + 150, box.y + 20);
+}
+
+// Adds a frame and opens a socket in the page, and waits until the frame loaded something, a refusal too, and the socket closed.
+function embedAsync(app: TestApp, frame: string, socket: string): Promise<string> {
+  return app.viewPages.runAsync(`Promise.all([
+    new Promise(resolve => { const frame = document.createElement("iframe"); frame.addEventListener("load", () => resolve("frame"), { once: true }); frame.src = ${JSON.stringify(frame)}; document.body.append(frame); }),
+    new Promise(resolve => new WebSocket(${JSON.stringify(socket)}).addEventListener("close", () => resolve("socket")))
+  ]).then(t => t.join(" "))`);
+}
+
 async function sharedTabAsync(app: TestApp): Promise<string> {
   let tab = "";
   await expect.poll(async () => {
@@ -158,6 +180,70 @@ test.describe("the person's own tabs", () => {
 
     await expect.poll(() => titlesAsync(app), { message: "The sign-in window didn't reach the second site." }).toEqual(["Bank", "Shop"]);
     await expect(app.window.locator(STATE_HEADING).filter({ visible: true })).toHaveCount(0);
+  });
+
+  test("another public site's frame and secure socket work in a tab until an agent acts there, and a plain socket never does", async ({ app, servers }) => {
+    const { shop, pay, bank } = await PublicSites.startAsync(servers);
+    const live = await servers.startAsync("live.open.test", {}, undefined, await TestCertificate.createAsync("live.open.test"));
+    const plain = await servers.startAsync("plain.open.test", {});
+    const [secureSocket, plainSocket] = [live.url("/ws").replace("https:", "wss:"), plain.url("/ws").replace("http:", "ws:")];
+    serveSignIn(shop, pay.url("/"));
+    await openAsync(app, shop.url("/"), "Shop");
+
+    expect(await embedAsync(app, pay.url("/"), secureSocket)).toBe("frame socket");
+    expect(await embedAsync(app, pay.url("/"), plainSocket)).toBe("frame socket");
+
+    expect(pay.pagePaths, "The other site's frames didn't load.").toEqual(["/", "/"]);
+    expect(live.connections, "The secure socket never reached its server.").toBeGreaterThan(0);
+    expect(live.requests, "A server with a certificate nobody trusts got the socket's handshake.").toEqual([]);
+    expect(plain.connections, "A plain socket reached a site the workspace doesn't list.").toBe(0);
+
+    await agentClicksPayAsync(app, await sharedTabAsync(app));
+    const reached = live.connections;
+    expect(await embedAsync(app, bank.url("/"), secureSocket)).toBe("frame socket");
+
+    expect(bank.requests, "A frame loaded a site the workspace doesn't list, though an agent acts in the tab.").toEqual([]);
+    expect(live.connections, "A socket reached a site the workspace doesn't list, though an agent acts in the tab.").toBe(reached);
+  });
+
+  test("a sign-in pop-up goes on from its site to another, and to no address on the person's network", async ({ app, servers }) => {
+    const { shop, pay, bank, intranet } = await PublicSites.startAsync(servers);
+    const popUps = new PopUps(app.application);
+    serveSignIn(shop, pay.url("/moves-on"));
+    await openAsync(app, shop.url("/"), "Shop");
+    await expect.poll(() => app.viewPages.runAsync("performance.getEntriesByName(\"first-contentful-paint\").length > 0")).toBe("true");
+
+    await pressSignInAsync(app);
+
+    await expect.poll(() => popUps.listAsync(), { message: "The pop-up didn't reach the second site." }).toEqual([new PopUp(bank.origin, bank.url("/"))]);
+    expect(await titlesAsync(app), "The sign-in opened a tab too.").toEqual(["Shop"]);
+    await popUps.runAsync(`location.href = ${JSON.stringify(intranet.url("/"))}; ''`);
+    await expect.poll(() => popUps.runAsync("location.href").catch(String), { message: "The pop-up never took the refused navigation." }).not.toBe(bank.url("/"));
+    expect(intranet.requests, "The server on the person's network received a request.").toEqual([]);
+  });
+
+  test("a pop-up open as an agent acts in its tab goes back to the listed sites with it, and a new one for another site is a tab that refuses it", async ({ app, servers }) => {
+    const { shop, pay, bank } = await PublicSites.startAsync(servers);
+    const popUps = new PopUps(app.application);
+    serveSignIn(shop, pay.url("/"));
+    await openAsync(app, shop.url("/"), "Shop");
+    const tab = await sharedTabAsync(app);
+    await expect.poll(() => app.viewPages.runAsync("performance.getEntriesByName(\"first-contentful-paint\").length > 0")).toBe("true");
+    await pressSignInAsync(app);
+    await expect.poll(() => popUps.listAsync()).toEqual([new PopUp(pay.origin, pay.url("/"))]);
+
+    await agentClicksPayAsync(app, tab);
+    await popUps.runAsync(`location.href = ${JSON.stringify(bank.url("/"))}; ''`);
+
+    await expect.poll(() => popUps.runAsync("location.href").catch(String), { message: "The pop-up never took the refused navigation." }).not.toBe(pay.url("/"));
+    expect(bank.requests, "The refused site's server received a request.").toEqual([]);
+    await popUps.closeAsync();
+    await expect.poll(() => popUps.listAsync()).toEqual([]);
+
+    await pressSignInAsync(app);
+
+    await expect(app.window.locator(STATE_HEADING).filter({ visible: true })).toHaveText(`This workspace doesn't allow ${pay.origin}`);
+    expect(await popUps.listAsync(), "A pop-up opened for a site the workspace doesn't list.").toEqual([]);
   });
 
   test("once the agent clicks in a shared tab it opens only the listed sites, says so with Take over, and opens any site again after it", async ({ app, servers }) => {

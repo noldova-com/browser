@@ -51,7 +51,7 @@ The base refuses these for a page's session:
 - every other permission the engine can ask for;
 - screen capture;
 - downloads;
-- new windows and pop-ups, which it never opens: the page's view asks for `newWindows`, so the base hands the request to the window part instead, as [New windows](#new-windows) says;
+- new windows, which it never opens: the page's view asks for `newWindows`, so the base hands the request to the window part instead, as [New windows](#new-windows) says, all but a [sign-in pop-up](#sign-in-pop-ups) on the person's own press;
 - file choosers;
 - authentication prompts;
 - certificate errors, which fail the load with no way to proceed;
@@ -80,7 +80,7 @@ An IPv6 address that carries an IPv4 address is judged as that IPv4 address: IPv
 So `http://[::ffff:127.0.0.1]/`, which the parser writes as `http://[::ffff:7f00:1]/`, is loopback.
 
 On a page the navigation checks allowed, a subresource on any other origin loads, since pages take content from other origins.
-A WebSocket is the exception: `ws:` and `wss:` connect only to allowed origins, `ws:` counted as `http:` and `wss:` as `https:` of the same host and port.
+A WebSocket is the exception: `ws:` and `wss:` connect only to allowed origins, `ws:` counted as `http:` and `wss:` as `https:` of the same host and port, but in a [tab of the person's own](#the-persons-own-tabs) that no agent acts in, `wss:` connects to any public origin.
 
 ### Navigation checks
 
@@ -150,6 +150,7 @@ The allowed origins protect the person from an agent, not from their own browsin
   After a restart each marked tab, also a page opened from another one, stays on the list until the person's own next step in it. A restored tab whose site isn't on the list says so, and that typing its address opens it.
 - Every tab starts on its list, and returns to it when the runtime disconnects, until the runtime part opens it again.
 - Opening a site allows it nowhere: an origin joins `links` only by an address the person types or a link they press, as Noldova Desktop reports with `LinkPressed`, never by where a page forwards to. So an agent the person shares the tab with later still can't go back to a site the tab only visited.
+- The frames in such a page follow its tab, since a payment or a sign-in often sits in another site's frame, and so do its `wss:` WebSockets. A `ws:` one still needs its site on the list: a socket's answer doesn't say which address the engine connected to, so only a certificate shows that the server is the site's own and not a service on the person's computer or network. A frame or a socket that was already sent when an agent's first action puts the tab on its list goes on until the page's next navigation.
 - Every other check applies to these tabs as to any page: the [address checks](#address-checks) with their never-allowed, loopback and private addresses, and the scheme, user name, password and length rules. An unlisted name must resolve, and only to public addresses, also after a redirect and in a new window.
 
 ### Typed addresses
@@ -201,7 +202,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 
 ### New windows
 
-- A page's request for a new window never opens one: the window part opens its address as a new page document in the same workspace, through the origin check, only for the request that used the person's own press, Noldova Desktop's `fromPress`, one per press, or for a page on a site in Allow pop-ups, `browser.popupSites`.
+- A page's request for a new window that isn't a [sign-in pop-up](#sign-in-pop-ups) never opens one: the window part opens its address as a new page document in the same workspace, through the origin check, only for the request that used the person's own press, Noldova Desktop's `fromPress`, one per press, or for a page on a site in Allow pop-ups, `browser.popupSites`.
 - Any other request is blocked: the address bar's Pop-up blocked offers its address, and nothing opens until the person chooses Open the pop-up or Always allow.
   A second request from the same press, such as a page's handler calling `window.open` twice, and input an agent relayed, which never gives `fromPress`, are blocked so.
 - A middle or Ctrl click on a link, or Cmd click on macOS, opens its page each time: Noldova Desktop gives such a request the disposition `background-tab`, and `fromPress` as any press's.
@@ -209,6 +210,18 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   The engine gives a page's own `window.open`, run in the handler of the person's middle or Ctrl click, the same disposition and `fromPress` but never `fromLink`, so such a window opens its tab and joins nothing, and in a tab that keeps to the list it shows the refusal as it loads for a site outside the allowed origins; the page never chooses a site that joins.
 - Only the person changes `browser.popupSites`, in Settings or with Always allow, the person's own click in the toolbar; no tool, page or agent output writes it, and it keys on the asking page's own host, never the referrer's origin, which a page can leave out.
 - The new page's view is the module's own, with the page's isolation and defaults; the opener keeps no reference to it, so neither page can script the other.
+
+### Sign-in pop-ups
+
+- The page's view asks for `popUps`, so Noldova Desktop opens a `window.open` that asks for a popup as a small window over the app's, only on the person's own press, one per press and one per page at a time; input an agent relayed never opens one, as Noldova Desktop's `WEB-VIEWS.md` says under Pop-ups.
+- Its page keeps `window.opener`, so the two pages can message each other, as in a browser, and script each other only when they are of one site.
+- One for a site its tab may not open opens as a tab instead, which shows the refusal, as [New windows](#new-windows) says.
+- It opens what its tab may open at that moment, any public site from [the person's own tab](#the-persons-own-tabs) and only the workspace's sites once an agent acts in that tab, with the tab's isolation, defaults, workspace and ad blocking, and refuses what a page is refused, a window of its own included.
+- Its title is always its page's site, never the page's own title, so a page can't name itself after another.
+- **No agent learns of it.** No tool lists, reads, pictures or acts in a pop-up, and what a tool answers about the page that opened it holds neither the pop-up's address, title or text nor a picture of it; `browser_console` leaves out each entry that names an address of it.
+  The page that opened it is the exception, in two ways, since what stands in that page or its console is its own content, which an agent reads as any other:
+  - what that page itself learns from the pop-up and then shows or logs;
+  - what a pop-up of that page's own site, such as the return page a sign-in ends on, writes into it or its console, as pages of one site can.
 
 ### Clearing browsing data
 
