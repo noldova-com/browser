@@ -7,7 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (tab(); as tab) {
-  <nol-browser-toolbar [controller]="tab.controller" [openLink]="openLink" [noticeId]="noticeId" [refusalId]="stateHeadingId" [shownAddress]="refusedAddress()" (addressEntered)="goTo(tab, $event)" (entryLeft)="leaveEntry(tab)" (clearBrowsingData)="clearBrowsingData(tab)"
+  <nol-browser-toolbar [controller]="tab.controller" [openLink]="openLink" [noticeId]="noticeId" [refusalId]="stateHeadingId" [shownAddress]="refusedAddress()" [suggester]="suggester()" (addressEntered)="enter(tab, $event)" (searchEntered)="search(tab, $event)" (tabChosen)="showTab($event)" (entryLeft)="leaveEntry(tab)" (clearBrowsingData)="clearBrowsingData(tab)"
     (findRequested)="openFind(tab)" [blocking]="blocking()" (blockingTurned)="turnBlocking(tab, $event)" (trackingTurned)="turnTracking(tab, $event)" (popupOpened)="openPopup(tab, $event)" (popupsAllowed)="allowPopups(tab, $event)" />
   @if (isFinding()) {
     <nol-browser-find-bar [controller]="tab.controller" (closed)="closeFind()" />

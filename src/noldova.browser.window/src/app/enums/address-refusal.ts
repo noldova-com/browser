@@ -15,7 +15,9 @@ export const AddressRefusal = {
   Credentials: TypedAddressRefusal.Credentials,
   Local: TypedAddressRefusal.Local,
   NeverAllowed: TypedAddressRefusal.NeverAllowed,
-  Failed: "Failed"
+  Failed: "Failed",
+  SearchFailed: "SearchFailed",
+  SearchTooLong: "SearchTooLong"
 } as const;
 
 export type AddressRefusal = (typeof AddressRefusal)[keyof typeof AddressRefusal];

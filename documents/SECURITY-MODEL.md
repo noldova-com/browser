@@ -153,6 +153,28 @@ The allowed origins protect the person from an agent, not from their own browsin
 - The frames in such a page follow its tab, since a payment or a sign-in often sits in another site's frame, and so do its `wss:` WebSockets. A `ws:` one still needs its site on the list: a socket's answer doesn't say which address the engine connected to, so only a certificate shows that the server is the site's own and not a service on the person's computer or network. A frame or a socket that was already sent when an agent's first action puts the tab on its list goes on until the page's next navigation.
 - Every other check applies to these tabs as to any page: the [address checks](#address-checks) with their never-allowed, loopback and private addresses, and the scheme, user name, password and length rules. An unlisted name must resolve, and only to public addresses, also after a redirect and in a new window.
 
+### Searches
+
+What the person searches for is theirs, so no agent learns it unless they share the tab it is in, and none of it goes out before they press Enter while Suggestions from the search engine, `browser.searchSuggestions`, is off.
+
+- The runtime part takes `browser.suggest`, `browser.openSearch` and `browser.readTypedSites` only from the app's main process, for one of its windows, as it does [Typed addresses](#typed-addresses)' requests; no tool reaches them.
+- A search never runs in a page an agent may read: it opens in a tab of the person's own that no agent has, and otherwise in a new one, which is shared with nobody.
+- A search adds no site to those an agent may open, and neither does a link the person presses from an engine's page to that engine.
+  In a tab they share, a search takes the engine's sites out of the share first, so an agent's next read there asks again.
+- While the setting is on, a suggestion request is one HTTPS request to the chosen engine, with the typed text and that engine's fixed parameters, no cookies, no referrer and no name of the app or the person.
+  The engine sees the computer's network address.
+- It is sent only for text the person typed: a paste, a drop, an undo, a completed address or the page's own address stops every request until the field is empty or typed over.
+- The text has 2 to 120 characters, only letters, digits, spaces and `' - , &`, at least one letter, and no word of 8 or more characters that mixes letters and digits; it isn't the beginning of `localhost`, `http`, `https`, `www` or a host the app's settings name.
+  The runtime part checks this again itself.
+- The answer is untrusted: it is read as JSON within its limits, control and direction characters are dropped, and a phrase is only ever text to search for, never an address to open.
+- No log holds the typed text or a request's address, also when a request fails.
+
+**What this doesn't prevent:**
+
+- While the setting is on, the beginning of an address or a password can be sent before it is recognized as one, as `github` is before its dot.
+- A site opened from the results can receive the words in its own address, so an agent that may read that site later can see them there.
+- The runtime part doesn't know the system's proxy, so a suggestion request goes around it, as the filter lists' downloads do.
+
 ### Typed addresses
 
 An address the person types in a page's address field and enters is the person's own action: it raises no permission request, and its origin joins the workspace's allowed origins before the page goes there, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.

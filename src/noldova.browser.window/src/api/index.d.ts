@@ -12,7 +12,8 @@ import type { IWebViewFound, IWebViewHandle, IWindowPart } from "@noldova/deskto
 
 /**
  * Why the pane didn't go to an address the person typed: the pane's or the runtime part's refusal, the protocol's `TypedAddressRefusal`
- * with the same values, or `Failed` when the runtime part's request to allow the address failed.
+ * with the same values, `Failed` when the runtime part's request to allow the address failed, or `SearchFailed` or `SearchTooLong` for a search
+ * that didn't start.
  */
 export declare const AddressRefusal: {
   /**
@@ -49,6 +50,16 @@ export declare const AddressRefusal: {
    * The runtime part's request to allow the address failed, such as when the module's storage failed, value `"Failed"`.
    */
   readonly Failed: "Failed";
+
+  /**
+   * The runtime part's request to start a search failed, value `"SearchFailed"`.
+   */
+  readonly SearchFailed: "SearchFailed";
+
+  /**
+   * The words are too long to search for, value `"SearchTooLong"`.
+   */
+  readonly SearchTooLong: "SearchTooLong";
 };
 
 /**

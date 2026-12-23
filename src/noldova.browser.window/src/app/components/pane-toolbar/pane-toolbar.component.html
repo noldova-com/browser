@@ -17,7 +17,7 @@ LICENSE file in the root directory of this source tree.
       [icon]="isLoading() ? resources.stopGlyph : resources.reloadGlyph" [isUnavailable]="!hasPage()" [nolTooltip]="isLoading() ? resources.stop : resources.reload"
       [nolTooltipSide]="below" (click)="reloadOrStop()"></button>
   </div>
-  <div class="nol-browser-toolbar-address" [class.nol-browser-toolbar-address-editing]="isEditing()" [class.nol-browser-toolbar-address-invalid]="isRefused()"
+  <div #addressBox class="nol-browser-toolbar-address" [class.nol-browser-toolbar-address-editing]="isEditing()" [class.nol-browser-toolbar-address-invalid]="isRefused()"
     [class.nol-browser-toolbar-address-compact]="isCompact()">
     @if (isInsecure()) {
       <span class="nol-browser-toolbar-security" [id]="securityId" [nolTooltip]="resources.notSecure" [nolTooltipDisabled]="!isCompact()" [nolTooltipSide]="below"><span
@@ -29,7 +29,8 @@ LICENSE file in the root directory of this source tree.
       nolTooltipBeside=".nol-browser-toolbar-address">
       <input #addressField type="text" class="nol-browser-toolbar-field" data-truncates spellcheck="false" autocomplete="off" [value]="address()"
         [attr.aria-label]="addressLabel()" [attr.aria-describedby]="describedBy()" [attr.aria-invalid]="isRefused() ? 'true' : null"
-        (pointerdown)="pressField()" (mouseup)="releaseField($event)" (focus)="startEditing()" (blur)="stopEditing()" (input)="edit()" (keydown)="pressFieldKey($event)">
+        role="combobox" aria-autocomplete="both" [attr.aria-expanded]="isListShown()" [attr.aria-controls]="isListShown() ? listId : null" [attr.aria-activedescendant]="activeId()"
+        (pointerdown)="pressField()" (mouseup)="releaseField($event)" (focus)="startEditing()" (blur)="stopEditing()" (input)="edit($event)" (compositionend)="endComposition()" (keydown)="pressFieldKey($event)">
       @if (!isEditing() && shownHost(); as host) {
         <span class="nol-browser-toolbar-shown" aria-hidden="true"><span
           class="nol-browser-toolbar-host">{{ host }}</span><span class="nol-browser-toolbar-path" data-truncates>{{ pathAfter(host) }}</span></span>
@@ -59,6 +60,10 @@ LICENSE file in the root directory of this source tree.
   <button #more nol-toolbar-button type="button" class="nol-browser-toolbar-more" [label]="resources.more" [icon]="resources.moreGlyph" [nolMenuTriggerFor]="moreMenu" [nolMenuAlignment]="end"
     [nolTooltip]="resources.more" [nolTooltipSide]="below"></button>
 </div>
+<ng-template #suggestions>
+  <nol-completion-list class="nol-browser-toolbar-suggestions" [listId]="listId" [label]="resources.suggestionsLabel" [choices]="choices()" [active]="suggester()?.active() ?? -1"
+    [isActiveFilled]="true" [radius]="smallRadius" [style.width.px]="listWidth()" (chosen)="choose($event)" />
+</ng-template>
 <ng-template #moreMenu>
   <nol-menu class="nol-browser-toolbar-menu">
     @if (isNarrow()) {

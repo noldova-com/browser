@@ -68,7 +68,7 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
     "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
-    "browser.readFilterLists", "browser.updateFilterLists"
+    "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
@@ -100,6 +100,9 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.stopSharing", null],
     ["browser.readBlocking", { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", state: "Off", count: 0, hosts: [], tracking: "Off", isTrackingPending: false }],
     ["browser.readFilterLists", { titles: ["EasyList"], updatedAt: null, isUpdating: false, hasFailed: false, lacksScriptlets: false }],
+    ["browser.suggest", { phrases: [] }],
+    ["browser.openSearch", { url: "https://duckduckgo.com/?q=words", opensTab: false }],
+    ["browser.readTypedSites", { hosts: [] }],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false, lacksScriptlets: false }]
   ]);
   private static readonly settingDefaults: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
@@ -110,7 +113,9 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.localSites", ""],
     ["browser.popupSites", ""],
     ["browser.unblockedSites", ""],
-    ["browser.trackingSites", ""]
+    ["browser.trackingSites", ""],
+    ["browser.searchEngine", "DuckDuckGo"],
+    ["browser.searchSuggestions", false]
   ]);
   public override readonly webViews: FakeWindowWebViews;
   public readonly views: FakeWebViews = new FakeWebViews();

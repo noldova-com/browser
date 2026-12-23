@@ -8,7 +8,7 @@
 
 import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { BrowserEvents } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonObject } from "@noldova/context.json";
 import { type IWebViewFound, WindowPartTokens } from "@noldova/desktop.window";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
@@ -110,6 +110,25 @@ describe("PageComponent in the design's look", () => {
     await vi.waitFor(() => expect([document.activeElement?.getAttribute("aria-label"), document.querySelector("nol-tooltip")?.textContent?.trim()]).toEqual([name, name]));
   }
 
+  async function suggestAsync(text: string, rows: number): Promise<void> {
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.settings.set("browser.searchSuggestions", true);
+    context.answerRequest = (method, parameters) => method === BrowserMethods.suggest ? Promise.resolve({ phrases: ["rust lang", "rust book", "rust borrow checker", "rust game"] })
+      : method === BrowserMethods.readTypedSites ? Promise.resolve({ hosts: ["rust-lang.org"] }) : declared(method, parameters);
+    for (const [address, title] of [["https://rust-lang.org/learn", "Learn Rust"], ["https://docs.example.com/rust", "The Rust book"]] as const) {
+      const tab = await pages.showAsync(pages.open("links", null));
+      const other: FakeWebView | undefined = context.views.views.find(t => t === tab?.view);
+      other?.emit(new ViewStateEvent(address, title, false, false, false));
+    }
+    await fixture?.whenStable();
+    const field: HTMLInputElement | null = document.querySelector<HTMLInputElement>("input.nol-browser-toolbar-field");
+    // The field starts with the focus, before these answers were set.
+    field?.blur();
+    field?.focus();
+    await userEvent.keyboard(text);
+    await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-suggestions [role=option]").length).toBe(rows));
+  }
+
   function loaded(view: FakeWebView, address: string, canGoBack: boolean): void {
     view.emit(new ViewStateEvent(address, "", true, canGoBack, false));
     view.emit(new ViewStateEvent(address, "Plans and pricing", false, canGoBack, false));
@@ -144,6 +163,10 @@ describe("PageComponent in the design's look", () => {
       loaded(view, "https://docs.example.com/pricing", true);
       view.emit(new ViewNewWindowEvent("https://ads.example.com/", false, "https://docs.example.com"));
     }, Shot.Frame],
+    ["suggestions", async view => {
+      loaded(view, "https://docs.example.com/pricing", true);
+      await suggestAsync("rust", 8);
+    }, Shot.Whole],
     ["shield", async view => {
       loaded(view, "https://news.example/story", true);
       context.emit(BrowserEvents.pageBlocking, {

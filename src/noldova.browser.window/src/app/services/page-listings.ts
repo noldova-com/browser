@@ -24,6 +24,11 @@ export class PageListings {
     this.stop = context.onEvent(BrowserEvents.listedPages, t => this.current.set(PageAnswers.readListedPages(t)));
   }
 
+  // The tabs an agent acted in, which hold the tabs opened from them to the workspace's sites too.
+  public get held(): readonly string[] {
+    return this.current().held;
+  }
+
   // Whether an agent acted in the tab, which the person can take over.
   public isHeld(instance: string): boolean {
     return this.current().held.includes(instance);

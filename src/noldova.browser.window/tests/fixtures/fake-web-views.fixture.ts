@@ -325,6 +325,10 @@ export class FakeWebView implements IWebViewHandle {
     element.style.position = "absolute";
     element.style.inset = "0";
     element.style.visibility = "hidden";
+    // The page itself, which takes the focus as Noldova Desktop's does, but no Tab stop of its own here.
+    const guest: HTMLElement = document.createElement("webview");
+    guest.tabIndex = -1;
+    element.append(guest);
     return element;
   }
 

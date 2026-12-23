@@ -22,7 +22,6 @@ export class AddressSearches implements Disposable {
   private readonly localOrigins: () => readonly string[];
   private readonly log: IModuleLog;
   private readonly pauses: Map<SearchSite, number> = new Map<SearchSite, number>();
-  private readonly stops: readonly (() => void)[];
   private running: AbortController = new AbortController();
 
   public constructor(settings: IModuleSettings, sites: readonly SearchSite[], localOrigins: () => readonly string[], log: IModuleLog) {
@@ -30,7 +29,8 @@ export class AddressSearches implements Disposable {
     this.sites = sites;
     this.localOrigins = localOrigins;
     this.log = log;
-    this.stops = [Resources.searchEngineSetting, Resources.searchSuggestionsSetting].map(t => settings.onChanged(t, () => this.running.abort()));
+    for (const setting of [Resources.searchEngineSetting, Resources.searchSuggestionsSetting])
+      settings.onChanged(setting, () => this.running.abort());
   }
 
   public get site(): SearchSite {
@@ -68,7 +68,5 @@ export class AddressSearches implements Disposable {
 
   public [Symbol.dispose](): void {
     this.running.abort();
-    for (const stop of this.stops)
-      stop();
   }
 }
