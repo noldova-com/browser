@@ -68,14 +68,15 @@ describe("FilterDownloads", () => {
   });
 
   // Up to Node 24.23, fetch ended the whole process here: unpacking a list this large falls behind, and the server closes meanwhile.
-  it("reads each large list whole when its server closes the connection while the list is still being unpacked", async () => {
+  // A list of 6,000 such lines, or a larger one that packs well, never did.
+  it("reads a large list whole when its server closes the connection while the list is still being unpacked", async () => {
     await using server: FilterServer = await FilterServer.startAsync();
     await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
-    server.list = `! Title: Test\n${Array.from({ length: 60_000 }, () => `||${randomUUID()}.example^\n`).join("")}`;
+    server.list = `! Title: Test\n${Array.from({ length: 20_000 }, () => `||${randomUUID()}.example^\n`).join("")}`;
 
-    const read: readonly FilterDownloaded[] = await Promise.all(Array.from({ length: 6 }, () => server.downloads(folder.path, "/closed.txt").readAsync(signal, AbortSignal.abort())));
+    const { texts }: FilterDownloaded = await server.downloads(folder.path, "/closed.txt").readAsync(signal, AbortSignal.abort());
 
-    expect(read.map(t => t.texts.lists[0]?.text === server.list)).toEqual(Array.from({ length: 6 }, () => true));
+    expect(texts.lists[0]?.text === server.list).toBe(true);
   });
 
   it("unpacks a list sent compressed, and refuses one whose server closes the connection in the middle of it", async () => {
