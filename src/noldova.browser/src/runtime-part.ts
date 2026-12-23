@@ -26,6 +26,7 @@ import { AddressSearches } from "./services/address-searches.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
+import { DownloadWork } from "./services/download-work.ts";
 import { FilterDownloads } from "./services/filter-downloads.ts";
 import { FilterStore } from "./services/filter-store.ts";
 import { FilterUpdates } from "./services/filter-updates.ts";
@@ -72,6 +73,8 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(blocking);
       const lists: EventChannel = context.declareEvent(BrowserEvents.filterListsChanged);
       registrations.push(lists);
+      const downloadWork: DownloadWork = new DownloadWork(context);
+      registrations.push(downloadWork);
       const readFolderAsync = (): Promise<string> => context.getWorkFolderAsync();
       const downloads: FilterDownloads = new FilterDownloads(Resources.filterSources, new ScriptletArchive(Resources.scriptletSource, readFolderAsync),
         new KeptFilterTexts(readFolderAsync));
@@ -329,6 +332,8 @@ export class RuntimePart implements IRuntimePart {
       });
       this.stopEvents = context.webViews.onViewEvent(t => {
         targets.follow(t);
+        if (t.kind === WebViewEventKind.DownloadsRunning)
+          downloadWork.follow(t.view, Number(t.details[Resources.runningField]));
         if (t.kind === WebViewEventKind.Closed)
           blocker.forget(t.view);
         if (t.kind === WebViewEventKind.Opened) {
@@ -372,6 +377,7 @@ export class RuntimePart implements IRuntimePart {
     log: IModuleLog): void {
     switch (event.kind) {
       case WebViewEventKind.Opened:
+        origins.meetView(event.view);
         RuntimePart.apply(origins, event.view, String(event.details[Resources.profileKeyField]), log);
         kit.letGoUnheld(event.view);
         void RuntimePart.meetAsync(kit, blocker, event.view);
