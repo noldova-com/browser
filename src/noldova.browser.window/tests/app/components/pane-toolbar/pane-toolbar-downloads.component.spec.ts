@@ -9,6 +9,7 @@
 import { Component, type Signal, type WritableSignal, signal, viewChild } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WebViewDownloadFailure, WebViewDownloadState } from "@noldova/desktop.protocol";
+import { WebViewDismissal } from "@noldova/desktop.window";
 import { Announcer } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,17 +19,18 @@ import { PaneToolbarComponent } from "../../../../src/app/components/pane-toolba
 import { Downloads } from "../../../../src/app/services/downloads.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
 import { DownloadValues } from "../../../fixtures/download-values.fixture.ts";
+import { type FakeWebView, FakeWebViews } from "../../../fixtures/fake-web-views.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
 @Component({
   imports: [PaneToolbarComponent],
-  template: `<div [style.width.px]="width()"><nol-browser-toolbar [controller]="controller" [downloads]="downloads()" [viewId]="viewId()" (downloadPageOpened)="pages.push($event)" (addressEdited)="edits = edits + 1" /></div>`
+  template: `<div [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [downloads]="downloads()" [viewId]="viewId()" (downloadPageOpened)="pages.push($event)" (addressEdited)="edits = edits + 1" /></div>`
 })
 class HostComponent {
   public readonly width: WritableSignal<number> = signal(640);
   public readonly downloads: WritableSignal<Downloads | null> = signal(null);
   public readonly viewId: WritableSignal<string | null> = signal("view-1");
-  public readonly controller: PaneController = new PaneController(null);
+  public readonly controller: WritableSignal<PaneController> = signal(new PaneController(null));
   public readonly pages: string[] = [];
   public edits: number = 0;
   public readonly toolbar: Signal<PaneToolbarComponent> = viewChild.required(PaneToolbarComponent);
@@ -106,6 +108,48 @@ describe("PaneToolbarComponent's downloads", () => {
     await raiseAsync(DownloadValues.of(WebViewDownloadState.Waiting, "own"));
 
     expect([forOther, forOwn, list()]).toEqual([null, true, null]);
+  });
+
+  it("leaves the focus where the person is as a download's question opens the list", async () => {
+    const field: HTMLInputElement | null = element.querySelector("input");
+    field?.focus();
+
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Waiting));
+
+    expect([list() !== null, document.activeElement === field && field !== null]).toEqual([true, true]);
+  });
+
+  for (const reason of [WebViewDismissal.Click, WebViewDismissal.Escape])
+    it(`closes the list on the person's ${reason} in the page, also after the page navigated under it, and waits for none while it is closed`, async () => {
+      const view: FakeWebView = new FakeWebViews().open("workspace-1");
+      fixture.componentInstance.controller.set(new PaneController(view));
+      await raiseAsync(DownloadValues.of(WebViewDownloadState.Completed));
+      const before: number = view.dismissalWatches;
+      trigger()?.click();
+      await fixture.whenStable();
+
+      view.raiseDismissal(WebViewDismissal.Navigation);
+      await fixture.whenStable();
+      const stays: boolean = list() !== null;
+      const waits: number = view.dismissalWatches;
+      view.raiseDismissal(reason);
+      await fixture.whenStable();
+
+      expect([before, stays, waits, list(), view.dismissalWatches]).toEqual([0, true, 1, null, 0]);
+    });
+
+  it("stops waiting for the page once the list closes another way", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    fixture.componentInstance.controller.set(new PaneController(view));
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Completed));
+    trigger()?.click();
+    await fixture.whenStable();
+    const waits: number = view.dismissalWatches;
+
+    list()?.querySelector<HTMLButtonElement>(".close")?.click();
+    await fixture.whenStable();
+
+    expect([waits, view.dismissalWatches]).toEqual([1, 0]);
   });
 
   it("closes the list as it opens a failed download's page again", async () => {

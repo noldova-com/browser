@@ -7,7 +7,7 @@
  */
 
 import { WebViewNavigationKind, type WebViewNavigation } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle } from "@noldova/desktop.window";
+import type { IWebViewFound, IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
 import type { AddressRefusal } from "../enums/address-refusal.ts";
@@ -74,6 +74,11 @@ export class PaneController {
 
   public onFavicon(listener: (image: string | null) => void): () => void {
     return this.hearing.onFavicon(listener);
+  }
+
+  // While a page has the focus, its clicks and keys go to it alone, so a list open over the page asks here when to close.
+  public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
+    return this.view === null ? () => undefined : this.view.watchDismissal(listener);
   }
 
   public onRefusedRedirect(listener: (event: ViewRefusalEvent) => boolean): () => void {

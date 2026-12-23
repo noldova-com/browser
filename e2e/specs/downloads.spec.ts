@@ -110,6 +110,27 @@ test.describe("downloads in the person's own tab", () => {
     await expect(app.window.locator(DOWNLOADS)).toHaveCount(0);
   });
 
+  test("the person's click in the page closes the list, and so does Escape there, which the page doesn't get", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+    const list = app.window.locator(DOWNLOADS);
+    await pressAsync(app, 50);
+    await expect.poll(() => site.readAsync("attachment.txt"), { message: "The attachment wasn't saved." }).toBe("Attachment");
+    await app.viewPages.runAsync("addEventListener(\"keydown\", t => document.title = t.key); addEventListener(\"mousedown\", () => document.title = \"pressed\"); \"listening\"");
+    const button = app.window.getByRole("button", { name: "Downloads", exact: true });
+
+    await button.click();
+    await expect(list).toBeVisible();
+    await pressAsync(app, 320);
+    await expect(list, "A click in the page left the list open.").toHaveCount(0);
+    await expect.poll(() => app.viewPages.runAsync("document.title"), { message: "The page didn't get the click." }).toBe("pressed");
+    await button.click();
+    await expect(list).toBeVisible();
+    await app.viewPages.pressAtAsync(site.server.url("/"), "Escape", []);
+    await expect(list, "Escape in the page left the list open.").toHaveCount(0);
+
+    expect(await app.viewPages.runAsync("document.title"), "The page got the Escape.").toBe("pressed");
+  });
+
   test("a download whose connection breaks says it was interrupted, also when Resume breaks again, and Resume saves the whole file once the site answers", async ({ app, servers }) => {
     const site = await FilesSite.openAsync(app, servers);
     const breakOff = site.server.serveHalf("/broken", BROKEN, BROKEN_HEADERS);

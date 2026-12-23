@@ -12,6 +12,7 @@ import {
   output, signal, untracked, viewChild
 } from "@angular/core";
 import { BlockingState, type PageBlocking, SiteList } from "@noldova/browser.protocol";
+import { WebViewDismissal } from "@noldova/desktop.window";
 import {
   AnchoredOverlay, AnnouncementPoliteness, Announcer, ClipboardWriter, type CompletionChoice, CompletionListComponent, DropdownRadius, IconButtonComponent, type IconName, MenuComponent,
   MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment, OverlayAnchoring, OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
@@ -68,6 +69,8 @@ export class PaneToolbarComponent {
   private readonly number: number = PaneToolbarComponent.count++;
   private readonly loadGroup: string = `${Resources.securityId}${this.number}${Resources.loadGroup}`;
   private readonly zoomGroup: string = `${Resources.securityId}${this.number}${Resources.zoomGroup}`;
+  // Counts the page's navigations while the list of downloads is open: each ends the wait for the person's click or Escape in the page, and a new one starts.
+  private readonly navigations: WritableSignal<number> = signal(0);
   private overlay: AnchoredOverlay | null = null;
   private isEntered: boolean = false;
   private isSelecting: boolean = false;
@@ -226,8 +229,20 @@ export class PaneToolbarComponent {
       const trigger: PopoverTriggerDirective | undefined = this.downloadsTrigger();
       untracked(() => {
         if (!Object.isNull(question) && !Object.isUndefined(trigger) && this.downloads()?.takeQuestion(question) === true && !trigger.isOpen())
-          trigger.toggle();
+          trigger.openWithoutFocus();
       });
+    });
+    effect(onCleanup => {
+      const trigger: PopoverTriggerDirective | undefined = this.downloadsTrigger();
+      if (Object.isUndefined(trigger) || !trigger.isOpen())
+        return;
+      this.navigations();
+      onCleanup(this.controller().watchDismissal(t => {
+        if (t === WebViewDismissal.Navigation)
+          this.navigations.update(u => u + 1);
+        else
+          trigger.close();
+      }));
     });
     effect(() => {
       const downloads: Downloads | null = this.downloads();

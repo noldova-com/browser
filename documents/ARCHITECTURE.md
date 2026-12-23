@@ -406,7 +406,8 @@ A page of the person's own browsing, on the workspace `links`, downloads files; 
 - **The toolbar's Downloads button** comes with the window's first download, after the address field, also in a narrow pane, and stays while the list has a row; a bar under its icon shows how much of all that runs is here.
 - **The list** shows the window's downloads, the newest first, whichever tab they came from: what each is doing, its size, the site of the page it came from, and the file's own site while one waits and the two differ.
   It leaves out of a name the characters that show nothing or turn the text around them, and cuts a long one before its ending, so its kind always shows.
-  Its buttons allow, cancel, pause and resume a download, open a finished file or show it in its folder, and open a failed one's page again; Clear takes the ended ones out of the list and leaves their files.
+  Its buttons allow, cancel, pause and resume a download, open a finished file or show it in its folder, and open a failed one's page again; the icon button Clear the list takes the ended ones out of the list and leaves their files.
+  It opens by itself for a download that waits, and leaves the focus where the person is; a click or Escape in the page closes it, as either does elsewhere in the window, and a navigation doesn't.
   Noldova Desktop never opens a program or a script, so after such a try the row offers only its folder.
   A failure says the disk is full only when Noldova Desktop found it so, and "The download stopped." when nobody can say why.
   One that breaks off but can go on says "The download was interrupted.", or that the disk is full, with Resume beside it, and never "Paused", which only the person does.

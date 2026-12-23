@@ -208,7 +208,8 @@ export class Resources {
   public static readonly downloads: string = "Downloads";
   public static readonly downloadsGlyph: IconName = "download";
   public static readonly closeDownloads: string = "Close downloads";
-  public static readonly clearDownloads: string = "Clear";
+  public static readonly clearDownloads: string = "Clear the list";
+  public static readonly clearDownloadsGlyph: IconName = "clear_all";
   public static readonly allowDownload: string = "Download";
   public static readonly cancelDownload: string = "Cancel";
   public static readonly pauseDownload: string = "Pause";

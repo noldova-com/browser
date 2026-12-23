@@ -8,7 +8,7 @@
 
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { WebViewNavigation } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle, IWindowPart } from "@noldova/desktop.window";
+import type { IWebViewFound, IWebViewHandle, IWindowPart, WebViewDismissal } from "@noldova/desktop.window";
 
 /**
  * Why the pane didn't go to an address the person typed: the pane's or the runtime part's refusal, the protocol's `TypedAddressRefusal`
@@ -1558,6 +1558,23 @@ export declare class PaneController {
    * ```
    */
   public onZoom(listener: (factor: number) => void): () => void;
+
+  /**
+   * Waits for the person's next click or Escape in the page, or for the page's next navigation, and tells the listener once which came,
+   * so a list open over the page can close. A page has its clicks and keys to itself while it has the focus. Without a view, it tells nothing.
+   *
+   * @param listener Called once, with what ended the wait.
+   * @returns The function that ends the wait without a call.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function closeWith(controller: PaneController, close: () => void): () => void {
+   *   return controller.watchDismissal(() => close());
+   * }
+   * ```
+   */
+  public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;
 
   /**
    * Tells the listener each icon report from Desktop, including equal images across documents, without a change of status, until it stops listening or the controller closes.

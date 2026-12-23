@@ -9,7 +9,8 @@ LICENSE file in the root directory of this source tree.
 <header class="title">
   <strong>{{ resources.downloads }}</strong>
   @if (downloads().hasEnded()) {
-    <button nol-button type="button" class="clear" [variant]="secondary" (click)="clear()">{{ resources.clearDownloads }}</button>
+    <button nol-toolbar-button type="button" class="clear" [icon]="resources.clearDownloadsGlyph" [label]="resources.clearDownloads"
+      [nolTooltip]="resources.clearDownloads" [nolTooltipSide]="below" (click)="clear()"></button>
   }
   <button nol-toolbar-button type="button" class="close" [icon]="resources.closeGlyph" [label]="resources.closeDownloads" (click)="closed.emit()"></button>
 </header>

@@ -132,7 +132,7 @@ describe("DownloadsComponent", () => {
     await raiseAsync(DownloadValues.of(WebViewDownloadState.Completed, "b"));
     element.querySelector<HTMLButtonElement>(".clear")?.focus();
 
-    press("Clear");
+    press("Clear the list");
     await vi.waitFor(() => expect(element.querySelectorAll(".row")).toHaveLength(1));
     await fixture.whenStable();
     await vi.waitFor(() => expect(document.activeElement).toBe(element));
