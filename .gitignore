@@ -1,6 +1,7 @@
 node_modules/
 /_build/
 /_packages/
+**/.vitest/attachments/
 *.log
 .env
 .DS_Store
