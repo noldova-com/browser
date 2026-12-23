@@ -187,6 +187,13 @@ describe("PageAnswers", () => {
       .toEqual(["PageActivitiesAnswerMalformedException", "$.1.state", true]);
   });
 
+  it("fails a search's opening, an engine's phrases and the typed sites that aren't them, each as its own exception at the failure's path", () => {
+    const reads: readonly (() => unknown)[] = [() => PageAnswers.readSearchOpening({}), () => PageAnswers.readPhrases({}), () => PageAnswers.readTypedSites({})];
+
+    expect(reads.map(t => factsOf(failureOf(t)))).toEqual([["SearchOpeningMalformedException", "$.opensTab", true], ["SuggestedPhrasesMalformedException", "$.phrases", true],
+      ["TypedSitesMalformedException", "$.hosts", true]]);
+  });
+
   it("reads the app's name, and fails one that isn't a name at the root", () => {
     expect(PageAnswers.readAppName("Example")).toBe("Example");
     for (const answer of [null, 1, [], "", "  "]) {

@@ -52,8 +52,7 @@ export class AddressSearches implements Disposable {
     const running: AbortController = new AbortController();
     this.running = running;
     try {
-      const phrases: readonly string[] = PhraseReader.read(await SuggestionDownload.readAsync(new URL(site.suggestFor(typed)), running.signal), typed);
-      return running.signal.aborted ? [] : phrases;
+      return PhraseReader.read(await SuggestionDownload.readAsync(new URL(site.suggestFor(typed)), running.signal), typed);
     }
     catch (error: unknown) {
       if (running.signal.aborted)

@@ -12,7 +12,7 @@ It is licensed under the [MIT License](https://github.com/noldova-com/browser/bl
 ## Contributions
 
 - **Tools:** `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console`, `browser_wait_for` and `browser_tabs`, each judged for risk and asked of the person through Noldova Desktop's permission requests.
-- **Methods:** the twenty-six `browser.*` methods in `module.json`, which the window part calls for typed addresses, its pages, shared tabs, browsing data and the app's name.
+- **Methods:** the `browser.*` methods in `module.json`, which the window part calls for typed addresses, searches and their suggestions, its pages, shared tabs, browsing data and the app's name.
 - **Events:** `browser.pageActivity`, what an agent is doing on a page, `browser.pageShares` for direct session shares, `browser.listedPages` for the person's tabs that open only the allowed sites because of an agent, `browser.targetSharesChanged` for changes to registered recipients and `browser.iconsCleared` for the workspace whose tab icons were cleared.
 - **Service:** `browser.shareTargets` version 1 lets the app register a recipient and bind successive tool sessions to its shared tabs.
 - **Settings:** `browser.linkClick`, `browser.linkMiddleClick` and `browser.systemSites` on the Browser page's Links group, `browser.searchEngine` and `browser.searchSuggestions` on its Search group, `browser.agentTools` on its Agents group and `browser.localSites` on its Sites group, as `settings.json` declares them.

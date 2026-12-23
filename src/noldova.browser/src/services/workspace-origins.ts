@@ -63,7 +63,8 @@ export class WorkspaceOrigins {
     this.publish = publish;
   }
 
-  public async allowTypedAsync(request: TypedAddressRequest, isLeft: () => boolean = () => false): Promise<TypedAddressAnswer> {
+  // An address that doesn't join is judged as any other, and the person's tab goes there all the same.
+  public async allowTypedAsync(request: TypedAddressRequest, isLeft: () => boolean = () => false, joins: boolean = true): Promise<TypedAddressAnswer> {
     const answer: TypedAddressAllowed | TypedAddressRefused = TypedAddressPolicy.judge(request.url, this.settingsOrigins);
     if (answer.kind === TypedAddressAnswerKind.Refused)
       return answer;
@@ -76,7 +77,7 @@ export class WorkspaceOrigins {
       const judged: TypedAddressAllowed | TypedAddressRefused = TypedAddressPolicy.judge(request.url, this.settingsOrigins);
       if (judged.kind === TypedAddressAnswerKind.Refused)
         return judged;
-      if (!origins.has(judged.origin) && !this.settingsOrigins.includes(judged.origin)) {
+      if (joins && !origins.has(judged.origin) && !this.settingsOrigins.includes(judged.origin)) {
         const next: ReadonlySet<string> = new Set([...origins, judged.origin]);
         await this.store.writeAsync(request.profileKey, [...next]);
         this.kept.set(request.profileKey, Promise.resolve(next));

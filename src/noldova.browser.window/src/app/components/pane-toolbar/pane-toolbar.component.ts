@@ -205,9 +205,9 @@ export class PaneToolbarComponent {
     effect(() => {
       const isShown: boolean = this.isListShown();
       untracked(() => {
-        if (isShown && Object.isNull(this.overlay))
+        if (isShown)
           this.openList();
-        else if (!isShown)
+        else
           this.closeList();
       });
     });

@@ -123,6 +123,23 @@ describe("RuntimePart's searches", () => {
     expect(await requestAsync(context, BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["example.com", "docs.example.com:8443"] });
   });
 
+  it("keeps an engine's address the person pressed off the list of their own tabs, and lets a typed one join there and a pressed one in a chat's workspace", async () => {
+    const context: BrowserContext = new BrowserContext(views());
+    await new RuntimePart().activateAsync(context);
+    const store: DatabaseOriginStore = new DatabaseOriginStore(context.database);
+    const url: string = "https://www.bing.com/ck/a?u=x";
+
+    const inTab: JsonValue = await requestAsync(context, BrowserMethods.allowTypedAddress, { profileKey: "links", url, instance: OWN, isPressed: true });
+    const inNewTab: JsonValue = await requestAsync(context, BrowserMethods.allowTypedAddress, { profileKey: "links", url, isPressed: true });
+    await requestAsync(context, BrowserMethods.allowTypedAddress, { profileKey: "links", url: "https://example.com/", isPressed: true });
+    expect([inTab, inNewTab, await store.readAsync("links")])
+      .toEqual([{ kind: "Allowed", origin: "https://www.bing.com" }, { kind: "Allowed", origin: "https://www.bing.com" }, ["https://example.com"]]);
+
+    await requestAsync(context, BrowserMethods.allowTypedAddress, { profileKey: "links", url });
+    await requestAsync(context, BrowserMethods.allowTypedAddress, { profileKey: "workspace-1", url, isPressed: true });
+    expect([await store.readAsync("links"), await store.readAsync("workspace-1")]).toEqual([["https://example.com", "https://www.bing.com"], ["https://www.bing.com"]]);
+  });
+
   it("asks no engine while the setting is off", async () => {
     const context: BrowserContext = new BrowserContext(views());
     await new RuntimePart().activateAsync(context);

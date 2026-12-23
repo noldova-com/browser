@@ -322,7 +322,9 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A search opens in the tab only when that is one of the person's own, `links`, which no agent has; from an app's page, or a tab an agent acts in, it opens in a new tab of the person's own right beside it, in front, and the tab it came from keeps its page.
   It opens there too when an agent's call starts in the tab before the search does, or when Noldova Desktop refuses the search in the tab.
   The list says so before the person chooses: "Search for “…” in a new tab", with the engine's name at the row's end; the engine's phrases below show neither again, and a screen reader hears both for each of them.
-- **The sites agents may open** stay as they are: a search sends no address to `browser.allowTypedAddress`, and a link the person presses on an engine's page to that engine's own hosts joins nothing.
+- **The sites agents may open** stay as they are: a search sends no address to `browser.allowTypedAddress`, and a link the person presses to an engine's own hosts joins nothing in a tab of their own, also when it opens a new tab or an agent held the tab to its list.
+  The window part marks such a request `isPressed`, and the runtime part, which knows the engines' hosts, keeps the address off the list.
+  In an app's page, which opens only the sites on its list, a link that opens a new tab joins as any other does.
   A search in a tab the person shares, while no agent acts there, first takes the engine's sites out of what the share allows.
 - **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window, and up to four of the engine's phrases.
   An open page fits by its address, a part of its host, or a word of its title, in this order, and its row brings it forward; the row starts with the host, since a page chooses its own title.

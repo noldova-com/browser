@@ -2044,7 +2044,7 @@ describe("Pages", () => {
       viewOf(tab).emit(new ViewRefusalEvent("https://ads.example/", "https://ads.example", false));
 
       expect([typedAddresses(), viewOf(tab).calls.length, tab.controller.status.state, tab.controller.status.refusedOrigin])
-        .toEqual([[{ profileKey: "workspace-1", url: "https://other.example/docs", instance: tab.id }], 1, PaneState.Refused, "https://ads.example"]);
+        .toEqual([[{ profileKey: "workspace-1", url: "https://other.example/docs", instance: tab.id, isPressed: true }], 1, PaneState.Refused, "https://ads.example"]);
     });
 
     it("logs the failure's kind when the person's click on a link to a site not allowed can't be followed, and goes nowhere", async () => {

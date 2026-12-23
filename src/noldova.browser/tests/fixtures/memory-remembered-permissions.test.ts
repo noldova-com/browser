@@ -14,8 +14,8 @@ import { MemoryRememberedPermissions } from "./memory-remembered-permissions.fix
 describe("MemoryRememberedPermissions", () => {
   it("finds, lists and forgets what it remembered", () => {
     const store: MemoryRememberedPermissions = new MemoryRememberedPermissions();
-    store.remember("browser", "browser.click", "https://shop.test", "conversation-1", PermissionDecision.AllowedAlways);
-    store.remember("browser", "browser.type", null, "conversation-1", PermissionDecision.AllowedAlways);
+    void store.remember("browser", "browser.click", "https://shop.test", "conversation-1", PermissionDecision.AllowedAlways);
+    void store.remember("browser", "browser.type", null, "conversation-1", PermissionDecision.AllowedAlways);
 
     const found: readonly (PermissionDecision | null)[] = [
       store.find("browser", "browser.click", "https://shop.test", "conversation-1"), store.find("browser", "browser.click", "https://pay.test", "conversation-1")];
@@ -33,13 +33,24 @@ describe("MemoryRememberedPermissions", () => {
 
   it("lists a match it remembers again as its latest answer, after the older ones, as Noldova Desktop lists oldest first", () => {
     const store: MemoryRememberedPermissions = new MemoryRememberedPermissions();
-    store.remember("browser", "browser.click", "https://shop.test", "conversation-1", PermissionDecision.AllowedAlways);
-    store.remember("browser", "browser.type", null, "conversation-1", PermissionDecision.AllowedAlways);
+    void store.remember("browser", "browser.click", "https://shop.test", "conversation-1", PermissionDecision.AllowedAlways);
+    void store.remember("browser", "browser.type", null, "conversation-1", PermissionDecision.AllowedAlways);
 
-    store.remember("browser", "browser.click", "https://shop.test", "conversation-1", PermissionDecision.DeniedAlways);
+    void store.remember("browser", "browser.click", "https://shop.test", "conversation-1", PermissionDecision.DeniedAlways);
 
     expect(store.list().map(t => [t.id, t.action, t.decision])).toEqual([["remembered-2", "browser.type", PermissionDecision.AllowedAlways],
       ["remembered-3", "browser.click", PermissionDecision.DeniedAlways]]);
     expect(store.find("browser", "browser.click", "https://shop.test", "conversation-1")).toBe(PermissionDecision.DeniedAlways);
+  });
+
+  it("has saved each answer at once, so none is being saved and nothing is left to save", async () => {
+    const store: MemoryRememberedPermissions = new MemoryRememberedPermissions();
+
+    const failure: string | null = await store.remember("browser", "browser.click", "https://shop.test", "conversation-1", PermissionDecision.AllowedAlways);
+
+    expect([failure, store.findSaving()]).toEqual([null, null]);
+    await expect(store.savedAsync()).resolves.toBeUndefined();
+    store.end();
+    expect(store.list().map(t => t.id)).toEqual(["remembered-1"]);
   });
 });

@@ -14,9 +14,11 @@ import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
+import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
+import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
 import type { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
-import type { FakeWebView } from "../../fixtures/fake-web-views.fixture.ts";
+import { type FakeWebView, WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
 import { MissingPartError } from "../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
@@ -69,6 +71,18 @@ describe("Pages for a search", () => {
 
     expect([viewOf(tab).calls, requestsOf(BrowserMethods.openSearch), requestsOf(BrowserMethods.allowTypedAddress), context.opened.length])
       .toEqual([[`navigate ${RESULTS}`], [{ text: "rust", instance: tab.id }], [], 1]);
+  });
+
+  it("says that the person pressed a result's link, in a new tab or in a tab held to its list, so an engine's address there joins nothing", async () => {
+    const link: string = "https://www.bing.com/ck/a?u=x";
+    const tab: PaneTab = await openAsync(null);
+
+    viewOf(tab).emit(new ViewNewWindowEvent(link, true, null, true, true, true));
+    await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe(link));
+    viewOf(tab).emit(new ViewRefusalEvent(link, "https://www.bing.com", false, true));
+    await vi.waitFor(() => expect(viewOf(tab).calls).toEqual([`navigate ${link}`]));
+
+    expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([{ profileKey: "links", url: link, isPressed: true }, { profileKey: "links", url: link, instance: tab.id, isPressed: true }]);
   });
 
   it("opens an address in the tab as typed, without a search", async () => {
@@ -137,6 +151,19 @@ describe("Pages for a search", () => {
     expect(await first).toBe(EntryAnswer.Stayed);
     await expect(second).rejects.toBe(failure);
     expect([viewOf(tab).calls.includes(`navigate ${RESULTS}`), context.opened.length]).toEqual([false, 1]);
+  });
+
+  it("opens no tab for a search Noldova Desktop refuses once a later entry took its place", async () => {
+    const tab: PaneTab = await openAsync(null);
+    let later: Promise<EntryAnswer> | null = null;
+    vi.spyOn(tab.controller, "navigateAsync").mockImplementationOnce(() => {
+      later = pages.enterAsync(tab, "example.com");
+      return Promise.resolve(WebViewValues.refused("https://duckduckgo.com"));
+    });
+
+    const answer: EntryAnswer = await pages.searchAsync(tab, "rust");
+
+    expect([answer, await later, viewOf(tab).calls, context.opened.length]).toEqual([EntryAnswer.Stayed, EntryAnswer.Gone, ["navigate https://example.com/"], 1]);
   });
 
   it("says in the list whether the search opens a new tab: from an app's page, or while an agent has the tab or the one it came from", async () => {

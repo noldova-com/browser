@@ -117,6 +117,14 @@ describe("EntrySuggester", () => {
     expect([taken, asked()]).toEqual([["github.com", null], []]);
   });
 
+  it("keeps what the person typed when there is no completion to take", () => {
+    type("rust");
+
+    suggester.accept();
+
+    expect([suggester.text, suggester.completion, rows()[0]]).toEqual(["rust", null, ["Search for “rust”", "DuckDuckGo"]]);
+  });
+
   it("asks once the person pauses, and nothing while the setting is off, for pasted text, or for text that may be an address, a number or a key", async () => {
     type("r");
     type("ru", "u");
@@ -166,6 +174,28 @@ describe("EntrySuggester", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect([kept, suggester.rows().map(t => t.choice.label)]).toEqual([["Search for “rust l”", "rust lang"], ["Search for “rust lang”"]]);
+  });
+
+  it("leaves the phrases as they are once the person moves in the list, whether the engine is still to be asked or to answer, until they type again", async () => {
+    type("rust");
+    await vi.advanceTimersByTimeAsync(200);
+    const late: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    phrases = () => late.promise;
+    type("rust l", "l");
+    await vi.advanceTimersByTimeAsync(200);
+    suggester.move(1);
+    late.resolve({ phrases: ["rust late", "rust lights"] });
+    await vi.advanceTimersByTimeAsync(0);
+    const answered: [string | undefined, number] = [suggester.rows()[suggester.active()]?.choice.label, asked().length];
+    phrases = () => Promise.resolve({ phrases: ["rust language"] });
+    type("rust la", "a");
+    suggester.move(1);
+    await vi.advanceTimersByTimeAsync(200);
+    const unasked: [string | undefined, number] = [suggester.rows()[suggester.active()]?.choice.label, asked().length];
+    type("rust lan", "n");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect([answered, unasked, suggester.rows().map(t => t.choice.label)]).toEqual([["rust lang", 2], ["rust lang", 2], ["Search for “rust lan”", "rust language"]]);
   });
 
   it("waits for the end of an input method's composition", async () => {

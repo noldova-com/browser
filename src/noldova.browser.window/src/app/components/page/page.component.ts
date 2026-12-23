@@ -81,10 +81,7 @@ export class PageComponent {
     this.version();
     return !Object.isNull(tab) && !Object.isNull(tab.view) && tab.showsPage && Object.isNull(this.refusal()) ? tab : null;
   });
-  protected readonly suggester: Signal<EntrySuggester | null> = computed(() => {
-    const tab = this.tab();
-    return Object.isNull(tab) ? null : this.pages.suggesterFor(tab);
-  });
+  protected readonly suggester: WritableSignal<EntrySuggester | null> = signal(null);
   protected readonly refusal: Signal<RefusedPage | null> = computed(() => this.pages.refusals().get(this.instance()) ?? null);
   protected readonly refusedAddress: Signal<string | null> = computed(() => this.refusal()?.url ?? null);
   protected readonly isLoading: Signal<boolean> = computed(() => {
@@ -399,6 +396,7 @@ export class PageComponent {
       else if (this.isDestroyed)
         this.pages.release(tab);
       else {
+        this.suggester.set(this.pages.suggesterFor(tab));
         this.tab.set(tab);
         void this.pages.blockings.readAsync(instance);
         if (tab.controller.status.state === PaneState.Empty && !this.pages.hasAddress(tab))
