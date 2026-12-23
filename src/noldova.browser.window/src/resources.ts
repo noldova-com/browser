@@ -50,6 +50,7 @@ export class Resources {
   public static readonly systemSitesSetting: string = "browser.systemSites";
   public static readonly localSitesSetting: string = "browser.localSites";
   public static readonly popupSitesSetting: string = "browser.popupSites";
+  public static readonly askWhereToSaveSetting: string = "browser.askWhereToSave";
   public static readonly searchEngineSetting: string = "browser.searchEngine";
   public static readonly searchSuggestionsSetting: string = "browser.searchSuggestions";
   public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
@@ -555,6 +556,10 @@ export class Resources {
 
   public static formatPressNotFollowed(error: unknown): string {
     return `The person's click on a link to another site wasn't followed: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatDownloadChoiceNotApplied(error: unknown): string {
+    return `A tab still saves files as the setting said before: ${Resources.kindOf(error)}.`;
   }
 
   public static formatViewNotOpened(error: unknown): string {

@@ -8,8 +8,8 @@
 
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { QualifiedName, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle, IWebViewLayer } from "@noldova/desktop.window";
+import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
+import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewNavigateOptions, IWebViewOpenOptions } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
 import { ViewEventKind } from "../../src/app/enums/view-event-kind.ts";
@@ -82,6 +82,10 @@ export class FakeWebView implements IWebViewHandle {
   public readonly pane: WebViewPane;
   public readonly profileKey: string;
   public readonly calls: string[] = [];
+  // The addresses the person asked for, whose navigation counts as their press.
+  public readonly asked: string[] = [];
+  public readonly downloadChoices: WebViewDownloads[] = [];
+  public downloadChoiceFailure: Error | null = null;
   public readonly element: HTMLElement = FakeWebView.createElement();
   public host: HTMLElement | null = null;
   public isShown: boolean = false;
@@ -233,8 +237,16 @@ export class FakeWebView implements IWebViewHandle {
     this.setShown(false);
   }
 
-  public async navigateAsync(url: string): Promise<WebViewNavigation> {
+  public async setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
+    this.downloadChoices.push(choice);
+    if (this.downloadChoiceFailure !== null)
+      throw this.downloadChoiceFailure;
+  }
+
+  public async navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation> {
     this.record(`navigate ${url}`);
+    if (options?.countsAsPress === true)
+      this.asked.push(url);
     if (this.host === null)
       await new Promise<void>(resolve => this.unmountedNavigations.push(resolve));
     if (this.isClosed)
@@ -428,10 +440,12 @@ export class FakeWebViews {
 
   public readonly views: FakeWebView[] = [];
   public readonly names: (string | null)[] = [];
+  public readonly options: (IWebViewOpenOptions | undefined)[] = [];
 
   public constructor() {
     this.webViews.answer("openAsync", (pane, profileKey, options) => {
       this.names.push(options?.name ?? null);
+      this.options.push(options);
       return this.openAsync(pane, profileKey);
     });
   }

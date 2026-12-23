@@ -112,6 +112,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.agentTools", true],
     ["browser.localSites", ""],
     ["browser.popupSites", ""],
+    ["browser.askWhereToSave", false],
     ["browser.unblockedSites", ""],
     ["browser.trackingSites", ""],
     ["browser.searchEngine", "DuckDuckGo"],

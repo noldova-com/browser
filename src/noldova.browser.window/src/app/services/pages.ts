@@ -10,7 +10,7 @@ import { type Signal, type WritableSignal, signal } from "@angular/core";
 import { BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
-import { QualifiedName, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
   type IWindowPartContext } from "@noldova/desktop.window";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -82,6 +82,8 @@ export class Pages {
   private readonly listed: Set<string> = new Set<string>();
   // The pages that opened for a search, whose view takes the focus once it shows.
   private readonly searched: Set<string> = new Set<string>();
+  // The pages opened from the person's own press on a link, until their first load.
+  private readonly asked: Set<string> = new Set<string>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
@@ -90,6 +92,7 @@ export class Pages {
   private readonly images: Map<string, PagePlace> = new Map<string, PagePlace>();
   private readonly stopClearing: () => void;
   private readonly stopShares: () => void;
+  private readonly stopDownloadChoice: () => void;
   private readonly stopClosing: () => void;
   private isClosed: boolean = false;
   private arriving: PageActivity[] | null = null;
@@ -131,6 +134,7 @@ export class Pages {
         this.context.updateDocument(Resources.pageDocument, instance, { image: null });
       }
     });
+    this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
     this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t));
     void this.readSharesAsync();
     void this.listings.readAsync();
@@ -647,6 +651,7 @@ export class Pages {
     this.targets.close();
     this.blockings.close();
     this.listings.close();
+    this.stopDownloadChoice();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
@@ -834,6 +839,7 @@ export class Pages {
     this.dismissRefusal(instance);
     this.listed.delete(instance);
     this.searched.delete(instance);
+    this.asked.delete(instance);
     if (this.current().has(instance))
       this.closed.add(instance);
     this.agentPages.closeTab(instance);
@@ -888,7 +894,7 @@ export class Pages {
   private navigateOwnAsync(tab: PaneTab, url: string): Promise<WebViewNavigation> {
     this.starting = tab;
     try {
-      return tab.controller.navigateAsync(url);
+      return tab.controller.navigateAsync(url, true);
     }
     finally {
       this.starting = null;
@@ -924,7 +930,7 @@ export class Pages {
     const opening: OpeningPage = new OpeningPage(place);
     this.opening.set(instance, opening);
     this.trackImage(instance, place);
-    const options: IWebViewOpenOptions = { name: Resources.formatBrowserStart(this.appName()) };
+    const options: IWebViewOpenOptions = this.viewOptions(place.profileKey);
     const view: IWebViewHandle | null = await this.context.webViews.openAsync(pane, place.profileKey, options).catch((error: unknown) => {
       this.context.log(Resources.formatViewNotOpened(error));
       return null;
@@ -940,12 +946,35 @@ export class Pages {
       return null;
     }
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
+    // Settings may have changed while the view opened.
+    if (!Object.isUndefined(options.downloads) && options.downloads !== this.downloadChoice)
+      this.chooseDownloads(tab);
     if (place.profileKey === Resources.linkProfile)
       void this.targets.refreshAsync();
     this.noteShown();
     if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place.url);
     return tab;
+  }
+
+  // Only the person's own tabs download files, and the runtime part may still refuse, as while an agent acts there.
+  private viewOptions(profileKey: string): IWebViewOpenOptions {
+    const name: string = Resources.formatBrowserStart(this.appName());
+    return profileKey === Resources.linkProfile ? { name, downloads: this.downloadChoice, downloadsWait: true, downloadsNeedPermit: true } : { name };
+  }
+
+  private get downloadChoice(): WebViewDownloads {
+    return this.context.readSetting(Resources.askWhereToSaveSetting) === true ? WebViewDownloads.Ask : WebViewDownloads.ToDownloads;
+  }
+
+  private applyDownloadChoice(): void {
+    for (const { tab, place } of this.shown.values())
+      if (place.profileKey === Resources.linkProfile && Pages.showsView(tab))
+        this.chooseDownloads(tab);
+  }
+
+  private chooseDownloads(tab: PaneTab): void {
+    tab.view?.setDownloadsAsync(this.downloadChoice).catch((error: unknown) => this.context.log(Resources.formatDownloadChoiceNotApplied(error)));
   }
 
   private goFirst(tab: PaneTab, url: string): void {
@@ -979,7 +1008,7 @@ export class Pages {
   // agent, such as one opened from its tab or restored after a restart, was most likely refused for them, so its state says what helps.
   private async loadFirstAsync(tab: PaneTab, url: string): Promise<void> {
     const isListed: boolean = this.listed.delete(tab.id) || this.listings.isListed(tab.id);
-    const answer: WebViewNavigation = await tab.controller.navigateAsync(url);
+    const answer: WebViewNavigation = await tab.controller.navigateAsync(url, this.asked.delete(tab.id));
     if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
       tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, true));
   }
@@ -1124,13 +1153,13 @@ export class Pages {
     };
   }
 
-  private openWindow(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean = false): void {
+  private openWindow(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean = false, isAsked: boolean = false): void {
     const refuse = (error: unknown): void => {
       this.context.log(Resources.formatNewWindowNotOpened(error));
       tab.controller.refuseRequest(RefusedRequest.NewWindow, url);
     };
     if (place.profileKey === Resources.linkProfile) {
-      this.openFromAsync(tab, place, url, isBehind).catch(refuse);
+      this.openFromAsync(tab, place, url, isBehind, isAsked).catch(refuse);
       return;
     }
     try {
@@ -1143,10 +1172,12 @@ export class Pages {
 
   // The runtime part hears which of the person's tabs a new one comes from before it opens, since a tab an agent acts on opens only tabs that
   // keep to the workspace's sites too. When it doesn't take that, nothing opens.
-  private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean): Promise<void> {
+  private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, isAsked: boolean): Promise<void> {
     const instance: string = crypto.randomUUID();
     if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, tab.id).toJson()) === true)
       this.listed.add(instance);
+    if (isAsked)
+      this.asked.add(instance);
     this.open(place.profileKey, url, instance, tab, isBehind);
   }
 
@@ -1157,7 +1188,7 @@ export class Pages {
       .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
       .then(() => this.listings.resume(tab.id))
-      .then(() => this.openWindow(tab, place, event.address, event.isBackgroundTab));
+      .then(() => this.openWindow(tab, place, event.address, event.isBackgroundTab, true));
   }
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.

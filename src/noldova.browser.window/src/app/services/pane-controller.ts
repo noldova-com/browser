@@ -94,8 +94,9 @@ export class PaneController {
       this.update(this.current.refuse(origin, false, address, cause));
   }
 
-  public async navigateAsync(url: string): Promise<WebViewNavigation> {
-    return this.followAnswer(await this.startNavigation().navigateAsync(url), url);
+  // An address the person asked for counts as their press, so a file it leads to is saved without asking again.
+  public async navigateAsync(url: string, isAsked: boolean = false): Promise<WebViewNavigation> {
+    return this.followAnswer(await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked }), url);
   }
 
   // The history entry back or forward goes to isn't known here, so a refusal of one names its origin alone.
