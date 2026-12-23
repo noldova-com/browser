@@ -212,6 +212,8 @@ export class Resources {
   public static readonly cdkCopyMissing: string = `npm ls found no ${Resources.cdkPackage} in the root install, so the check read nothing.\n`;
   public static readonly cdkCopyFound: string = `Found one copy of ${Resources.cdkPackage} in the root install.\n`;
   public static readonly cdkOneCopyAdvice: string = "Install the version the UI kit pins, so npm keeps one copy.\n";
+  public static readonly keptConnectionsPluginName: string = "noldova-kept-connections";
+  public static readonly keptConnectionsMilliseconds: number = 600_000;
   public static readonly classMetadataPluginName: string = "noldova-class-metadata-coverage";
   public static readonly classMetadataOpening: string = "(() => {";
   public static readonly classMetadataClosing: string = "})();";
