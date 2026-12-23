@@ -13,17 +13,25 @@ import path from "node:path";
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { ToolReply } from "../fixtures/tool-reply.ts";
 
 const VIEW = ".nol-browser-page-view";
 const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
 const DOWNLOADS = "nol-browser-downloads";
 const ROW = `${DOWNLOADS} .row`;
+const AGENT_BAR = "nol-browser-agent-bar";
+const NOTICE = "nol-browser-request-notice";
+const SPOKEN = ".cdk-live-announcer-element";
+const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
+const ATTACHMENT_LINE = /- link "Attachment"[^[]*\[(e\d+)\]/u;
 // The browser writes under a name of its own for a moment before the download has its folder.
 const ENGINE_FILE = /^[0-9a-f-]{36}\.tmp$/u;
 const LINK_BOX = "display:inline-block;width:100px;height:40px";
 const PAGE = `<!doctype html><title>Files</title><body style="margin:0"><a href="/attachment" style="${LINK_BOX}">Attachment</a>`
   + `<a href="/linked" download="linked.txt" style="${LINK_BOX}">Linked</a>`
-  + `<a href="/broken" style="${LINK_BOX}">Broken</a>`;
+  + `<a href="/broken" style="${LINK_BOX}">Broken</a>`
+  + `<br><button style="${LINK_BOX}" onclick="for (const link of document.querySelectorAll('.part')) link.click()">Four</button>`
+  + [1, 2, 3, 4].map(t => `<a class="part" href="/part-${t}" download="part-${t}.txt" hidden></a>`).join("");
 const BROKEN = "broken file ".repeat(50_000);
 const BROKEN_HEADERS = { "content-type": "text/plain", "content-disposition": "attachment; filename=\"broken.txt\"", "accept-ranges": "bytes", etag: "\"broken-1\"" };
 
@@ -41,6 +49,8 @@ class FilesSite {
     const server = await servers.startAsync("files.open.test", { "/": PAGE });
     server.serve("/attachment", "Attachment", { "content-type": "text/plain", "content-disposition": "attachment; filename=\"attachment.txt\"" });
     server.serve("/linked", "Linked", { "content-type": "text/plain" });
+    for (const part of [1, 2, 3, 4])
+      server.serve(`/part-${part}`, `Part ${part}`, { "content-type": "text/plain" });
     await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
     await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The person's tab didn't open the site." }).toEqual(["Files"]);
     await expect.poll(() => app.viewPages.runAsync("String(performance.getEntriesByName(\"first-contentful-paint\").length > 0)"), { message: "The page never painted." }).toBe("true");
@@ -58,11 +68,40 @@ class FilesSite {
   }
 }
 
-async function pressAsync(app: TestApp, left: number, button: "left" | "middle" = "left"): Promise<void> {
+// The agent the person's tab is shared with. Its calls go without bindings, so they keep the double's one session, which the share is for.
+class SharedAgent {
+  private readonly app: TestApp;
+  private readonly tab: string;
+
+  private constructor(app: TestApp, tab: string) {
+    this.app = app;
+    this.tab = tab;
+  }
+
+  public static async meetAsync(app: TestApp): Promise<SharedAgent> {
+    let tab = "";
+    await expect.poll(async () => {
+      tab = TAB_LINE.exec(ToolReply.textOf(await app.requestAsync("agent-double.callTool", { name: "browser_tabs", input: {} })))?.[1] ?? "";
+      return tab;
+    }, { message: "browser_tabs never listed the shared tab." }).not.toBe("");
+    return new SharedAgent(app, tab);
+  }
+
+  public async clickAttachmentAsync(): Promise<void> {
+    await this.app.requestAsync("agent-double.planAnswer", { action: "browser.useSignedInSite", answer: "allowOnce" });
+    const snapshot = ToolReply.textOf(await this.app.requestAsync("agent-double.callTool", { name: "browser_snapshot", input: { tab: this.tab } }));
+    const reference = ATTACHMENT_LINE.exec(snapshot)?.[1] ?? "";
+    expect(reference, `The snapshot has no link Attachment: ${snapshot}`).not.toBe("");
+    await this.app.requestAsync("agent-double.planAnswer", { action: "browser.clickInSharedTab", answer: "allowOnce" });
+    await this.app.requestAsync("agent-double.callTool", { name: "browser_click", input: { tab: this.tab, reference } });
+  }
+}
+
+async function pressAsync(app: TestApp, left: number, button: "left" | "middle" = "left", top: number = 20): Promise<void> {
   const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
   if (Object.isNull(box))
     throw new Error("The page's view has no box.");
-  await app.window.mouse.click(box.x + left, box.y + 20, { button });
+  await app.window.mouse.click(box.x + left, box.y + top, { button });
 }
 
 test.describe("downloads in the person's own tab", () => {
@@ -133,7 +172,7 @@ test.describe("downloads in the person's own tab", () => {
 
   test("a download whose connection breaks says it was interrupted, also when Resume breaks again, and Resume saves the whole file once the site answers", async ({ app, servers }) => {
     const site = await FilesSite.openAsync(app, servers);
-    const breakOff = site.server.serveHalf("/broken", BROKEN, BROKEN_HEADERS);
+    const half = site.server.serveHalf("/broken", BROKEN, BROKEN_HEADERS);
     const detail = app.window.locator(`${ROW} .detail`);
     const resume = app.window.getByRole("button", { name: "Resume: broken.txt" });
     const asked = (): number => site.server.pagePaths.filter(t => t === "/broken").length;
@@ -141,8 +180,10 @@ test.describe("downloads in the person's own tab", () => {
     await pressAsync(app, 250);
     await app.window.getByRole("button", { name: /^Downloads/u }).click();
     await expect(detail).toHaveText("300 of 600 KB");
-    breakOff();
+    await expect(app.window.locator(SPOKEN), "A screen reader didn't hear the start.").toHaveText("Downloading broken.txt.");
+    half.breakOff();
     await expect(detail).toHaveText("The download was interrupted. 300 of 600 KB");
+    await expect(app.window.locator(SPOKEN), "A screen reader didn't hear the break.").toHaveText("broken.txt: The download was interrupted. Open Downloads to resume it.");
     await resume.click();
     await expect.poll(asked, { message: "Resume didn't ask the site again." }).toBeGreaterThan(1);
     await expect(detail).toHaveText(/^The download was interrupted\. /u);
@@ -150,6 +191,73 @@ test.describe("downloads in the person's own tab", () => {
     await resume.click();
 
     await expect.poll(() => site.readAsync("broken.txt"), { message: "The file wasn't saved whole." }).toBe(BROKEN);
+  });
+
+  test("an agent's click in a shared tab downloads nothing, nor does the person's own until they take the tab over, and then a file waits for them until the next page", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+    const agent = await SharedAgent.meetAsync(app);
+    const notice = app.window.locator(NOTICE).filter({ visible: true });
+    const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
+    const detail = app.window.locator(`${ROW} .detail`);
+
+    await agent.clickAttachmentAsync();
+    await expect(notice, "The agent's click showed no refusal.").toContainText("Take over the tab to download here.");
+    await pressAsync(app, 150);
+    await expect.poll(() => site.server.pagePaths, { message: "The person's press never asked the site for the file." }).toContain("/linked");
+    const refused = await site.namesAsync();
+    await takeOver.click();
+    await expect(takeOver).toHaveCount(0);
+    await pressAsync(app, 50);
+    await expect(detail, "The file didn't wait in the page the agent left.").toHaveText(`files.open.test:${site.server.port} wants to download this`);
+    await app.window.getByRole("button", { name: "Cancel: attachment.txt" }).click();
+    await app.viewPages.runAsync("window.old = true; location.reload(); \"reloading\"");
+    await expect.poll(() => app.viewPages.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)"), { message: "The page didn't load again." }).toBe("true");
+    await pressAsync(app, 50);
+
+    await expect.poll(() => site.readAsync("attachment.txt"), { message: "The person's press downloads nothing after the next page." }).toBe("Attachment");
+    expect(refused.filter(t => !ENGINE_FILE.test(t)), "A file was saved while the agent acted there.").toEqual([]);
+    expect(await site.readAsync("linked.txt"), "The person's press in the agent's tab saved its file later.").toBeNull();
+  });
+
+  test("one press that starts four files saves three, and the fourth waits for the person", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+
+    await pressAsync(app, 50, "left", 60);
+    await expect(app.window.locator(`${ROW}.waiting`), "No file waited.").toHaveCount(1);
+    await expect.poll(async () => (await site.namesAsync()).filter(t => t.startsWith("part-")), { message: "The press didn't save three files." }).toHaveLength(3);
+
+    await expect(app.window.locator(ROW)).toHaveCount(4);
+    await expect(app.window.locator(`${ROW}.waiting .detail`)).toHaveText(`files.open.test:${site.server.port} wants to download this`);
+  });
+
+  test("an open tab saves its next file without asking where, once Ask where to save each file is off", async ({ app, servers }) => {
+    await app.setSettingAsync("browser.askWhereToSave", true);
+    const site = await FilesSite.openAsync(app, servers);
+    await app.setSettingAsync("browser.askWhereToSave", false);
+
+    await pressAsync(app, 50);
+
+    await expect.poll(() => site.readAsync("attachment.txt"), { message: "The open tab still asked where to save the file." }).toBe("Attachment");
+  });
+
+  test("a download goes on after its tab closes, and the list of another tab shows it", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+    const half = site.server.serveHalf("/broken", BROKEN, BROKEN_HEADERS);
+    const tabs = app.window.locator("nol-tab-group", { has: app.window.locator(NEW_PAGE) }).getByRole("tab");
+    const button = app.window.getByRole("button", { name: /^Downloads/u }).filter({ visible: true });
+
+    await pressAsync(app, 250);
+    await expect(button).toBeVisible();
+    await app.window.locator(NEW_PAGE).click();
+    await expect(tabs).toHaveCount(2);
+    await tabs.first().click({ button: "middle" });
+    await expect(tabs, "The file's tab didn't close.").toHaveCount(1);
+    await button.click();
+    await expect(app.window.locator(`${ROW} .detail`)).toHaveText("300 of 600 KB");
+    half.finish();
+
+    await expect.poll(() => site.readAsync("broken.txt"), { message: "The file wasn't saved after its tab closed." }).toBe(BROKEN);
+    await expect(app.window.getByRole("button", { name: "Open: broken.txt" })).toBeVisible();
   });
 
   test("a middle click on a link to a file saves it, and leaves no empty tab", async ({ app, servers }) => {

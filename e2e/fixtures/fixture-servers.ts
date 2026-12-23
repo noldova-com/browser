@@ -45,15 +45,32 @@ class FixturePage {
   }
 }
 
-// A file that a server sends only the first half of.
-class FixtureHalf {
-  public readonly body: string;
-  public readonly headers: Readonly<Record<string, string>>;
-  public response: ServerResponse | null = null;
+// A file that a server sends the first half of, and then waits. Each further request for it breaks at once.
+export class FixtureHalf {
+  private readonly body: string;
+  private readonly headers: Readonly<Record<string, string>>;
+  private response: ServerResponse | null = null;
 
   public constructor(body: string, headers: Readonly<Record<string, string>>) {
     this.body = body;
     this.headers = headers;
+  }
+
+  public send(response: ServerResponse): void {
+    if (this.response !== null) {
+      response.socket?.resetAndDestroy();
+      return;
+    }
+    this.response = response;
+    response.writeHead(200, { "content-length": Buffer.byteLength(this.body), ...this.headers }).write(this.body.slice(0, this.body.length / 2));
+  }
+
+  public breakOff(): void {
+    this.response?.socket?.resetAndDestroy();
+  }
+
+  public finish(): void {
+    this.response?.end(this.body.slice(this.body.length / 2));
   }
 }
 
@@ -152,13 +169,11 @@ export class FixtureServer {
     this.pages.set(path, new FixturePage(body, headers, status));
   }
 
-  // Sends half of the file and waits, and breaks the connection once the function it returns runs. Until the path is served again, each further request breaks at once.
-  public serveHalf(path: string, body: string, headers: Readonly<Record<string, string>>): () => void {
+  // Until the path is served again.
+  public serveHalf(path: string, body: string, headers: Readonly<Record<string, string>>): FixtureHalf {
     const half = new FixtureHalf(body, headers);
     this.halves.set(path, half);
-    return (): void => {
-      half.response?.socket?.resetAndDestroy();
-    };
+    return half;
   }
 
   // Holds the answer to each request for the path until the function it returns runs, so a view stays loading the path until then.
@@ -212,7 +227,7 @@ export class FixtureServer {
     }
     const half = this.halves.get(path);
     if (half !== undefined) {
-      this.sendHalf(half, response);
+      half.send(response);
       return;
     }
     const page = this.pages.get(path);
@@ -221,15 +236,6 @@ export class FixtureServer {
       return;
     }
     response.writeHead(page.status, { "content-type": FixtureServer.HTML, "cache-control": "no-store", ...page.headers }).end(page.body);
-  }
-
-  private sendHalf(half: FixtureHalf, response: ServerResponse): void {
-    if (half.response !== null) {
-      response.socket?.resetAndDestroy();
-      return;
-    }
-    half.response = response;
-    response.writeHead(FixtureServer.OK, { "content-length": Buffer.byteLength(half.body), ...half.headers }).write(half.body.slice(0, half.body.length / 2));
   }
 }
 
