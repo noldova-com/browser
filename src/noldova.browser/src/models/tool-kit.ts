@@ -196,7 +196,7 @@ export class ToolKit {
           throw ToolFailures.fromAbort(call.signal.reason);
       }
       this.ensureAccess(call, share, access);
-      const activity: PageActivity = this.stops.begin(page, call.session, action, call.signal);
+      const activity: PageActivity = this.stops.begin(page, call.session, call.scope, action, call.signal);
       try {
         await this.controlAsync(activity, page.viewId);
         if (!page.isShared)
@@ -727,7 +727,7 @@ export class ToolKit {
   }
 
   private ensureFree(call: ToolCall, page: SessionPage, generation: number): void {
-    if (this.stops.isTakenOver(page.instance, call.session))
+    if (this.stops.isTakenOver(page.instance, call.session, call.scope))
       throw new TakenOverException();
     if (this.stops.generationOf(page.instance) !== generation)
       throw ToolFailures.interrupted(ToolAbortReason.Stopped);

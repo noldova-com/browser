@@ -346,7 +346,7 @@ export declare class BrowserMethods {
 
   /**
    * The request that ends the agent calls running on a page, from the person's Stop teammate or Take over in the page's bar: each fails as stopped.
-   * Take over also refuses the later calls on the page of the session that last acted on it, until that session ends.
+   * Take over also refuses the later calls on the page of the session that last acted on it and of every session opened for the same scope, until that session ends.
    * It carries an {@link PageStopRequest} and is answered with null.
    *
    * @example
@@ -609,7 +609,7 @@ export declare class PageStopRequest {
   public readonly instance: string;
 
   /**
-   * Whether the person takes the page over, which also refuses the later calls of the session that last acted on it.
+   * Whether the person takes the page over, which also refuses the later calls of the session that last acted on it and of every session opened for the same scope.
    */
   public readonly isTakingOver: boolean;
 

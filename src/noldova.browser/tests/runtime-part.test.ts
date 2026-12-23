@@ -237,9 +237,47 @@ describe("RuntimePart", () => {
     expect(await taken.callAsync("browser_snapshot", {})).toMatchObject({ isFailure: true, code: "Unavailable", moduleCode: "browser.takenOver" });
     surface.snapshot = () => ScriptedViews.snapshotOf("Shop", []);
     expect(await context.tools.openSession("conversation-2", bindings).callAsync("browser_snapshot", {})).toMatchObject({ isFailure: false });
-    expect(kitOf(create).stops.isTakenOver(instance, taken.id)).toBe(true);
+    expect(kitOf(create).stops.isTakenOver(instance, taken.id, taken.scope)).toBe(true);
     taken.end();
-    expect(kitOf(create).stops.isTakenOver(instance, taken.id)).toBe(false);
+    expect(kitOf(create).stops.isTakenOver(instance, taken.id, taken.scope)).toBe(false);
+  });
+
+  it("keeps a page the person took over from the turn's other session once it opens again in another workspace, not from another agent, until the turn ends, fails or is stopped", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const bindings = (profileKey: string, agentName: string): JsonObject => ({ page: instance, profileKey, agentName });
+    const endings: readonly ((context: BrowserContext, turn: ToolSession) => Promise<void>)[] = [
+      async (_context, turn) => turn.end(),
+      async (_context, turn) => {
+        expect(await turn.callAsync("browser_click", { element: "gone" })).toMatchObject({ isFailure: true });
+        turn.end();
+      },
+      async (context, turn) => {
+        context.tools.stopSession(turn.id, "The person stopped the turn.");
+        turn.end();
+      }];
+    for (const endAsync of endings) {
+      const surface: ScriptedViews = pageViews(instance);
+      surface.profileKeys.set("view-1", "workspace-1");
+      const context: BrowserContext = new BrowserContext(surface);
+      await new RuntimePart().activateAsync(context);
+      const first: ToolSession = context.tools.openSession("chat-1/scout", bindings("workspace-1", "Scout"));
+      await first.callAsync("browser_snapshot", {});
+      await requestAsync(context, BrowserMethods.stopPage, { instance, isTakingOver: true });
+      surface.close("view-1");
+      await requestAsync(context, BrowserMethods.forgetPage, { instance });
+      surface.instances.set("view-3", instance);
+      surface.open("view-3", "workspace-2");
+
+      const second: ToolSession = context.tools.openSession("chat-1/scout", bindings("workspace-2", "Scout"));
+      const refused: unknown = await second.callAsync("browser_snapshot", {});
+      const other: unknown = await context.tools.openSession("chat-1/dana", bindings("workspace-2", "Dana")).callAsync("browser_snapshot", {});
+      await endAsync(context, first);
+      second.end();
+      const next: unknown = await context.tools.openSession("chat-1/scout", bindings("workspace-2", "Scout")).callAsync("browser_snapshot", {});
+
+      expect(refused).toMatchObject({ isFailure: true, code: "Unavailable", moduleCode: "browser.takenOver" });
+      expect([other, next]).toEqual([expect.objectContaining({ isFailure: false }), expect.objectContaining({ isFailure: false })]);
+    }
   });
 
   it("withdraws what it registered when the registry already holds one of its tools, and follows no view", async () => {
@@ -632,7 +670,7 @@ describe("RuntimePart", () => {
     await new RuntimePart().activateAsync(context);
     await given;
     const { origins, stops }: ToolKit = kitOf(create);
-    const control = stops.begin(new SessionPage("view-1", opener, "links", "Scout", true), "session-1", PageAction.Clicking, new AbortController().signal);
+    const control = stops.begin(new SessionPage("view-1", opener, "links", "Scout", true), "session-1", "conversation-1", PageAction.Clicking, new AbortController().signal);
     await origins.holdAsync(opener, "view-1", "links");
     stops.finish(control);
 
