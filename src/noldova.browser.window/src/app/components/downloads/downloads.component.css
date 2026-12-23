@@ -53,11 +53,18 @@
 }
 
 .text {
+  grid-area: 2 / 2;
   min-width: 0;
+}
+
+/* The question takes the whole width, so its buttons don't wrap it. */
+.waiting .text {
+  grid-column-end: 4;
 }
 
 .name {
   display: flex;
+  min-width: 0;
   align-items: center;
   height: var(--nol-browser-downloads-row);
   color: var(--nol-text-strong);
@@ -92,8 +99,12 @@
 
 .actions {
   display: flex;
+  grid-area: 1 / 3;
   align-items: center;
-  align-self: start;
   gap: var(--nol-browser-downloads-gap);
   min-height: var(--nol-browser-downloads-row);
+}
+
+.waiting .actions {
+  gap: var(--nol-space-2);
 }

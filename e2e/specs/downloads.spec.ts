@@ -18,6 +18,8 @@ const VIEW = ".nol-browser-page-view";
 const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
 const DOWNLOADS = "nol-browser-downloads";
 const ROW = `${DOWNLOADS} .row`;
+// The browser writes under a name of its own for a moment before the download has its folder.
+const ENGINE_FILE = /^[0-9a-f-]{36}\.tmp$/u;
 const LINK_BOX = "display:inline-block;width:100px;height:40px";
 const PAGE = `<!doctype html><title>Files</title><body style="margin:0"><a href="/attachment" style="${LINK_BOX}">Attachment</a>`
   + `<a href="/linked" download="linked.txt" style="${LINK_BOX}">Linked</a>`;
@@ -86,8 +88,23 @@ test.describe("downloads in the person's own tab", () => {
       await expect(app.window.getByRole("button", { name: "Open: attachment.txt" })).toBeVisible({ timeout: 1000 });
     }, "The download never started.").toPass();
 
-    expect(early.filter(t => t !== "waiting"), "A file had a name before the person's choice.").toEqual([]);
+    expect(early.filter(t => t !== "waiting" && !ENGINE_FILE.test(t)), "A file had a name before the person's choice.").toEqual([]);
     expect(await site.readAsync("attachment.txt")).toBe("Attachment");
+  });
+
+  test("the list opens for each file the page starts, also right after the person cancelled one and closed the list", async ({ app, servers }) => {
+    await FilesSite.openAsync(app, servers);
+    const question = app.window.getByRole("button", { name: "Cancel: attachment.txt" });
+
+    for (const time of ["first", "second"]) {
+      await app.viewPages.runAsync("location.href = \"/attachment\"; \"started\"");
+      await expect(question, `The list didn't open for the ${time} file.`).toBeVisible();
+      await question.click();
+      await expect(question).toHaveCount(0);
+      await app.window.keyboard.press("Escape");
+    }
+
+    await expect(app.window.locator(DOWNLOADS)).toHaveCount(0);
   });
 
   test("a middle click on a link to a file saves it, and leaves no empty tab", async ({ app, servers }) => {

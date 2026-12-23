@@ -15,10 +15,10 @@ LICENSE file in the root directory of this source tree.
 </header>
 <ul class="rows" role="list">
   @for (row of downloads().rows(); track row.id) {
-    <li class="row">
+    <li class="row" [class.waiting]="row.isWaiting">
       <span class="glyph material-symbols-rounded" [class.failed]="row.download.failure !== null" aria-hidden="true">{{ resources.downloadGlyphs[row.state] }}</span>
+      <span class="name" dir="ltr" [nolTooltip]="row.name" [nolTooltipTruncated]="true"><span class="start" data-truncates>{{ row.nameStart }}</span><span class="end">{{ row.nameEnd }}</span></span>
       <div class="text">
-        <span class="name" dir="ltr" [nolTooltip]="row.name" [nolTooltipTruncated]="true"><span class="start" data-truncates>{{ row.nameStart }}</span><span class="end">{{ row.nameEnd }}</span></span>
         <span class="detail">{{ resources.formatDownloadDetail(row) }}</span>
         @if (row.isMoving) {
           <nol-progress class="progress" [label]="resources.formatDownloadProgress(row)" [value]="row.fraction" />
