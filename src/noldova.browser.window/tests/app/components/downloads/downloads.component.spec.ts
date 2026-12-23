@@ -88,6 +88,18 @@ describe("DownloadsComponent", () => {
     expect([early, calls, element.querySelector(".detail")?.textContent]).toEqual([[], ["allow download-1", "cancel download-1"], "docs.example.com wants to download this"]);
   });
 
+  it("doesn't hold a waiting download back longer when another one comes", async () => {
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Waiting));
+    vi.advanceTimersByTime(300);
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Waiting, "download-2", "plan.pdf"));
+
+    vi.advanceTimersByTime(200);
+    press("Download: report.pdf");
+    press("Download: plan.pdf");
+
+    expect(calls).toEqual(["allow download-1"]);
+  });
+
   it("offers for each state what can be done with it", async () => {
     const offered: unknown[] = [];
     for (const download of [DownloadValues.of(WebViewDownloadState.Progressing), DownloadValues.of(WebViewDownloadState.Paused), DownloadValues.unresumable(),
