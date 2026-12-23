@@ -109,13 +109,16 @@ function treeOf(notes: readonly string[]): string {
   return snapshot.slice(snapshot.indexOf("\n- RootWebArea") + 1);
 }
 
-// The search either went through every child of the rows' element, so the box's closed root is read, or one note says how many of them it left.
+// The search either went through every child of the rows' element, so there is no note about unsearched parts and the box's closed root is
+// read, or the only such note names that element and how many of its children it left.
 function expectSearchedOrNamed(notes: readonly string[], tree: string, rows: number, testInfo: TestInfo): void {
-  const unsearched = notes.map(t => ROWS_UNSEARCHED.exec(t)).filter(t => !Object.isNull(t)).map(t => t.slice(1).map(n => Number(n.replaceAll(",", ""))));
-  testInfo.annotations.push({ type: "unsearched", description: String(unsearched[0]?.[0] ?? 0) });
-  expect(unsearched.every(([left = 0, all]) => left >= 1 && left <= rows + 2 && all === rows + 2), `Unsearched: ${JSON.stringify(unsearched)}`).toBe(true);
-  expect(unsearched.length <= 1 && (unsearched.length === 1 || /^ *- button "Inside" \[e\d+\]$/mu.test(tree)),
-    `With no note, the box's closed root should be read: ${notes.filter(t => t.includes("not searched")).join(" | ")}`).toBe(true);
+  const unsearched = notes.filter(t => t.includes("not searched"));
+  const [left = 0, all = 0] = (ROWS_UNSEARCHED.exec(unsearched[0] ?? "") ?? []).slice(1).map(t => Number(t.replaceAll(",", "")));
+  testInfo.annotations.push({ type: "unsearched", description: String(left) });
+  if (unsearched.length === 0)
+    expect(tree, "With no note, the box's closed root should be read.").toMatch(/^ *- button "Inside" \[e\d+\]$/mu);
+  else
+    expect(unsearched.length === 1 && left >= 1 && left <= rows + 2 && all === rows + 2, `The notes: ${unsearched.join(" | ")}`).toBe(true);
 }
 
 test.describe("a snapshot of a long page", () => {
