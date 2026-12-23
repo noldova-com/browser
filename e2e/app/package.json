@@ -62,15 +62,15 @@
     "@noldova/context.json": "0.0.20",
     "@noldova/context.processes": "0.0.20",
     "@noldova/context.text": "0.0.20",
-    "@noldova/desktop.cli": "0.0.66",
-    "@noldova/desktop.electron": "0.0.66",
-    "@noldova/desktop.protocol": "0.0.66",
-    "@noldova/desktop.runtime": "0.0.66"
+    "@noldova/desktop.cli": "0.0.67",
+    "@noldova/desktop.electron": "0.0.67",
+    "@noldova/desktop.protocol": "0.0.67",
+    "@noldova/desktop.runtime": "0.0.67"
   },
   "devDependencies": {
-    "@noldova/desktop.build": "0.0.66",
+    "@noldova/desktop.build": "0.0.67",
     "@types/node": "26.6.6",
-    "electron": "44.9.1",
+    "electron": "44.13.3",
     "electron-builder": "26.16.1",
     "typescript": "6.0.3"
   },
