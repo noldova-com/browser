@@ -72,6 +72,15 @@ describe("DownloadRow", () => {
       "The file couldn't be moved into its folder. It's kept in /downloads/.download-a/report.pdf", "The file couldn't be moved into its folder.", "The download stopped."]);
   });
 
+  it("says that a failed one stopped when no reason came with it", () => {
+    expect(detail(DownloadValues.of(WebViewDownloadState.Failed))).toBe("The download stopped.");
+  });
+
+  it("says that a finished one can't be opened from here once that was refused", () => {
+    expect(Resources.formatDownloadDetail(new DownloadRow(DownloadValues.of(WebViewDownloadState.Completed), DownloadValues.page).refuseOpen()))
+      .toBe("This file can't be opened from here. Show it in its folder instead.");
+  });
+
   it("says that one was interrupted, not paused, and that the disk is full when it is", () => {
     expect([DownloadValues.interrupted(), DownloadValues.interrupted(WebViewDownloadFailure.DiskFull)].map(t => detail(t))).toEqual(["The download was interrupted. 12 of 48 MB", "The disk is full. 12 of 48 MB"]);
   });

@@ -689,7 +689,7 @@ export class Resources {
 
   private static formatBytes(bytes: number): string {
     const unit: number = Resources.unitOf(bytes);
-    return `${Resources.formatCount(bytes, unit)} ${bytes === 1 ? "byte" : Resources.byteUnits[unit] ?? ""}`;
+    return `${Resources.formatCount(bytes, unit)} ${bytes === 1 ? "byte" : String(Resources.byteUnits[unit])}`;
   }
 
   // One digit after the point below ten of a unit, as in 4.8 MB, and none above.
