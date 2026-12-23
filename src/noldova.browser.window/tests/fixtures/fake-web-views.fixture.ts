@@ -8,7 +8,7 @@
 
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { QualifiedName, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWebViewLayer } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
@@ -82,6 +82,7 @@ export class FakeWebView implements IWebViewHandle {
   public readonly pane: WebViewPane;
   public readonly profileKey: string;
   public readonly calls: string[] = [];
+  public readonly downloadChoices: WebViewDownloads[] = [];
   public readonly element: HTMLElement = FakeWebView.createElement();
   public host: HTMLElement | null = null;
   public isShown: boolean = false;
@@ -231,6 +232,11 @@ export class FakeWebView implements IWebViewHandle {
 
   public hide(): void {
     this.setShown(false);
+  }
+
+  public setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
+    this.downloadChoices.push(choice);
+    return Promise.resolve();
   }
 
   public async navigateAsync(url: string): Promise<WebViewNavigation> {
