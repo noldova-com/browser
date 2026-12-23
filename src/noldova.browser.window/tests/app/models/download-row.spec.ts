@@ -71,6 +71,10 @@ describe("DownloadRow", () => {
       "The file couldn't be moved into its folder. It's kept in /downloads/.download-a/report.pdf", "The file couldn't be moved into its folder.", "The download stopped."]);
   });
 
+  it("says that one was interrupted, not paused, and that the disk is full when it is", () => {
+    expect([DownloadValues.interrupted(), DownloadValues.interrupted(WebViewDownloadFailure.DiskFull)].map(t => detail(t))).toEqual(["The download was interrupted. 12 of 48 MB", "The disk is full. 12 of 48 MB"]);
+  });
+
   it("offers a file's folder once it's finished or kept, and the page again after a failure only when the page is known", () => {
     const rows: readonly DownloadRow[] = [new DownloadRow(DownloadValues.of(WebViewDownloadState.Completed), DownloadValues.page), new DownloadRow(DownloadValues.of(WebViewDownloadState.Completed), null).refuseOpen(),
       new DownloadRow(DownloadValues.failed(WebViewDownloadFailure.Kept), DownloadValues.page), new DownloadRow(DownloadValues.failed(WebViewDownloadFailure.Stopped), null)];

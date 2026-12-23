@@ -84,6 +84,14 @@ describe("Downloads", () => {
       ["docs.example.com wants to download report.pdf. Open Downloads to answer.", "Downloading report.pdf.", "Downloaded report.pdf."], ["report.pdf wasn't downloaded. The disk is full."], []]);
   });
 
+  it("says each time one is interrupted, also right after a resume, and what was found since", () => {
+    raise(DownloadValues.of(WebViewDownloadState.Progressing), DownloadValues.interrupted(), DownloadValues.interrupted(), DownloadValues.of(WebViewDownloadState.Progressing), DownloadValues.interrupted(),
+      DownloadValues.interrupted(WebViewDownloadFailure.DiskFull));
+
+    expect(downloads.takeAnnouncements()).toEqual(["Downloading report.pdf.", "report.pdf: The download was interrupted. Open Downloads to resume it.",
+      "report.pdf: The download was interrupted. Open Downloads to resume it.", "report.pdf: The disk is full. Open Downloads to resume it."]);
+  });
+
   it("opens the list for a tab's own question, once", () => {
     raise(DownloadValues.of(WebViewDownloadState.Waiting, "a"), DownloadValues.of(WebViewDownloadState.Progressing, "b", "b.zip", "view-2"));
 

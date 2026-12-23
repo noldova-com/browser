@@ -125,7 +125,8 @@ export class Downloads {
     const known: DownloadRow | undefined = this.rows().find(t => t.id === download.id);
     const row: DownloadRow = known?.with(download) ?? this.add(download);
     this.current.update(t => Object.isUndefined(known) ? [row, ...t] : t.map(u => u.id === row.id ? row : u));
-    if (known?.state !== row.state && (row.state !== WebViewDownloadState.Progressing || !known?.isPaused))
+    const isNews: boolean = known?.state !== row.state || known.download.failure !== row.download.failure;
+    if (isNews && (row.state !== WebViewDownloadState.Progressing || !known?.isPaused))
       this.say(Resources.formatDownloadAnnouncement(row));
   }
 

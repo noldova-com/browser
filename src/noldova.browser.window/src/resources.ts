@@ -220,6 +220,7 @@ export class Resources {
   public static readonly resumeGlyph: IconName = "play_arrow";
   public static readonly openDownloadGlyph: IconName = "open_in_new";
   public static readonly showInFolderGlyph: IconName = "folder_open";
+  public static readonly interruptedDownload: string = "The download was interrupted.";
   public static readonly unnamedDownload: string = "Unnamed file";
   public static readonly downloadNotOpened: string = "This file can't be opened from here. Show it in its folder instead.";
   public static readonly downloadNotShown: string = "The file couldn't be shown. It may have been moved or deleted.";
@@ -614,6 +615,10 @@ export class Resources {
     return `${action}: ${row.name}`;
   }
 
+  public static downloadGlyphOf(row: DownloadRow): IconName {
+    return row.isInterrupted ? Resources.downloadGlyphs[WebViewDownloadState.Failed] : Resources.downloadGlyphs[row.state];
+  }
+
   public static formatDownloadProgress(row: DownloadRow): string {
     return `Progress of ${row.name}`;
   }
@@ -626,7 +631,7 @@ export class Resources {
       case WebViewDownloadState.Progressing:
         return Resources.formatReceived(row);
       case WebViewDownloadState.Paused:
-        return `Paused, ${Resources.formatReceived(row)}`;
+        return row.isInterrupted ? `${Resources.formatDownloadInterruption(row)} ${Resources.formatReceived(row)}` : `Paused, ${Resources.formatReceived(row)}`;
       case WebViewDownloadState.Completed: {
         const site: string | null = row.pageSite ?? row.fileSite;
         return row.isOpenRefused ? Resources.downloadNotOpened : Object.isNull(site) ? Resources.formatBytes(received) : `${Resources.formatBytes(received)}, ${site}`;
@@ -647,6 +652,8 @@ export class Resources {
         return `Downloading ${row.name}.`;
       case WebViewDownloadState.Completed:
         return `Downloaded ${row.name}.`;
+      case WebViewDownloadState.Paused:
+        return row.isInterrupted ? `${row.name}: ${Resources.formatDownloadInterruption(row)} Open Downloads to resume it.` : null;
       case WebViewDownloadState.Failed:
         return `${row.name} wasn't downloaded. ${Resources.formatDownloadFailure(row)}`;
       default:
@@ -658,6 +665,11 @@ export class Resources {
     const page: string | null = row.pageSite ?? row.fileSite;
     const from: string = Object.isNull(row.pageSite) || Object.isNull(row.fileSite) || row.pageSite === row.fileSite ? "" : ` from ${row.fileSite}`;
     return `${page ?? "This page"} wants to download ${file}${from}`;
+  }
+
+  // Noldova Desktop can't say whether the connection broke or something else did, only that the disk is full.
+  private static formatDownloadInterruption(row: DownloadRow): string {
+    return row.download.failure === WebViewDownloadFailure.DiskFull ? Resources.downloadFailures[WebViewDownloadFailure.DiskFull] : Resources.interruptedDownload;
   }
 
   private static formatDownloadFailure(row: DownloadRow): string {

@@ -31,6 +31,11 @@ export class DownloadValues {
     return new WebViewDownload("download-1", "view-1", "https://docs.example.com/report.pdf", "report.pdf", path, "application/pdf", 0, 0, false, WebViewDownloadState.Failed, "Why.", failure);
   }
 
+  public static interrupted(failure: WebViewDownloadFailure = WebViewDownloadFailure.Stopped): WebViewDownload {
+    return new WebViewDownload("download-1", "view-1", "https://docs.example.com/report.pdf", "report.pdf", null, "application/pdf", 12_000_000, DownloadValues.TOTAL, true, WebViewDownloadState.Paused, null,
+      failure);
+  }
+
   public static unresumable(): WebViewDownload {
     return new WebViewDownload("download-1", "view-1", "https://docs.example.com/report.pdf", "report.pdf", null, "application/pdf", 1, 2, false, WebViewDownloadState.Paused);
   }

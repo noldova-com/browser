@@ -60,6 +60,11 @@ export class DownloadRow {
     return this.state === WebViewDownloadState.Paused;
   }
 
+  // Paused by itself, such as when the connection broke, and not by the person.
+  public get isInterrupted(): boolean {
+    return this.isPaused && !Object.isNull(this.download.failure);
+  }
+
   public get isEnded(): boolean {
     return !this.download.isActive;
   }

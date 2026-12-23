@@ -22,7 +22,10 @@ const ROW = `${DOWNLOADS} .row`;
 const ENGINE_FILE = /^[0-9a-f-]{36}\.tmp$/u;
 const LINK_BOX = "display:inline-block;width:100px;height:40px";
 const PAGE = `<!doctype html><title>Files</title><body style="margin:0"><a href="/attachment" style="${LINK_BOX}">Attachment</a>`
-  + `<a href="/linked" download="linked.txt" style="${LINK_BOX}">Linked</a>`;
+  + `<a href="/linked" download="linked.txt" style="${LINK_BOX}">Linked</a>`
+  + `<a href="/broken" style="${LINK_BOX}">Broken</a>`;
+const BROKEN = "broken file ".repeat(50_000);
+const BROKEN_HEADERS = { "content-type": "text/plain", "content-disposition": "attachment; filename=\"broken.txt\"", "accept-ranges": "bytes", etag: "\"broken-1\"" };
 
 class FilesSite {
   public readonly server: FixtureServer;
@@ -105,6 +108,27 @@ test.describe("downloads in the person's own tab", () => {
     }
 
     await expect(app.window.locator(DOWNLOADS)).toHaveCount(0);
+  });
+
+  test("a download whose connection breaks says it was interrupted, also when Resume breaks again, and Resume saves the whole file once the site answers", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+    const breakOff = site.server.serveHalf("/broken", BROKEN, BROKEN_HEADERS);
+    const detail = app.window.locator(`${ROW} .detail`);
+    const resume = app.window.getByRole("button", { name: "Resume: broken.txt" });
+    const asked = (): number => site.server.pagePaths.filter(t => t === "/broken").length;
+
+    await pressAsync(app, 250);
+    await app.window.getByRole("button", { name: /^Downloads/u }).click();
+    await expect(detail).toHaveText("300 of 600 KB");
+    breakOff();
+    await expect(detail).toHaveText("The download was interrupted. 300 of 600 KB");
+    await resume.click();
+    await expect.poll(asked, { message: "Resume didn't ask the site again." }).toBeGreaterThan(1);
+    await expect(detail).toHaveText(/^The download was interrupted\. /u);
+    site.server.serve("/broken", BROKEN, BROKEN_HEADERS);
+    await resume.click();
+
+    await expect.poll(() => site.readAsync("broken.txt"), { message: "The file wasn't saved whole." }).toBe(BROKEN);
   });
 
   test("a middle click on a link to a file saves it, and leaves no empty tab", async ({ app, servers }) => {

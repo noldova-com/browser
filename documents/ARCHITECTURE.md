@@ -409,6 +409,7 @@ A page of the person's own browsing, on the workspace `links`, downloads files; 
   Its buttons allow, cancel, pause and resume a download, open a finished file or show it in its folder, and open a failed one's page again; Clear takes the ended ones out of the list and leaves their files.
   Noldova Desktop never opens a program or a script, so after such a try the row offers only its folder.
   A failure says the disk is full only when Noldova Desktop found it so, and "The download stopped." when nobody can say why.
+  One that breaks off but can go on says "The download was interrupted.", or that the disk is full, with Resume beside it, and never "Paused", which only the person does.
 - **A question** opens the list by itself, once, in the tab whose page asks; its Download button does nothing for its first half second, so a press meant for the page starts nothing.
 - **A tab for a file:** a tab that opened for a link and got a file instead of a page closes again once the file is on its way, unless the person typed in its address field.
 - **What is kept:** nothing after the window closes. Clear browsing data empties the ended rows too.

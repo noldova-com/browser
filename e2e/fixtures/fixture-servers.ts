@@ -45,6 +45,18 @@ class FixturePage {
   }
 }
 
+// A file that a server sends only the first half of.
+class FixtureHalf {
+  public readonly body: string;
+  public readonly headers: Readonly<Record<string, string>>;
+  public response: ServerResponse | null = null;
+
+  public constructor(body: string, headers: Readonly<Record<string, string>>) {
+    this.body = body;
+    this.headers = headers;
+  }
+}
+
 export class FixtureServer {
   private static readonly LOOPBACK: string = "127.0.0.1";
   private static readonly FETCH_HEADERS: readonly string[] = ["sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "sec-purpose", "purpose"];
@@ -61,6 +73,7 @@ export class FixtureServer {
   private readonly pages: Map<string, FixturePage>;
   private readonly redirects: Map<string, string> = new Map();
   private readonly holds: Map<string, Promise<void>> = new Map();
+  private readonly halves: Map<string, FixtureHalf> = new Map();
   private listened: number | null = null;
   private connected: number = 0;
   private readonly received: FixtureRequest[] = [];
@@ -135,7 +148,17 @@ export class FixtureServer {
   }
 
   public serve(path: string, body: string, headers: Readonly<Record<string, string>> = {}, status: number = FixtureServer.OK): void {
+    this.halves.delete(path);
     this.pages.set(path, new FixturePage(body, headers, status));
+  }
+
+  // Sends half of the file and waits, and breaks the connection once the function it returns runs. Until the path is served again, each further request breaks at once.
+  public serveHalf(path: string, body: string, headers: Readonly<Record<string, string>>): () => void {
+    const half = new FixtureHalf(body, headers);
+    this.halves.set(path, half);
+    return (): void => {
+      half.response?.socket?.resetAndDestroy();
+    };
   }
 
   // Holds the answer to each request for the path until the function it returns runs, so a view stays loading the path until then.
@@ -187,12 +210,26 @@ export class FixtureServer {
       response.writeHead(302, { location, "cache-control": "no-store" }).end();
       return;
     }
+    const half = this.halves.get(path);
+    if (half !== undefined) {
+      this.sendHalf(half, response);
+      return;
+    }
     const page = this.pages.get(path);
     if (page === undefined) {
       response.writeHead(404).end();
       return;
     }
     response.writeHead(page.status, { "content-type": FixtureServer.HTML, "cache-control": "no-store", ...page.headers }).end(page.body);
+  }
+
+  private sendHalf(half: FixtureHalf, response: ServerResponse): void {
+    if (half.response !== null) {
+      response.socket?.resetAndDestroy();
+      return;
+    }
+    half.response = response;
+    response.writeHead(FixtureServer.OK, { "content-length": Buffer.byteLength(half.body), ...half.headers }).write(half.body.slice(0, half.body.length / 2));
   }
 }
 

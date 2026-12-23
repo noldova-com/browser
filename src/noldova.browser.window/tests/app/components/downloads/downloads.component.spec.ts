@@ -101,6 +101,13 @@ describe("DownloadsComponent", () => {
       [["Open: report.pdf", "Show in folder: report.pdf"], null], [[], null], [["Open page again: report.pdf"], null]]);
   });
 
+  it("offers Resume beside a download that was interrupted, marked as a failed one", async () => {
+    await raiseAsync(DownloadValues.interrupted());
+
+    expect([labels(), element.querySelector(".glyph.failed")?.textContent, element.querySelector(".detail")?.textContent])
+      .toEqual([["Resume: report.pdf", "Cancel: report.pdf"], "error", "The download was interrupted. 12 of 48 MB"]);
+  });
+
   it("does what the person presses, and names the page to open again", async () => {
     const pages: string[] = [];
     fixture.componentInstance.pageOpened.subscribe(t => pages.push(t));
