@@ -21,6 +21,7 @@ import type { OpenedPage } from "../../models/opened-page.ts";
 import type { PaneTab } from "../../models/pane-tab.ts";
 import type { RefusedPage } from "../../models/refused-page.ts";
 import { TargetRecipient } from "../../models/target-recipient.ts";
+import type { EntrySuggester } from "../../services/entry-suggester.ts";
 import { MarkLayer } from "../../services/mark-layer.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import { Pages } from "../../services/pages.ts";
@@ -78,6 +79,7 @@ export class PageComponent {
     this.version();
     return !Object.isNull(tab) && !Object.isNull(tab.view) && tab.showsPage && Object.isNull(this.refusal()) ? tab : null;
   });
+  protected readonly suggester: WritableSignal<EntrySuggester | null> = signal(null);
   protected readonly refusal: Signal<RefusedPage | null> = computed(() => this.pages.refusals().get(this.instance()) ?? null);
   protected readonly refusedAddress: Signal<string | null> = computed(() => this.refusal()?.url ?? null);
   protected readonly isLoading: Signal<boolean> = computed(() => {
@@ -243,6 +245,8 @@ export class PageComponent {
           this.tracker = new PlaceholderTracker(this.view().nativeElement, view);
       }
       this.tracker?.place(isPlaced);
+      if (isPlaced)
+        untracked(() => this.focusSearched());
     });
   }
 
@@ -286,8 +290,20 @@ export class PageComponent {
       this.focusToolbar();
   }
 
-  protected goTo(tab: PaneTab, text: string): void {
-    this.pages.goToAsync(tab, text).then(answer => {
+  protected enter(tab: PaneTab, text: string): void {
+    this.follow(tab, this.pages.enterAsync(tab, text));
+  }
+
+  protected search(tab: PaneTab, words: string): void {
+    this.follow(tab, this.pages.searchAsync(tab, words));
+  }
+
+  protected showTab(instance: string): void {
+    this.pages.showTab(instance);
+  }
+
+  private follow(tab: PaneTab, entering: Promise<EntryAnswer>): void {
+    entering.then(answer => {
       if (answer === EntryAnswer.Gone || answer === EntryAnswer.Left)
         this.toolbar()?.followPage(tab.controller);
       else if (answer === EntryAnswer.Refused)
@@ -330,7 +346,7 @@ export class PageComponent {
     this.pages.dismissRefusal(this.instance());
     this.focusToolbar();
     if (!Object.isNull(url))
-      this.goTo(tab, url);
+      this.follow(tab, this.pages.goToAsync(tab, url));
   }
 
   protected stopAgent(isTakingOver: boolean): void {
@@ -370,9 +386,10 @@ export class PageComponent {
       else if (this.isDestroyed)
         this.pages.release(tab);
       else {
+        this.suggester.set(this.pages.suggesterFor(tab));
         this.tab.set(tab);
         void this.pages.blockings.readAsync(instance);
-        if (tab.controller.status.state === PaneState.Empty)
+        if (tab.controller.status.state === PaneState.Empty && !this.pages.hasAddress(tab))
           afterNextRender(() => this.toolbar()?.focusAddress(), { injector: this.injector });
       }
     }).catch((error: unknown) => {
@@ -388,6 +405,12 @@ export class PageComponent {
       this.show(instance);
     else
       this.isForgotten.set(!this.isDestroyed);
+  }
+
+  // A search that opened a new tab goes on in its page, so the person scrolls and presses keys there at once.
+  private focusSearched(): void {
+    if (this.pages.takeSearched(this.instance()))
+      this.view().nativeElement.querySelector<HTMLElement>(Resources.webViewSelector)?.focus({ preventScroll: true });
   }
 
   private runKey(tab: PaneTab, name: string): void {

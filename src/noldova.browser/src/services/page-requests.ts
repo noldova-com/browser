@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowsingDataRequest, OpenPagesRequest, PageOpeningRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, type TypedAddressRequest, TypedRedirectRequest }
-  from "@noldova/browser.protocol";
+import { BrowsingDataRequest, OpenPagesRequest, PageOpeningRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, SearchRequest, SuggestionRequest,
+  type TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
 
 import { PageInstanceInvalidException } from "../exceptions/page-instance-invalid.exception.ts";
 import { PageUrlInvalidException } from "../exceptions/page-url-invalid.exception.ts";
@@ -36,6 +36,16 @@ export class PageRequests {
     if (request.instance !== null)
       PageRequests.checkInstance(request.instance);
     return request;
+  }
+
+  public static readSearch(params: JsonValue): SearchRequest {
+    const request: SearchRequest = WindowRequests.read(() => SearchRequest.fromJson(params));
+    PageRequests.checkInstance(request.instance);
+    return request;
+  }
+
+  public static readSuggestion(params: JsonValue): SuggestionRequest {
+    return WindowRequests.read(() => SuggestionRequest.fromJson(params));
   }
 
   public static readPage(params: JsonValue): PageRequest {

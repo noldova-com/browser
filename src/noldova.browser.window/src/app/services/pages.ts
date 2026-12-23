@@ -8,7 +8,7 @@
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
 import { BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
-  PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
+  PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
@@ -18,6 +18,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { Resources } from "../../resources.ts";
 import { AddressRefusal } from "../enums/address-refusal.ts";
 import { EntryAnswer } from "../enums/entry-answer.ts";
+import { EntryKind } from "../enums/entry-kind.ts";
 import { PaneState } from "../enums/pane-state.ts";
 import { RefusedRequest } from "../enums/refused-request.ts";
 import { LinkRefusedException } from "../exceptions/link-refused.exception.ts";
@@ -46,7 +47,10 @@ import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import type { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
+import { EntryReader } from "./entry-reader.ts";
+import { EntrySuggester } from "./entry-suggester.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
+import { OpenTabs } from "./open-tabs.ts";
 import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
 import { PageListings } from "./page-listings.ts";
@@ -76,6 +80,8 @@ export class Pages {
   private readonly showing: Set<PageShowing> = new Set<PageShowing>();
   // The pages opened from a tab an agent acts on, until their first load, which the workspace's sites alone may take.
   private readonly listed: Set<string> = new Set<string>();
+  // The pages that opened for a search, whose view takes the focus once it shows.
+  private readonly searched: Set<string> = new Set<string>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
@@ -298,14 +304,48 @@ export class Pages {
     return null;
   }
 
-  public async goToAsync(tab: PaneTab, text: string): Promise<EntryAnswer> {
+  // The person pressed Enter on the address field's text, which is an address or words to search for.
+  public enterAsync(tab: PaneTab, text: string): Promise<EntryAnswer> {
+    return EntryReader.read(text, this.localOrigins).kind === EntryKind.Search ? this.searchAsync(tab, text.trim()) : this.goToAsync(tab, text);
+  }
+
+  // Searches only in a tab of the person's own that no agent acts in, and otherwise in a new one beside it, so no agent reads the words.
+  public searchAsync(tab: PaneTab, words: string): Promise<EntryAnswer> {
+    return this.raceEntryAsync(tab, (_place, entry) => this.searchOnceAsync(tab, entry, words));
+  }
+
+  public goToAsync(tab: PaneTab, text: string, isPressed: boolean = false): Promise<EntryAnswer> {
+    return this.raceEntryAsync(tab, (place, entry) => this.goAsync(tab, place, entry, text, isPressed));
+  }
+
+  public suggesterFor(tab: PaneTab): EntrySuggester {
+    return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab))], () => this.searchesBeside(tab));
+  }
+
+  public showTab(instance: string): void {
+    const shown: ShownPage | undefined = this.shownPage(instance);
+    if (!Object.isUndefined(shown))
+      this.context.openDocument(Resources.pageDocument, instance, shown.tab.title, Pages.pageOptions);
+  }
+
+  // Whether the page opened for a search and its view hasn't taken the focus yet.
+  public takeSearched(instance: string): boolean {
+    return this.searched.delete(instance);
+  }
+
+  // Whether the page opened with an address, rather than for the person to type one.
+  public hasAddress(tab: PaneTab): boolean {
+    return !String.isNullOrEmpty(this.shown.get(tab)?.place.url ?? "");
+  }
+
+  private async raceEntryAsync(tab: PaneTab, go: (place: PagePlace, entry: TypedEntry) => Promise<EntryAnswer>): Promise<EntryAnswer> {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (Object.isUndefined(place) || tab.controller.status.state === PaneState.Unavailable)
       return EntryAnswer.Stayed;
     const entry: TypedEntry = new TypedEntry();
     this.entries.set(tab, entry);
     let isAnswered: boolean = false;
-    const going: Promise<EntryAnswer> = this.goAsync(tab, place, entry, text).finally(() => {
+    const going: Promise<EntryAnswer> = go(place, entry).finally(() => {
       isAnswered = true;
     });
     return Promise.race([going, entry.left.then(answer => {
@@ -320,16 +360,64 @@ export class Pages {
     this.entries.delete(tab);
   }
 
-  private async goAsync(tab: PaneTab, place: PagePlace, entry: TypedEntry, text: string): Promise<EntryAnswer> {
-    const isLatest = (): boolean => this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.entries.get(tab) === entry;
-    const reading: AddressReading = AddressReader.read(text, LocalSites.read(String(this.context.readSetting(Resources.localSitesSetting))).origins);
+  // A navigation Noldova Desktop refuses here, as once an agent's call started in the tab meanwhile, goes to a new tab too.
+  private async searchOnceAsync(tab: PaneTab, entry: TypedEntry, words: string): Promise<EntryAnswer> {
+    let opening: SearchOpening;
+    try {
+      opening = PageAnswers.readSearchOpening(await this.context.requestAsync(BrowserMethods.openSearch, new SearchRequest(words, tab.id).toJson()));
+    }
+    catch (error) {
+      if (this.isLatest(tab, entry))
+        tab.controller.refuseAddress(AddressRefusal.SearchFailed);
+      throw error;
+    }
+    if (!this.isLatest(tab, entry))
+      return EntryAnswer.Stayed;
+    if (Object.isNull(opening.url)) {
+      tab.controller.refuseAddress(AddressRefusal.SearchTooLong);
+      return EntryAnswer.Stayed;
+    }
+    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url)).kind === WebViewNavigationKind.Started)
+      return EntryAnswer.Gone;
+    if (!this.isLatest(tab, entry))
+      return EntryAnswer.Stayed;
+    this.openSearch(tab, opening.url);
+    return EntryAnswer.Left;
+  }
+
+  private openSearch(tab: PaneTab, url: string): void {
+    // Right beside the tab the person searched from, before the ones that opened from it.
+    this.lastAsked.delete(tab.id);
+    this.searched.add(this.open(Resources.linkProfile, url, null, tab));
+  }
+
+  private isLatest(tab: PaneTab, entry: TypedEntry): boolean {
+    return this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.entries.get(tab) === entry;
+  }
+
+  private get localOrigins(): readonly string[] {
+    return LocalSites.read(String(this.context.readSetting(Resources.localSitesSetting))).origins;
+  }
+
+  // Whether the runtime part answers a search in the tab with a new one: a tab of an app's workspace, or one held to its sites by an agent that
+  // still has it, or has the tab it came from.
+  private searchesBeside(tab: PaneTab): boolean {
+    if (this.shown.get(tab)?.place.profileKey !== Resources.linkProfile)
+      return true;
+    const holders: readonly string[] = this.listings.isHeld(tab.id) ? [tab.id] : this.listings.isListed(tab.id) ? this.listings.held : [];
+    return holders.some(t => this.isCalledOn(t) || this.shares().has(t) || !Object.isNull(this.targets.tabs().get(t)?.recipient ?? null));
+  }
+
+  private async goAsync(tab: PaneTab, place: PagePlace, entry: TypedEntry, text: string, isPressed: boolean): Promise<EntryAnswer> {
+    const isLatest = (): boolean => this.isLatest(tab, entry);
+    const reading: AddressReading = AddressReader.read(text, this.localOrigins);
     if (!Object.isNull(reading.refusal)) {
       tab.controller.refuseAddress(reading.refusal);
       return EntryAnswer.Stayed;
     }
     let answer: TypedAddressAnswer;
     try {
-      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, reading.address, tab.id).toJson()));
+      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, reading.address, tab.id, isPressed).toJson()));
     } catch (error: unknown) {
       if (isLatest())
         tab.controller.refuseAddress(AddressRefusal.Failed);
@@ -746,6 +834,7 @@ export class Pages {
         showing.close();
     this.dismissRefusal(instance);
     this.listed.delete(instance);
+    this.searched.delete(instance);
     if (this.current().has(instance))
       this.closed.add(instance);
     this.agentPages.closeTab(instance);
@@ -1066,7 +1155,7 @@ export class Pages {
   // of the presses, and the press is their own next step in the tab.
   private openLinkTab(tab: PaneTab, place: PagePlace, event: ViewNewWindowEvent): void {
     this.linkTabs = this.linkTabs
-      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address).toJson()))
+      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address, null, true).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
       .then(() => this.listings.resume(tab.id))
       .then(() => this.openWindow(tab, place, event.address, event.isBackgroundTab));
@@ -1074,7 +1163,7 @@ export class Pages {
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.
   private followPress(tab: PaneTab, event: ViewRefusalEvent): boolean {
-    this.goToAsync(tab, event.address).catch((error: unknown) => this.context.log(Resources.formatPressNotFollowed(error)));
+    this.goToAsync(tab, event.address, true).catch((error: unknown) => this.context.log(Resources.formatPressNotFollowed(error)));
     return true;
   }
 

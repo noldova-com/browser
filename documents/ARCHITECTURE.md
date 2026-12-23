@@ -177,12 +177,16 @@ Its look follows the app's design, whose rules this section writes out.
   While the person isn't editing, the field draws the page's host in the strong text colour and the rest of the address muted, without the scheme; a long address is cut with an ellipsis, and is whole in the field's accessible name and its tooltip.
   Focusing the field, by the keyboard or a click, selects the whole address and draws it whole, with the field's border and ring in the accent.
   The person types an address in it and goes there with Enter, as their own action, once however long Enter is held, as [Typed addresses](#typed-addresses) says; the field keeps the person's edit while the page changes, until Enter or Escape, which puts back the page's address.
-  Text without a scheme reads with the scheme of the single site Sites on this computer or network names at its host and port, or else as `https:`, or as `http:` for a host browsers don't upgrade to https: on this computer (`localhost`, a name under `.localhost`, `127.0.0.0/8` or `[::1]`), at a private address, or with a name in `.local`, where local servers answer, so `example.com` and `localhost:3000` are addresses, while words with spaces and a single word without a dot aren't; Enter and Escape while an input method composes belong to the composition.
+  Text without a scheme reads with the scheme of the single site Sites on this computer or network names at its host and port, or else as `https:`, or as `http:` for a host browsers don't upgrade to https: on this computer (`localhost`, a name under `.localhost`, `127.0.0.0/8` or `[::1]`), at a private address, or with a name in `.local`, where local servers answer, so `example.com` and `localhost:3000` are addresses, while Enter searches for words with spaces and for a single word without a dot, as [Searches](#searches) says; Enter and Escape while an input method composes belong to the composition.
   An entered address stays in the field until its own answer: once the page goes there, the field follows the page again, and the page's events while the runtime part answers change nothing; only the latest entered address acts, so an earlier answer that comes later is dropped, and an entered address still waiting for its answer is left, goes nowhere and puts back the page's address, once Escape or Stop ends it, the pane's controller starts another navigation, such as Back, Forward, Reload or the page area's Try again, a load starts in a pane that wasn't loading, such as a link the person clicks, or the runtime part answers that an agent's call started on the page while it waited; a loading page's own news, even a redirect to another address, doesn't leave it.
   An address the page doesn't go to keeps its text in the field, marked invalid with the notice as its description; one that Noldova Desktop refuses is described by the refused page's heading instead, until the person edits the field or the pane leaves the refusal.
   The page's notice says why, such as "Type a web address, such as example.com.", until a load starts or the person presses Escape.
   A runtime request that failed goes to the error handler, and the notice says that the app's browser couldn't allow the address's site in the workspace and to try again; one that fails after the person left its entry is logged instead.
-  A page opened without an address starts with the focus in the field.
+  A page opened without an address starts with the focus in the field, and one a search opened in a new tab starts with the focus in the page.
+- **Suggestions:** while the person types, the kit's completion list stands 0.25rem under the field, as wide as its box, with small corners and the active row filled, as [Searches](#searches) says.
+  The field is a combobox that names its list and its active row to a screen reader.
+  Up and Down move through the rows and around, Enter and a press choose one, the first Escape closes the list and leaves what was typed, and the next puts back the page's address; losing the focus closes it too.
+  A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
 - **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, and Clear browsing data…, each with its glyph.
   Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
@@ -194,7 +198,7 @@ Its look follows the app's design, whose rules this section writes out.
   A search that takes the engine longer than its limit says "The search took too long", and one a navigation, a crash or a newer search ended says "The search stopped", rather than no matches; a load, even one that commits nothing such as a download, a new address with no load, such as a `#part` or `pushState`, or a crash ends the search with `endFind`, clears the count and keeps the text, and the next Enter searches again.
 - **States:** a loading or loaded page shows in its view; every other state hides the view and shows, in the middle of the view's place, a large glyph, a heading, what happened and what the person can do, the first action the main one, and announces the heading politely.
   Its sides come in from 2rem to 0.75rem on a narrow page, and its column never grows past its width, so at the pane's 10rem, and at 200% zoom, its text and buttons stay inside it, as does its actions row, which would otherwise take its widest button's width.
-  An empty page says "Type an address to open a page"; a failed load says "Can't reach" and the host, why, with Try again and Copy address; a refused navigation names the origin the app's browser doesn't open, or the address when its origin is opaque, such as `about:srcdoc`'s, with Back while the page has history; a crashed page says "This page stopped working", with Reload.
+  An empty page says "Search or type an address"; a failed load says "Can't reach" and the host, why, with Try again and Copy address; a refused navigation names the origin the app's browser doesn't open, or the address when its origin is opaque, such as `about:srcdoc`'s, with Back while the page has history; a crashed page says "This page stopped working", with Reload.
   A frame's refused navigation stays in the page: Noldova Desktop shows its own refused page in that frame, naming the view by the name the pane gives `webViews.openAsync`, "<app>'s browser", or "This browser" for a view opened before the app's name is known.
   Noldova Desktop brings a crashed view back only by a navigation and answers its reload with no history, even under a refused navigation that left it crashed, so a reload, from the state's Reload or the toolbar's, that the view answers with no history loads the page's address again ([#104](https://github.com/noldova-com/browser/issues/104)).
   The page's own refused navigation to a public site over http or https, which Noldova Desktop reports as an event, to an address with no username or password and within `AddressLimits.maximumUrlLength`, says the workspace doesn't allow it, that its address isn't among the workspace's sites, and that typing it in the address field opens it, since typing it adds its site.
@@ -299,6 +303,37 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - A page's own requests, such as fetches, images and scripts, follow the same check for the addresses that are always refused or need an exact entry, as [the blocked origins](SECURITY-MODEL.md#blocked-origins) list them.
 - A refused URL becomes an event to the runtime part.
   The runtime part may raise a permission request for it and, once allowed, adds the origin and navigates again.
+
+### Searches
+
+- `EntryReader` in the window part decides what Enter does, by the first rule that fits:
+
+  | The person types | Enter | Offered to search for |
+  |---|---|---|
+  | A scheme other than `http:` or `https:`, or a user name or password | The notice | No |
+  | A host on this computer or its network, such as `localhost:3000`, also with spaces after its port or path | Opens it, by the rules of [Typed addresses](#typed-addresses), or the notice when it holds spaces | No |
+  | Text with spaces that starts with `http:` or `https:` | The notice | No |
+  | Other text with spaces, a single word without a dot, or a number of up to three parts, such as `3.14` | Searches | First |
+  | Any other address, such as `node.js` | Opens it | Second |
+  | A name without a dot, with a port or a path, such as `nas:8080` | The notice | Yes, for the person to choose |
+
+- **The engine** is the setting Search engine, `browser.searchEngine`: DuckDuckGo, Bing, Google or Brave Search.
+- **Where it opens:** the window part sends the words and the page's instance in `browser.openSearch`, and the runtime part answers with the engine's address and whether it needs a new tab, or with no address for one longer than 32,768 characters.
+  A search opens in the tab only when that is one of the person's own, `links`, which no agent has; from an app's page, or a tab an agent acts in, it opens in a new tab of the person's own right beside it, in front, and the tab it came from keeps its page.
+  It opens there too when an agent's call starts in the tab before the search does, or when Noldova Desktop refuses the search in the tab.
+  The list says so before the person chooses: "Search for “…” in a new tab", with the engine's name at the row's end; the engine's phrases below show neither again, and a screen reader hears both for each of them.
+- **The sites agents may open** stay as they are: a search sends no address to `browser.allowTypedAddress`, and a link the person presses to an engine's own hosts joins nothing in a tab of their own, also when it opens a new tab or an agent held the tab to its list.
+  The window part marks such a request `isPressed`, and the runtime part, which knows the engines' hosts, keeps the address off the list.
+  In an app's page, which opens only the sites on its list, a link that opens a new tab joins as any other does.
+  A search in a tab the person shares, while no agent acts there, first takes the engine's sites out of what the share allows.
+- **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window, and up to four of the engine's phrases.
+  An open page fits by its address, a part of its host, or a word of its title, in this order, and its row brings it forward; the row starts with the host, since a page chooses its own title.
+  `ISiteSource` is the shape of a source of sites, for others beside the open pages.
+- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before.
+- **Suggestions from the engine,** `browser.searchSuggestions`, are off until the person turns them on; the setting's default is the one place that says so.
+  While it is on, the window part asks `browser.suggest` 0.2 seconds after the person's last key, and drops an answer for older text.
+  [SECURITY-MODEL.md](SECURITY-MODEL.md#searches) says what is sent.
+  After an answer of 429 or 500 and above, the runtime part leaves that engine alone for 5 minutes.
 
 ### Typed addresses
 
@@ -770,6 +805,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | Snapshot text | At most 128 KB, with the cut marked |
 | Console messages and page errors | A ring of the last 500 entries or 256 KB per pane, each entry's text, address and source cut to 2 KB with the cut marked, so any entry fits a read; read with a cursor, at most 32 KB a read, with each navigation marked; dropped when the pane closes |
 | A filter list | At most 16 MB, within 60 seconds, with no redirect followed |
+| An engine's suggestions | At most 64 KB, within 3 seconds, with no redirect followed, and of them at most 4 phrases of at most 120 characters |
 | The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |

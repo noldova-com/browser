@@ -1,0 +1,184 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
+import { BrowserMethods, LocalSites, SearchEngine, SuggestibleText, SuggestionRequest } from "@noldova/browser.protocol";
+import type { IWindowPartContext } from "@noldova/desktop.window";
+
+import { Resources } from "../../resources.ts";
+import { EntryKind } from "../enums/entry-kind.ts";
+import type { ISiteSource } from "../interfaces/i-site-source.ts";
+import type { EntryReading } from "../models/entry-reading.ts";
+import { EntryRow } from "../models/entry-row.ts";
+import type { FieldEdit } from "../models/field-edit.ts";
+import type { SuggestedSite } from "../models/suggested-site.ts";
+import { EntryReader } from "./entry-reader.ts";
+import { PageAnswers } from "./page-answers.ts";
+import { TypingRecord } from "./typing-record.ts";
+
+// The rows under one tab's address field for what the person types there, and the address it completes.
+export class EntrySuggester {
+  private readonly context: IWindowPartContext;
+  private readonly sources: readonly ISiteSource[];
+  private readonly searchesBeside: () => boolean;
+  private readonly record: TypingRecord = new TypingRecord();
+  private readonly own: WritableSignal<readonly EntryRow[]> = signal([]);
+  private readonly phrases: WritableSignal<readonly string[]> = signal([]);
+  private readonly current: WritableSignal<number> = signal(-1);
+  private hosts: ReadonlySet<string> = new Set<string>();
+  private typed: string = "";
+  private completed: string | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined = undefined;
+  private serial: number = 0;
+
+  public readonly rows: Signal<readonly EntryRow[]> = computed(() => this.own().length === 0 ? [] : [...this.own(), ...this.phraseRows()]);
+  public readonly active: Signal<number> = this.current.asReadonly();
+
+  public constructor(context: IWindowPartContext, sources: readonly ISiteSource[], searchesBeside: () => boolean) {
+    this.context = context;
+    this.sources = sources;
+    this.searchesBeside = searchesBeside;
+  }
+
+  // The typed beginning followed by the rest of the address it completes, or null while it completes none.
+  public get completion(): string | null {
+    return this.completed;
+  }
+
+  public get text(): string {
+    return this.typed;
+  }
+
+  // The person starts editing the field, which holds the page's address or what they left there.
+  public begin(): void {
+    this.context.requestAsync(BrowserMethods.readTypedSites, null)
+      .then(t => {
+        this.hosts = new Set<string>(PageAnswers.readTypedSites(t).hosts);
+      })
+      .catch((error: unknown) => this.context.log(Resources.formatTypedSitesNotRead(error)));
+  }
+
+  // An input method's unfinished text is no text yet, so the list waits for its end.
+  public type(edit: FieldEdit): void {
+    this.record.note(edit, Object.isNull(this.completed) ? null : this.typed);
+    this.typed = edit.value;
+    if (edit.isComposing)
+      this.close();
+    else
+      this.suggest(edit.isTyping && edit.isAtEnd);
+  }
+
+  public endComposition(isAtEnd: boolean): void {
+    this.suggest(isAtEnd);
+  }
+
+  // The person takes the completed address, which they didn't type, so none of it goes to the engine.
+  public accept(): void {
+    this.typed = this.completed ?? this.typed;
+    this.record.forget();
+    this.suggest(false);
+  }
+
+  // Once the person chooses among the rows, no answer still to come changes them, until they type again.
+  public move(step: number): void {
+    const count: number = this.rows().length;
+    if (count === 0)
+      return;
+    this.stopAsking();
+    this.current.update(t => t < 0 && step < 0 ? count - 1 : (t + step + count) % count);
+  }
+
+  // The field holds something else now, such as the page's address or what the person chose from the list, which isn't theirs to send.
+  public leave(): void {
+    this.record.forget();
+    this.close();
+  }
+
+  public close(): void {
+    this.stopAsking();
+    this.completed = null;
+    this.own.set([]);
+    this.phrases.set([]);
+    this.current.set(-1);
+  }
+
+  private stopAsking(): void {
+    this.serial++;
+    clearTimeout(this.timer);
+  }
+
+  private get localOrigins(): readonly string[] {
+    return LocalSites.read(String(this.context.readSetting(Resources.localSitesSetting))).origins;
+  }
+
+  private get engine(): string {
+    const engine: string = String(this.context.readSetting(Resources.searchEngineSetting));
+    return engine === SearchEngine.Brave ? Resources.braveTitle : engine;
+  }
+
+  private phraseRows(): readonly EntryRow[] {
+    const engine: string = this.engine;
+    const opensTab: boolean = this.searchesBeside();
+    return this.phrases().map(t => EntryRow.phrase(t, engine, opensTab));
+  }
+
+  private suggest(canComplete: boolean): void {
+    const words: string = this.typed.trim();
+    const sites: readonly SuggestedSite[] = String.isNullOrEmpty(words) ? [] : this.findSites(words);
+    const completed: string | null = canComplete ? this.complete(sites) : null;
+    const typed: EntryReading = EntryReader.read(this.typed, this.localOrigins);
+    const entered: EntryReading = Object.isNull(completed) ? typed : EntryReader.read(completed, this.localOrigins);
+    this.completed = completed;
+    this.own.set([
+      ...entered.kind === EntryKind.Address ? [EntryRow.address(entered.text)] : [],
+      ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : [],
+      ...sites.map(t => EntryRow.tab(t))
+    ]);
+    this.current.set(entered.kind === EntryKind.Refused ? -1 : 0);
+    this.askLater();
+  }
+
+  private findSites(words: string): readonly SuggestedSite[] {
+    const found: readonly SuggestedSite[] = this.sources.flatMap(t => t.find(words)).sort((a, b) => a.rank - b.rank);
+    return found.filter((t, index) => found.findIndex(u => u.url.href === t.url.href) === index).slice(0, Resources.maximumSites);
+  }
+
+  // Only a site the person chose themself before completes, so no page, and no agent, puts an address of its own under their Enter.
+  private complete(sites: readonly SuggestedSite[]): string | null {
+    const host: string | null = sites.filter(t => this.hosts.has(t.url.host)).map(t => t.completionOf(this.typed)).find(t => !Object.isNull(t)) ?? null;
+    return Object.isNull(host) ? null : `${this.typed}${host.slice(this.typed.length)}`;
+  }
+
+  // The phrases still shown fit the text until the engine answers for it.
+  private askLater(): void {
+    this.stopAsking();
+    const serial: number = this.serial;
+    const text: string | null = this.record.isTyped && this.isAsking ? SuggestibleText.read(this.typed, this.localOrigins) : null;
+    const start: string | undefined = text?.toLowerCase();
+    this.phrases.update(t => Object.isUndefined(start) ? [] : t.filter(u => u.toLowerCase().startsWith(start) && u.toLowerCase() !== start));
+    if (!Object.isNull(text))
+      this.timer = setTimeout(() => void this.askAsync(text, serial), Resources.suggestionDelayMilliseconds);
+  }
+
+  private get isAsking(): boolean {
+    return this.context.readSetting(Resources.searchSuggestionsSetting) === true;
+  }
+
+  private async askAsync(text: string, serial: number): Promise<void> {
+    if (!this.isAsking)
+      return;
+    try {
+      const phrases: readonly string[] = PageAnswers.readPhrases(await this.context.requestAsync(BrowserMethods.suggest, new SuggestionRequest(text).toJson())).phrases;
+      if (serial === this.serial && this.isAsking)
+        this.phrases.set(phrases.filter(t => t.toLowerCase() !== text.toLowerCase()));
+    }
+    catch (error) {
+      this.context.log(Resources.formatPhrasesNotRead(error));
+    }
+  }
+}

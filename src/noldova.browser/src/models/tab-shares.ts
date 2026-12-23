@@ -205,6 +205,13 @@ export class TabShares implements Disposable {
       this.send();
   }
 
+  // The sites the person has to allow again in the tab's share before the agent reads one there.
+  public disallow(instance: string, isSite: (origin: string) => boolean): void {
+    const share: TabShare | null = this.find(instance);
+    if (share?.disallow(isSite) === true && Object.isNull(share.target))
+      this.send();
+  }
+
   public toPayload(): JsonObject {
     return new PageShares(this.list().flatMap(t => t.toShare() ?? [])).toJson();
   }

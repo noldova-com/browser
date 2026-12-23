@@ -60,7 +60,8 @@ export class WorkspaceOrigins {
     this.publish = publish;
   }
 
-  public async allowTypedAsync(request: TypedAddressRequest, isLeft: () => boolean = () => false): Promise<TypedAddressAnswer> {
+  // An address that doesn't join is judged as any other, and the person's tab goes there all the same.
+  public async allowTypedAsync(request: TypedAddressRequest, isLeft: () => boolean = () => false, joins: boolean = true): Promise<TypedAddressAnswer> {
     const answer: TypedAddressAllowed | TypedAddressRefused = TypedAddressPolicy.judge(request.url, this.settingsOrigins);
     if (answer.kind === TypedAddressAnswerKind.Refused)
       return answer;
@@ -73,7 +74,7 @@ export class WorkspaceOrigins {
       const judged: TypedAddressAllowed | TypedAddressRefused = TypedAddressPolicy.judge(request.url, this.settingsOrigins);
       if (judged.kind === TypedAddressAnswerKind.Refused)
         return judged;
-      if (!origins.has(judged.origin) && !this.settingsOrigins.includes(judged.origin)) {
+      if (joins && !origins.has(judged.origin) && !this.settingsOrigins.includes(judged.origin)) {
         const next: ReadonlySet<string> = new Set([...origins, judged.origin]);
         await this.store.writeAsync(request.profileKey, [...next]);
         this.kept.set(request.profileKey, Promise.resolve(next));
@@ -183,6 +184,15 @@ export class WorkspaceOrigins {
     this.openedFrom.set(instance, holders);
     this.publish(this.listed);
     return true;
+  }
+
+  // Whether the page is a tab of the person's own that opens any website, which no agent acts in.
+  public isOpenPage(instance: string): boolean {
+    return this.viewsOf(instance).some(t => this.isOpen(t.id, t.profileKey));
+  }
+
+  public async readHostsAsync(profileKey: string): Promise<readonly string[]> {
+    return [...new Set([...await this.readAsync(profileKey)].map(t => new URL(t).host))];
   }
 
   public isPassing(viewId: string): boolean {

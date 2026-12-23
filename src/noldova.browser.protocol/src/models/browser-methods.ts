@@ -33,4 +33,7 @@ export class BrowserMethods {
   public static readonly readBlocking: string = "browser.readBlocking";
   public static readonly readFilterLists: string = "browser.readFilterLists";
   public static readonly updateFilterLists: string = "browser.updateFilterLists";
+  public static readonly suggest: string = "browser.suggest";
+  public static readonly openSearch: string = "browser.openSearch";
+  public static readonly readTypedSites: string = "browser.readTypedSites";
 }

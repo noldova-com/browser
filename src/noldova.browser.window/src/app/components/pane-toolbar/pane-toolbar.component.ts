@@ -6,20 +6,26 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { TemplatePortal } from "@angular/cdk/portal";
 import {
-  Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input, output, signal, untracked, viewChild
+  Component, DestroyRef, ElementRef, ErrorHandler, Injector, type OutputEmitterRef, type Signal, type TemplateRef, ViewContainerRef, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input,
+  output, signal, untracked, viewChild
 } from "@angular/core";
 import { BlockingState, type PageBlocking, SiteList } from "@noldova/browser.protocol";
 import {
-  AnnouncementPoliteness, Announcer, ClipboardWriter, IconButtonComponent, type IconName, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment,
-  OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+  AnchoredOverlay, AnnouncementPoliteness, Announcer, ClipboardWriter, type CompletionChoice, CompletionListComponent, DropdownRadius, IconButtonComponent, type IconName, MenuComponent,
+  MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment, OverlayAnchoring, OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { EntryRowKind } from "../../enums/entry-row-kind.ts";
 import { PaneState } from "../../enums/pane-state.ts";
 import { ZoomStep } from "../../enums/zoom-step.ts";
+import type { EntryRow } from "../../models/entry-row.ts";
+import { FieldEdit } from "../../models/field-edit.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
 import type { PopupOffer } from "../../models/popup-offer.ts";
+import type { EntrySuggester } from "../../services/entry-suggester.ts";
 import { PageBlockings } from "../../services/page-blockings.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
@@ -28,7 +34,7 @@ import { SiteDetailsComponent } from "../site-details/site-details.component.ts"
 @Component({
   selector: "nol-browser-toolbar",
   imports: [
-    IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent, ToolbarButtonComponent,
+    CompletionListComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent, ToolbarButtonComponent,
     ToolbarDirective, ToolbarItemDirective, TooltipDirective
   ],
   templateUrl: "./pane-toolbar.component.html",
@@ -41,12 +47,15 @@ export class PaneToolbarComponent {
   private static count: number = 0;
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly injector: Injector = inject(Injector);
+  private readonly viewContainer: ViewContainerRef = inject(ViewContainerRef);
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly announcer: Announcer = inject(Announcer);
   private readonly clipboard: ClipboardWriter = inject(ClipboardWriter);
   private readonly current: WritableSignal<PaneStatus> = signal(PaneStatus.unavailable);
   private readonly reload: Signal<ElementRef<HTMLElement>> = viewChild.required("reload", { read: ElementRef<HTMLElement> });
   private readonly field: Signal<ElementRef<HTMLInputElement>> = viewChild.required("addressField", { read: ElementRef<HTMLInputElement> });
+  private readonly addressBox: Signal<ElementRef<HTMLElement>> = viewChild.required("addressBox", { read: ElementRef<HTMLElement> });
+  private readonly suggestions: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("suggestions");
   private readonly moreButton: Signal<ElementRef<HTMLElement>> = viewChild.required("more", { read: ElementRef<HTMLElement> });
   private readonly unit: Signal<ElementRef<HTMLElement>> = viewChild.required("unit", { read: ElementRef<HTMLElement> });
   private readonly place: Signal<ElementRef<HTMLElement>> = viewChild.required("place", { read: ElementRef<HTMLElement> });
@@ -56,6 +65,7 @@ export class PaneToolbarComponent {
   private readonly number: number = PaneToolbarComponent.count++;
   private readonly loadGroup: string = `${Resources.securityId}${this.number}${Resources.loadGroup}`;
   private readonly zoomGroup: string = `${Resources.securityId}${this.number}${Resources.zoomGroup}`;
+  private overlay: AnchoredOverlay | null = null;
   private isEntered: boolean = false;
   private isSelecting: boolean = false;
   private stopPresses: number = 0;
@@ -66,6 +76,15 @@ export class PaneToolbarComponent {
   protected readonly isCompact: WritableSignal<boolean> = signal(false);
   protected readonly isEditing: WritableSignal<boolean> = signal(false);
   protected readonly resources: typeof Resources = Resources;
+  protected readonly smallRadius: DropdownRadius = DropdownRadius.Small;
+  protected readonly listId: string = `${Resources.suggestionsId}${this.number}`;
+  protected readonly listWidth: WritableSignal<number> = signal(0);
+  protected readonly choices: Signal<readonly CompletionChoice[]> = computed(() => this.suggester()?.rows().map(t => t.choice) ?? []);
+  protected readonly isListShown: Signal<boolean> = computed(() => this.isEditing() && this.choices().length > 0);
+  protected readonly activeId: Signal<string | null> = computed(() => {
+    const active: number = this.suggester()?.active() ?? -1;
+    return this.isListShown() && active >= 0 ? CompletionListComponent.optionId(this.listId, active) : null;
+  });
   protected readonly zoomSteps: typeof ZoomStep = ZoomStep;
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly end: OverlayAlignment = OverlayAlignment.End;
@@ -134,7 +153,10 @@ export class PaneToolbarComponent {
   public readonly noticeId = input<string | null>(null);
   public readonly refusalId = input<string | null>(null);
   public readonly shownAddress = input<string | null>(null);
+  public readonly suggester = input<EntrySuggester | null>(null);
   public readonly addressEntered = output<string>();
+  public readonly searchEntered = output<string>();
+  public readonly tabChosen = output<string>();
   public readonly entryLeft = output<void>();
   public readonly clearBrowsingData = output<void>();
   public readonly findRequested = output<void>();
@@ -156,7 +178,23 @@ export class PaneToolbarComponent {
       this.words();
       untracked(() => this.measure());
     });
-    inject(DestroyRef).onDestroy(() => resizes.disconnect());
+    inject(DestroyRef).onDestroy(() => {
+      resizes.disconnect();
+      this.closeList();
+    });
+    effect(onCleanup => {
+      const suggester: EntrySuggester | null = this.suggester();
+      onCleanup(() => suggester?.close());
+    });
+    effect(() => {
+      const isShown: boolean = this.isListShown();
+      untracked(() => {
+        if (isShown)
+          this.openList();
+        else
+          this.closeList();
+      });
+    });
     effect(onCleanup => {
       const controller = this.controller();
       this.current.set(controller.status);
@@ -199,7 +237,7 @@ export class PaneToolbarComponent {
 
   public followPage(controller: PaneController): void {
     if (controller === this.controller() && this.isEntered)
-      this.restore();
+      this.putBack();
   }
 
   public reloadPage(): void {
@@ -233,6 +271,7 @@ export class PaneToolbarComponent {
   protected startEditing(): void {
     this.isEditing.set(true);
     this.field().nativeElement.select();
+    this.suggester()?.begin();
   }
 
   protected pressField(): void {
@@ -246,23 +285,49 @@ export class PaneToolbarComponent {
   }
 
   protected stopEditing(): void {
+    this.dropList();
     this.isEditing.set(false);
     this.isRevealed.set(false);
   }
 
-  protected edit(): void {
+  protected edit(event: Event): void {
     this.isEntered = false;
     this.isAnswerRefused.set(false);
     this.draft.set(this.field().nativeElement.value);
+    this.suggester()?.type(FieldEdit.of(this.field().nativeElement, event));
+    this.showCompletion();
+  }
+
+  protected endComposition(): void {
+    const field: HTMLInputElement = this.field().nativeElement;
+    this.suggester()?.endComposition(field.selectionStart === field.value.length);
+    this.showCompletion();
   }
 
   protected pressFieldKey(event: KeyboardEvent): void {
-    if (event.isComposing || event.repeat || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)
+    if (event.isComposing || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)
       return;
-    if (event.key === Resources.enterKey)
+    const step: number = event.key === Resources.downKey ? 1 : event.key === Resources.upKey ? -1 : 0;
+    if (step !== 0 && this.isListShown()) {
+      event.preventDefault();
+      this.suggester()?.move(step);
+    }
+    else if (event.repeat)
+      return;
+    else if (event.key === Resources.enterKey)
       this.enter();
     else if (event.key === Resources.escapeKey)
-      this.cancel();
+      this.leaveField();
+    else if ((event.key === Resources.tabKey || event.key === Resources.rightKey) && this.isCompletionSelected()) {
+      event.preventDefault();
+      this.acceptCompletion();
+    }
+  }
+
+  protected choose(choice: CompletionChoice): void {
+    const row: EntryRow | undefined = this.suggester()?.rows().find(t => t.choice === choice);
+    if (!Object.isUndefined(row))
+      this.take(row);
   }
 
   protected goBack(): void {
@@ -304,18 +369,102 @@ export class PaneToolbarComponent {
   }
 
   private enter(): void {
+    const suggester: EntrySuggester | null = this.suggester();
+    const row: EntryRow | undefined = this.isListShown() ? suggester?.rows()[suggester.active()] : undefined;
     const text: string = this.field().nativeElement.value;
-    if (String.isNullOrEmpty(text.trim()))
-      return;
+    if (!Object.isUndefined(row))
+      this.take(row);
+    else if (!String.isNullOrEmpty(text.trim()))
+      this.takeText(text, this.addressEntered);
+  }
+
+  private take(row: EntryRow): void {
+    switch (row.kind) {
+      case EntryRowKind.Address:
+        this.takeText(row.value, this.addressEntered);
+        break;
+      case EntryRowKind.Search:
+        this.takeText(row.value, this.searchEntered);
+        break;
+      case EntryRowKind.Tab:
+        this.putBack();
+        this.tabChosen.emit(row.value);
+        this.conceal();
+        break;
+    }
+  }
+
+  private takeText(text: string, taken: OutputEmitterRef<string>): void {
+    this.closeList();
+    this.suggester()?.leave();
     this.isEntered = true;
     this.isAnswerRefused.set(false);
     this.draft.set(text);
-    this.addressEntered.emit(text);
+    taken.emit(text);
     this.conceal();
   }
 
+  // The first Escape closes the list, and the next puts back the page's address.
+  private leaveField(): void {
+    if (this.isListShown())
+      this.dropList();
+    else
+      this.cancel();
+  }
+
+  // Closes the list, and leaves in the field only what the person typed.
+  private dropList(): void {
+    this.closeList();
+    const suggester: EntrySuggester | null = this.suggester();
+    if (Object.isNull(suggester))
+      return;
+    if (!Object.isNull(suggester.completion) && this.draft() === suggester.completion)
+      this.show(suggester.text);
+    suggester.close();
+  }
+
+  private showCompletion(): void {
+    const suggester: EntrySuggester | null = this.suggester();
+    const completion: string | null = suggester?.completion ?? null;
+    if (Object.isNull(suggester) || Object.isNull(completion))
+      return;
+    const field: HTMLInputElement = this.field().nativeElement;
+    field.value = completion;
+    field.setSelectionRange(suggester.text.length, completion.length);
+    this.draft.set(completion);
+  }
+
+  private isCompletionSelected(): boolean {
+    const field: HTMLInputElement = this.field().nativeElement;
+    const suggester: EntrySuggester | null = this.suggester();
+    return !Object.isNull(suggester) && field.value === suggester.completion && field.selectionStart === suggester.text.length && field.selectionEnd === field.value.length;
+  }
+
+  private acceptCompletion(): void {
+    const field: HTMLInputElement = this.field().nativeElement;
+    this.suggester()?.accept();
+    field.setSelectionRange(field.value.length, field.value.length);
+  }
+
+  private openList(): void {
+    const box: HTMLElement = this.addressBox().nativeElement;
+    const overlay: AnchoredOverlay = new AnchoredOverlay(this.injector, Resources.overlayPaneClass);
+    overlay.originLost.subscribe(() => this.dropList());
+    this.overlay = overlay;
+    this.listWidth.set(box.offsetWidth);
+    const gap: number = Resources.suggestionsGap * this.unit().nativeElement.getBoundingClientRect().width;
+    overlay.openTemplate(new TemplatePortal(this.suggestions(), this.viewContainer), box, new OverlayAnchoring(OverlaySide.below, OverlayAlignment.Start, gap, 0, false));
+  }
+
+  // Closed at once wherever the list ends, since the effect that follows its rows waits while Noldova Desktop hides the document, as when the
+  // search opens in a new tab.
+  private closeList(): void {
+    this.overlay?.dispose();
+    this.overlay = null;
+  }
+
   private cancel(): void {
-    this.restore();
+    this.putBack();
     this.entryLeft.emit();
     this.controller().dismissAddress();
     this.conceal();
@@ -345,6 +494,7 @@ export class PaneToolbarComponent {
     const rem: number = this.unit().nativeElement.getBoundingClientRect().width;
     const words: HTMLElement | undefined = this.words()?.nativeElement;
     const place: number = this.place().nativeElement.getBoundingClientRect().width;
+    this.listWidth.set(this.addressBox().nativeElement.offsetWidth);
     this.isNarrow.set(this.host.getBoundingClientRect().width < Resources.narrowToolbarWidth * rem);
     this.isCompact.set(!Object.isUndefined(words) && (this.isCompact() ? place - words.scrollWidth - Resources.securityGap * rem : place) < Resources.minimumFieldWidth * rem);
   }
@@ -364,7 +514,20 @@ export class PaneToolbarComponent {
     afterNextRender(() => this.moreButton().nativeElement.focus(), { injector: this.injector });
   }
 
+  private putBack(): void {
+    this.restore();
+    this.show(null);
+  }
+
+  // The binding writes only an address that differs from the one it rendered last, and what the person typed since then may not have rendered.
+  private show(draft: string | null): void {
+    this.draft.set(draft);
+    this.field().nativeElement.value = this.address();
+  }
+
   private restore(): void {
+    this.closeList();
+    this.suggester()?.leave();
     this.isEntered = false;
     this.isAnswerRefused.set(false);
     this.draft.set(null);

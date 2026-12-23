@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 
 import type { RequestType } from "@ghostery/adblocker";
-import { TypedAddressRefusal } from "@noldova/browser.protocol";
+import { SearchEngine, TypedAddressRefusal } from "@noldova/browser.protocol";
 import { WebViewResourceType } from "@noldova/desktop.protocol";
 
 import { ConsoleLevel } from "./enums/console-level.ts";
@@ -20,6 +20,7 @@ import { KeyDefinition } from "./models/key-definition.ts";
 import { ScreenshotEncoding } from "./models/screenshot-encoding.ts";
 import type { ScriptletIndex } from "./models/scriptlet-index.ts";
 import { ScriptletSource } from "./models/scriptlet-source.ts";
+import { SearchSite } from "./models/search-site.ts";
 import type { AllowedMethod } from "./types/allowed-method.ts";
 import type { CommandParams } from "./types/command-params.ts";
 import type { JsonObject } from "./types/json-value.ts";
@@ -112,6 +113,29 @@ export class Resources {
   public static readonly filterRetryMilliseconds: number = 3_600_000;
   public static readonly maximumFilterBytes: number = 16_777_216;
   public static readonly maximumDownloadRedirects: number = 5;
+  public static readonly searchEngineSetting: string = "browser.searchEngine";
+  public static readonly searchSuggestionsSetting: string = "browser.searchSuggestions";
+  public static readonly searchSites: readonly SearchSite[] = [
+    new SearchSite(SearchEngine.DuckDuckGo, /^(?:[a-z]+\.)?duckduckgo\.com$/u, "https://duckduckgo.com/?q=", "https://duckduckgo.com/ac/?type=list&q="),
+    new SearchSite(SearchEngine.Bing, /^(?:[a-z]+\.)?bing\.com$/u, "https://www.bing.com/search?q=", "https://api.bing.com/qsonhs.aspx?q="),
+    new SearchSite(SearchEngine.Google, /^(?:(?:www|consent)\.)?google\.[a-z]{2,3}(?:\.[a-z]{2})?$/u, "https://www.google.com/search?q=",
+      "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q="),
+    new SearchSite(SearchEngine.Brave, /^search\.brave\.com$/u, "https://search.brave.com/search?q=", "https://search.brave.com/api/suggest?q=")
+  ];
+  public static readonly suggestionHeaders: Readonly<Record<string, string>> = { "accept": "application/json", "user-agent": "node" };
+  public static readonly suggestionMilliseconds: number = 3_000;
+  public static readonly suggestionPauseMilliseconds: number = 300_000;
+  public static readonly maximumSuggestionBytes: number = 65_536;
+  public static readonly maximumPhrases: number = 4;
+  public static readonly maximumPhraseLength: number = 120;
+  public static readonly hiddenSignsPattern: RegExp = /[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+  public static readonly tooManyRequestsStatus: number = 429;
+  public static readonly serverErrorStatus: number = 500;
+  public static readonly bingAnswerField: string = "AS";
+  public static readonly bingResultsField: string = "Results";
+  public static readonly bingSuggestsField: string = "Suggests";
+  public static readonly bingTextField: string = "Txt";
+  public static readonly suggestionsUnread: string = "The search engine's suggestions couldn't be read.";
   public static readonly redirectStatuses: readonly number[] = [301, 302, 303, 307, 308];
   public static readonly downloadHeaders: Readonly<Record<string, string>> = { "accept": "*/*", "accept-encoding": "gzip", "user-agent": "node" };
   public static readonly maximumInjectionLength: number = 1_048_576;
@@ -1039,6 +1063,10 @@ export class Resources {
 
   public static formatHttpStatus(status: number): string {
     return `the server answered ${status}`;
+  }
+
+  public static formatSuggestionsUnread(engine: string, status: number | null): string {
+    return status === null ? `${engine}'s suggestions couldn't be read.` : `${engine}'s suggestions couldn't be read: the server answered ${status}.`;
   }
 
   public static formatFilterDownloadFailed(url: string, reason: string): string {

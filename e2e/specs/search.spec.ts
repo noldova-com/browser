@@ -1,0 +1,52 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { expect, test } from "../fixtures/app-test.ts";
+import { OutsideSites } from "../fixtures/outside-sites.ts";
+
+const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
+const ROW = ".nol-browser-toolbar-suggestions [role=option]";
+const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
+const FIRST_RESULTS = "https://duckduckgo.com/?q=rust%20book";
+const NEXT_RESULTS = "https://duckduckgo.com/?q=nova";
+
+test.describe("a search from the address field", () => {
+  test.use({ expectedViolations: [`A view's request to ${FIRST_RESULTS} completed.`, `A view's request to ${NEXT_RESULTS} completed.`] });
+
+  test("opens in a new tab of the person's own beside a chat's page, with the focus on its page, and the next search there stays in that tab", async ({ app, servers }) => {
+    await OutsideSites.serveAsync(app);
+    const docs = await servers.startAsync("docs.localhost", { "/": "<!doctype html><title>Docs</title><p>Docs fixture page</p>" });
+    await app.allowLocalSitesAsync([docs.origin]);
+    await app.openPageAsync(docs.url("/"));
+    const tabs = app.window.locator("nol-tab-group", { has: app.window.locator(NEW_PAGE) }).getByRole("tab");
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await expect(field).toHaveValue(docs.url("/"));
+
+    await field.click();
+    await app.window.keyboard.type("rust book");
+    await expect(app.window.locator(ROW).first()).toContainText("Search for “rust book” in a new tab");
+    await app.window.keyboard.press("Enter");
+
+    await expect(tabs).toHaveCount(2);
+    await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+    await expect(field).toHaveValue(FIRST_RESULTS);
+    await expect.poll(() => app.window.evaluate(() => document.activeElement?.matches("webview") ?? false),
+      { message: "The results' page didn't take the focus." }).toBe(true);
+
+    await field.click();
+    await app.window.keyboard.type("nova");
+    await expect(app.window.locator(ROW).first()).toContainText("Search for “nova”");
+    await expect(app.window.locator(ROW).first()).not.toContainText("in a new tab");
+    await app.window.keyboard.press("Enter");
+
+    await expect(field).toHaveValue(NEXT_RESULTS);
+    await expect(tabs).toHaveCount(2);
+    await tabs.first().click();
+    await expect(field).toHaveValue(docs.url("/"));
+  });
+});

@@ -1,0 +1,204 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
+import type { JsonValue } from "@noldova/context.json";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
+import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
+import { FieldEdit } from "../../../src/app/models/field-edit.ts";
+import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
+import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
+import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
+import { Pages } from "../../../src/app/services/pages.ts";
+import type { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
+import { type FakeWebView, WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
+import { MissingPartError } from "../../fixtures/missing-part.error.ts";
+import { WindowContext } from "../../fixtures/window-context.fixture.ts";
+
+describe("Pages for a search", () => {
+  const RESULTS: string = "https://duckduckgo.com/?q=rust";
+  let context: WindowContext;
+  let pages: Pages;
+  let opening: () => Promise<JsonValue>;
+
+  async function openAsync(url: string | null, profileKey: string = "links"): Promise<PaneTab> {
+    const tab: PaneTab | null = await pages.showAsync(pages.open(profileKey, url));
+    if (Object.isNull(tab))
+      throw new MissingPartError("shown page");
+    viewOf(tab).mount(document.createElement("div"));
+    viewOf(tab).calls.length = 0;
+    return tab;
+  }
+
+  function viewOf(tab: PaneTab): FakeWebView {
+    const view: FakeWebView | undefined = context.views.views.find(t => t === tab.view);
+    if (Object.isUndefined(view))
+      throw new MissingPartError("fake view on the tab");
+    return view;
+  }
+
+  function requestsOf(method: string): JsonValue[] {
+    return context.requests.filter(t => t.method === method).map(t => t.parameters);
+  }
+
+  function labelOf(tab: PaneTab): string | undefined {
+    const suggester: EntrySuggester = pages.suggesterFor(tab);
+    suggester.type(new FieldEdit("rust", "insertText", "rust", false, true));
+    return suggester.rows()[0]?.choice.label;
+  }
+
+  beforeEach(() => {
+    context = new WindowContext();
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    opening = () => Promise.resolve({ url: RESULTS, opensTab: false });
+    context.answerRequest = (method, parameters) => method === BrowserMethods.openSearch ? opening()
+      : method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: "https://example.com" }) : declared(method, parameters);
+    pages = new Pages(context);
+  });
+
+  it("searches in the person's own tab, and no site of it joins the ones agents may open", async () => {
+    const tab: PaneTab = await openAsync(null);
+
+    await pages.enterAsync(tab, " rust ");
+    await vi.waitFor(() => expect(tab.controller.status.url).toBe(RESULTS));
+
+    expect([viewOf(tab).calls, requestsOf(BrowserMethods.openSearch), requestsOf(BrowserMethods.allowTypedAddress), context.opened.length])
+      .toEqual([[`navigate ${RESULTS}`], [{ text: "rust", instance: tab.id }], [], 1]);
+  });
+
+  it("says that the person pressed a result's link, in a new tab or in a tab held to its list, so an engine's address there joins nothing", async () => {
+    const link: string = "https://www.bing.com/ck/a?u=x";
+    const tab: PaneTab = await openAsync(null);
+
+    viewOf(tab).emit(new ViewNewWindowEvent(link, true, null, true, true, true));
+    await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe(link));
+    viewOf(tab).emit(new ViewRefusalEvent(link, "https://www.bing.com", false, true));
+    await vi.waitFor(() => expect(viewOf(tab).calls).toEqual([`navigate ${link}`]));
+
+    expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([{ profileKey: "links", url: link, isPressed: true }, { profileKey: "links", url: link, instance: tab.id, isPressed: true }]);
+  });
+
+  it("opens an address in the tab as typed, without a search", async () => {
+    const tab: PaneTab = await openAsync(null, "workspace-1");
+
+    expect(await pages.enterAsync(tab, "example.com")).toBe(EntryAnswer.Gone);
+    expect([requestsOf(BrowserMethods.openSearch), viewOf(tab).calls]).toEqual([[], ["navigate https://example.com/"]]);
+  });
+
+  it("searches from an app's page in a new tab of the person's own right beside it, and leaves the page as it is", async () => {
+    opening = () => Promise.resolve({ url: RESULTS, opensTab: true });
+    const tab: PaneTab = await openAsync(null, "workspace-1");
+    pages.open("workspace-1", "https://linked.example/", null, tab);
+
+    const answer: EntryAnswer = await pages.searchAsync(tab, "rust");
+
+    const opened = context.opened.at(-1);
+    expect([answer, viewOf(tab).calls, opened?.after, opened?.activate]).toEqual([EntryAnswer.Left, [], tab.id, undefined]);
+    const search: PaneTab | null = await pages.showAsync(opened?.instance ?? "");
+    expect([search?.view?.profileKey, pages.takeSearched(opened?.instance ?? ""), pages.takeSearched(opened?.instance ?? "")]).toEqual(["links", true, false]);
+  });
+
+  it("opens a new tab when an agent's call starts in the tab before the search does, and when Noldova Desktop refuses it there", async () => {
+    const called: PaneTab = await openAsync(null);
+    opening = () => {
+      context.emit(BrowserEvents.pageActivity, { instance: called.id, activity: "a-1", agentName: "Scout", action: "Clicking", state: "Acting", box: null, point: null, refusal: null,
+        isHandedOver: false });
+      return Promise.resolve({ url: RESULTS, opensTab: false });
+    };
+    const first: EntryAnswer = await pages.searchAsync(called, "rust");
+    opening = () => Promise.resolve({ url: RESULTS, opensTab: false });
+    context.views.script(RESULTS, { kind: "refuse" });
+    const refused: PaneTab = await openAsync(null);
+    const second: EntryAnswer = await pages.searchAsync(refused, "rust");
+
+    expect([first, viewOf(called).calls, second, viewOf(refused).calls]).toEqual([EntryAnswer.Left, [], EntryAnswer.Left, [`navigate ${RESULTS}`]]);
+    expect(context.opened.slice(-3).map(t => t.after)).toEqual([called.id, null, refused.id]);
+  });
+
+  it("says when the words are too long or the search fails, and passes the failure on", async () => {
+    const tab: PaneTab = await openAsync(null);
+    opening = () => Promise.resolve({ opensTab: false });
+
+    expect([await pages.searchAsync(tab, "rust"), tab.controller.status.refusedAddress]).toEqual([EntryAnswer.Stayed, AddressRefusal.SearchTooLong]);
+    const failure: RangeError = new RangeError("The runtime part is gone.");
+    opening = () => Promise.reject(failure);
+    await expect(pages.searchAsync(tab, "rust")).rejects.toBe(failure);
+    expect(tab.controller.status.refusedAddress).toBe(AddressRefusal.SearchFailed);
+  });
+
+  it("goes nowhere once a later entry or the tab's close took the search's place", async () => {
+    const tab: PaneTab = await openAsync(null);
+    const answers: PromiseWithResolvers<JsonValue>[] = [];
+    opening = () => {
+      const answer: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      answers.push(answer);
+      return answer.promise;
+    };
+    const first: Promise<EntryAnswer> = pages.searchAsync(tab, "rust");
+    const second: Promise<EntryAnswer> = pages.searchAsync(tab, "rust lang");
+    const failure: RangeError = new RangeError("The runtime part is gone.");
+    answers[0]?.resolve({ url: RESULTS, opensTab: false });
+    pages.release(tab);
+    answers[1]?.reject(failure);
+
+    expect(await first).toBe(EntryAnswer.Stayed);
+    await expect(second).rejects.toBe(failure);
+    expect([viewOf(tab).calls.includes(`navigate ${RESULTS}`), context.opened.length]).toEqual([false, 1]);
+  });
+
+  it("opens no tab for a search Noldova Desktop refuses once a later entry took its place", async () => {
+    const tab: PaneTab = await openAsync(null);
+    let later: Promise<EntryAnswer> | null = null;
+    vi.spyOn(tab.controller, "navigateAsync").mockImplementationOnce(() => {
+      later = pages.enterAsync(tab, "example.com");
+      return Promise.resolve(WebViewValues.refused("https://duckduckgo.com"));
+    });
+
+    const answer: EntryAnswer = await pages.searchAsync(tab, "rust");
+
+    expect([answer, await later, viewOf(tab).calls, context.opened.length]).toEqual([EntryAnswer.Stayed, EntryAnswer.Gone, ["navigate https://example.com/"], 1]);
+  });
+
+  it("says in the list whether the search opens a new tab: from an app's page, or while an agent has the tab or the one it came from", async () => {
+    const chat: PaneTab = await openAsync(null, "workspace-1");
+    const held: PaneTab = await openAsync(null);
+    const opened: PaneTab = await openAsync(null);
+    const own: PaneTab = await openAsync(null);
+    context.emit(BrowserEvents.listedPages, { held: [held.id], opened: [opened.id] });
+    const labels = (): (string | undefined)[] => [chat, held, opened, own].map(labelOf);
+    const free: (string | undefined)[] = labels();
+
+    context.emit(BrowserEvents.pageShares, { shares: [{ instance: held.id, session: "session-1", agentName: "Scout", sites: [] }] });
+
+    const [here, beside]: [string, string] = ["Search for “rust”", "Search for “rust” in a new tab"];
+    expect([free, labels()]).toEqual([[beside, here, here, here], [beside, beside, beside, here]]);
+  });
+
+  it("suggests the window's other tabs, and brings the chosen one forward", async () => {
+    const tab: PaneTab = await openAsync(null);
+    const other: PaneTab = await openAsync(null);
+    await other.controller.navigateAsync("https://rust-lang.org/");
+    const suggester: EntrySuggester = pages.suggesterFor(tab);
+    suggester.type(new FieldEdit("rust", "insertText", "rust", false, true));
+
+    pages.showTab(other.id);
+    pages.showTab("gone");
+
+    expect(suggester.rows().map(t => t.value)).toEqual(["rust", other.id]);
+    expect([context.opened.length, context.opened.at(-1)?.instance]).toEqual([3, other.id]);
+  });
+
+  it("knows a page opened with an address from one the person opens to type one", async () => {
+    const [typed, linked]: [PaneTab, PaneTab] = [await openAsync(null), await openAsync("https://one.example/")];
+    pages.release(linked);
+
+    expect([pages.hasAddress(typed), pages.hasAddress(await openAsync("https://one.example/")), pages.hasAddress(linked)]).toEqual([false, true, false]);
+  });
+});

@@ -365,7 +365,7 @@ describe("PageComponent", () => {
     const view: FakeWebView = await openAsync();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(field()));
-    expect([heading(), view.isShown, view.calls]).toEqual(["Type an address to open a page", false, ["mount"]]);
+    expect([heading(), view.isShown, view.calls]).toEqual(["Search or type an address", false, ["mount"]]);
   });
 
   it("starts a page opened without an address in a pane narrower than 16rem with its field shown across the row and focused", async () => {
@@ -1199,10 +1199,10 @@ describe("PageComponent", () => {
   it("says why it didn't go to typed text that isn't an address, at the top of the page area, and names the notice as the field's description", async () => {
     await openAsync();
 
-    await typeAsync("release notes");
+    await typeAsync("nas:8080");
 
     await vi.waitFor(() => expect(notice()).toBe("Type a web address, such as example.com."));
-    expect([requestsOf(BrowserMethods.allowTypedAddress), field().value, field().getAttribute("aria-invalid")]).toEqual([[], "release notes", "true"]);
+    expect([requestsOf(BrowserMethods.allowTypedAddress), field().value, field().getAttribute("aria-invalid")]).toEqual([[], "nas:8080", "true"]);
     expect(describedText()).toBe("Type a web address, such as example.com.");
   });
 
@@ -1222,7 +1222,7 @@ describe("PageComponent", () => {
     await stateAsync(PaneState.Failed);
     refuseTyped("Local");
 
-    await typeAsync("release notes");
+    await typeAsync("nas:8080");
     await vi.waitFor(() => expect(notice()).toBe("Type a web address, such as example.com."));
     expect(heading()).toBe("Can't reach gone.example");
     await userEvent.clear(field());
@@ -1320,7 +1320,7 @@ describe("PageComponent", () => {
 
     hold();
 
-    expect([Object.isNull(region), await spoken, LiveRegionFixture.region() === region]).toEqual([false, "Type an address to open a page", true]);
+    expect([Object.isNull(region), await spoken, LiveRegionFixture.region() === region]).toEqual([false, "Search or type an address", true]);
   });
 
   it("marks the page area busy while its page loads, until it loads or fails", async () => {
@@ -1351,7 +1351,7 @@ describe("PageComponent", () => {
       "  button \"Forward\" disabled",
       "  button \"Stop\"",
       "StaticText \"Not secure\"",
-      "textbox \"http://one.example/\" description=\"Not secure\" value=\"http://one.example/\"",
+      "combobox \"http://one.example/\" description=\"Not secure\" expanded=false hasPopup=listbox",
       "button \"More\" expanded=false hasPopup=menu",
       "progressbar \"Loading the page\"",
       "paragraph",
@@ -1924,7 +1924,7 @@ describe("PageComponent colors", () => {
 
   async function refuseAddressAsync(): Promise<void> {
     await userEvent.click(field());
-    await userEvent.keyboard("release notes{Enter}");
+    await userEvent.keyboard("nas:8080{Enter}");
     await vi.waitFor(() => expect(field().getAttribute("aria-invalid")).toBe("true"));
     find("button.before").focus();
   }

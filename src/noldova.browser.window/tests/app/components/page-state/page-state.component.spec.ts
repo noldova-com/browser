@@ -146,7 +146,7 @@ describe("PageStateComponent", () => {
   });
 
   it("asks for an address on an empty page, with no action", () => {
-    expect(shown()).toEqual(["travel_explore", "Type an address to open a page", [], []]);
+    expect(shown()).toEqual(["travel_explore", "Search or type an address", [], []]);
   });
 
   it("says it can't reach the page's host, why, and tries again", async () => {
@@ -524,14 +524,14 @@ describe("PageStateComponent", () => {
     await showAsync(state(false), new ViewCrashEvent());
     await showAsync(new ViewCrashEvent());
 
-    expect([said, document.activeElement]).toEqual([[["Type an address to open a page", AnnouncementPoliteness.Polite], ["This page stopped working", AnnouncementPoliteness.Polite]], before]);
+    expect([said, document.activeElement]).toEqual([[["Search or type an address", AnnouncementPoliteness.Polite], ["This page stopped working", AnnouncementPoliteness.Polite]], before]);
   });
 
   it("announces the heading again for another tab in the same state", async () => {
     fixture.componentInstance.controller.set(new PaneController(new FakeWebViews().open("workspace-2")));
     await fixture.whenStable();
 
-    expect(said).toEqual([["Type an address to open a page", AnnouncementPoliteness.Polite], ["Type an address to open a page", AnnouncementPoliteness.Polite]]);
+    expect(said).toEqual([["Search or type an address", AnnouncementPoliteness.Polite], ["Search or type an address", AnnouncementPoliteness.Polite]]);
   });
 
   it("hands an action or a copy that failed to the error handler", async () => {
@@ -553,7 +553,7 @@ describe("PageStateComponent", () => {
     await fixture.whenStable();
     await showAsync(new ViewCrashEvent());
 
-    expect(shown()[1]).toBe("Type an address to open a page");
+    expect(shown()[1]).toBe("Search or type an address");
     next.crash();
     await fixture.whenStable();
 

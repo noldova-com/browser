@@ -1,0 +1,247 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { BrowserMethods } from "@noldova/browser.protocol";
+import type { JsonValue } from "@noldova/context.json";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FieldEdit } from "../../../src/app/models/field-edit.ts";
+import { SuggestedSite } from "../../../src/app/models/suggested-site.ts";
+import { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
+import { WindowContext } from "../../fixtures/window-context.fixture.ts";
+
+describe("EntrySuggester", () => {
+  let context: WindowContext;
+  let open: readonly [string, string][];
+  let isBeside: boolean;
+  let phrases: () => Promise<JsonValue>;
+  let suggester: EntrySuggester;
+
+  function type(value: string, data: string | null = value, input: string = "insertText", isComposing: boolean = false): void {
+    suggester.type(new FieldEdit(value, input, data, isComposing, true));
+  }
+
+  function rows(): [string, string | null][] {
+    return suggester.rows().map(t => [t.choice.label, t.choice.note]);
+  }
+
+  function asked(): JsonValue[] {
+    return context.requests.filter(t => t.method === BrowserMethods.suggest).map(t => t.parameters);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    context = new WindowContext();
+    context.settings.set("browser.searchSuggestions", true);
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    phrases = () => Promise.resolve({ phrases: ["rust", "rust lang", "rust book"] });
+    context.answerRequest = (method, parameters) => method === BrowserMethods.suggest ? phrases()
+      : method === BrowserMethods.readTypedSites ? Promise.resolve({ hosts: ["github.com"] }) : declared(method, parameters);
+    open = [];
+    isBeside = false;
+    suggester = new EntrySuggester(context, [{ find: typed => open.map(([url, title], index) => SuggestedSite.match(typed, url, title, `tab-${index}`)).filter(t => !Object.isNull(t)) }],
+      () => isBeside);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("puts first what Enter does, then the search, the open tabs, each page once and at most four, and the engine's phrases", async () => {
+    open = [["https://docs.rs/", "Rust docs"], ["https://rust-lang.org/", ""], ["https://rust-lang.org/", "Twice"], ["https://rust-lang.org/learn", "Learn"], ["https://a.test/", "Rust"], ["https://b.test/", "Rust"]];
+
+    type("rust");
+    const before: [string, string | null][] = rows();
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(before).toEqual([["Search for “rust”", "DuckDuckGo"], ["rust-lang.org", "Open tab"], ["rust-lang.org · Learn", "Open tab"], ["docs.rs · Rust docs", "Open tab"], ["a.test · Rust", "Open tab"]]);
+    expect(rows().slice(5)).toEqual([["rust lang", null], ["rust book", null]]);
+    expect(suggester.rows().slice(5).map(t => t.choice.spokenNote)).toEqual(["Search with DuckDuckGo", "Search with DuckDuckGo"]);
+    expect([suggester.active(), asked()]).toEqual([0, [{ text: "rust" }]]);
+  });
+
+  it("offers the search second for an address, after nothing for one it refuses, and not at all for one on this computer", () => {
+    const seen: [string[], number][] = ["node.js", "nas:8080", "localhost:3000", "file:/a", " "].map(t => {
+      type(t);
+      return [suggester.rows().map(u => u.choice.label), suggester.active()];
+    });
+
+    expect(seen).toEqual([[["node.js", "Search for “node.js”"], 0], [["Search for “nas:8080”"], -1], [["localhost:3000"], 0], [[], -1], [[], -1]]);
+  });
+
+  it("shows on the search alone that it opens in a new tab and the engine as it names itself, and says both to a screen reader for each phrase", async () => {
+    isBeside = true;
+    context.settings.set("browser.searchEngine", "Brave");
+
+    type("rust");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(rows()).toEqual([["Search for “rust” in a new tab", "Brave Search"], ["rust lang", null], ["rust book", null]]);
+    expect(suggester.rows().map(t => t.choice.spokenNote)).toEqual([null, "Search with Brave Search, in a new tab", "Search with Brave Search, in a new tab"]);
+  });
+
+  it("completes the host of a site the person chose before, for typing at the end alone, and asks only for what they typed", async () => {
+    open = [["https://github.com/noldova", "Noldova"], ["https://gitlab.test/", "GitLab"]];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+
+    type("Git");
+    const completed: (string | null)[] = [suggester.completion, suggester.text];
+    const shown: string[] = suggester.rows().map(t => t.choice.label);
+    await vi.advanceTimersByTimeAsync(200);
+    type("Git", null, "deleteContentBackward");
+    const deleted: string | null = suggester.completion;
+    type("gitl");
+
+    expect([completed, deleted, suggester.completion]).toEqual([["Github.com", "Git"], null, null]);
+    expect(shown.slice(0, 2)).toEqual(["Github.com", "Search for “Git”"]);
+    expect(asked()).toEqual([{ text: "Git" }]);
+  });
+
+  it("sends nothing of a completion the person takes, nor of what follows it", async () => {
+    open = [["https://github.com/", "GitHub"]];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    type("git");
+
+    suggester.accept();
+    const taken: (string | null)[] = [suggester.text, suggester.completion];
+    type("githubcom", null, "deleteContentBackward");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect([taken, asked()]).toEqual([["github.com", null], []]);
+  });
+
+  it("keeps what the person typed when there is no completion to take", () => {
+    type("rust");
+
+    suggester.accept();
+
+    expect([suggester.text, suggester.completion, rows()[0]]).toEqual(["rust", null, ["Search for “rust”", "DuckDuckGo"]]);
+  });
+
+  it("asks once the person pauses, and nothing while the setting is off, for pasted text, or for text that may be an address, a number or a key", async () => {
+    type("r");
+    type("ru", "u");
+    await vi.advanceTimersByTimeAsync(199);
+    type("rus", "s");
+    await vi.advanceTimersByTimeAsync(200);
+    for (const text of ["example.com", "4111 1111 1111", "loca", "abcdef1234567"]) {
+      type(text);
+      await vi.advanceTimersByTimeAsync(200);
+    }
+    type("rust pasted", "rust pasted", "insertFromPaste");
+    await vi.advanceTimersByTimeAsync(200);
+    context.settings.set("browser.searchSuggestions", false);
+    type("rust");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(asked()).toEqual([{ text: "rus" }]);
+  });
+
+  it("asks nothing once the setting goes off while the person pauses, and shows no phrase that comes after that", async () => {
+    type("rust");
+    context.settings.set("browser.searchSuggestions", false);
+    await vi.advanceTimersByTimeAsync(200);
+    const paused: number = asked().length;
+    context.settings.set("browser.searchSuggestions", true);
+    const answer: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    phrases = () => answer.promise;
+    type("rust");
+    await vi.advanceTimersByTimeAsync(200);
+    context.settings.set("browser.searchSuggestions", false);
+    answer.resolve({ phrases: ["rust lang"] });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([paused, rows().length]).toEqual([0, 1]);
+  });
+
+  it("keeps the phrases that still fit until the engine answers, and drops an answer for older text", async () => {
+    type("rust");
+    await vi.advanceTimersByTimeAsync(200);
+    const late: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    phrases = () => late.promise;
+    type("rust l", "l");
+    const kept: string[] = suggester.rows().map(t => t.choice.label);
+    await vi.advanceTimersByTimeAsync(200);
+    type("rust lang", "ang");
+    late.resolve({ phrases: ["rust late"] });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([kept, suggester.rows().map(t => t.choice.label)]).toEqual([["Search for “rust l”", "rust lang"], ["Search for “rust lang”"]]);
+  });
+
+  it("leaves the phrases as they are once the person moves in the list, whether the engine is still to be asked or to answer, until they type again", async () => {
+    type("rust");
+    await vi.advanceTimersByTimeAsync(200);
+    const late: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    phrases = () => late.promise;
+    type("rust l", "l");
+    await vi.advanceTimersByTimeAsync(200);
+    suggester.move(1);
+    late.resolve({ phrases: ["rust late", "rust lights"] });
+    await vi.advanceTimersByTimeAsync(0);
+    const answered: [string | undefined, number] = [suggester.rows()[suggester.active()]?.choice.label, asked().length];
+    phrases = () => Promise.resolve({ phrases: ["rust language"] });
+    type("rust la", "a");
+    suggester.move(1);
+    await vi.advanceTimersByTimeAsync(200);
+    const unasked: [string | undefined, number] = [suggester.rows()[suggester.active()]?.choice.label, asked().length];
+    type("rust lan", "n");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect([answered, unasked, suggester.rows().map(t => t.choice.label)]).toEqual([["rust lang", 2], ["rust lang", 2], ["Search for “rust lan”", "rust language"]]);
+  });
+
+  it("waits for the end of an input method's composition", async () => {
+    type("\u30eb\u30b9", "\u30eb\u30b9", "insertCompositionText", true);
+    await vi.advanceTimersByTimeAsync(200);
+    const composing: [number, number] = [suggester.rows().length, asked().length];
+    suggester.endComposition(true);
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect([composing, suggester.rows().length > 0, asked()]).toEqual([[0, 0], true, [{ text: "\u30eb\u30b9" }]]);
+  });
+
+  it("moves through the rows and around, and not through none", () => {
+    suggester.move(1);
+    const none: number = suggester.active();
+    type("node.js");
+    const seen: number[] = [1, 1, -1].map(t => {
+      suggester.move(t);
+      return suggester.active();
+    });
+    type("nas:8080");
+    suggester.move(-1);
+
+    expect([none, seen, suggester.active()]).toEqual([-1, [1, 0, 1], 0]);
+  });
+
+  it("logs only the kind of a failure, never the text", async () => {
+    phrases = () => Promise.reject(new RangeError("secret words"));
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readTypedSites ? Promise.reject(new RangeError("secret words")) : declared(method, parameters);
+
+    suggester.begin();
+    type("secret words");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect(context.logs).toEqual(["The sites the person typed weren't read, so the address field completes none: RangeError.", "The search engine's suggestions weren't read: RangeError."]);
+  });
+
+  it("closes, and once the field holds something else, sends nothing until the person types over it", async () => {
+    type("rust");
+    suggester.leave();
+    await vi.advanceTimersByTimeAsync(200);
+    const left: [number, number] = [suggester.rows().length, suggester.active()];
+    type("words of the page x", "x");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect([left, asked()]).toEqual([[0, -1], []]);
+  });
+});

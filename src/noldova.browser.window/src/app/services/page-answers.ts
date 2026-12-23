@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FilterLists, HeldPages, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, type TypedAddressAnswer, TypedAddressAnswerReader }
-  from "@noldova/browser.protocol";
+import { FilterLists, HeldPages, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, SearchOpening, SuggestedPhrases,
+  type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
@@ -23,7 +23,10 @@ import { PageClaimAnswerMalformedException } from "../exceptions/page-claim-answ
 import { PageRecordAnswerMalformedException } from "../exceptions/page-record-answer-malformed.exception.ts";
 import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import type { RuntimeAnswerMalformedException } from "../exceptions/runtime-answer-malformed.exception.ts";
+import { SearchOpeningMalformedException } from "../exceptions/search-opening-malformed.exception.ts";
+import { SuggestedPhrasesMalformedException } from "../exceptions/suggested-phrases-malformed.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../exceptions/typed-address-answer-malformed.exception.ts";
+import { TypedSitesMalformedException } from "../exceptions/typed-sites-malformed.exception.ts";
 
 export class PageAnswers {
   public static readTypedAddress(answer: JsonValue): TypedAddressAnswer {
@@ -67,6 +70,18 @@ export class PageAnswers {
 
   public static readFilterLists(value: JsonValue): FilterLists {
     return PageAnswers.read(() => FilterLists.fromJson(value), (path, options) => new FilterListsMalformedException(path, options));
+  }
+
+  public static readSearchOpening(value: JsonValue): SearchOpening {
+    return PageAnswers.read(() => SearchOpening.fromJson(value), (path, options) => new SearchOpeningMalformedException(path, options));
+  }
+
+  public static readPhrases(value: JsonValue): SuggestedPhrases {
+    return PageAnswers.read(() => SuggestedPhrases.fromJson(value), (path, options) => new SuggestedPhrasesMalformedException(path, options));
+  }
+
+  public static readTypedSites(value: JsonValue): TypedSites {
+    return PageAnswers.read(() => TypedSites.fromJson(value), (path, options) => new TypedSitesMalformedException(path, options));
   }
 
   public static readAppName(answer: JsonValue): string {

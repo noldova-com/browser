@@ -63,6 +63,38 @@
       "group": "Agents"
     },
     {
+      "name": "browser.searchEngine",
+      "title": "Search engine",
+      "description": "Where the address field searches for text that isn't an address.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "DuckDuckGo", "title": "DuckDuckGo" },
+          { "value": "Bing", "title": "Bing" },
+          { "value": "Google", "title": "Google" },
+          { "value": "Brave", "title": "Brave Search" }
+        ]
+      },
+      "default": "DuckDuckGo",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Search"
+    },
+    {
+      "name": "browser.searchSuggestions",
+      "title": "Suggestions from the search engine",
+      "description": "Sends what you type in the address field to your search engine while you type. The beginning of an address or a password can be sent before it's recognized. While it's off, nothing is sent before you press Enter.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": false,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Search"
+    },
+    {
       "name": "browser.localSites",
       "title": "Sites on this computer or network",
       "description": "Sites on this computer or its network that you and agents may open, such as a development server: their addresses with http:// or https://, as localhost or an IP address, and no path, separated by commas, such as http://127.0.0.1:4173. No other address on this computer or network opens.",

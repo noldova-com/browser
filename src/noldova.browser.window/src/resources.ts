@@ -50,6 +50,8 @@ export class Resources {
   public static readonly systemSitesSetting: string = "browser.systemSites";
   public static readonly localSitesSetting: string = "browser.localSites";
   public static readonly popupSitesSetting: string = "browser.popupSites";
+  public static readonly searchEngineSetting: string = "browser.searchEngine";
+  public static readonly searchSuggestionsSetting: string = "browser.searchSuggestions";
   public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
   public static readonly trackingSitesSetting: string = "browser.trackingSites";
   public static readonly filterListsPage: string = "browser.filterLists";
@@ -102,6 +104,9 @@ export class Resources {
   public static readonly listedPages: string = "The runtime part's tabs that keep to the workspace's sites aren't in the expected form.";
   public static readonly pageBlocking: string = "The runtime part's account of what the ad blocker did on a page isn't in the expected form.";
   public static readonly filterLists: string = "The runtime part's state of the filter lists isn't in the expected form.";
+  public static readonly searchOpening: string = "The runtime part's answer to a search isn't in the expected form.";
+  public static readonly suggestedPhrases: string = "The runtime part's suggested phrases aren't in the expected form.";
+  public static readonly typedSites: string = "The runtime part's typed sites aren't in the expected form.";
   public static readonly pageActivityEvent: string = "The runtime part's activity event isn't one.";
   public static readonly answerRootPath: string = "$";
   public static readonly paneUnavailable: string = "The pane has no embedded view, or the host closed it.";
@@ -120,6 +125,15 @@ export class Resources {
   public static readonly stop: string = "Stop";
   public static readonly stopGlyph: IconName = "close";
   public static readonly address: string = "Address";
+  public static readonly suggestionsLabel: string = "Suggestions";
+  public static readonly suggestionsId: string = "nol-browser-suggestions-";
+  public static readonly overlayPaneClass: string = "nol-browser-suggestions-pane";
+  public static readonly suggestionsGap: number = 0.25;
+  public static readonly suggestionDelayMilliseconds: number = 200;
+  public static readonly maximumSites: number = 4;
+  public static readonly addressNote: string = "Go to address";
+  public static readonly openTabNote: string = "Open tab";
+  public static readonly braveTitle: string = "Brave Search";
   public static readonly notSecure: string = "Not secure";
   public static readonly insecureScheme: string = "http:";
   public static readonly secureScheme: string = "https:";
@@ -212,6 +226,10 @@ export class Resources {
   public static readonly findChord: string = "Mod+F";
   public static readonly enterKey: string = "Enter";
   public static readonly escapeKey: string = "Escape";
+  public static readonly downKey: string = "ArrowDown";
+  public static readonly upKey: string = "ArrowUp";
+  public static readonly rightKey: string = "ArrowRight";
+  public static readonly tabKey: string = "Tab";
   public static readonly macPlatformPrefix: string = "Mac";
   public static readonly windowsPlatformPrefix: string = "Win";
   public static readonly macPlatform: string = "darwin";
@@ -283,6 +301,21 @@ export class Resources {
   public static readonly httpAddressKinds: readonly AddressKind[] = [AddressKind.Loopback, AddressKind.Private];
   public static readonly networkNameSuffix: string = ".local";
   public static readonly localName: string = "localhost";
+  public static readonly webViewSelector: string = "webview";
+  public static readonly localAddressKinds: readonly AddressKind[] = [AddressKind.Loopback, AddressKind.Private, AddressKind.LinkLocal];
+  // The addresses that mean every address of this computer, which local servers print as their own.
+  public static readonly anyAddresses: readonly string[] = ["0.0.0.0", "[::]"];
+  public static readonly refusedSchemeNames: readonly string[] = ["about", "blob", "data", "file", "javascript", "mailto", "view-source"];
+  public static readonly pathStart: string = "/";
+  public static readonly webAddressPattern: RegExp = /^https?:/iu;
+  public static readonly hostEndPattern: RegExp = /[:/]/u;
+  public static readonly addressMarkPattern: RegExp = /[.:/\\]/u;
+  public static readonly shortNumberPattern: RegExp = /^\d+(\.\d+){0,2}$/u;
+  public static readonly numberHostPattern: RegExp = /^[\d.]+$/u;
+  public static readonly userPattern: RegExp = /^[^\s/@]*:[^/@]*@\S/u;
+  // The input events that say the person typed, by a key or the end of an input method's composition; `delete` starts every one that removes text.
+  public static readonly typedInputs: readonly string[] = ["insertText", "insertCompositionText", "insertFromComposition"];
+  public static readonly deletedInput: string = "delete";
   public static readonly hostLabelSeparator: string = ".";
   public static readonly ipv6Opening: string = "[";
   private static readonly loadFailures: ReadonlyMap<string, string> = new Map<string, string>([
@@ -300,7 +333,9 @@ export class Resources {
     [AddressRefusal.Credentials]: t => `${t} doesn't open addresses with a user name or password.`,
     [AddressRefusal.Local]: t => `${t} opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.`,
     [AddressRefusal.NeverAllowed]: t => `${t} never opens this address.`,
-    [AddressRefusal.Failed]: t => `${t} couldn't allow this address's site in the workspace. Try again.`
+    [AddressRefusal.Failed]: t => `${t} couldn't allow this address's site in the workspace. Try again.`,
+    [AddressRefusal.SearchFailed]: t => `${t} couldn't start the search. Try again.`,
+    [AddressRefusal.SearchTooLong]: () => "This text is too long to search for."
   };
   private static readonly refusedRequests: Readonly<Record<RefusedRequest, (browser: string) => string>> = {
     [RefusedRequest.Download]: t => `Downloads aren't available in ${t} yet.`,
@@ -350,7 +385,7 @@ export class Resources {
     const browser: string = Resources.formatBrowserStart(appName);
     switch (status.state) {
       case PaneState.Empty:
-        return new PageStateText("travel_explore", "Type an address to open a page", null);
+        return new PageStateText("travel_explore", "Search or type an address", null);
       case PaneState.Failed: {
         const reason: string = `${status.failureReason}`;
         const why: string = Resources.loadFailures.get(reason) ?? `The page didn't load (${reason}).`;
@@ -473,6 +508,29 @@ export class Resources {
 
   public static formatRefusedRequest(request: RefusedRequest, appName: string | null): string {
     return Resources.refusedRequests[request](Resources.formatBrowser(appName));
+  }
+
+  public static formatSearch(words: string, opensTab: boolean): string {
+    return `Search for “${words}”${opensTab ? " in a new tab" : ""}`;
+  }
+
+  public static formatPhraseNote(engine: string, opensTab: boolean): string {
+    return `Search with ${engine}${opensTab ? ", in a new tab" : ""}`;
+  }
+
+  // The host comes first, since a page chooses its own title.
+  public static formatSite(url: URL, title: string): string {
+    const place: string = `${url.host}${url.pathname === Resources.pathStart ? "" : url.pathname}`;
+    return String.isNullOrWhitespace(title) || title === url.href ? place : `${url.host} · ${title}`;
+  }
+
+  // These name only the kind of failure, so no log holds what the person typed.
+  public static formatPhrasesNotRead(error: unknown): string {
+    return `The search engine's suggestions weren't read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatTypedSitesNotRead(error: unknown): string {
+    return `The sites the person typed weren't read, so the address field completes none: ${Resources.kindOf(error)}.`;
   }
 
   public static formatNoAppName(error: unknown): string {

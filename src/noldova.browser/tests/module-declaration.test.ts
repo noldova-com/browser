@@ -36,7 +36,7 @@ describe("module.json", () => {
       "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName",
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
-      "browser.readFilterLists", "browser.updateFilterLists"] } });
+      "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites"] } });
   });
 
   it("declares the page activity, shared tabs, ad blocker and cleared icon events the runtime part publishes, and no other", async () => {
@@ -46,9 +46,9 @@ describe("module.json", () => {
 });
 
 describe("settings.json", () => {
-  it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, and the ad blocker's switch, on by default, its sites, the switch that stops cross-site tracking, on by default, and the sites it leaves out on the group Ads and trackers", async () => {
+  it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, the search engine and its suggestions on its Search group, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, and the ad blocker's switch, on by default, its sites, the switch that stops cross-site tracking, on by default, and the sites it leaves out on the group Ads and trackers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
-      "browser.agentTools", "browser.localSites", "browser.popupSites", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites"], settingsPages: ["browser.filterLists"] } });
+      "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites"], settingsPages: ["browser.filterLists"] } });
     expect(await readDeclarationAsync("../settings.json")).toMatchObject({ settings: [
       expect.objectContaining({ name: "browser.linkClick", default: "InApp", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "InApp", title: "In the app's browser" }, { value: "System", title: "In your browser" }] } }),
@@ -56,6 +56,9 @@ describe("settings.json", () => {
         type: { kind: "Choice", options: [{ value: "Modified", title: "Like Ctrl+click" }, { value: "Plain", title: "Like a click" }] } }),
       expect.objectContaining({ name: "browser.systemSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Links" }),
       expect.objectContaining({ name: "browser.agentTools", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Agents" }),
+      expect.objectContaining({ name: "browser.searchEngine", default: "DuckDuckGo", page: "Browser", group: "Search", type: { kind: "Choice",
+        options: [{ value: "DuckDuckGo", title: "DuckDuckGo" }, { value: "Bing", title: "Bing" }, { value: "Google", title: "Google" }, { value: "Brave", title: "Brave Search" }] } }),
+      expect.objectContaining({ name: "browser.searchSuggestions", type: { kind: "Boolean" }, page: "Browser", group: "Search" }),
       expect.objectContaining({ name: "browser.localSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Sites" }),
       expect.objectContaining({ name: "browser.popupSites", title: "Allow pop-ups", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser",
         group: "Sites" }),
