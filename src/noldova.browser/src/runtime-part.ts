@@ -120,7 +120,7 @@ export class RuntimePart implements IRuntimePart {
           const request: TypedAddressRequest = PageRequests.readTypedAddress(RuntimePart.fromWindow(t).payload);
           const movesOn = (): number | null => Object.isNull(request.instance) ? null : kit.stops.movesOn(request.instance);
           const moves: number | null = movesOn();
-          const answer: TypedAddressAnswer = await origins.allowTypedAsync(request, () => movesOn() !== moves);
+          const answer: TypedAddressAnswer = await origins.allowTypedAsync(request, () => movesOn() !== moves, !RuntimePart.isPressedEngine(request, searches));
           if (movesOn() !== moves)
             return new TypedAddressLeft().toJson();
           if (answer.kind === TypedAddressAnswerKind.Allowed && !Object.isNull(request.instance))
@@ -397,6 +397,12 @@ export class RuntimePart implements IRuntimePart {
       default:
         break;
     }
+  }
+
+  // A search engine's own address, which its results' links may go through, stays off the list of the person's own tabs when they pressed it.
+  // Those tabs open any website, while a page of another workspace opens only the sites on its list, so there it joins.
+  private static isPressedEngine(request: TypedAddressRequest, searches: AddressSearches): boolean {
+    return request.isPressed && request.profileKey === Resources.linkProfile && searches.isEngine(request.url);
   }
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, though the tab needs no

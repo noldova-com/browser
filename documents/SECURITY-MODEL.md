@@ -159,7 +159,8 @@ What the person searches for is theirs, so no agent learns it unless they share 
 
 - The runtime part takes `browser.suggest`, `browser.openSearch` and `browser.readTypedSites` only from the app's main process, for one of its windows, as it does [Typed addresses](#typed-addresses)' requests; no tool reaches them.
 - A search never runs in a page an agent may read: it opens in a tab of the person's own that no agent has, and otherwise in a new one, which is shared with nobody.
-- A search adds no site to those an agent may open, and neither does a link the person presses from an engine's page to that engine.
+- A search adds no site to those an agent may open, and neither does a link to an engine's own hosts that the person presses in a tab of their own, also when it opens a new tab or an agent held the tab to its list.
+  In an app's page such a link that opens a new tab joins, since that page opens only the sites on its list.
   In a tab they share, a search takes the engine's sites out of the share first, so an agent's next read there asks again.
 - While the setting is on, a suggestion request is one HTTPS request to the chosen engine, with the typed text and that engine's fixed parameters, no cookies, no referrer and no name of the app or the person.
   The engine sees the computer's network address.

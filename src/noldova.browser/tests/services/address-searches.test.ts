@@ -11,6 +11,7 @@ import type { ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import { AddressSearches } from "../../src/services/address-searches.ts";
+import { SuggestionDownload } from "../../src/services/suggestion-download.ts";
 import { BrowserContext, writtenTo } from "../fixtures/desktop-fakes.fixture.ts";
 import { SearchServer } from "../fixtures/search-server.fixture.ts";
 
@@ -89,6 +90,14 @@ describe("AddressSearches", () => {
     }
     expect(server.requests).toEqual(answers.map(() => "/DuckDuckGo?q=secret%20words"));
     expect(writtenTo(context.log)).toEqual(["DuckDuckGo's suggestions couldn't be read: the server answered 302.", ...["", "", ""].map(() => "DuckDuckGo's suggestions couldn't be read.")]);
+  });
+
+  it("asks an https address over TLS alone", async () => {
+    await using server: SearchServer = await SearchServer.startAsync();
+    const { signal }: AbortController = new AbortController();
+
+    await expect(SuggestionDownload.readAsync(new URL(server.address.replace("http:", "https:")), signal)).rejects.toMatchObject({ code: expect.stringMatching(/SSL|EPROTO|ECONNRESET/u) });
+    expect(server.requests).toEqual([]);
   });
 
   it.each([429, 503])("leaves an engine that answers %d alone for five minutes, and asks another meanwhile", async (status: number) => {

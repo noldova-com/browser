@@ -84,10 +84,13 @@ export class EntrySuggester {
     this.suggest(false);
   }
 
+  // Once the person chooses among the rows, no answer still to come changes them, until they type again.
   public move(step: number): void {
     const count: number = this.rows().length;
-    if (count > 0)
-      this.current.update(t => t < 0 && step < 0 ? count - 1 : (t + step + count) % count);
+    if (count === 0)
+      return;
+    this.stopAsking();
+    this.current.update(t => t < 0 && step < 0 ? count - 1 : (t + step + count) % count);
   }
 
   // The field holds something else now, such as the page's address or what the person chose from the list, which isn't theirs to send.
@@ -97,12 +100,16 @@ export class EntrySuggester {
   }
 
   public close(): void {
-    this.serial++;
-    clearTimeout(this.timer);
+    this.stopAsking();
     this.completed = null;
     this.own.set([]);
     this.phrases.set([]);
     this.current.set(-1);
+  }
+
+  private stopAsking(): void {
+    this.serial++;
+    clearTimeout(this.timer);
   }
 
   private get localOrigins(): readonly string[] {
@@ -149,8 +156,8 @@ export class EntrySuggester {
 
   // The phrases still shown fit the text until the engine answers for it.
   private askLater(): void {
-    const serial: number = ++this.serial;
-    clearTimeout(this.timer);
+    this.stopAsking();
+    const serial: number = this.serial;
     const text: string | null = this.record.isTyped && this.isAsking ? SuggestibleText.read(this.typed, this.localOrigins) : null;
     const start: string | undefined = text?.toLowerCase();
     this.phrases.update(t => Object.isUndefined(start) ? [] : t.filter(u => u.toLowerCase().startsWith(start) && u.toLowerCase() !== start));

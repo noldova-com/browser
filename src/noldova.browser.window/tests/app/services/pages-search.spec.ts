@@ -14,6 +14,8 @@ import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
+import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
+import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
 import type { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
 import type { FakeWebView } from "../../fixtures/fake-web-views.fixture.ts";
@@ -69,6 +71,18 @@ describe("Pages for a search", () => {
 
     expect([viewOf(tab).calls, requestsOf(BrowserMethods.openSearch), requestsOf(BrowserMethods.allowTypedAddress), context.opened.length])
       .toEqual([[`navigate ${RESULTS}`], [{ text: "rust", instance: tab.id }], [], 1]);
+  });
+
+  it("says that the person pressed a result's link, in a new tab or in a tab held to its list, so an engine's address there joins nothing", async () => {
+    const link: string = "https://www.bing.com/ck/a?u=x";
+    const tab: PaneTab = await openAsync(null);
+
+    viewOf(tab).emit(new ViewNewWindowEvent(link, true, null, true, true, true));
+    await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe(link));
+    viewOf(tab).emit(new ViewRefusalEvent(link, "https://www.bing.com", false, true));
+    await vi.waitFor(() => expect(viewOf(tab).calls).toEqual([`navigate ${link}`]));
+
+    expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([{ profileKey: "links", url: link, isPressed: true }, { profileKey: "links", url: link, instance: tab.id, isPressed: true }]);
   });
 
   it("opens an address in the tab as typed, without a search", async () => {

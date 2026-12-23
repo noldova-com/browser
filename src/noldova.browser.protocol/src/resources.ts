@@ -64,6 +64,7 @@ export class Resources {
   public static readonly isClaimedField: string = "isClaimed";
   public static readonly isHandedOverField: string = "isHandedOver";
   public static readonly isHereField: string = "isHere";
+  public static readonly isPressedField: string = "isPressed";
   public static readonly isTakingOverField: string = "isTakingOver";
   public static readonly isUpdatingField: string = "isUpdating";
   public static readonly heldField: string = "held";

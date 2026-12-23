@@ -314,8 +314,8 @@ export class Pages {
     return this.raceEntryAsync(tab, (_place, entry) => this.searchOnceAsync(tab, entry, words));
   }
 
-  public goToAsync(tab: PaneTab, text: string): Promise<EntryAnswer> {
-    return this.raceEntryAsync(tab, (place, entry) => this.goAsync(tab, place, entry, text));
+  public goToAsync(tab: PaneTab, text: string, isPressed: boolean = false): Promise<EntryAnswer> {
+    return this.raceEntryAsync(tab, (place, entry) => this.goAsync(tab, place, entry, text, isPressed));
   }
 
   public suggesterFor(tab: PaneTab): EntrySuggester {
@@ -407,7 +407,7 @@ export class Pages {
     return holders.some(t => this.isCalledOn(t) || this.shares().has(t) || !Object.isNull(this.targets.tabs().get(t)?.recipient ?? null));
   }
 
-  private async goAsync(tab: PaneTab, place: PagePlace, entry: TypedEntry, text: string): Promise<EntryAnswer> {
+  private async goAsync(tab: PaneTab, place: PagePlace, entry: TypedEntry, text: string, isPressed: boolean): Promise<EntryAnswer> {
     const isLatest = (): boolean => this.isLatest(tab, entry);
     const reading: AddressReading = AddressReader.read(text, this.localOrigins);
     if (!Object.isNull(reading.refusal)) {
@@ -416,7 +416,7 @@ export class Pages {
     }
     let answer: TypedAddressAnswer;
     try {
-      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, reading.address, tab.id).toJson()));
+      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, reading.address, tab.id, isPressed).toJson()));
     } catch (error: unknown) {
       if (isLatest())
         tab.controller.refuseAddress(AddressRefusal.Failed);
@@ -1154,7 +1154,7 @@ export class Pages {
   // of the presses, and the press is their own next step in the tab.
   private openLinkTab(tab: PaneTab, place: PagePlace, event: ViewNewWindowEvent): void {
     this.linkTabs = this.linkTabs
-      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address).toJson()))
+      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address, null, true).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
       .then(() => this.listings.resume(tab.id))
       .then(() => this.openWindow(tab, place, event.address, event.isBackgroundTab));
@@ -1162,7 +1162,7 @@ export class Pages {
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.
   private followPress(tab: PaneTab, event: ViewRefusalEvent): boolean {
-    this.goToAsync(tab, event.address).catch((error: unknown) => this.context.log(Resources.formatPressNotFollowed(error)));
+    this.goToAsync(tab, event.address, true).catch((error: unknown) => this.context.log(Resources.formatPressNotFollowed(error)));
     return true;
   }
 

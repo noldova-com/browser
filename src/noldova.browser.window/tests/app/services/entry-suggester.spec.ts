@@ -168,6 +168,28 @@ describe("EntrySuggester", () => {
     expect([kept, suggester.rows().map(t => t.choice.label)]).toEqual([["Search for “rust l”", "rust lang"], ["Search for “rust lang”"]]);
   });
 
+  it("leaves the phrases as they are once the person moves in the list, whether the engine is still to be asked or to answer, until they type again", async () => {
+    type("rust");
+    await vi.advanceTimersByTimeAsync(200);
+    const late: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    phrases = () => late.promise;
+    type("rust l", "l");
+    await vi.advanceTimersByTimeAsync(200);
+    suggester.move(1);
+    late.resolve({ phrases: ["rust late", "rust lights"] });
+    await vi.advanceTimersByTimeAsync(0);
+    const answered: [string | undefined, number] = [suggester.rows()[suggester.active()]?.choice.label, asked().length];
+    phrases = () => Promise.resolve({ phrases: ["rust language"] });
+    type("rust la", "a");
+    suggester.move(1);
+    await vi.advanceTimersByTimeAsync(200);
+    const unasked: [string | undefined, number] = [suggester.rows()[suggester.active()]?.choice.label, asked().length];
+    type("rust lan", "n");
+    await vi.advanceTimersByTimeAsync(200);
+
+    expect([answered, unasked, suggester.rows().map(t => t.choice.label)]).toEqual([["rust lang", 2], ["rust lang", 2], ["Search for “rust lan”", "rust language"]]);
+  });
+
   it("waits for the end of an input method's composition", async () => {
     type("\u30eb\u30b9", "\u30eb\u30b9", "insertCompositionText", true);
     await vi.advanceTimersByTimeAsync(200);
