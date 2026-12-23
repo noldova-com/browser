@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
+import { ChangeDetectorRef, Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -411,6 +411,22 @@ describe("PageComponent", () => {
       expect([document.activeElement, errors]).toEqual([button("Reload", "Stop"), []]);
     });
   }
+
+  it("shows a page that loaded while its document was hidden from right after it opened, once the document shows again", async () => {
+    mount(pages.open("workspace-1", null));
+    const changes: ChangeDetectorRef | undefined = fixture?.componentRef.injector.get(ChangeDetectorRef);
+    changes?.detach();
+    await vi.waitFor(() => expect(surface().views.at(-1)?.calls).toContain("mount"));
+    const view: FakeWebView | undefined = surface().views.at(-1);
+    await view?.navigateAsync("https://one.example/");
+    const before: boolean | undefined = view?.isShown;
+
+    changes?.reattach();
+    changes?.markForCheck();
+
+    await vi.waitFor(() => expect([heading(), view?.isShown]).toEqual([undefined, true]));
+    expect(before).toBe(false);
+  });
 
   it("moves the focus to Reload when the message holding it goes because its page loads", async () => {
     const view: FakeWebView = await stateAsync(PaneState.Failed);
@@ -1442,6 +1458,52 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(surface().views.map(t => [t.profileKey, t.calls[0]])).toEqual([["workspace-1", "navigate https://one.example/"]]));
     await vi.waitFor(() => expect(element.querySelector("nol-browser-toolbar")).not.toBeNull());
     expect(forgotten).toBe("This page can't open again");
+  });
+
+  it("shows a page the app closed and opened again at once in the tab that showed it, and closes the old view", async () => {
+    const instance: string = pages.open("workspace-1", "https://one.example/");
+    context.openDocuments = [instance];
+    await showAsync(instance);
+    await vi.waitFor(() => expect(surface().views.map(t => t.calls.includes("navigate https://one.example/"))).toEqual([true]));
+
+    await pages.closeAsync("workspace-1", instance);
+    pages.open("workspace-1", "https://two.example/", instance);
+
+    await vi.waitFor(() => expect(surface().views.map(t => [t.isClosed, t.calls.includes("navigate https://two.example/")])).toEqual([[true, false], [false, true]]));
+    await vi.waitFor(() => expect(element.querySelector("nol-browser-toolbar")).not.toBeNull());
+    expect(errors).toEqual([]);
+  });
+
+  it("shows a page the app closed and opened again while the tab was still opening its view", async () => {
+    const instance: string = pages.open("workspace-1", "https://one.example/");
+    context.openDocuments = [instance];
+    const release: () => void = surface().holdNextOpen();
+    mount(instance, 640);
+    await fixture?.whenStable();
+
+    await pages.closeAsync("workspace-1", instance);
+    pages.open("workspace-1", "https://two.example/", instance);
+    release();
+
+    await vi.waitFor(() => expect(surface().views.map(t => [t.isClosed, t.calls.includes("navigate https://two.example/")])).toEqual([[true, false], [false, true]]));
+    await fixture?.whenStable();
+    expect([heading() === "This page can't open again", errors]).toEqual([false, []]);
+  });
+
+  it("opens one view for a page another window had, once the app closed its tab here and opened it again at once", async () => {
+    const instance: string = "4a1c7e2b-9d3f-4e8a-b6c5-0f1e2d3c4b5a";
+    answerWith(BrowserMethods.claimPage, () => ({ agentName: null, isClaimed: false, isHere: false, record: null }));
+    answerWith(BrowserMethods.readPage, () => ({ instance, profileKey: "workspace-1", url: "https://one.example/" }));
+    await showAsync(instance);
+    const before: string | undefined = heading();
+    context.openDocuments = [instance];
+
+    await pages.closeAsync("workspace-1", instance);
+    pages.open("workspace-1", "https://two.example/", instance);
+
+    await vi.waitFor(() => expect(surface().views.map(t => t.calls.includes("navigate https://two.example/"))).toEqual([true]));
+    await fixture?.whenStable();
+    expect([before, requestsOf(BrowserMethods.claimPage).length, errors]).toEqual(["This page moved to another window", 1, []]);
   });
 
   it("says another window has a restored page, without a toolbar or view, and shows the page once this window claims it on an open", async () => {

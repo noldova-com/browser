@@ -27,6 +27,7 @@ import { BrowserLimits } from "../models/browser-limits.ts";
 import type { CallOptions } from "../models/call-options.ts";
 import type { FrameFacts } from "../models/frame-facts.ts";
 import type { HistoryTarget } from "../models/history-target.ts";
+import { LeftPage } from "../models/left-page.ts";
 import type { NavigationMove } from "../models/navigation-move.ts";
 import type { OriginPage } from "../models/origin-page.ts";
 import type { PageActivity } from "../models/page-activity.ts";
@@ -66,23 +67,22 @@ export class NavigateTool implements IBrowserTool {
       // A navigation pending in the page says its events are on, and the enable would wait for its next document.
       if (!this.kit.navigations.isPending(page.viewId))
         await this.kit.calls.sendAsync(page.viewId, Resources.enableMethod, {}, options);
-      const frame: FrameFacts = await this.kit.readActingFrameAsync(page.viewId, options);
+      const left: LeftPage = await this.kit.readLeftAsync(call, page, options);
+      const { frame }: LeftPage = left;
       const target: HistoryTarget = await move.readTargetAsync(this.kit.calls, page.viewId, frame, options);
-      if (page.isShared && (frame.origin === Resources.opaquePageOrigin || !frame.documentId || !frame.frameId || !Object.isNull(frame.failedUrl)))
+      if (page.isShared && Object.isNull(left.load) && (frame.origin === Resources.opaquePageOrigin || !frame.documentId || !frame.frameId || !Object.isNull(frame.failedUrl)))
         throw new PageChangedAfterGrantException();
-      await this.askAsync(activity, call, page, frame, target.url, progress);
-      const granted: FrameFacts = await this.kit.readFrameAsync(page.viewId, options);
-      if (!frame.matchesDocument(granted))
-        throw new PageChangedAfterGrantException();
+      await this.askAsync(activity, call, page, left, target.url, progress);
+      await this.kit.confirmLeftAsync(page.viewId, left, options);
       if (!Object.isNull(target.index)) {
         const now: HistoryTarget = await move.readTargetAsync(this.kit.calls, page.viewId, frame, options);
         if (now.index !== target.index || now.url !== target.url)
           throw new PageChangedAfterGrantException();
       }
 
-      if (page.isShared && (!frame.matchesDocument(await this.kit.readFrameAsync(page.viewId, options)) || activity.signal.aborted))
+      if (page.isShared && (!await this.kit.isLeavingAsync(page.viewId, left, options) || activity.signal.aborted))
         throw new PageChangedAfterGrantException();
-      const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, move.readWithinDocument(frame, target), granted.frameId, true);
+      const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, move.readWithinDocument(frame, target), frame.frameId, true);
       const refusals: NavigationRefusedException[] = [];
       // Each main-frame load that failed during the call, by its address, the latest for each.
       const failures: Map<string, LoadFailedException> = new Map<string, LoadFailedException>();
@@ -100,6 +100,7 @@ export class NavigateTool implements IBrowserTool {
       let isLoaded: boolean;
       try {
         progress.markInputSent();
+        this.kit.expectLoad(call, page, target.url);
         const outcome: WebViewNavigation = await move.goAsync(this.kit.webViews, page.viewId);
         const refusal: CallFailureException | null = ToolFailures.fromNavigation(outcome);
         if (!Object.isNull(refusal))
@@ -107,6 +108,7 @@ export class NavigateTool implements IBrowserTool {
         isLoaded = await loads.waitAsync(call.deadline - Resources.readMarginMilliseconds, activity.signal);
       }
       finally {
+        this.kit.navigations.expect(page.viewId, null);
         stopView();
         loads[Symbol.dispose]();
       }
@@ -122,21 +124,21 @@ export class NavigateTool implements IBrowserTool {
         if (page.isShared)
           return ToolResults.status(Resources.stillLoading);
         const shown: OriginPage = await HistoryPageReader.readAsync(this.kit.calls, page.viewId, options);
-        const isLeft: boolean = shown.page.url === granted.url && target.url !== granted.url;
+        const isLeft: boolean = shown.page.url === frame.url && target.url !== frame.url;
         return ToolResults.page(shown.origin, [ToolContent.fromText(Resources.formatNavigated(shown.page.url, shown.page.title), shown.origin),
           ToolContent.fromText(isLeft ? Resources.formatStillOpening(target.url) : Resources.stillLoading, null)], shown.page);
       }
       const now: FrameFacts = await this.kit.readFrameAsync(page.viewId, options);
       if (page.isShared && (now.origin === Resources.opaquePageOrigin || !now.documentId || !now.frameId || !Object.isNull(now.failedUrl)))
         throw new LandedElsewhereException();
-      if (!await move.isLandedAsync(this.kit.calls, page.viewId, granted, target, now, options))
+      if (!await move.isLandedAsync(this.kit.calls, page.viewId, frame, target, now, options))
         throw new LandedElsewhereException();
       // A load the left page still had going can fail during the call too, so the move's own failure is the one at the address that failed.
       if (!Object.isNull(now.failedUrl))
         throw NavigateTool.failureAt(failures, now.failedUrl, lastFailure);
       // A shared tab that a redirect took to another site asks for that site before its title is read.
       if (page.isShared)
-        await this.kit.allowSiteAsync(activity, call, page, now.origin, now.url, null, now);
+        await this.kit.allowSiteAsync(activity, call, page, now.origin, now.url, null, new LeftPage(now));
       const title: string = await this.kit.readTitleOfAsync(page.viewId, now.documentId, options);
       if (page.isShared)
         await this.kit.confirmSharedFrameAsync(call, page, now, options);
@@ -163,8 +165,8 @@ export class NavigateTool implements IBrowserTool {
     return action;
   }
 
-  private async askAsync(activity: PageActivity, call: ToolCall, page: SessionPage, frame: FrameFacts, target: string, progress: ActionProgress): Promise<void> {
-    const details: readonly IPermissionDetail[] = PermissionCards.move(frame.address, target);
+  private async askAsync(activity: PageActivity, call: ToolCall, page: SessionPage, left: LeftPage, target: string, progress: ActionProgress): Promise<void> {
+    const details: readonly IPermissionDetail[] = [...PermissionCards.move(left.frame.address, target), ...Object.isNull(left.load) ? [] : [PermissionCards.loading(left.load.url)]];
     if (target === Resources.blank) {
       await this.kit.askAsync(activity, call, ToolKit.request(Resources.navigateAction, Resources.formatOpenTitle(target), target, details, ToolRisk.Low, ToolKit.lowRiskOptions), progress);
       return;
@@ -173,7 +175,7 @@ export class NavigateTool implements IBrowserTool {
     if (judged.kind === TypedAddressAnswerKind.Refused)
       throw new AddressRefusedException(judged.reason);
     if (page.isShared)
-      await this.kit.allowSiteAsync(activity, call, page, judged.origin, target, null, frame);
+      await this.kit.allowSiteAsync(activity, call, page, judged.origin, target, null, left);
     if (await this.kit.origins.isAllowedAsync(page.profileKey, judged.origin)) {
       await this.kit.askAsync(activity, call, ToolKit.request(Resources.navigateAction, Resources.formatOpenTitle(Resources.formatHost(judged.origin)), judged.origin, details, ToolRisk.Low,
         ToolKit.lowRiskOptions), progress);

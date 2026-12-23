@@ -140,18 +140,26 @@ export class PageComponent {
       const instance = this.instance();
       untracked(() => this.show(instance));
     });
-    // Noldova Desktop brings an open document forward rather than creating it again, so a page opened again under the instance of a tab that
-    // couldn't open shows here.
+    let wasElsewhere: boolean = false;
+    // Noldova Desktop brings an open document forward rather than creating it again, and keeps the tab of one that closes and opens again at
+    // once, so a page opened again under the instance of a tab that couldn't open, or whose page closed, shows here.
     effect(() => {
       const opened: OpenedPage | null = this.pages.opened();
       untracked(() => {
-        if (opened?.instance === this.instance() && this.isForgotten()) {
+        if (opened?.instance !== this.instance())
+          return;
+        const tab = this.tab();
+        if (!Object.isNull(tab) && !this.pages.isShown(tab)) {
+          this.isFinding.set(false);
+          this.tab.set(null);
+          this.pages.release(tab);
+          this.show(opened.instance);
+        } else if (this.isForgotten() && !wasElsewhere) {
           this.isForgotten.set(false);
           this.show(opened.instance);
         }
       });
     });
-    let wasElsewhere: boolean = false;
     effect(() => {
       const isElsewhere: boolean = this.isElsewhere();
       untracked(() => {
@@ -170,8 +178,12 @@ export class PageComponent {
     });
     effect(onCleanup => {
       const tab = this.tab();
-      if (!Object.isNull(tab))
-        onCleanup(tab.controller.onChange(() => this.version.update(t => t + 1)));
+      if (Object.isNull(tab))
+        return;
+      onCleanup(tab.controller.onChange(() => this.version.update(t => t + 1)));
+      // This effect waits while Noldova Desktop hides the document, but the render effect that places the view doesn't and may have read
+      // the page's state by then; so a state that came before this listened is read again.
+      this.version.update(t => t + 1);
     });
     effect(() => {
       const tab = this.tab();
@@ -354,7 +366,7 @@ export class PageComponent {
   private show(instance: string): void {
     this.pages.showAsync(instance).then(tab => {
       if (Object.isNull(tab))
-        this.isForgotten.set(!this.isDestroyed);
+        this.showNone(instance);
       else if (this.isDestroyed)
         this.pages.release(tab);
       else {
@@ -365,9 +377,17 @@ export class PageComponent {
       }
     }).catch((error: unknown) => {
       // A page whose record can't be read can't open again, as one with no record can't.
-      this.isForgotten.set(!this.isDestroyed);
+      this.showNone(instance);
       this.errors.handleError(error);
     });
+  }
+
+  // The page may have closed and opened again while this tab was still opening it.
+  private showNone(instance: string): void {
+    if (!this.isDestroyed && this.pages.isWaiting(instance))
+      this.show(instance);
+    else
+      this.isForgotten.set(!this.isDestroyed);
   }
 
   private runKey(tab: PaneTab, name: string): void {

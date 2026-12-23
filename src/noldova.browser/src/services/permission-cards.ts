@@ -87,6 +87,15 @@ export class PermissionCards {
     return [PermissionCards.text(Resources.fromLabel, from), PermissionCards.text(Resources.toLabel, to)];
   }
 
+  // The page a view still shows and the address of the load whose document hasn't come, which a navigate takes the place of.
+  public static replaced(from: string, loading: string): readonly IPermissionDetail[] {
+    return [PermissionCards.text(Resources.fromLabel, from), PermissionCards.loading(loading)];
+  }
+
+  public static loading(url: string): IPermissionDetail {
+    return PermissionCards.text(Resources.loadingLabel, url);
+  }
+
   private static submitTitle(facts: ElementFacts, host: string): string {
     return PermissionCards.fit(facts.formName, t => Resources.formatSubmitTitle(t, host));
   }

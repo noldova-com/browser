@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { TestInfo } from "playwright/test";
+
 import { expect, test } from "../fixtures/app-test.ts";
 import { TestApp } from "../fixtures/test-app.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
@@ -19,9 +21,9 @@ const CUT_NOTE = "The snapshot was cut at its limit; take another with interacti
 const FROM_VIEW_NOTE = "The page is too large to read from its start, so the snapshot starts where it is scrolled to; scroll up and take another for what is above.";
 // The rows' element lists more than one reply carries, so the search for closed shadow roots skips it, and the page still reads it.
 const UNSEARCHED_NOTE = "Closed parts inside <div id=\"rows\"> were not searched, as there was too much to describe in one answer or in the time for it; a closed part there shows only its element's line.";
-// The rows' element is split, and whether the search's 2 s describe all its children, the box, the 12,000 rows and the script that writes
-// them, depends on the machine; when they don't, the note names the element and how many went unsearched.
-const ROWS_UNSEARCHED = /^Closed parts inside <div id="rows">: ([\d,]+) of 12,002 children were not searched,/u;
+// The rows' element is split, and whether the search's 2 s describe all its children, the box, the rows and the script that writes them,
+// depends on the machine; when they don't, the note names the element and how many went unsearched.
+const ROWS_UNSEARCHED = /^Closed parts inside <div id="rows">: ([\d,]+) of ([\d,]+) children were not searched,/u;
 // The snapshot's step deadline; the time each took is an annotation.
 const STEP_MS = 15_000;
 
@@ -107,6 +109,18 @@ function treeOf(notes: readonly string[]): string {
   return snapshot.slice(snapshot.indexOf("\n- RootWebArea") + 1);
 }
 
+// The search either went through every child of the rows' element, so there is no note about unsearched parts and the box's closed root is
+// read, or the only such note names that element and how many of its children it left.
+function expectSearchedOrNamed(notes: readonly string[], tree: string, rows: number, testInfo: TestInfo): void {
+  const unsearched = notes.filter(t => t.includes("not searched"));
+  const [left = 0, all = 0] = (ROWS_UNSEARCHED.exec(unsearched[0] ?? "") ?? []).slice(1).map(t => Number(t.replaceAll(",", "")));
+  testInfo.annotations.push({ type: "unsearched", description: String(left) });
+  if (unsearched.length === 0)
+    expect(tree, "With no note, the box's closed root should be read.").toMatch(/^ *- button "Inside" \[e\d+\]$/mu);
+  else
+    expect(unsearched.length === 1 && left >= 1 && left <= rows + 2 && all === rows + 2, `The notes: ${unsearched.join(" | ")}`).toBe(true);
+}
+
 test.describe("a snapshot of a long page", () => {
   test("a long page gives its first lines up to the snapshot's limit, with references and the cut note", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE });
@@ -157,21 +171,16 @@ test.describe("a snapshot of a long page", () => {
       expect(notes).toContain(CUT_NOTE);
       if (box === "")
         expect(notes).toContain(UNSEARCHED_NOTE);
-      else {
-        const unsearched = notes.map(t => ROWS_UNSEARCHED.exec(t)?.[1]).filter((t): t is string => !Object.isUndefined(t)).map(t => Number(t.replaceAll(",", "")));
-        testInfo.annotations.push({ type: "unsearched", description: String(unsearched[0] ?? 0) });
-        expect(unsearched.every(t => t >= 1 && t <= 12_002), `Unsearched: ${unsearched.join(", ")}`).toBe(true);
-        expect(unsearched.length <= 1 && (unsearched.length === 1 || /^ *- button "Inside" \[e\d+\]$/mu.test(tree)),
-          `With no note, the box's closed root should be read: ${notes.filter(t => t.includes("not searched")).join(" | ")}`).toBe(true);
-      }
+      else
+        expectSearchedOrNamed(notes, tree, ROWS, testInfo);
       expect(milliseconds, `The snapshot took ${milliseconds} ms.`).toBeLessThan(STEP_MS);
     });
 
-  // Each row's padded link puts the rows' whole answer past the reply's 4 MiB bound while their own level fits, so the search splits them,
-  // and 200 rows are well within what its 2 s describe on the slowest machine measured.
-  test("a page of 200 rows that the search must split is searched whole within the search's time", async ({ app, servers }, testInfo) => {
+  // Each row's padded link puts the rows' whole answer past the reply's 4 MiB bound while their own level fits, so the search splits them.
+  // That it goes through all 200 when its time allows is checked in the finder's unit tests, with a clock the test holds.
+  test("a page of 200 rows that the search must split gives its lines, and a search that is whole or names what it left", async ({ app, servers }, testInfo) => {
     const row = (i: string): string => `'<div><a href="#r' + ${i} + '" data-pad="' + 'x'.repeat(${SPLIT_PAD_LENGTH}) + '">Row ' + ${i} + '</a></div>'`;
-    const docs = await servers.startAsync("docs.localhost", { "/": rowsPage("Rows page", SPLIT_ROWS, row) });
+    const docs = await servers.startAsync("docs.localhost", { "/": rowsPage("Rows page", SPLIT_ROWS, row, BOX) });
     await app.allowLocalSitesAsync([docs.origin]);
     const instance = await app.openPageAsync(docs.url("/"));
     await expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url("/"), "Rows page")]);
@@ -183,8 +192,9 @@ test.describe("a snapshot of a long page", () => {
 
     expect(result, `The snapshot failed: ${JSON.stringify(result).slice(0, 2_000)}`).toEqual(expect.objectContaining({ isFailure: false }));
     const notes = ToolReply.textsOf(result);
-    expect(treeOf(notes)).toMatch(/^ *- link "Row 0" \[e1\]$/mu);
-    expect(notes.filter(t => t.includes("were not searched"))).toEqual([]);
+    const tree = treeOf(notes);
+    expect(tree).toMatch(/^ *- link "Row 0" \[e\d+\]$/mu);
+    expectSearchedOrNamed(notes, tree, SPLIT_ROWS, testInfo);
     expect(milliseconds, `The snapshot took ${milliseconds} ms.`).toBeLessThan(STEP_MS);
   });
 

@@ -156,12 +156,13 @@ describe("ClosedRootFinder", () => {
       vi.useRealTimers();
     });
 
-    // A rows element of 80 children, too large to describe whole, under a document whose whole answer comes once the clock reads the time
-    // before, and whose first child's answer comes the time elapsed after that.
-    async function findAtAsync(elapsed: number, before: number = 0): Promise<ClosedRoots> {
+    // A rows element of 80 or the given children, too large to describe whole, under a document whose whole answer comes once the clock reads
+    // the time before, and whose first child's answer comes the time elapsed after that. The last child has a closed root.
+    async function findAtAsync(elapsed: number, before: number = 0, rows: number = 80): Promise<ClosedRoots> {
       vi.useFakeTimers({ toFake: ["Date"] });
       vi.setSystemTime(START);
-      const children: readonly JsonObject[] = Array.from({ length: 80 }, (_value: unknown, index: number) => DescribedNodesFixture.element(10 + index, "section"));
+      const last: number = 9 + rows;
+      const children: readonly JsonObject[] = Array.from({ length: rows }, (_value: unknown, index: number) => DescribedNodesFixture.element(10 + index, "section"));
       surface.answerWith("DOM.describeNode", t => {
         if (t["backendNodeId"] === 1 && t["depth"] === -1)
           vi.setSystemTime(START + before);
@@ -171,7 +172,7 @@ describe("ClosedRootFinder", () => {
           return t["depth"] === 1 ? { node: { backendNodeId: 1, nodeType: 9, children: [{ ...DescribedNodesFixture.element(2, "div"), attributes: ["id", "rows"] }] } } : TOO_LARGE;
         if (t["backendNodeId"] === 2)
           return t["depth"] === 1 ? { node: DescribedNodesFixture.element(2, "div", children) } : TOO_LARGE;
-        return { node: DescribedNodesFixture.element(Number(t["backendNodeId"]), "section", [], t["backendNodeId"] === 89 ? [DescribedNodesFixture.root(90, "closed")] : []) };
+        return { node: DescribedNodesFixture.element(Number(t["backendNodeId"]), "section", [], t["backendNodeId"] === last ? [DescribedNodesFixture.root(last + 1, "closed")] : []) };
       });
       return findAsync();
     }
@@ -186,6 +187,12 @@ describe("ClosedRootFinder", () => {
       const roots: ClosedRoots = await findAtAsync(1_999);
 
       expect([roots.hosts, roots.unsearched, described().length]).toEqual([[89], [], 83]);
+    });
+
+    it("goes through all 200 rows, one lot of 64 after another, while its time lasts", async () => {
+      const roots: ClosedRoots = await findAtAsync(1_999, 0, 200);
+
+      expect([roots.hosts, roots.unsearched, described().length]).toEqual([[209], [], 203]);
     });
 
     it("starts its time at the first split, not counting the whole answer before it", async () => {

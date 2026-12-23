@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { AppNameAnswerMalformedException } from "../../../src/app/exceptions/app-name-answer-malformed.exception.ts";
 import { BrowserWindowException } from "../../../src/app/exceptions/browser-window.exception.ts";
+import { ClosePageArgumentsInvalidException } from "../../../src/app/exceptions/close-page-arguments-invalid.exception.ts";
 import { HeldPagesAnswerMalformedException } from "../../../src/app/exceptions/held-pages-answer-malformed.exception.ts";
 import { LinkRefusedException } from "../../../src/app/exceptions/link-refused.exception.ts";
 import { OpenPageArgumentsInvalidException } from "../../../src/app/exceptions/open-page-arguments-invalid.exception.ts";
@@ -49,6 +50,7 @@ describe("BrowserWindowException", () => {
   it("is the base of every exception the window part owns", () => {
     const errors: readonly Error[] = [
       new AppNameAnswerMalformedException("$"),
+      new ClosePageArgumentsInvalidException(),
       new HeldPagesAnswerMalformedException("$"),
       new LinkRefusedException("Local"),
       new OpenPageArgumentsInvalidException(),

@@ -135,7 +135,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.readyPage, {
         handleAsync: async t => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
-          const [hasView]: readonly [boolean, void] = await Promise.all([origins.readyAsync(instance), tracking.readyAsync(instance)]);
+          const [hasView]: readonly [boolean, void, void] = await Promise.all([origins.readyAsync(instance), tracking.readyAsync(instance), kit.navigations.readyAsync(instance)]);
           if (!hasView)
             context.log.write(Resources.formatNoViewToReady(instance));
           return null;

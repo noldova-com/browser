@@ -47,18 +47,6 @@ class OpenedNothing {
   }
 }
 
-class HeldLoad {
-  public readonly kind: string;
-  public readonly openedPath: string;
-  public readonly heldPath: string;
-
-  public constructor(kind: string, openedPath: string, heldPath: string) {
-    this.kind = kind;
-    this.openedPath = openedPath;
-    this.heldPath = heldPath;
-  }
-}
-
 async function navigateAsync(app: TestApp, page: string, input: JsonObject): Promise<JsonValue> {
   return app.requestAsync("agent-double.callTool", { name: "browser_navigate", input, bindings: { page, profileKey: TestApp.PROFILE_KEY } });
 }
@@ -72,6 +60,18 @@ async function questionsAsync(app: TestApp): Promise<readonly JsonValue[]> {
 
 async function expectAtAsync(app: TestApp, server: FixtureServer, message: string): Promise<void> {
   await expect.poll(() => app.viewPages.listAsync(), { message }).toEqual([new ViewPage(server.url("/"), TITLE)]);
+}
+
+// The navigate succeeds, names the server's page and shows it.
+async function expectNavigatedAsync(app: TestApp, page: string, lands: FixtureServer): Promise<void> {
+  await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
+
+  const result = await navigateAsync(app, page, { url: lands.url("/") });
+
+  const text = JSON.stringify(result);
+  expect(result, `The navigate failed: ${text.slice(0, 1_000)}`).toEqual(expect.objectContaining({ isFailure: false }));
+  expect(text, "The navigate didn't name the new page.").toContain(lands.url("/"));
+  await expectAtAsync(app, lands, "The view didn't show the new page.");
 }
 
 // The first page, then the second, both allowed, the second loaded by the page's own script, so the view can go back to the first.
@@ -173,35 +173,42 @@ test.describe("navigation", () => {
       await expectAtAsync(app, first, "The view didn't keep the first page.");
     });
 
-  // The left page's load ends as the next navigation starts, which mustn't read as the move opening nothing. Every page call hangs while
-  // the view's page still loads until noldova-com/desktop#662 is fixed, so these wait for that fix: #206 enables them once a Desktop with
-  // it is in range.
-  const heldLoads: readonly HeldLoad[] = [
-    new HeldLoad("an image of the page it leaves", "/", "/slow.png"),
-    new HeldLoad("the document an earlier open left loading", "/held", "/held"),
-  ];
-  for (const held of heldLoads)
-    test.fixme(`a navigate while ${held.kind} still loads lands on the new page`, async ({ app, servers }) => {
-      const first = await servers.startAsync("first.localhost", { "/": SLOW_PAGE, "/held": PAGE, "/slow.png": "" });
-      const second = await servers.startAsync("second.localhost", { "/": PAGE });
-      await app.allowLocalSitesAsync([first.origin, second.origin]);
-      const release = first.hold(held.heldPath);
-      try {
-        const page = await app.openPageAsync(first.url(held.openedPath));
-        await expect.poll(() => first.requests.some(t => t.path === held.heldPath), { message: "The view never asked for the held path." }).toBe(true);
-        await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
+  // The left page's load ends as the next navigation starts, which mustn't read as the move opening nothing.
+  test("a navigate while an image of the page it leaves still loads lands on the new page", async ({ app, servers }) => {
+    const first = await servers.startAsync("first.localhost", { "/": SLOW_PAGE, "/slow.png": "" });
+    const second = await servers.startAsync("second.localhost", { "/": PAGE });
+    await app.allowLocalSitesAsync([first.origin, second.origin]);
+    const release = first.hold("/slow.png");
+    try {
+      const page = await app.openPageAsync(first.url("/"));
+      await expect.poll(() => first.requests.some(t => t.path === "/slow.png"), { message: "The view never asked for the held image." }).toBe(true);
+      await expectNavigatedAsync(app, page, second);
+    }
+    finally {
+      release();
+    }
+  });
 
-        const result = await navigateAsync(app, page, { url: second.url("/") });
+  // A document that never comes holds every call the page answers, so the navigate names the page still shown from the view's history.
+  test("a navigate while the document an earlier open left loading doesn't come takes its place and lands on the new page", async ({ app, servers }) => {
+    const first = await servers.startAsync("first.localhost", { "/": PAGE });
+    const second = await servers.startAsync("second.localhost", { "/": PAGE });
+    await app.allowLocalSitesAsync([first.origin, second.origin]);
+    const release = first.hold("/");
+    try {
+      const page = await app.openPageAsync(first.url("/"));
+      await expect.poll(() => first.requests.some(t => t.path === "/"), { message: "The view never asked for the held document." }).toBe(true);
 
-        const text = JSON.stringify(result);
-        expect(result, `The navigate failed: ${text.slice(0, 1_000)}`).toEqual(expect.objectContaining({ isFailure: false }));
-        expect(text, "The navigate didn't name the new page.").toContain(second.url("/"));
-        await expectAtAsync(app, second, "The view didn't show the second page.");
-      }
-      finally {
-        release();
-      }
-    });
+      await expectNavigatedAsync(app, page, second);
+
+      const questions = JSON.stringify(await questionsAsync(app));
+      expect(questions, "The card didn't say that another page was loading.").toContain("Still loading");
+      expect(questions, "The card didn't name the page that was loading.").toContain(first.url("/"));
+    }
+    finally {
+      release();
+    }
+  });
 
   test("the bridge's navigate to an address that refuses the connection fails as a failed load, naming the engine's reason", async ({ app, servers }) => {
     const first = await servers.startAsync("first.localhost", { "/": PAGE });

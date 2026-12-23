@@ -125,24 +125,7 @@ export class Pages {
         this.context.updateDocument(Resources.pageDocument, instance, { image: null });
       }
     });
-    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
-      this.markElsewhere(t, false);
-      this.pending.delete(t);
-      this.images.delete(t);
-      for (const page of this.shown.values())
-        if (page.tab.id === t)
-          page.stop();
-      for (const showing of this.showing)
-        if (showing.instance === t)
-          showing.close();
-      this.dismissRefusal(t);
-      this.listed.delete(t);
-      if (this.current().has(t))
-        this.closed.add(t);
-      this.agentPages.closeTab(t);
-      this.blockings.forget(t);
-      this.request(BrowserMethods.forgetPage, new PageRequest(t).toJson(), Resources.formatNotKept);
-    });
+    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t));
     void this.readSharesAsync();
     void this.listings.readAsync();
     context.requestAsync(BrowserMethods.readAppName, null).then(t => this.receiveAppName(PageAnswers.readAppName(t)))
@@ -195,6 +178,20 @@ export class Pages {
     return opened;
   }
 
+  // Desktop reports only the person's closes, so this one forgets the page itself.
+  public async closeAsync(profileKey: string, instance: string): Promise<void> {
+    const open: readonly string[] | null = await this.context.listOpenDocumentsAsync(Resources.pageDocument);
+    if (!open?.includes(instance))
+      return;
+    const workspace: string | undefined = this.heldPlace(instance)?.profileKey ?? (await this.readAsync(instance))?.profileKey;
+    if (this.isClosed)
+      throw new PagesInactiveException(this.appName());
+    if (!Object.isUndefined(workspace) && workspace !== profileKey)
+      throw new PageOnOtherWorkspaceException(instance, profileKey);
+    this.context.closeDocument(Resources.pageDocument, instance);
+    this.forget(instance);
+  }
+
   public async reportOpenAsync(): Promise<boolean> {
     let open: readonly string[] | null;
     try {
@@ -244,8 +241,8 @@ export class Pages {
   private openAt(next: PagePlace, picked: string | null, opener: PaneTab | null, isBehind: boolean): string {
     const { profileKey, url } = next;
     const instance: string = picked ?? crypto.randomUUID();
-    const shown: ShownPage | undefined = [...this.shown.values()].find(t => t.tab.id === instance);
-    const place: PagePlace | undefined = Object.isUndefined(shown) ? this.pending.get(instance) ?? this.heldOpening(instance)?.place : shown.place;
+    const shown: ShownPage | undefined = this.shownPage(instance);
+    const place: PagePlace | undefined = this.heldPlace(instance);
     if (!Object.isUndefined(place)) {
       if (place.profileKey !== profileKey)
         throw new PageOnOtherWorkspaceException(instance, profileKey);
@@ -534,15 +531,18 @@ export class Pages {
   }
 
   public release(tab: PaneTab): void {
-    const held: ShownPage | undefined = this.shown.get(tab);
-    if (Object.isUndefined(held))
-      return;
-    this.shown.delete(tab);
-    this.noteShown();
-    this.lastAsked.delete(tab.id);
-    held.stop();
-    this.stopFirstLoad(tab);
+    this.letGo(tab);
     tab.controller.close();
+  }
+
+  // Whether the page an app opened here still waits for its tab to show it.
+  public isWaiting(instance: string): boolean {
+    return this.pending.has(instance);
+  }
+
+  // Whether the tab still shows its page, rather than one that closed since.
+  public isShown(tab: PaneTab): boolean {
+    return this.shown.has(tab);
   }
 
   public close(): void {
@@ -691,6 +691,14 @@ export class Pages {
     return this.pending.has(instance) || !Object.isUndefined(this.heldOpening(instance)) || [...this.shown.keys()].some(t => t.id === instance);
   }
 
+  private shownPage(instance: string): ShownPage | undefined {
+    return [...this.shown.values()].find(t => t.tab.id === instance);
+  }
+
+  private heldPlace(instance: string): PagePlace | undefined {
+    return this.shownPage(instance)?.place ?? this.pending.get(instance) ?? this.heldOpening(instance)?.place;
+  }
+
   private heldOpening(instance: string): OpeningPage | undefined {
     const opening: OpeningPage | undefined = this.opening.get(instance);
     return opening?.isTaken === false ? opening : undefined;
@@ -711,6 +719,38 @@ export class Pages {
       tab.controller.close();
       this.markElsewhere(instance, true);
     }
+  }
+
+  private letGo(tab: PaneTab): void {
+    const held: ShownPage | undefined = this.shown.get(tab);
+    if (Object.isUndefined(held))
+      return;
+    this.shown.delete(tab);
+    this.noteShown();
+    this.lastAsked.delete(tab.id);
+    held.stop();
+    this.stopFirstLoad(tab);
+  }
+
+  private forget(instance: string): void {
+    this.markElsewhere(instance, false);
+    this.pending.delete(instance);
+    this.images.delete(instance);
+    // A closed page is no longer held, so an app may open the same instance again before its view or its tab is gone.
+    this.opening.delete(instance);
+    for (const tab of [...this.shown.keys()])
+      if (tab.id === instance)
+        this.letGo(tab);
+    for (const showing of this.showing)
+      if (showing.instance === instance)
+        showing.close();
+    this.dismissRefusal(instance);
+    this.listed.delete(instance);
+    if (this.current().has(instance))
+      this.closed.add(instance);
+    this.agentPages.closeTab(instance);
+    this.blockings.forget(instance);
+    this.request(BrowserMethods.forgetPage, new PageRequest(instance).toJson(), Resources.formatNotKept);
   }
 
   private markElsewhere(instance: string, isElsewhere: boolean): void {
@@ -802,7 +842,8 @@ export class Pages {
       return null;
     });
     const isTaken: boolean = opening.isTaken;
-    this.opening.delete(instance);
+    if (this.opening.get(instance) === opening)
+      this.opening.delete(instance);
     const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance));
     if (this.isClosed || isTaken || showing.isClosedMeanwhile) {
       tab.controller.close();
@@ -977,7 +1018,9 @@ export class Pages {
       showImage();
       remember();
     });
+    // Another navigation takes the place of a first load that still waits for the view, which would otherwise send the tab back.
     const stopStarts: () => void = NavigationStarts.listen(tab.controller, () => {
+      this.stopFirstLoad(tab);
       if (this.starting !== tab)
         this.leaveEntry(tab);
     });

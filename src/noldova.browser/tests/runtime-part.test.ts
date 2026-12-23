@@ -562,6 +562,38 @@ describe("RuntimePart", () => {
     expect([before, answers, Object.fromEntries(surface.allowedOrigins), writtenTo(context.log)]).toEqual([[], [null], { "view-1": ["https://kept.example"] }, []]);
   });
 
+  it("answers the window's word on a page only once the module knows its view's main frame, so it follows the page's first load", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const surface: ScriptedViews = pageViews(instance);
+    const tree: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    surface.answerWith("Page.getFrameTree", () => tree.promise);
+    const context: BrowserContext = new BrowserContext(surface);
+    const given: Promise<readonly string[]> = surface.allowedAsync("view-1");
+    await new RuntimePart().activateAsync(context);
+    await given;
+    const answers: JsonValue[] = [];
+
+    const answered: Promise<void> = requestAsync(context, BrowserMethods.readyPage, { instance }).then(t => void answers.push(t));
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const before: JsonValue[] = [...answers];
+    tree.resolve(FRAME);
+    await answered;
+
+    expect([before, answers]).toEqual([[], [null]]);
+  });
+
+  it("answers the window's word on a page whose view refuses its frame tree, so its first load doesn't wait for the limit", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const surface: ScriptedViews = viewsOf(["view-1"]);
+    surface.instances.set("view-1", instance);
+    const context: BrowserContext = new BrowserContext(surface);
+    await new RuntimePart().activateAsync(context);
+
+    const answer: JsonValue = await requestAsync(context, BrowserMethods.readyPage, { instance });
+
+    expect([answer, surface.calls.some(t => t.method === "Page.getFrameTree")]).toEqual([null, true]);
+  });
+
   it("answers null and logs the window's word on a page with no open view, giving no view origins", async () => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const context: BrowserContext = new BrowserContext(surface, await databaseWithAsync("workspace-1", ["https://kept.example"]));

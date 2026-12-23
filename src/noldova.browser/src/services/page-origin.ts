@@ -13,4 +13,9 @@ export class PageOrigin {
     const url = URL.parse(securityOrigin);
     return (url?.protocol === "https:" || url?.protocol === "http:") && url.origin === securityOrigin ? securityOrigin : Resources.opaquePageOrigin;
   }
+
+  // The origin of the page at an address, opaque for one that isn't a URL, as a view's that shows nothing yet.
+  public static ofAddress(address: string): string {
+    return PageOrigin.of(URL.parse(address)?.origin ?? Resources.opaqueOrigin);
+  }
 }

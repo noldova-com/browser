@@ -11,6 +11,7 @@ import type { WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
+import { FrameTreeReader } from "./frame-tree.reader.ts";
 import { JsonShapes } from "./json-shapes.ts";
 
 // The events that start a frame's navigation to another document or end it, which the watches over a view's navigations share.
@@ -41,6 +42,17 @@ export class NavigationEvents {
       return null;
     const id: JsonValue | undefined = frame[Resources.idField];
     return Object.isString(id) ? id : null;
+  }
+
+  // The address the event's committed document shows: the one that failed to load, rather than the error page's own.
+  public static committedAddressOf(event: WebViewProtocolEvent): string {
+    const frame: JsonValue | undefined = event.params[Resources.frameField];
+    return JsonShapes.isObject(frame) ? String(frame[Resources.unreachableUrlField] ?? FrameTreeReader.urlOf(frame)) : Resources.blank;
+  }
+
+  // Whether the event moves the frame within the document it shows.
+  public static isMove(event: WebViewProtocolEvent, frameId: string): boolean {
+    return event.method === Resources.navigatedWithinDocumentEvent && event.params[Resources.frameIdField] === frameId;
   }
 
   // Whether the frame stopped loading, which ends its navigation only once it started, as the old document's stop may come before.
