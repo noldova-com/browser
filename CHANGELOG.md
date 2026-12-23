@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.16
+
+- When the person takes over a page, the agent's whole turn stays off it, not only the session that last acted. Before, another session of the same turn could act on the page after its chat had moved to another project. The next turn can act again, and another teammate isn't refused. When the person shares the page with a session again, only that session can act on it (#371, #368).
+- Browser requires Noldova Desktop 0.0.68 or later in the range `>=0.0.68 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.68 and the UI kit, `@noldova/ui.components.angular`, to 0.0.109 (#370, #373).
+
 ## 0.0.15
 
 - When the person presses a page's sign-in button, the provider's page opens as a small window that can answer the page, where it opened as a tab that couldn't. It opens only on the person's own press, one at a time per page, and no tool can list, read or act in it. Any other new window opens as a tab or is blocked, as before (#340).
