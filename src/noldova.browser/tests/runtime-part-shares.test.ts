@@ -409,7 +409,7 @@ describe("RuntimePart's shared tabs", () => {
     const stops: MockInstance<typeof kit.stops.stop> = vi.spyOn(kit.stops, "stop");
 
     await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: first.id, agentName: "Scout" });
-    const kept: boolean = kit.stops.isTakenOver(SHARED, first.id);
+    const kept: boolean = kit.stops.isTakenOver(SHARED, first.id, first.scope);
     await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: second.id, agentName: "Scout" });
 
     expect([kept, stops.mock.calls]).toEqual([false, [[SHARED, false]]]);

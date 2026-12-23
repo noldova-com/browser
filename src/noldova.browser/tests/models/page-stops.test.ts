@@ -22,8 +22,8 @@ describe("PageStops", () => {
   let stops: PageStops;
 
   // As the tool kit does as it asks for the view to be marked as controlled.
-  function begin(instance: string, session: string, action: PageAction = PageAction.Reading): PageActivity {
-    const control: PageActivity = stops.begin(new SessionPage(`view-of-${instance}`, instance, "workspace-1", "Scout"), session, action, new AbortController().signal);
+  function begin(instance: string, session: string, action: PageAction = PageAction.Reading, scope: string = session): PageActivity {
+    const control: PageActivity = stops.begin(new SessionPage(`view-of-${instance}`, instance, "workspace-1", "Scout"), session, scope, action, new AbortController().signal);
     control.mark(`view-of-${instance}`);
     return control;
   }
@@ -111,7 +111,7 @@ describe("PageStops", () => {
 
   it("holds both the view a control marked and the one its page is in now, and lets go only of a marked one as the control ends", () => {
     const control: PageActivity = run("page-1", "session-1");
-    stops.begin(new SessionPage("view-2", "page-1", "workspace-1", "Scout"), "session-1", PageAction.Reading, new AbortController().signal);
+    stops.begin(new SessionPage("view-2", "page-1", "workspace-1", "Scout"), "session-1", "session-1", PageAction.Reading, new AbortController().signal);
     const held: boolean[] = ["view-of-page-1", "view-2"].map(t => stops.controlsView(t));
 
     control.mark(null);
@@ -160,7 +160,7 @@ describe("PageStops", () => {
     expect(stoppedEvents).toEqual([["page-1", "Ended"]]);
     expect(events().slice(6)).toEqual([["page-2", "Ended"]]);
     expect(stops.activities()).toEqual([expect.objectContaining({ instance: "page-3", state: "Idle" })]);
-    expect([stops.isTakenOver("page-1", "session-1"), stops.isTakenOver("page-2", "session-1")]).toEqual([false, false]);
+    expect([stops.isTakenOver("page-1", "session-1", "session-1"), stops.isTakenOver("page-2", "session-1", "session-1")]).toEqual([false, false]);
   });
 
   it("ends a page's control when the page closes, a calling one once its call ends, and does nothing for a page with none", () => {
@@ -226,11 +226,11 @@ describe("PageStops", () => {
     run("page-1", "session-2");
     stops.stop("page-1", true);
 
-    expect([stops.isTakenOver("page-1", "session-1"), stops.isTakenOver("page-1", "session-2"), stops.isTakenOver("page-2", "session-1")]).toEqual([true, true, false]);
+    expect([stops.isTakenOver("page-1", "session-1", "session-1"), stops.isTakenOver("page-1", "session-2", "session-2"), stops.isTakenOver("page-2", "session-1", "session-1")]).toEqual([true, true, false]);
     stops.endSession("session-2");
-    expect([stops.isTakenOver("page-1", "session-1"), stops.isTakenOver("page-1", "session-2")]).toEqual([true, false]);
+    expect([stops.isTakenOver("page-1", "session-1", "session-1"), stops.isTakenOver("page-1", "session-2", "session-2")]).toEqual([true, false]);
     stops.endSession("session-1");
-    expect(stops.isTakenOver("page-1", "session-1")).toBe(false);
+    expect(stops.isTakenOver("page-1", "session-1", "session-1")).toBe(false);
   });
 
   it("takes nothing from a page no session acted on, or whose last session ended", () => {
@@ -242,7 +242,7 @@ describe("PageStops", () => {
     stops.stop("page-2", true);
     stops.stop("page-3", true);
 
-    expect([stops.isTakenOver("page-1", "session-1"), stops.isTakenOver("page-2", "session-1"), stops.isTakenOver("page-3", "session-2")]).toEqual([false, false, true]);
+    expect([stops.isTakenOver("page-1", "session-1", "session-1"), stops.isTakenOver("page-2", "session-1", "session-1"), stops.isTakenOver("page-3", "session-2", "session-2")]).toEqual([false, false, true]);
   });
 
   it("gives a page back to a session the person took it from when they share it with that session again, and to no other session", () => {
@@ -253,10 +253,42 @@ describe("PageStops", () => {
 
     stops.giveBack("page-1", "session-1");
 
-    expect([stops.isTakenOver("page-1", "session-1"), stops.isTakenOver("page-1", "session-2")]).toEqual([false, true]);
+    expect([stops.isTakenOver("page-1", "session-1", "session-1"), stops.isTakenOver("page-1", "session-2", "session-2")]).toEqual([false, true]);
     stops.giveBack("page-1", "session-2");
     stops.giveBack("page-1", "session-2");
     stops.giveBack("page-2", "session-1");
-    expect(stops.isTakenOver("page-1", "session-2")).toBe(false);
+    expect(stops.isTakenOver("page-1", "session-2", "session-2")).toBe(false);
+  });
+
+  it("takes the page from every session of the scope it took it from, and of no other, until the session that last acted on it ends", () => {
+    const taken = (session: string, scope: string): boolean => stops.isTakenOver("page-1", session, scope);
+    stops.finish(begin("page-1", "session-1", PageAction.Reading, "chat-1/scout"));
+    stops.stop("page-1", true);
+    const during: readonly boolean[] = [taken("session-1", "chat-1/scout"), taken("session-2", "chat-1/scout"), taken("session-3", "chat-1/dana"),
+      stops.isTakenOver("page-2", "session-2", "chat-1/scout")];
+
+    stops.endSession("session-2");
+    const afterOther: boolean = taken("session-1", "chat-1/scout");
+    stops.endSession("session-1");
+
+    expect(during).toEqual([true, true, false, false]);
+    expect([afterOther, taken("session-4", "chat-1/scout")]).toEqual([true, false]);
+  });
+
+  it("gives a page back to the session of a taken scope the person shares it with, until they take it over again", () => {
+    const taken = (session: string): boolean => stops.isTakenOver("page-1", session, "chat-1/scout");
+    stops.finish(begin("page-1", "session-1", PageAction.Reading, "chat-1/scout"));
+    stops.stop("page-1", true);
+    stops.giveBack("page-1", "session-2");
+    const given: readonly boolean[] = [taken("session-1"), taken("session-2")];
+
+    stops.finish(begin("page-1", "session-2", PageAction.Reading, "chat-1/scout"));
+    stops.stop("page-1", true);
+    const again: readonly boolean[] = [taken("session-1"), taken("session-2")];
+    stops.endSession("session-1");
+    const afterFirst: boolean = taken("session-2");
+    stops.endSession("session-2");
+
+    expect([given, again, afterFirst, taken("session-3")]).toEqual([[true, false], [true, true], true, false]);
   });
 });
