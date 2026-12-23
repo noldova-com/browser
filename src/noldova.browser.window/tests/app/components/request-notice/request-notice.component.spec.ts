@@ -202,9 +202,11 @@ describe("RequestNoticeComponent", () => {
       "Fixture App's browser doesn't open addresses with a user name or password.",
       "Fixture App's browser opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.",
       "Fixture App's browser never opens this address.",
-      "Fixture App's browser couldn't allow this address's site in the workspace. Try again."
+      "Fixture App's browser couldn't allow this address's site in the workspace. Try again.",
+      "Fixture App's browser couldn't start the search. Try again.",
+      "This text is too long to search for."
     ]);
-    expect([controller.status.refusedRequest, said.at(-1)]).toEqual([null, ["Fixture App's browser couldn't allow this address's site in the workspace. Try again.", AnnouncementPoliteness.Polite]]);
+    expect([controller.status.refusedRequest, said.at(-1)]).toEqual([null, ["This text is too long to search for.", AnnouncementPoliteness.Polite]]);
   });
 
   it("goes with the tab's next load, and tells the page only while it holds the focus", async () => {
