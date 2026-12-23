@@ -18,7 +18,7 @@ import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-even
 import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
 import type { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
-import type { FakeWebView } from "../../fixtures/fake-web-views.fixture.ts";
+import { type FakeWebView, WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
 import { MissingPartError } from "../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
@@ -151,6 +151,19 @@ describe("Pages for a search", () => {
     expect(await first).toBe(EntryAnswer.Stayed);
     await expect(second).rejects.toBe(failure);
     expect([viewOf(tab).calls.includes(`navigate ${RESULTS}`), context.opened.length]).toEqual([false, 1]);
+  });
+
+  it("opens no tab for a search Noldova Desktop refuses once a later entry took its place", async () => {
+    const tab: PaneTab = await openAsync(null);
+    let later: Promise<EntryAnswer> | null = null;
+    vi.spyOn(tab.controller, "navigateAsync").mockImplementationOnce(() => {
+      later = pages.enterAsync(tab, "example.com");
+      return Promise.resolve(WebViewValues.refused("https://duckduckgo.com"));
+    });
+
+    const answer: EntryAnswer = await pages.searchAsync(tab, "rust");
+
+    expect([answer, await later, viewOf(tab).calls, context.opened.length]).toEqual([EntryAnswer.Stayed, EntryAnswer.Gone, ["navigate https://example.com/"], 1]);
   });
 
   it("says in the list whether the search opens a new tab: from an app's page, or while an agent has the tab or the one it came from", async () => {

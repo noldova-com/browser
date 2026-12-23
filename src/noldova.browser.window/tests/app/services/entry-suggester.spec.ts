@@ -117,6 +117,14 @@ describe("EntrySuggester", () => {
     expect([taken, asked()]).toEqual([["github.com", null], []]);
   });
 
+  it("keeps what the person typed when there is no completion to take", () => {
+    type("rust");
+
+    suggester.accept();
+
+    expect([suggester.text, suggester.completion, rows()[0]]).toEqual(["rust", null, ["Search for “rust”", "DuckDuckGo"]]);
+  });
+
   it("asks once the person pauses, and nothing while the setting is off, for pasted text, or for text that may be an address, a number or a key", async () => {
     type("r");
     type("ru", "u");

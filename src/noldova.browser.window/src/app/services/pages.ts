@@ -379,8 +379,9 @@ export class Pages {
     }
     if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url)).kind === WebViewNavigationKind.Started)
       return EntryAnswer.Gone;
-    if (this.isLatest(tab, entry))
-      this.openSearch(tab, opening.url);
+    if (!this.isLatest(tab, entry))
+      return EntryAnswer.Stayed;
+    this.openSearch(tab, opening.url);
     return EntryAnswer.Left;
   }
 

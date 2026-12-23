@@ -191,6 +191,23 @@ describe("PaneToolbarComponent's suggestions", () => {
     expect([options().length, field().value]).toEqual([0, "git"]);
   });
 
+  it("closes the list, and leaves only what was typed, when the page scrolls the field away from it", async () => {
+    await typeAsync("nold");
+    const shown: number = options().length;
+    document.body.style.minBlockSize = "300vh";
+
+    try {
+      window.scrollTo({ top: 40, behavior: "instant" });
+      await vi.waitFor(() => expect(options()).toEqual([]));
+
+      expect([shown, field().value, document.activeElement === field(), fixture.componentInstance.events]).toEqual([2, "nold", true, []]);
+    }
+    finally {
+      document.body.style.minBlockSize = "";
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
+  });
+
   it("shows no list while an input method composes, and one after it", async () => {
     await userEvent.click(field());
     field().value = "node";
