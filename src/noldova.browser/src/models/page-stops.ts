@@ -12,13 +12,17 @@ import type { JsonObject } from "../types/json-value.ts";
 import { PageActivity } from "./page-activity.ts";
 import type { SessionPage } from "./session-page.ts";
 
-// Each page's control by an agent, and the sessions the person took a page from. A page's calls run one at a time, so a page has one control.
+// Each page's control by an agent, and the agents' turns the person took a page from. A page's calls run one at a time, so a page has one control.
 export class PageStops {
   private static readonly MOVING: ReadonlySet<PageAction> = new Set<PageAction>([PageAction.Navigating, PageAction.Clicking, PageAction.Typing, PageAction.PressingKey]);
 
   private readonly controls: Map<string, PageActivity> = new Map<string, PageActivity>();
   private readonly last: Map<string, string> = new Map<string, string>();
+  private readonly scopes: Map<string, string> = new Map<string, string>();
+  // The sessions the person took each page from. Each refuses the page to every session of its scope, since a turn may hold several of them.
   private readonly takenOver: Map<string, Set<string>> = new Map<string, Set<string>>();
+  // The sessions the person shared a page with after taking it from another session.
+  private readonly givenBack: Map<string, Set<string>> = new Map<string, Set<string>>();
   private readonly stopped: Map<string, number> = new Map<string, number>();
   private readonly begun: Map<string, number> = new Map<string, number>();
   private readonly publish: (payload: JsonObject) => void;
@@ -40,6 +44,10 @@ export class PageStops {
     return PageStops.MOVING.has(action);
   }
 
+  private static keep(kept: Map<string, Set<string>>, instance: string, session: string): void {
+    kept.set(instance, (kept.get(instance) ?? new Set<string>()).add(session));
+  }
+
   public generationOf(instance: string): number {
     return this.stopped.get(instance) ?? 0;
   }
@@ -56,13 +64,14 @@ export class PageStops {
     return [...this.controls.values()].some(t => t.viewId === viewId || t.markedViewId === viewId);
   }
 
-  public isTakenOver(instance: string, session: string): boolean {
-    return this.takenOver.get(instance)?.has(session) === true;
+  public isTakenOver(instance: string, session: string, scope: string): boolean {
+    return [...this.takenOver.get(instance) ?? []].some(t => this.scopes.get(t) === scope) && this.givenBack.get(instance)?.has(session) !== true;
   }
 
   // Starts a call on the page: the session's control goes on, and another session's control of the page ends.
-  public begin(page: SessionPage, session: string, action: PageAction, callSignal: AbortSignal): PageActivity {
+  public begin(page: SessionPage, session: string, scope: string, action: PageAction, callSignal: AbortSignal): PageActivity {
     this.last.set(page.instance, session);
+    this.scopes.set(session, scope);
     if (PageStops.isMoving(action))
       this.begun.set(page.instance, this.movesOn(page.instance) + 1);
     const control: PageActivity | undefined = this.controls.get(page.instance);
@@ -108,19 +117,14 @@ export class PageStops {
     const session: string | undefined = this.last.get(instance);
     if (!isTakingOver || session === undefined)
       return;
-    const sessions: Set<string> = this.takenOver.get(instance) ?? new Set<string>();
-    sessions.add(session);
-    this.takenOver.set(instance, sessions);
+    this.givenBack.delete(instance);
+    PageStops.keep(this.takenOver, instance, session);
   }
 
   // The person shares the page with the session again, which takes the page back from them only by a new take over.
   public giveBack(instance: string, session: string): void {
-    const sessions: Set<string> | undefined = this.takenOver.get(instance);
-    if (Object.isUndefined(sessions))
-      return;
-    sessions.delete(session);
-    if (sessions.size === 0)
-      this.takenOver.delete(instance);
+    if (this.takenOver.has(instance))
+      PageStops.keep(this.givenBack, instance, session);
   }
 
   // The page closed: its control ends, at once or with its running call, which the close ends.
@@ -158,11 +162,13 @@ export class PageStops {
         control.release();
         this.endIdle(control);
       }
-    for (const [instance, sessions] of this.takenOver) {
-      sessions.delete(session);
-      if (sessions.size === 0)
-        this.takenOver.delete(instance);
-    }
+    for (const kept of [this.takenOver, this.givenBack])
+      for (const [instance, sessions] of kept) {
+        sessions.delete(session);
+        if (sessions.size === 0)
+          kept.delete(instance);
+      }
+    this.scopes.delete(session);
     for (const [instance, last] of this.last)
       if (last === session)
         this.last.delete(instance);

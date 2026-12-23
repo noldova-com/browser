@@ -500,7 +500,10 @@ Call the function returned by `subscribe` to remove the listener.
   A control the person took over in a call ends with `isHandedOver`, and the window that shows the page brings its document forward, so the person types where the call stopped.
   A navigation the person denied the new origin of rests, or ends, with the address it didn't open and its origin, for the page's state above.
 - The person's Stop teammate in a page's bar sends `browser.stopPage`, which aborts every call running on the page with the reason `Stopped`, so each fails as `Stopped`, or as `OutcomeUncertain` past its point of no return; a call that waits for the view's turn when the page is stopped ends as `Stopped` when its turn comes, and runs nothing.
-  Take over does the same, and also refuses the later calls on the page of the session that last acted on it, as `Unavailable` with `browser.takenOver`, until that session ends; another session the app binds to the page acts on it.
+  Take over does the same, and also refuses the later calls on the page as `Unavailable` with `browser.takenOver`: those of the session that last acted on it, and of every session the app opened for the same scope, such as one conversation's agent, until that first session ends.
+  An app may hold several sessions in one turn, such as one more as its conversation moves to another workspace, so the refusal also holds for the page once it closed and opened again in that workspace.
+  A session of another scope the app binds to the page acts on it, and so does the next turn, however the one before ended.
+  When the person shares the page with a session again, that session acts on it, until they take it over once more.
   A stop that lands while the call's permission card asks withdraws the request, so the card goes away, and ends the call as `Stopped` at once; it runs nothing.
 - A press and its release go out together: once a key or button press is handed to the page, its release is sent whatever the press's answer, with 2 seconds of its own, so neither a stop, a cancel, a failed press nor a deadline the press spent leaves anything held on the page; the press's failure stays the call's result.
 
@@ -723,7 +726,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.focusMoved` | `Stale` | The page moved the focus out of the field `browser_type` focused, or no element holds it, so nothing was typed |
 | `browser.unbound` | `Unavailable` | The app bound the session to no page, to the `links` workspace, to a page of another workspace, or to a page two views show |
 | `browser.handedOver` | `Denied` | The person chose to do the action themself, so the call ran nothing and the page is theirs, focused on the field |
-| `browser.takenOver` | `Unavailable` | The person took the page over from this session, which can't act on it again until it ends |
+| `browser.takenOver` | `Unavailable` | The person took the page over from this session, or from another one of its scope, and that session hasn't ended |
 | `browser.toolsOff` | `Unavailable` | The person turned the browser's tools off for agents in Settings |
 | `browser.malformedReply` | `Unavailable` | A reply or an event doesn't have the expected shape |
 | `browser.protocol` | `Unavailable` | The page engine refused a call |
