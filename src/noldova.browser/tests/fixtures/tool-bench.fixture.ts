@@ -87,7 +87,7 @@ export class ToolBench implements Disposable {
   }
 
   public call(input: JsonObject, controller: AbortController = new AbortController(), session: string = ToolBench.SESSION, milliseconds: number = 5_000): ToolCall {
-    return new ToolCall(session, "conversation-1", ToolBench.BINDINGS, input, Date.now() + milliseconds, controller.signal, this.requests);
+    return new ToolCall(session, `conversation-of-${session}`, ToolBench.BINDINGS, input, Date.now() + milliseconds, controller.signal, this.requests);
   }
 
   public runAsync(tool: IBrowserTool, call: ToolCall): Promise<ToolResult> {

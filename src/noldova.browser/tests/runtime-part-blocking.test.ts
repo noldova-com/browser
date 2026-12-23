@@ -9,12 +9,14 @@
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import { ShellClients, WebViewDocument, WebViewEventKind, WebViewPrivacy, WebViewRequest, WebViewResourceType, WebViewVerdict } from "@noldova/desktop.protocol";
 import { type IWebViewFilter, MethodFailureException, RequestContext } from "@noldova/desktop.runtime";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FilterDownloaded } from "../src/models/filter-downloaded.ts";
 import { FilterText } from "../src/models/filter-text.ts";
 import { FilterTexts } from "../src/models/filter-texts.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
+import { FilterCompilation } from "../src/services/filter-compilation.ts";
+import { FilterCompiler } from "../src/services/filter-compiler.ts";
 import { FilterDownloads } from "../src/services/filter-downloads.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
 import { BrowserContext } from "./fixtures/desktop-fakes.fixture.ts";
@@ -56,6 +58,10 @@ async function showAsync(context: BrowserContext): Promise<void> {
 }
 
 describe("RuntimePart, the ad blocker", () => {
+  // A thread loads the whole filter package from the disk before it compiles a rule, which takes seconds on a slow machine. So the lists are compiled here,
+  // and FilterCompilation's own tests start the real thread.
+  beforeEach(() => void vi.spyOn(FilterCompilation, "runAsync").mockImplementation(texts => Promise.resolve(FilterCompiler.compile(texts))));
+
   afterEach(() => void vi.restoreAllMocks());
 
   it("filters its views' pages with the lists an update brings, and turns on and off with its settings, without a restart", async () => {
