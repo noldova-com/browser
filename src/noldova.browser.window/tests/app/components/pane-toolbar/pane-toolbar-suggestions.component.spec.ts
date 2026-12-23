@@ -141,6 +141,19 @@ describe("PaneToolbarComponent's suggestions", () => {
     expect([fixture.componentInstance.events, document.activeElement === field()]).toEqual([["search node.js"], true]);
   });
 
+  it("does nothing for a press on a row that typing replaced before the toolbar rendered", async () => {
+    await typeAsync("node.js");
+    const pressed: HTMLElement | undefined = options()[1];
+    const before: (string | undefined)[] = labels();
+
+    field().value = "nold";
+    field().dispatchEvent(new InputEvent("input", { inputType: "insertText", data: "d", bubbles: true }));
+    pressed?.click();
+    await fixture.whenStable();
+
+    expect([before[1], fixture.componentInstance.events, labels()]).toEqual(["Search for “node.js”", [], ["Search for “nold”", "github.com · Noldova"]]);
+  });
+
   it("completes a known host with the rest selected, which Tab and Right take, typing goes on over and Backspace drops", async () => {
     await typeAsync("gi");
     await vi.waitFor(() => expect(context.requests.some(t => t.method === BrowserMethods.readTypedSites)).toBe(true));
