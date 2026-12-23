@@ -185,6 +185,15 @@ export class WorkspaceOrigins {
     return true;
   }
 
+  // Whether the page is a tab of the person's own that opens any website, which no agent acts in.
+  public isOpenPage(instance: string): boolean {
+    return this.viewsOf(instance).some(t => this.isOpen(t.id, t.profileKey));
+  }
+
+  public async readHostsAsync(profileKey: string): Promise<readonly string[]> {
+    return [...new Set([...await this.readAsync(profileKey)].map(t => new URL(t).host))];
+  }
+
   public isPassing(viewId: string): boolean {
     return this.passing.has(viewId);
   }

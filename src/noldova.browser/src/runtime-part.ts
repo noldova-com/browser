@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, type TypedAddressAnswer,
-  TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, SearchOpening,
+  type SearchRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
 import { TabNotPersonsException } from "./exceptions/tab-not-persons.exception.ts";
+import { BrowserLimits } from "./models/browser-limits.ts";
 import { PageHolders } from "./models/page-holders.ts";
 import type { SessionPage } from "./models/session-page.ts";
 import { SessionStates } from "./models/session-states.ts";
@@ -21,6 +22,7 @@ import { TabShares } from "./models/tab-shares.ts";
 import { ToolKit } from "./models/tool-kit.ts";
 import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
+import { AddressSearches } from "./services/address-searches.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
@@ -95,6 +97,9 @@ export class RuntimePart implements IRuntimePart {
           blocker.tellAll();
         });
       void updates.turnAsync(blocker.isBlocking, blocker.runsScriptlets);
+      const searches: AddressSearches = new AddressSearches(context.settings, Resources.searchSites, () => LocalSites.read(String(context.settings.read(Resources.localSitesSetting))).origins,
+        context.log);
+      registrations.push(searches);
       const shares: TabShares = new TabShares(t => shared.publish(t), () => context.permissions.supportsPersonOnly === true,
         (instance, session) => kit.stops.stopShare(instance, session),
         () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }), id => context.tools.isSessionActive(id));
@@ -121,6 +126,29 @@ export class RuntimePart implements IRuntimePart {
           if (answer.kind === TypedAddressAnswerKind.Allowed && !Object.isNull(request.instance))
             await kit.resumeAsync(request.instance);
           return answer.toJson();
+        }
+      });
+      context.registerMethod(BrowserMethods.suggest, {
+        handleAsync: async t => new SuggestedPhrases(await searches.suggestAsync(PageRequests.readSuggestion(RuntimePart.fromWindow(t).payload).text)).toJson()
+      });
+      // A search runs only in a tab of the person's own that no agent acts in, and whoever they share it with asks again before reading the engine's pages.
+      context.registerMethod(BrowserMethods.openSearch, {
+        handleAsync: async t => {
+          const request: SearchRequest = PageRequests.readSearch(RuntimePart.fromWindow(t).payload);
+          const url: string = searches.site.searchFor(request.text);
+          if (url.length > BrowserLimits.maximumUrlLength)
+            return new SearchOpening(null, false).toJson();
+          await kit.resumeAsync(request.instance);
+          const isOpen: boolean = origins.isOpenPage(request.instance);
+          if (isOpen)
+            shares.disallow(request.instance, u => searches.isEngine(u));
+          return new SearchOpening(url, !isOpen).toJson();
+        }
+      });
+      context.registerMethod(BrowserMethods.readTypedSites, {
+        handleAsync: async t => {
+          RuntimePart.fromWindow(t);
+          return new TypedSites(await origins.readHostsAsync(Resources.linkProfile)).toJson();
         }
       });
       context.registerMethod(BrowserMethods.passTypedRedirect, {
@@ -307,7 +335,7 @@ export class RuntimePart implements IRuntimePart {
           blocker.follow(t.view);
           void tracking.applyAsync(String(t.details[Resources.profileKeyField]));
         }
-        RuntimePart.follow(t, sessions, kit, origins, blocker, context.log);
+        RuntimePart.follow(t, sessions, kit, origins, blocker, searches, context.log);
       });
       for (const view of context.webViews.list()) {
         kit.letGoUnheld(view.id);
@@ -340,7 +368,8 @@ export class RuntimePart implements IRuntimePart {
 
   // Noldova Desktop keeps a view's control mark through a restart of the runtime part, whose controls end with it, and lists or reports the
   // views again after it, so each that no control holds stops being marked.
-  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, blocker: AdBlocker, log: IModuleLog): void {
+  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, blocker: AdBlocker, searches: AddressSearches,
+    log: IModuleLog): void {
     switch (event.kind) {
       case WebViewEventKind.Opened:
         RuntimePart.apply(origins, event.view, String(event.details[Resources.profileKeyField]), log);
@@ -355,7 +384,8 @@ export class RuntimePart implements IRuntimePart {
         kit.domains.close(event.view);
         break;
       case WebViewEventKind.LinkPressed:
-        RuntimePart.allowPressed(event, kit, origins, log);
+        if (!searches.isEngine(String(event.details[Resources.addressField])))
+          RuntimePart.allowPressed(event, kit, origins, log);
         break;
       case WebViewEventKind.Crashed:
         sessions.dropReferences(event.view);
@@ -370,7 +400,8 @@ export class RuntimePart implements IRuntimePart {
   }
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, though the tab needs no
-  // leave to go there. Where the link forwards to joins nothing.
+  // leave to go there. Where the link forwards to joins nothing, so
+  // neither does a search engine's own address, which its results' links may go through.
   private static allowPressed(event: WebViewEvent, kit: ToolKit, origins: WorkspaceOrigins, log: IModuleLog): void {
     const profileKey: string | undefined = kit.webViews.list().find(t => t.id === event.view)?.profileKey;
     if (Object.isUndefined(profileKey))

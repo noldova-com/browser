@@ -40,6 +40,13 @@ export class TabShare {
     this.sites.add(origin);
   }
 
+  public disallow(isSite: (origin: string) => boolean): boolean {
+    const sites: readonly string[] = [...this.sites].filter(isSite);
+    for (const site of sites)
+      this.sites.delete(site);
+    return sites.length > 0;
+  }
+
   public toShare(): PageShare | null {
     return Object.isNull(this.session) ? null : new PageShare(this.instance, this.session, this.agentName, [...this.sites]);
   }

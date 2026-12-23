@@ -12,6 +12,7 @@ import * as api from "../../src/api/index.ts";
 import { AddressKind } from "../../src/enums/address-kind.ts";
 import { PageAction } from "../../src/enums/page-action.ts";
 import { PageActivityState } from "../../src/enums/page-activity-state.ts";
+import { SearchEngine } from "../../src/enums/search-engine.ts";
 import { TypedAddressAnswerKind } from "../../src/enums/typed-address-answer-kind.ts";
 import { TypedAddressRefusal } from "../../src/enums/typed-address-refusal.ts";
 import { AddressKinds } from "../../src/models/address-kinds.ts";
@@ -39,11 +40,17 @@ import { PageShare } from "../../src/models/page-share.ts";
 import { PageShareRequest } from "../../src/models/page-share-request.ts";
 import { PageShares } from "../../src/models/page-shares.ts";
 import { PageStopRequest } from "../../src/models/page-stop-request.ts";
+import { SearchOpening } from "../../src/models/search-opening.ts";
+import { SearchRequest } from "../../src/models/search-request.ts";
+import { SuggestedPhrases } from "../../src/models/suggested-phrases.ts";
+import { SuggestibleText } from "../../src/models/suggestible-text.ts";
+import { SuggestionRequest } from "../../src/models/suggestion-request.ts";
 import { TypedAddressAllowed } from "../../src/models/typed-address-allowed.ts";
 import { TypedAddressLeft } from "../../src/models/typed-address-left.ts";
 import { TypedAddressRefused } from "../../src/models/typed-address-refused.ts";
 import { TypedAddressRequest } from "../../src/models/typed-address-request.ts";
 import { TypedRedirectRequest } from "../../src/models/typed-redirect-request.ts";
+import { TypedSites } from "../../src/models/typed-sites.ts";
 import { TypedAddressAnswerReader } from "../../src/services/typed-address-answer.reader.ts";
 
 describe("@noldova/browser.protocol", () => {
@@ -51,31 +58,34 @@ describe("@noldova/browser.protocol", () => {
     expect(Object.keys(api).sort()).toEqual([
       "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataRequest", "ElementFactsScript", "FilterLists", "HeldPages", "ListedPages", "LocalSites", "OpenPagesRequest",
       "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRequest",
-      "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "SiteList", "TrackingSites", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
+      "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "SearchEngine", "SearchOpening", "SearchRequest", "SiteList", "SuggestedPhrases", "SuggestibleText", "SuggestionRequest",
+      "TrackingSites", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
       "TypedAddressLeft", "TypedAddressRefusal", "TypedAddressRefused",
-      "TypedAddressRequest", "TypedRedirectRequest"
+      "TypedAddressRequest", "TypedRedirectRequest", "TypedSites"
     ]);
-    expect([api.AddressKind, api.PageAction, api.PageActivityState, api.TypedAddressAnswerKind, api.TypedAddressRefusal])
-      .toEqual([AddressKind, PageAction, PageActivityState, TypedAddressAnswerKind, TypedAddressRefusal]);
+    expect([api.AddressKind, api.PageAction, api.PageActivityState, api.TypedAddressAnswerKind, api.TypedAddressRefusal, api.SearchEngine])
+      .toEqual([AddressKind, PageAction, PageActivityState, TypedAddressAnswerKind, TypedAddressRefusal, SearchEngine]);
     expect([
       api.AddressKinds, api.AddressLimits, api.BrowserEvents, api.BrowserMethods, api.BrowserToolNames, api.BrowsingDataRequest, api.ElementFactsScript, api.HeldPages, api.ListedPages, api.LocalSites, api.OpenPagesRequest,
       api.PageActivity, api.PageAgent, api.PageBox, api.PageChangeScript, api.PageClaim, api.PagePoint, api.PageRecord, api.PageRefusal, api.PageRequest, api.PageStopRequest,
       api.PageShare, api.PageShareRequest, api.PageShares, api.TypedAddressAllowed, api.TypedAddressRefused, api.TypedAddressRequest, api.TypedRedirectRequest,
-      api.TypedAddressAnswerReader, api.TypedAddressLeft, api.PageOpeningRequest
+      api.TypedAddressAnswerReader, api.TypedAddressLeft, api.PageOpeningRequest, api.SearchOpening, api.SearchRequest, api.SuggestedPhrases, api.SuggestibleText, api.SuggestionRequest, api.TypedSites
     ].map((t, index) => t === [
       AddressKinds, AddressLimits, BrowserEvents, BrowserMethods, BrowserToolNames, BrowsingDataRequest, ElementFactsScript, HeldPages, ListedPages, LocalSites, OpenPagesRequest, PageActivity, PageAgent, PageBox,
       PageChangeScript, PageClaim, PagePoint, PageRecord, PageRefusal, PageRequest, PageStopRequest, PageShare, PageShareRequest, PageShares,
-      TypedAddressAllowed, TypedAddressRefused, TypedAddressRequest, TypedRedirectRequest, TypedAddressAnswerReader, TypedAddressLeft, PageOpeningRequest
-    ][index])).toEqual(Array.from({ length: 31 }, () => true));
+      TypedAddressAllowed, TypedAddressRefused, TypedAddressRequest, TypedRedirectRequest, TypedAddressAnswerReader, TypedAddressLeft, PageOpeningRequest,
+      SearchOpening, SearchRequest, SuggestedPhrases, SuggestibleText, SuggestionRequest, TypedSites
+    ][index])).toEqual(Array.from({ length: 37 }, () => true));
   });
 
   it("spells each enum's wire values as its members' names", () => {
-    expect([AddressKind, PageAction, PageActivityState, TypedAddressAnswerKind, TypedAddressRefusal].map(t => Object.entries(t))).toEqual([
+    expect([AddressKind, PageAction, PageActivityState, TypedAddressAnswerKind, TypedAddressRefusal, SearchEngine].map(t => Object.entries(t))).toEqual([
       [["Public", "Public"], ["Loopback", "Loopback"], ["Private", "Private"], ["LinkLocal", "LinkLocal"], ["Unspecified", "Unspecified"]],
       [["Navigating", "Navigating"], ["Reading", "Reading"], ["Clicking", "Clicking"], ["Typing", "Typing"], ["PressingKey", "PressingKey"], ["Waiting", "Waiting"]],
       [["Acting", "Acting"], ["Asking", "Asking"], ["Idle", "Idle"], ["Ended", "Ended"]],
       [["Allowed", "Allowed"], ["Refused", "Refused"], ["Left", "Left"]],
-      [["NotAnAddress", "NotAnAddress"], ["NotWeb", "NotWeb"], ["TooLong", "TooLong"], ["Credentials", "Credentials"], ["Local", "Local"], ["NeverAllowed", "NeverAllowed"]]
+      [["NotAnAddress", "NotAnAddress"], ["NotWeb", "NotWeb"], ["TooLong", "TooLong"], ["Credentials", "Credentials"], ["Local", "Local"], ["NeverAllowed", "NeverAllowed"]],
+      [["DuckDuckGo", "DuckDuckGo"], ["Bing", "Bing"], ["Google", "Google"], ["Brave", "Brave"]]
     ]);
   });
 });

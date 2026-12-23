@@ -535,6 +535,46 @@ export declare class BrowserMethods {
   public static readonly updateFilterLists: string;
 
   /**
+   * Asks the search engine for its suggestions for the text the person types, while the setting Suggestions from the search engine is on and
+   * {@link SuggestibleText} lets it go. It carries a {@link SuggestionRequest} and is answered with {@link SuggestedPhrases}, none when the engine fails.
+   * A newer request ends the one before it.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.suggest;
+   * ```
+   */
+  public static readonly suggest: string;
+
+  /**
+   * Gives the address of a search and where it opens: in the page it was entered in when that is a tab of the person's own no agent acts in, or in a new one.
+   * Whoever the tab is shared with asks again before reading the search engine's pages there.
+   * It carries a {@link SearchRequest} and is answered with a {@link SearchOpening}.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.openSearch;
+   * ```
+   */
+  public static readonly openSearch: string;
+
+  /**
+   * Reads the sites the address field may complete. It takes no parameters and is answered with {@link TypedSites}.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.readTypedSites;
+   * ```
+   */
+  public static readonly readTypedSites: string;
+
+  /**
    * Assign an open tab to a registered target at the observed generation.
    *
    * @example
@@ -2894,4 +2934,347 @@ export declare class TrackingSites {
    * ```
    */
   public static matches(url: string, hosts: readonly string[]): boolean;
+}
+
+/**
+ * The search engines the setting Search engine, `browser.searchEngine`, offers.
+ *
+ * @example
+ * ```ts
+ * import { SearchEngine } from "@noldova/browser.protocol";
+ *
+ * const engine: SearchEngine = SearchEngine.DuckDuckGo;
+ * ```
+ */
+export declare const SearchEngine: {
+  /** DuckDuckGo, the engine at first. */
+  readonly DuckDuckGo: "DuckDuckGo";
+
+  /** Bing. */
+  readonly Bing: "Bing";
+
+  /** Google. */
+  readonly Google: "Google";
+
+  /** Brave Search. */
+  readonly Brave: "Brave";
+};
+
+/** One of the values of {@link SearchEngine}. */
+export type SearchEngine = (typeof SearchEngine)[keyof typeof SearchEngine];
+
+/**
+ * The rules for the typed text that may go to a search engine for its suggestions, which both parts read alike.
+ * They can't tell the beginning of an address or a password from a word.
+ */
+export declare class SuggestibleText {
+  /**
+   * Gives the text to send, without the spaces around it.
+   *
+   * @param text The text the person typed.
+   * @param localOrigins The origins of the sites on this computer or network that Settings names.
+   * @returns The text, or `null` when none of it may go: it has fewer than 2 or more than 120 characters, no letter, a sign other than a space, an apostrophe,
+   * a hyphen, a comma or `&`, a word of 8 or more letters and digits that has both, or it begins `localhost`, `http`, `https`, `www` or a local site's host.
+   *
+   * @example
+   * ```ts
+   * import { SuggestibleText } from "@noldova/browser.protocol";
+   *
+   * const words: string | null = SuggestibleText.read(" rust borrow ", []);
+   * const none: string | null = SuggestibleText.read("user@example.com", []);
+   * ```
+   */
+  public static read(text: string, localOrigins: readonly string[]): string | null;
+}
+
+/**
+ * The text the person typed in the address field, for the search engine's suggestions.
+ */
+export declare class SuggestionRequest {
+  /**
+   * The typed text alone, never the part the field completed.
+   */
+  public readonly text: string;
+
+  /**
+   * Creates the message.
+   *
+   * @param text The typed text alone, never the part the field completed.
+   *
+   * @example
+   * ```ts
+   * import { SuggestionRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SuggestionRequest = new SuggestionRequest("rust borrow");
+   * ```
+   */
+  public constructor(text: string);
+
+  /**
+   * Reads the message from its wire form, `{ text }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when the value isn't an object, `text` is missing or isn't a string, or it holds another field, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { SuggestionRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SuggestionRequest = SuggestionRequest.fromJson({ text: "rust borrow" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SuggestionRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with its fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SuggestionRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SuggestionRequest("rust borrow").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The phrases the search engine suggests, none when nothing was asked or the engine gave no answer.
+ */
+export declare class SuggestedPhrases {
+  /**
+   * The phrases, the best first, as plain text.
+   */
+  public readonly phrases: readonly string[];
+
+  /**
+   * Creates the message.
+   *
+   * @param phrases The phrases, the best first, as plain text.
+   *
+   * @example
+   * ```ts
+   * import { SuggestedPhrases } from "@noldova/browser.protocol";
+   *
+   * const message: SuggestedPhrases = new SuggestedPhrases(["rust borrow checker"]);
+   * ```
+   */
+  public constructor(phrases: readonly string[]);
+
+  /**
+   * Reads the message from its wire form, `{ phrases }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when the value isn't an object, `phrases` is missing or isn't an array of strings, or it holds another field, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { SuggestedPhrases } from "@noldova/browser.protocol";
+   *
+   * const message: SuggestedPhrases = SuggestedPhrases.fromJson({ phrases: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SuggestedPhrases;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with its fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SuggestedPhrases } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SuggestedPhrases(["rust borrow checker"]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A search the person started in a page's address field.
+ */
+export declare class SearchRequest {
+  /**
+   * The text to search for.
+   */
+  public readonly text: string;
+
+  /**
+   * The instance of the page document whose field it was entered in.
+   */
+  public readonly instance: string;
+
+  /**
+   * Creates the message.
+   *
+   * @param text The text to search for.
+   * @param instance The instance of the page document whose field it was entered in.
+   *
+   * @example
+   * ```ts
+   * import { SearchRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SearchRequest = new SearchRequest("rust borrow checker", "0f8fad5b-d9cb-469f-a165-70867728950e");
+   * ```
+   */
+  public constructor(text: string, instance: string);
+
+  /**
+   * Reads the message from its wire form, `{ text, instance }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when the value isn't an object, `text` or `instance` is missing or isn't a string, or it holds another field, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { SearchRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SearchRequest = SearchRequest.fromJson({ text: "rust", instance: "0f8fad5b-d9cb-469f-a165-70867728950e" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SearchRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with its fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SearchRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SearchRequest("rust borrow checker", "0f8fad5b-d9cb-469f-a165-70867728950e").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Where a search opens.
+ */
+export declare class SearchOpening {
+  /**
+   * The search engine's address for the search, or `null` when it is over the length limit.
+   */
+  public readonly url: string | null;
+
+  /**
+   * Whether the search opens in a new tab of the person's own, since the page it was entered in isn't one, or an agent acts in it.
+   */
+  public readonly opensTab: boolean;
+
+  /**
+   * Creates the message.
+   *
+   * @param url The search engine's address for the search, or `null` when it is over the length limit.
+   * @param opensTab Whether the search opens in a new tab of the person's own, since the page it was entered in isn't one, or an agent acts in it.
+   *
+   * @example
+   * ```ts
+   * import { SearchOpening } from "@noldova/browser.protocol";
+   *
+   * const message: SearchOpening = new SearchOpening("https://duckduckgo.com/?q=rust", false);
+   * ```
+   */
+  public constructor(url: string | null, opensTab: boolean);
+
+  /**
+   * Reads the message from its wire form, `{ url?, opensTab }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when the value isn't an object, `opensTab` is missing or isn't a boolean, `url` isn't a string, or it holds another field, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { SearchOpening } from "@noldova/browser.protocol";
+   *
+   * const message: SearchOpening = SearchOpening.fromJson({ opensTab: false });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SearchOpening;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with its fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SearchOpening } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SearchOpening("https://duckduckgo.com/?q=rust", false).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The sites of the person's own browsing they typed the address of or pressed a link to, which the address field may complete.
+ */
+export declare class TypedSites {
+  /**
+   * Each site's host, with its port when it isn't the scheme's own.
+   */
+  public readonly hosts: readonly string[];
+
+  /**
+   * Creates the message.
+   *
+   * @param hosts Each site's host, with its port when it isn't the scheme's own.
+   *
+   * @example
+   * ```ts
+   * import { TypedSites } from "@noldova/browser.protocol";
+   *
+   * const message: TypedSites = new TypedSites(["example.com"]);
+   * ```
+   */
+  public constructor(hosts: readonly string[]);
+
+  /**
+   * Reads the message from its wire form, `{ hosts }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when the value isn't an object, `hosts` is missing or isn't an array of strings, or it holds another field, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { TypedSites } from "@noldova/browser.protocol";
+   *
+   * const message: TypedSites = TypedSites.fromJson({ hosts: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): TypedSites;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with its fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { TypedSites } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new TypedSites(["example.com"]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
 }
