@@ -4,6 +4,17 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.15
+
+- When the person presses a page's sign-in button, the provider's page opens as a small window that can answer the page, where it opened as a tab that couldn't. It opens only on the person's own press, one at a time per page, and no tool can list, read or act in it. Any other new window opens as a tab or is blocked, as before (#340).
+- A tab of the person's own opens any public site, with frames and secure sockets of other public sites, until an agent acts in it. The list of allowed sites holds the tab from then on, also after a restart, until the person takes it back. An agent's own tabs keep to the list as before. The protocol gains the event `browser.listedPages` and the methods `browser.readListedPages`, `browser.resumePage` and `browser.openFromPage` (#337, #340, #351).
+- Browser keeps sites from following the person to other sites, on by default. The new setting Stop cross-site tracking blocks other sites' cookies, shortens the referrer, sends no link pings and sends Global Privacy Control with each request. Site details turns it off for one site, which a sign-in or a player in another site's frame may need. One more filter list blocks trackers that hide behind a name of the site's own (#292).
+- An app can close a page it opened with the new command `browser.closePage` (#348).
+- An agent's `browser_navigate` can leave a page that never answers. In one of the person's own tabs, it replaces only a load that a navigate under the same share started. The permission card names the page still shown and the load it replaces (#345).
+- On a page that has only begun to load, an agent's tools work or fail with `browser.pageLoading`, where they could wait for their whole time limit (#341).
+- A tab opened right after others shows its page, where it could stay at "can't show pages here" (#343).
+- Browser requires Noldova Desktop 0.0.67 or later in the range `>=0.0.67 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.67 and the UI kit, `@noldova/ui.components.angular`, to 0.0.108 (#340, #361).
+
 ## 0.0.14
 
 - A filter list's download no longer ends the app's runtime. In 0.0.13, Node's own `fetch` stopped the whole process when a server closed the connection while a compressed list was still being unpacked, and no code could catch that. The lists and the scriptlets now come over Node's HTTP client, with the same limits for size and time and the same check of the scriptlets (#331).
