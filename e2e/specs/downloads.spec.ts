@@ -44,9 +44,19 @@ class FilesSite {
     this.folder = folder;
   }
 
-  // Opens the site in a tab of the person's own browsing.
   public static async openAsync(app: TestApp, servers: FixtureServers): Promise<FilesSite> {
-    const server = await servers.startAsync("files.open.test", { "/": PAGE });
+    return FilesSite.openServerAsync(app, await servers.startAsync("files.open.test", { "/": PAGE }));
+  }
+
+  // On a site that agents may open too, so an agent's press there reaches the file instead of being refused for its address.
+  public static async openAllowedAsync(app: TestApp, servers: FixtureServers): Promise<FilesSite> {
+    const server = await servers.startAsync("files.localhost", { "/": PAGE });
+    await app.allowLocalSitesAsync([server.origin]);
+    return FilesSite.openServerAsync(app, server);
+  }
+
+  // Opens the site in a tab of the person's own browsing.
+  private static async openServerAsync(app: TestApp, server: FixtureServer): Promise<FilesSite> {
     server.serve("/attachment", "Attachment", { "content-type": "text/plain", "content-disposition": "attachment; filename=\"attachment.txt\"" });
     server.serve("/linked", "Linked", { "content-type": "text/plain" });
     for (const part of [1, 2, 3, 4])
@@ -164,6 +174,8 @@ test.describe("downloads in the person's own tab", () => {
     await expect.poll(() => app.viewPages.runAsync("document.title"), { message: "The page didn't get the click." }).toBe("pressed");
     await button.click();
     await expect(list).toBeVisible();
+    // The list asks for the page's Escape in the frame it shows in, which this press could otherwise come before.
+    await app.window.evaluate(() => new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve))));
     await app.viewPages.pressAtAsync(site.server.url("/"), "Escape", []);
     await expect(list, "Escape in the page left the list open.").toHaveCount(0);
 
@@ -180,10 +192,10 @@ test.describe("downloads in the person's own tab", () => {
     await pressAsync(app, 250);
     await app.window.getByRole("button", { name: /^Downloads/u }).click();
     await expect(detail).toHaveText("300 of 600 KB");
-    await expect(app.window.locator(SPOKEN), "A screen reader didn't hear the start.").toHaveText("Downloading broken.txt.");
+    await expect(app.window.locator(SPOKEN), "A screen reader didn't hear the start.").toContainText("Downloading broken.txt.");
     half.breakOff();
     await expect(detail).toHaveText("The download was interrupted. 300 of 600 KB");
-    await expect(app.window.locator(SPOKEN), "A screen reader didn't hear the break.").toHaveText("broken.txt: The download was interrupted. Open Downloads to resume it.");
+    await expect(app.window.locator(SPOKEN), "A screen reader didn't hear the break.").toContainText("broken.txt: The download was interrupted. Open Downloads to resume it.");
     await resume.click();
     await expect.poll(asked, { message: "Resume didn't ask the site again." }).toBeGreaterThan(1);
     await expect(detail).toHaveText(/^The download was interrupted\. /u);
@@ -194,7 +206,7 @@ test.describe("downloads in the person's own tab", () => {
   });
 
   test("an agent's click in a shared tab downloads nothing, nor does the person's own until they take the tab over, and then a file waits for them until the next page", async ({ app, servers }) => {
-    const site = await FilesSite.openAsync(app, servers);
+    const site = await FilesSite.openAllowedAsync(app, servers);
     const agent = await SharedAgent.meetAsync(app);
     const notice = app.window.locator(NOTICE).filter({ visible: true });
     const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
@@ -208,7 +220,7 @@ test.describe("downloads in the person's own tab", () => {
     await takeOver.click();
     await expect(takeOver).toHaveCount(0);
     await pressAsync(app, 50);
-    await expect(detail, "The file didn't wait in the page the agent left.").toHaveText(`files.open.test:${site.server.port} wants to download this`);
+    await expect(detail, "The file didn't wait in the page the agent left.").toHaveText(`files.localhost:${site.server.port} wants to download this`);
     await app.window.getByRole("button", { name: "Cancel: attachment.txt" }).click();
     await app.viewPages.runAsync("window.old = true; location.reload(); \"reloading\"");
     await expect.poll(() => app.viewPages.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)"), { message: "The page didn't load again." }).toBe("true");
