@@ -9,7 +9,7 @@
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle, IWebViewLayer } from "@noldova/desktop.window";
+import type { IWebViewFound, IWebViewHandle, IWebViewLayer, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
 import { ViewEventKind } from "../../src/app/enums/view-event-kind.ts";
@@ -70,6 +70,7 @@ export class FakeWebView implements IWebViewHandle {
 
   private readonly scripts: Map<string, NavigationScript>;
   private readonly listeners: Set<(event: WebViewEvent) => void> = new Set<(event: WebViewEvent) => void>();
+  private readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set<(reason: WebViewDismissal) => void>();
   private readonly history: string[] = [];
   private index: number = -1;
   private current: ViewStateEvent = new ViewStateEvent("", "", false, false, false);
@@ -100,6 +101,11 @@ export class FakeWebView implements IWebViewHandle {
     this.pane = pane;
     this.profileKey = profileKey;
     this.scripts = scripts;
+  }
+
+  public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
+    this.dismissals.add(listener);
+    return () => void this.dismissals.delete(listener);
   }
 
   public async getZoomAsync(): Promise<number> {
