@@ -385,7 +385,7 @@ export class Resources {
     const browser: string = Resources.formatBrowserStart(appName);
     switch (status.state) {
       case PaneState.Empty:
-        return new PageStateText("travel_explore", "Type an address to open a page", null);
+        return new PageStateText("travel_explore", "Search or type an address", null);
       case PaneState.Failed: {
         const reason: string = `${status.failureReason}`;
         const why: string = Resources.loadFailures.get(reason) ?? `The page didn't load (${reason}).`;
@@ -515,7 +515,7 @@ export class Resources {
   }
 
   public static formatPhraseNote(engine: string, opensTab: boolean): string {
-    return opensTab ? `${engine}, in a new tab` : engine;
+    return `Search with ${engine}${opensTab ? ", in a new tab" : ""}`;
   }
 
   // The host comes first, since a page chooses its own title.

@@ -365,7 +365,7 @@ describe("PageComponent", () => {
     const view: FakeWebView = await openAsync();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(field()));
-    expect([heading(), view.isShown, view.calls]).toEqual(["Type an address to open a page", false, ["mount"]]);
+    expect([heading(), view.isShown, view.calls]).toEqual(["Search or type an address", false, ["mount"]]);
   });
 
   it("starts a page opened without an address in a pane narrower than 16rem with its field shown across the row and focused", async () => {
@@ -1320,7 +1320,7 @@ describe("PageComponent", () => {
 
     hold();
 
-    expect([Object.isNull(region), await spoken, LiveRegionFixture.region() === region]).toEqual([false, "Type an address to open a page", true]);
+    expect([Object.isNull(region), await spoken, LiveRegionFixture.region() === region]).toEqual([false, "Search or type an address", true]);
   });
 
   it("marks the page area busy while its page loads, until it loads or fails", async () => {

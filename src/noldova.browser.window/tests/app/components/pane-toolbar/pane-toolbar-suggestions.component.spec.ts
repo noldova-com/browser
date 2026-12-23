@@ -120,6 +120,19 @@ describe("PaneToolbarComponent's suggestions", () => {
     expect([field().value, fixture.componentInstance.events]).toEqual([PAGE, ["left"]]);
   });
 
+  it("closes the list at once with the keys that end it, before the toolbar renders, as a tab the search opens hides it", async () => {
+    const counts: number[] = [];
+    for (const key of ["Enter", "Escape"]) {
+      await typeAsync("nold");
+      counts.push(options().length);
+      field().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      counts.push(options().length);
+      await fixture.whenStable();
+    }
+
+    expect(counts).toEqual([2, 0, 2, 0]);
+  });
+
   it("chooses a row with a press, which leaves the focus in the field", async () => {
     await typeAsync("node.js");
 

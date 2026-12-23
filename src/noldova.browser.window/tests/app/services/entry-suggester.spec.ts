@@ -60,7 +60,8 @@ describe("EntrySuggester", () => {
     await vi.advanceTimersByTimeAsync(200);
 
     expect(before).toEqual([["Search for “rust”", "DuckDuckGo"], ["rust-lang.org", "Open tab"], ["rust-lang.org · Learn", "Open tab"], ["docs.rs · Rust docs", "Open tab"], ["a.test · Rust", "Open tab"]]);
-    expect(rows().slice(5)).toEqual([["rust lang", "DuckDuckGo"], ["rust book", "DuckDuckGo"]]);
+    expect(rows().slice(5)).toEqual([["rust lang", null], ["rust book", null]]);
+    expect(suggester.rows().slice(5).map(t => t.choice.spokenNote)).toEqual(["Search with DuckDuckGo", "Search with DuckDuckGo"]);
     expect([suggester.active(), asked()]).toEqual([0, [{ text: "rust" }]]);
   });
 
@@ -73,14 +74,15 @@ describe("EntrySuggester", () => {
     expect(seen).toEqual([[["node.js", "Search for “node.js”"], 0], [["Search for “nas:8080”"], -1], [["localhost:3000"], 0], [[], -1], [[], -1]]);
   });
 
-  it("says that a search and each phrase open in a new tab, and names the engine as it names itself", async () => {
+  it("shows on the search alone that it opens in a new tab and the engine as it names itself, and says both to a screen reader for each phrase", async () => {
     isBeside = true;
     context.settings.set("browser.searchEngine", "Brave");
 
     type("rust");
     await vi.advanceTimersByTimeAsync(200);
 
-    expect(rows()).toEqual([["Search for “rust” in a new tab", "Brave Search"], ["rust lang", "Brave Search, in a new tab"], ["rust book", "Brave Search, in a new tab"]]);
+    expect(rows()).toEqual([["Search for “rust” in a new tab", "Brave Search"], ["rust lang", null], ["rust book", null]]);
+    expect(suggester.rows().map(t => t.choice.spokenNote)).toEqual([null, "Search with Brave Search, in a new tab", "Search with Brave Search, in a new tab"]);
   });
 
   it("completes the host of a site the person chose before, for typing at the end alone, and asks only for what they typed", async () => {

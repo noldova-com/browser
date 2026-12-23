@@ -32,8 +32,10 @@ export class EntryRow {
     return new EntryRow(EntryRowKind.Search, words, new CompletionChoice(Resources.formatSearch(words, opensTab), engine, Resources.findFieldGlyph));
   }
 
+  // The search row above the phrases shows the engine and the new tab, so a phrase's row says them only to a screen reader.
   public static phrase(phrase: string, engine: string, opensTab: boolean): EntryRow {
-    return new EntryRow(EntryRowKind.Search, phrase, new CompletionChoice(phrase, Resources.formatPhraseNote(engine, opensTab), Resources.findFieldGlyph));
+    return new EntryRow(EntryRowKind.Search, phrase, new CompletionChoice(phrase, null, Resources.findFieldGlyph, null, false, null, null,
+      Resources.formatPhraseNote(engine, opensTab)));
   }
 
   public static tab(site: SuggestedSite): EntryRow {

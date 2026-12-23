@@ -395,6 +395,7 @@ export class PaneToolbarComponent {
   }
 
   private takeText(text: string, taken: OutputEmitterRef<string>): void {
+    this.closeList();
     this.suggester()?.leave();
     this.isEntered = true;
     this.isAnswerRefused.set(false);
@@ -413,6 +414,7 @@ export class PaneToolbarComponent {
 
   // Closes the list, and leaves in the field only what the person typed.
   private dropList(): void {
+    this.closeList();
     const suggester: EntrySuggester | null = this.suggester();
     if (Object.isNull(suggester))
       return;
@@ -454,6 +456,8 @@ export class PaneToolbarComponent {
     overlay.openTemplate(new TemplatePortal(this.suggestions(), this.viewContainer), box, new OverlayAnchoring(OverlaySide.below, OverlayAlignment.Start, gap, 0, false));
   }
 
+  // Closed at once wherever the list ends, since the effect that follows its rows waits while Noldova Desktop hides the document, as when the
+  // search opens in a new tab.
   private closeList(): void {
     this.overlay?.dispose();
     this.overlay = null;
@@ -522,6 +526,7 @@ export class PaneToolbarComponent {
   }
 
   private restore(): void {
+    this.closeList();
     this.suggester()?.leave();
     this.isEntered = false;
     this.isAnswerRefused.set(false);
