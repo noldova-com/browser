@@ -53,7 +53,8 @@ describe("DownloadRow", () => {
     ["https://files.example.net/report.pdf", DownloadValues.page, "docs.example.com wants to download this from files.example.net"],
     ["blob:https://docs.example.com/0f8f", DownloadValues.page, "docs.example.com wants to download this"],
     ["https://files.example.net/report.pdf", null, "files.example.net wants to download this"],
-    ["data:text/plain,a", null, "This page wants to download this"]
+    ["data:text/plain,a", null, "This page wants to download this"],
+    ["no address", null, "This page wants to download this"]
   ])("names the page's site, and the file's when it's another one: %s on %s", (address, page, text) => {
     expect(detail(DownloadValues.from(address), page)).toBe(text);
   });

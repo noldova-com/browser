@@ -10,7 +10,7 @@ import { ErrorHandler } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WebViewDownloadFailure, WebViewDownloadState } from "@noldova/desktop.protocol";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DownloadsComponent } from "../../../../src/app/components/downloads/downloads.component.ts";
 import { Downloads } from "../../../../src/app/services/downloads.ts";
@@ -139,6 +139,22 @@ describe("DownloadsComponent", () => {
     press("Close downloads");
 
     expect([before, calls, element.querySelectorAll(".clear").length, closes]).toEqual([0, ["remove b"], 0, 1]);
+  });
+
+  it("leaves the focus alone when the list closed before its action ended", async () => {
+    const pause: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
+    context.webViews.answer("pauseDownloadAsync", () => pause.promise);
+    const act: MockInstance<Downloads["pauseAsync"]> = vi.spyOn(downloads, "pauseAsync");
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Progressing));
+    const focus: MockInstance<HTMLElement["focus"]> = vi.spyOn(element, "focus");
+    press("Pause: report.pdf");
+
+    fixture.destroy();
+    pause.resolve(true);
+    await act.mock.results[0]?.value;
+    await Promise.resolve();
+
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it("cuts a long name before its ending, keeps each row's icon and buttons on its first line, and draws no line between rows", async () => {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type WritableSignal, afterNextRender, effect, inject, input, output, signal, untracked } from "@angular/core";
+import { Component, DestroyRef, ElementRef, Injector, type WritableSignal, afterNextRender, effect, inject, input, output, signal, untracked } from "@angular/core";
 import { ButtonComponent, ButtonVariant, OverlaySide, PopoverDirective, ProgressComponent, ToolbarButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -23,10 +23,10 @@ import type { Downloads } from "../../services/downloads.ts";
 })
 export class DownloadsComponent {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly injector: Injector = inject(Injector);
   private readonly timers: Map<string, ReturnType<typeof setTimeout>> = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly ready: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
+  private isDestroyed: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -46,6 +46,7 @@ export class DownloadsComponent {
       });
     });
     inject(DestroyRef).onDestroy(() => {
+      this.isDestroyed = true;
       for (const timer of this.timers.values())
         clearTimeout(timer);
     });
@@ -77,11 +78,16 @@ export class DownloadsComponent {
     this.run(this.downloads().clearAsync());
   }
 
-  // The pressed button may go with what it did, and the list then keeps the focus.
+  // The pressed button may go with what it did, and the list then keeps the focus. The list itself may have closed meanwhile.
   private run(action: Promise<void>): void {
-    action.then(() => afterNextRender(() => {
-      if (this.host.isConnected && this.host.ownerDocument.activeElement === this.host.ownerDocument.body)
-        this.host.focus();
-    }, { injector: this.injector })).catch((error: unknown) => this.errors.handleError(error));
+    void action.then(() => {
+      if (!this.isDestroyed)
+        afterNextRender(() => this.keepFocus(), { injector: this.injector });
+    });
+  }
+
+  private keepFocus(): void {
+    if (this.host.ownerDocument.activeElement === this.host.ownerDocument.body)
+      this.host.focus();
   }
 }

@@ -104,8 +104,6 @@ export class DownloadRow {
 
   // A page's own blob names the site that made it in its origin alone.
   private static siteOf(address: string): string | null {
-    const origin: string | null = URL.parse(address)?.origin ?? null;
-    const host: string = Object.isNull(origin) ? "" : URL.parse(origin)?.host ?? "";
-    return String.isNullOrEmpty(host) ? null : host;
+    return URL.parse(URL.parse(address)?.origin ?? "")?.host ?? null;
   }
 }

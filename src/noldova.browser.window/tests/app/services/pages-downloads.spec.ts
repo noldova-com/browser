@@ -208,6 +208,14 @@ describe("Pages' downloads", () => {
     expect([context.closed, pages.downloads.rows().map(t => t.page)]).toEqual([[], [null]]);
   });
 
+  it("names no page for a download whose tab is gone", async () => {
+    await openAsync("links", "https://docs.example.com/");
+
+    context.webViews.raiseDownload(DownloadValues.of(WebViewDownloadState.Progressing, "download-1", "report.pdf", "gone"));
+
+    expect(pages.downloads.rows().map(t => t.page)).toEqual([null]);
+  });
+
   it("empties the ended downloads as the person's browsing data is cleared, and not as a chat's is", async () => {
     context.webViews.answer("removeDownloadAsync", () => Promise.resolve(true));
     raise(await openAsync("links"), WebViewDownloadState.Completed);
