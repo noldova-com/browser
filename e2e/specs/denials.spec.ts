@@ -93,7 +93,7 @@ const REFUSED_ASKS: readonly IRefusedAsk[] = [
   { title: "screen capture", attempt: "navigator.mediaDevices.getDisplayMedia({ video: true })", outcome: NOT_ALLOWED, query: null, isNoticed: true }
 ];
 
-const OWN_TESTS: readonly string[] = ["Bluetooth devices", "downloads", "new windows and pop-ups", "file choosers", "authentication prompts", "certificate errors", "embedded <webview> elements"];
+const OWN_TESTS: readonly string[] = ["Bluetooth devices", "downloads", "new windows", "file choosers", "authentication prompts", "certificate errors", "embedded <webview> elements"];
 
 function documentedItems(): readonly string[] {
   const text = readFileSync(SECURITY_MODEL, "utf8");
@@ -192,7 +192,7 @@ test.describe("denied by default", () => {
       expect((await treeAsync(folder)).filter(t => t.includes(name)), `A refused download wrote ${name} under ${folder}.`).toEqual([]);
   });
 
-  test("new windows and pop-ups", async ({ app, servers }) => {
+  test("new windows", async ({ app, servers }) => {
     const allowed = await openAsync(app, servers);
     const before = await beforeAsync(app);
 

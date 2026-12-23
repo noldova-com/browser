@@ -411,7 +411,7 @@ Each `isolation.spec.ts` test is titled with its item.
   Clearing goes through the pane's Clear browsing data… and its dialog, as the person does, and the next page's read is polled until it finds nothing; the restart quits the app and launches it again on the same folders.
 
 The security model's [Denied by default](SECURITY-MODEL.md#denied-by-default) list owns the default denials.
-`denials.spec.ts` has one test for each item of that list, titled with the item: the camera, the microphone, location, notifications, clipboard reading, USB, serial, HID, Bluetooth, every other permission the engine can ask for, screen capture, downloads, new windows and pop-ups, file choosers, authentication prompts, certificate errors and embedded `<webview>` elements.
+`denials.spec.ts` has one test for each item of that list, titled with the item: the camera, the microphone, location, notifications, clipboard reading, USB, serial, HID, Bluetooth, every other permission the engine can ask for, screen capture, downloads, new windows, file choosers, authentication prompts, certificate errors and embedded `<webview>` elements.
 The test of "every other permission the engine can ask for" asks for a permission outside the list, MIDI with system-exclusive access, so a handler that only lists the named permissions fails it.
 A check fails when an item has no test, or a test names none.
 Each test asserts that the view refuses with no prompt and no file left behind; a download is tried by an attachment response and by a link's `download` attribute, and a new window by `window.open` and by a link that targets one.
