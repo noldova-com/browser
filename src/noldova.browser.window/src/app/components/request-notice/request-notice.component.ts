@@ -38,12 +38,13 @@ export class RequestNoticeComponent {
       return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.appName()), null);
     return status.refusedRequest === null
       ? null
-      : new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.appName()),
+      : new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.appName(), this.isHeld()),
         Resources.settingRequests.includes(status.refusedRequest) ? null : Resources.openExternal);
   });
 
   public readonly controller = input.required<PaneController>();
   public readonly appName = input<string | null>(null);
+  public readonly isHeld = input<boolean>(false);
   public readonly messageId = input<string | null>(null);
   public readonly focusLeaving = output<void>();
   public readonly externalOpened = output<string>();

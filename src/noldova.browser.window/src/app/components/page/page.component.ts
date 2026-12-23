@@ -22,6 +22,7 @@ import type { PaneTab } from "../../models/pane-tab.ts";
 import type { RefusedPage } from "../../models/refused-page.ts";
 import { TargetRecipient } from "../../models/target-recipient.ts";
 import type { EntrySuggester } from "../../services/entry-suggester.ts";
+import type { Downloads } from "../../services/downloads.ts";
 import { MarkLayer } from "../../services/mark-layer.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import { Pages } from "../../services/pages.ts";
@@ -67,6 +68,7 @@ export class PageComponent {
   private readonly zoom: WritableSignal<number> = signal(1);
 
   protected readonly pageId: string = `${Resources.pageId}${PageComponent.count++}`;
+  protected readonly downloads: Downloads = this.pages.downloads;
   protected readonly appName: Signal<string | null> = this.pages.appName;
   protected readonly noticeId: string = `${this.pageId}${Resources.noticeId}`;
   protected readonly stateHeadingId: string = `${this.pageId}${Resources.stateHeadingId}`;
@@ -324,6 +326,14 @@ export class PageComponent {
 
   protected turnTracking(tab: PaneTab, isOn: boolean): void {
     this.pages.turnTrackingAsync(tab, isOn).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  protected keepTab(tab: PaneTab): void {
+    this.pages.keepFileTab(tab.id);
+  }
+
+  protected openDownloadPage(url: string): void {
+    this.pages.openLinkAsync(url).catch((error: unknown) => this.errors.handleError(error));
   }
 
   protected openPopup(tab: PaneTab, url: string): void {

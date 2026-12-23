@@ -1682,6 +1682,7 @@ export declare class PaneController {
    * Loads an address, after Noldova Desktop's origin check; a refusal also turns the status `Refused`.
    *
    * @param url The address to load.
+   * @param isAsked Whether the person asked for this address, as by typing it: a file it leads to is then saved without asking again. False by default.
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
@@ -1694,7 +1695,7 @@ export declare class PaneController {
    * }
    * ```
    */
-  public navigateAsync(url: string): Promise<WebViewNavigation>;
+  public navigateAsync(url: string, isAsked?: boolean): Promise<WebViewNavigation>;
 
   /**
    * Goes back one history entry, for the pane's back control; a refusal also turns the status `Refused`.

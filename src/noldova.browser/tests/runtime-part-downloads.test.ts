@@ -22,6 +22,7 @@ function ownTab(): ScriptedViews {
   surface.instances.set("view-1", OWN);
   surface.profileKeys.set("view-1", "links");
   surface.acknowledge(...ScriptedViews.emptyReplies);
+  surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "F1", loaderId: "L1", url: "https://docs.example.com/", securityOrigin: "https://docs.example.com" } } });
   surface.serveWorlds();
   return surface;
 }

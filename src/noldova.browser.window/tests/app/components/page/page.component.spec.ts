@@ -470,7 +470,7 @@ describe("PageComponent", () => {
       const bar = find(".nol-browser-request-notice-bar").getBoundingClientRect();
       const place = find(".nol-browser-page-view").getBoundingClientRect();
 
-      expect([Math.round(bar.top - area.top), rem(place.top - bar.bottom), notice()]).toEqual([0, 0.25, `Downloads aren't available in ${WindowContext.appName}'s browser yet.`]);
+      expect([Math.round(bar.top - area.top), rem(place.top - bar.bottom), notice()]).toEqual([0, 0.25, `This page can't download files here.`]);
       await vi.waitFor(() => expect(boundsOf(view.element.getBoundingClientRect())).toEqual(boundsOf(place)));
       expect([view.isShown, errors]).toEqual([true, []]);
     });
@@ -1355,7 +1355,7 @@ describe("PageComponent", () => {
       "button \"More\" expanded=false hasPopup=menu",
       "progressbar \"Loading the page\"",
       "paragraph",
-      `  StaticText "Downloads aren't available in ${WindowContext.appName}'s browser yet."`,
+      `  StaticText "This page can't download files here."`,
       "button \"Open in external browser\""
     ]);
   });

@@ -443,6 +443,8 @@ export class FakeWebViews {
   public readonly options: (IWebViewOpenOptions | undefined)[] = [];
 
   public constructor() {
+    this.webViews.allow("onDownload");
+    this.webViews.answer("downloadsAsync", () => Promise.resolve([]));
     this.webViews.answer("openAsync", (pane, profileKey, options) => {
       this.names.push(options?.name ?? null);
       this.options.push(options);

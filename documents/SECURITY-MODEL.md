@@ -50,7 +50,7 @@ The base refuses these for a page's session:
 - Bluetooth devices, which it turns off in every window, so a page has no `navigator.bluetooth`, and whose device choice it cancels in every web contents;
 - every other permission the engine can ask for;
 - screen capture;
-- downloads;
+- downloads, which only a tab of the person's own browsing may start, as [Downloads](#downloads) says;
 - new windows, which it never opens: the page's view asks for `newWindows`, so the base hands the request to the window part instead, as [New windows](#new-windows) says, all but a [sign-in pop-up](#sign-in-pop-ups) on the person's own press;
 - file choosers;
 - authentication prompts;
@@ -221,6 +221,17 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - `browser.pageActivity` tells every window what an agent does on a page: the page's instance, the agent's name, the action, its state, and an element's box and point; it carries no text the agent types and nothing the page holds, and an address only in the end of a navigation whose new origin the person denied.
 - That address only offers the person a choice: the window reads it only as an `http:` or `https:` address on its own origin, and its Allow goes there as the person's typed address, through every check of [Typed addresses](#typed-addresses), so an agent's denied navigation never allows a site by itself.
 - `browser.readAppName` gives only the app's name from the build's product file, which is no one's own, so the runtime part answers it for any client.
+
+### Downloads
+
+- Only a tab of the person's own browsing downloads files, and only while no agent acts there: the window part's choice and the runtime part's both have to allow it, and until the runtime part has decided the tab downloads nothing.
+- An agent never downloads: its first action in a shared tab turns downloads off, before the call that acts, and the call fails when that fails.
+  The person's own press there is refused as well, since a late download can't be told from the agent's.
+  Once the agent leaves, each download waits for the person until the tab's next document.
+- A download the person didn't ask for writes nothing under a name they could take for the file until they allow it, and Noldova Desktop drops it when its page is left.
+- The list names the site of the page a download came from, and the file's when it's another one, and takes characters that hide or turn text out of the name, so a program can't pass as a picture.
+- Noldova Desktop keeps the system's mark of a file from the web, never writes over a file, and opens no program or script.
+- A page never learns where a file went, no tool, page or agent output reads the list, and it is written nowhere.
 
 ### New windows
 

@@ -7,11 +7,14 @@
  */
 
 import { BrowserMethods, PageRequest } from "@noldova/browser.protocol";
+import { WebViewDownloadState } from "@noldova/desktop.protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
+import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
+import { DownloadValues } from "../../fixtures/download-values.fixture.ts";
 import type { FakeWebView } from "../../fixtures/fake-web-views.fixture.ts";
 import { MissingPartError } from "../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
@@ -47,6 +50,9 @@ describe("Pages' downloads", () => {
 
   beforeEach(() => {
     context = new WindowContext();
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress
+      ? Promise.resolve({ kind: "Allowed", origin: "https://files.example.com" }) : answer(method, parameters);
     pages = new Pages(context);
   });
 
@@ -128,5 +134,89 @@ describe("Pages' downloads", () => {
     await vi.waitFor(() => expect(viewOf(tab).calls).toContain(`navigate ${url}`));
 
     expect(viewOf(tab).asked).toEqual([]);
+  });
+
+  async function openFromLinkAsync(from: PaneTab): Promise<PaneTab> {
+    const before: number = context.opened.length;
+    viewOf(from).emit(new ViewNewWindowEvent("https://files.example.com/report.pdf", true, null, false, true, true));
+    await vi.waitFor(() => expect(context.opened).toHaveLength(before + 1));
+    const tab: PaneTab = await showAsync(context.opened.at(-1)?.instance ?? "");
+    await vi.waitFor(() => expect(viewOf(tab).calls).toContain("navigate https://files.example.com/report.pdf"));
+    return tab;
+  }
+
+  function raise(tab: PaneTab, state: WebViewDownloadState): void {
+    context.webViews.raiseDownload(DownloadValues.of(state, `of ${tab.id}`, "report.pdf", viewOf(tab).id));
+  }
+
+  // A load that turns into a file leaves the view where it was.
+  function endLoad(tab: PaneTab): void {
+    viewOf(tab).emit(new ViewStateEvent("about:blank", "", false, false, false));
+  }
+
+  it("closes a tab whose link was a file once its load has ended, names the page the link was on, and shows its download on", async () => {
+    context.views.script("https://files.example.com/report.pdf", { kind: "pending" });
+    const from: PaneTab = await openAsync("links", "https://docs.example.com/");
+    await vi.waitFor(() => expect(from.controller.status.url).toBe("https://docs.example.com/"));
+    const tab: PaneTab = await openFromLinkAsync(from);
+
+    raise(tab, WebViewDownloadState.Progressing);
+    const early: readonly string[] = [...context.closed];
+    endLoad(tab);
+
+    expect([early, context.closed, pages.isShown(tab), pages.downloads.rows().map(t => [t.state, t.page])]).toEqual([[], [tab.id], false, [["Progressing", "https://docs.example.com/"]]]);
+  });
+
+  it.each([
+    ["the person typed in its address field", (tab: PaneTab): void => pages.keepFileTab(tab.id)],
+    ["it showed a page", (tab: PaneTab): void => viewOf(tab).emit(new ViewStateEvent("https://files.example.com/", "Files", false, false, false))]
+  ])("keeps a tab whose link was a file when %s", async (_name, change) => {
+    context.views.script("https://files.example.com/report.pdf", { kind: "pending" });
+    const tab: PaneTab = await openFromLinkAsync(await openAsync("links"));
+
+    change(tab);
+    raise(tab, WebViewDownloadState.Progressing);
+    endLoad(tab);
+
+    expect([context.closed, pages.isShown(tab)]).toEqual([[], true]);
+  });
+
+  it("keeps the tab while its download waits, or while the save dialog may be open, and closes it after", async () => {
+    context.views.script("https://files.example.com/report.pdf", { kind: "pending" });
+    const from: PaneTab = await openAsync("links");
+    const waiting: PaneTab = await openFromLinkAsync(from);
+    endLoad(waiting);
+    raise(waiting, WebViewDownloadState.Waiting);
+    const held: readonly string[] = [...context.closed];
+    raise(waiting, WebViewDownloadState.Progressing);
+    const allowed: readonly string[] = [...context.closed];
+    choose(true);
+    const asking: PaneTab = await openFromLinkAsync(from);
+    endLoad(asking);
+    raise(asking, WebViewDownloadState.Progressing);
+    const open: readonly string[] = [...context.closed];
+    raise(asking, WebViewDownloadState.Completed);
+
+    expect([held, allowed, open, context.closed]).toEqual([[], [waiting.id], [waiting.id], [waiting.id, asking.id]]);
+  });
+
+  it("closes no tab the person opened themself, and names no page for one that shows none", async () => {
+    const tab: PaneTab = await openAsync("links");
+
+    raise(tab, WebViewDownloadState.Completed);
+
+    expect([context.closed, pages.downloads.rows().map(t => t.page)]).toEqual([[], [null]]);
+  });
+
+  it("empties the ended downloads as the person's browsing data is cleared, and not as a chat's is", async () => {
+    context.webViews.answer("removeDownloadAsync", () => Promise.resolve(true));
+    raise(await openAsync("links"), WebViewDownloadState.Completed);
+
+    context.emit("browser.iconsCleared", "workspace-1");
+    const before: number = pages.downloads.rows().length;
+    context.emit("browser.iconsCleared", "links");
+
+    await vi.waitFor(() => expect(pages.downloads.rows()).toEqual([]));
+    expect(before).toBe(1);
   });
 });

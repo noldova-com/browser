@@ -27,15 +27,17 @@ import { PaneStatus } from "../../models/pane-status.ts";
 import type { PopupOffer } from "../../models/popup-offer.ts";
 import type { EntrySuggester } from "../../services/entry-suggester.ts";
 import { PageBlockings } from "../../services/page-blockings.ts";
+import type { Downloads } from "../../services/downloads.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
+import { DownloadsComponent } from "../downloads/downloads.component.ts";
 import { SiteDetailsComponent } from "../site-details/site-details.component.ts";
 
 @Component({
   selector: "nol-browser-toolbar",
   imports: [
-    CompletionListComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent, ToolbarButtonComponent,
-    ToolbarDirective, ToolbarItemDirective, TooltipDirective
+    CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent,
+    ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
   ],
   templateUrl: "./pane-toolbar.component.html",
   styleUrl: "./pane-toolbar.component.css",
@@ -59,7 +61,8 @@ export class PaneToolbarComponent {
   private readonly moreButton: Signal<ElementRef<HTMLElement>> = viewChild.required("more", { read: ElementRef<HTMLElement> });
   private readonly unit: Signal<ElementRef<HTMLElement>> = viewChild.required("unit", { read: ElementRef<HTMLElement> });
   private readonly place: Signal<ElementRef<HTMLElement>> = viewChild.required("place", { read: ElementRef<HTMLElement> });
-  private readonly details: Signal<PopoverTriggerDirective | undefined> = viewChild(PopoverTriggerDirective);
+  private readonly details: Signal<PopoverTriggerDirective | undefined> = viewChild("shield", { read: PopoverTriggerDirective });
+  private readonly downloadsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild("downloadsTrigger", { read: PopoverTriggerDirective });
   private readonly words: Signal<ElementRef<HTMLElement> | undefined> = viewChild("words", { read: ElementRef<HTMLElement> });
   private readonly draft: WritableSignal<string | null> = signal(null);
   private readonly number: number = PaneToolbarComponent.count++;
@@ -108,6 +111,12 @@ export class PaneToolbarComponent {
     return (blocking?.state === BlockingState.Off ? isTrackingStopped : blocking?.state === BlockingState.On) ? Resources.blockingGlyph : Resources.blockingOffGlyph;
   });
   protected readonly blockingTitle: Signal<string> = computed(() => Resources.formatShield(this.blocking()));
+  protected readonly hasDownloads: Signal<boolean> = computed(() => (this.downloads()?.rows().length ?? 0) > 0);
+  // The download this page asks about, for which the list opens by itself.
+  private readonly question: Signal<string | null> = computed(() => {
+    const view: string | null = this.viewId();
+    return Object.isNull(view) ? null : this.downloads()?.waitingIn(view) ?? null;
+  });
   protected readonly isLoading: Signal<boolean> = computed(() => this.status().state === PaneState.Loading);
   protected readonly hasPage: Signal<boolean> = computed(() => this.status().state !== PaneState.Empty && this.status().state !== PaneState.Unavailable);
   protected readonly isFindable: Signal<boolean> = computed(() => Resources.findableStates.includes(this.status().state));
@@ -163,6 +172,10 @@ export class PaneToolbarComponent {
   public readonly blocking = input<PageBlocking | null>(null);
   public readonly blockingTurned = output<boolean>();
   public readonly trackingTurned = output<boolean>();
+  public readonly downloads = input<Downloads | null>(null);
+  public readonly viewId = input<string | null>(null);
+  public readonly downloadPageOpened = output<string>();
+  public readonly addressEdited = output<void>();
   public readonly popupOpened = output<string>();
   public readonly popupsAllowed = output<string>();
 
@@ -207,6 +220,22 @@ export class PaneToolbarComponent {
           this.isAnswerRefused.set(false);
         this.current.set(t);
       }));
+    });
+    effect(() => {
+      const question: string | null = this.question();
+      const trigger: PopoverTriggerDirective | undefined = this.downloadsTrigger();
+      untracked(() => {
+        if (!Object.isNull(question) && !Object.isUndefined(trigger) && this.downloads()?.takeQuestion(question) === true && !trigger.isOpen())
+          trigger.toggle();
+      });
+    });
+    effect(() => {
+      const downloads: Downloads | null = this.downloads();
+      if (!Object.isNull(downloads) && downloads.announcements().length > 0)
+        untracked(() => {
+          for (const message of downloads.takeAnnouncements())
+            this.announcer.announce(message, AnnouncementPoliteness.Polite);
+        });
     });
     effect(onCleanup => {
       const controller = this.controller();
@@ -263,6 +292,15 @@ export class PaneToolbarComponent {
     this.details()?.close();
   }
 
+  protected closeDownloads(): void {
+    this.downloadsTrigger()?.close();
+  }
+
+  protected openDownloadPage(url: string): void {
+    this.closeDownloads();
+    this.downloadPageOpened.emit(url);
+  }
+
   protected pathAfter(host: string): string {
     const url: string = this.shown();
     return url.slice(url.indexOf(host) + host.length);
@@ -291,6 +329,7 @@ export class PaneToolbarComponent {
   }
 
   protected edit(event: Event): void {
+    this.addressEdited.emit();
     this.isEntered = false;
     this.isAnswerRefused.set(false);
     this.draft.set(this.field().nativeElement.value);

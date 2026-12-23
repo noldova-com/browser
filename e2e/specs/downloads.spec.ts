@@ -1,0 +1,106 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { existsSync } from "node:fs";
+import { readFile, readdir } from "node:fs/promises";
+import path from "node:path";
+
+import { expect, test } from "../fixtures/app-test.ts";
+import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
+import type { TestApp } from "../fixtures/test-app.ts";
+
+const VIEW = ".nol-browser-page-view";
+const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
+const DOWNLOADS = "nol-browser-downloads";
+const ROW = `${DOWNLOADS} .row`;
+const LINK_BOX = "display:inline-block;width:100px;height:40px";
+const PAGE = `<!doctype html><title>Files</title><body style="margin:0"><a href="/attachment" style="${LINK_BOX}">Attachment</a>`
+  + `<a href="/linked" download="linked.txt" style="${LINK_BOX}">Linked</a>`;
+
+class FilesSite {
+  public readonly server: FixtureServer;
+  public readonly folder: string;
+
+  private constructor(server: FixtureServer, folder: string) {
+    this.server = server;
+    this.folder = folder;
+  }
+
+  // Opens the site in a tab of the person's own browsing.
+  public static async openAsync(app: TestApp, servers: FixtureServers): Promise<FilesSite> {
+    const server = await servers.startAsync("files.open.test", { "/": PAGE });
+    server.serve("/attachment", "Attachment", { "content-type": "text/plain", "content-disposition": "attachment; filename=\"attachment.txt\"" });
+    server.serve("/linked", "Linked", { "content-type": "text/plain" });
+    await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The person's tab didn't open the site." }).toEqual(["Files"]);
+    await expect.poll(() => app.viewPages.runAsync("String(performance.getEntriesByName(\"first-contentful-paint\").length > 0)"), { message: "The page never painted." }).toBe("true");
+    return new FilesSite(server, await app.viewPages.downloadsFolderAsync());
+  }
+
+  public async readAsync(name: string): Promise<string | null> {
+    const file = path.join(this.folder, name);
+    return existsSync(file) ? await readFile(file, "utf8") : null;
+  }
+
+  // Every file under the downloads folder, in the folders of downloads that wait too.
+  public async namesAsync(): Promise<readonly string[]> {
+    return existsSync(this.folder) ? (await readdir(this.folder, { recursive: true, withFileTypes: true })).filter(t => t.isFile()).map(t => t.name).sort() : [];
+  }
+}
+
+async function pressAsync(app: TestApp, left: number, button: "left" | "middle" = "left"): Promise<void> {
+  const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
+  if (Object.isNull(box))
+    throw new Error("The page's view has no box.");
+  await app.window.mouse.click(box.x + left, box.y + 20, { button });
+}
+
+test.describe("downloads in the person's own tab", () => {
+  test("a link to an attachment and one with a download attribute save their files, and the list shows both", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+
+    await pressAsync(app, 50);
+    await expect.poll(() => site.readAsync("attachment.txt"), { message: "The attachment wasn't saved." }).toBe("Attachment");
+    await pressAsync(app, 150);
+    await expect.poll(() => site.readAsync("linked.txt"), { message: "The linked file wasn't saved." }).toBe("Linked");
+    await app.window.getByRole("button", { name: "Downloads", exact: true }).click();
+
+    await expect(app.window.locator(`${ROW} .name`)).toHaveText(["linked.txt", "attachment.txt"]);
+    await expect(app.window.locator(`${ROW} .detail`)).toHaveText([`6 bytes, files.open.test:${site.server.port}`, `10 bytes, files.open.test:${site.server.port}`]);
+    expect(await site.namesAsync(), "Something else stayed in the downloads folder.").toEqual(["attachment.txt", "linked.txt"]);
+  });
+
+  test("a file the page starts by itself opens the list, and writes nothing under its name until the person chooses Download", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+
+    await app.viewPages.runAsync("location.href = \"/attachment\"; \"started\"");
+    await expect(app.window.locator(`${ROW} .detail`)).toHaveText(`files.open.test:${site.server.port} wants to download this`);
+    const early = await site.namesAsync();
+    await expect(async () => {
+      await app.window.getByRole("button", { name: "Download: attachment.txt" }).click({ timeout: 1000 });
+      await expect(app.window.getByRole("button", { name: "Open: attachment.txt" })).toBeVisible({ timeout: 1000 });
+    }, "The download never started.").toPass();
+
+    expect(early.filter(t => t !== "waiting"), "A file had a name before the person's choice.").toEqual([]);
+    expect(await site.readAsync("attachment.txt")).toBe("Attachment");
+  });
+
+  test("a middle click on a link to a file saves it, and leaves no empty tab", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+    const tabs = app.window.locator("nol-tab-group", { has: app.window.locator(NEW_PAGE) }).getByRole("tab");
+    await expect(tabs).toHaveCount(1);
+
+    await pressAsync(app, 50, "middle");
+    await expect(tabs, "The link opened no tab.").toHaveCount(2);
+    await tabs.last().click();
+
+    await expect.poll(() => site.readAsync("attachment.txt"), { message: "The file wasn't saved." }).toBe("Attachment");
+    await expect(tabs, "The file's tab stayed.").toHaveCount(1);
+    await expect(app.window.getByRole("button", { name: "Downloads", exact: true })).toBeVisible();
+  });
+});

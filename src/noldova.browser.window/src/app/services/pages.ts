@@ -47,6 +47,7 @@ import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import type { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
+import { Downloads } from "./downloads.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { EntrySuggester } from "./entry-suggester.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
@@ -84,6 +85,9 @@ export class Pages {
   private readonly searched: Set<string> = new Set<string>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
+  // The tabs that opened for the person's press on a link and haven't shown a page yet, by the page the press was on: one whose link is a file
+  // closes again, unless the person typed in its address field.
+  private readonly fileTabs: Map<string, string> = new Map<string, string>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
@@ -101,6 +105,7 @@ export class Pages {
 
   public readonly targets: WindowTargets;
   public readonly blockings: PageBlockings;
+  public readonly downloads: Downloads;
   public readonly listings: PageListings;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
@@ -116,6 +121,7 @@ export class Pages {
     this.targets = new WindowTargets(context, before => this.updateMarkers(this.sharing(), before));
     this.blockings = new PageBlockings(context);
     this.listings = new PageListings(context);
+    this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -124,6 +130,8 @@ export class Pages {
     this.stopClearing = context.onEvent(BrowserEvents.iconsCleared, profile => {
       if (!Object.isString(profile))
         return;
+      if (profile === Resources.linkProfile)
+        void this.downloads.clearAsync();
       for (const showing of this.showing)
         showing.clearedProfiles.add(profile);
       for (const [instance, place] of this.images) {
@@ -138,6 +146,7 @@ export class Pages {
     this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t));
     void this.readSharesAsync();
     void this.listings.readAsync();
+    void this.downloads.readAsync();
     context.requestAsync(BrowserMethods.readAppName, null).then(t => this.receiveAppName(PageAnswers.readAppName(t)))
       .catch((error: unknown) => context.log(Resources.formatNoAppName(error)));
   }
@@ -330,6 +339,11 @@ export class Pages {
     const shown: ShownPage | undefined = this.shownPage(instance);
     if (!Object.isUndefined(shown))
       this.context.openDocument(Resources.pageDocument, instance, shown.tab.title, Pages.pageOptions);
+  }
+
+  // The person typed in the tab's address field, so the tab stays whatever its link leads to.
+  public keepFileTab(instance: string): void {
+    this.fileTabs.delete(instance);
   }
 
   // Whether the page opened for a search and its view hasn't taken the focus yet.
@@ -651,6 +665,8 @@ export class Pages {
     this.targets.close();
     this.blockings.close();
     this.listings.close();
+    this.downloads.close();
+    this.fileTabs.clear();
     this.stopDownloadChoice();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
@@ -840,6 +856,7 @@ export class Pages {
     this.listed.delete(instance);
     this.searched.delete(instance);
     this.asked.delete(instance);
+    this.fileTabs.delete(instance);
     if (this.current().has(instance))
       this.closed.add(instance);
     this.agentPages.closeTab(instance);
@@ -977,6 +994,33 @@ export class Pages {
     tab.view?.setDownloadsAsync(this.downloadChoice).catch((error: unknown) => this.context.log(Resources.formatDownloadChoiceNotApplied(error)));
   }
 
+  // The page a download came from: the one its tab shows, or for a tab that opened for the file alone, the one its link was on.
+  private pageOf(view: string): string | null {
+    const tab: PaneTab | undefined = this.tabOf(view);
+    if (Object.isUndefined(tab))
+      return null;
+    const url: string = tab.controller.status.url;
+    const opener: string = this.fileTabs.get(tab.id) ?? "";
+    return !String.isNullOrEmpty(opener) ? opener : String.isNullOrEmpty(url) ? null : url;
+  }
+
+  private tabOf(view: string): PaneTab | undefined {
+    return [...this.shown.keys()].find(t => t.view?.id === view);
+  }
+
+  // A tab whose link was a file has nothing to show once the file is on its way. One that waits for the person, or whose save dialog may still
+  // be open, stays until then, since closing it cancels the one and takes the page from behind the other.
+  private closeFileTabs(): void {
+    for (const { download, isEnded, isMoving } of this.downloads.rows()) {
+      const tab: PaneTab | undefined = this.tabOf(download.view);
+      const isPlaced: boolean = isEnded || (isMoving && (!Object.isNull(download.path) || this.downloadChoice === WebViewDownloads.ToDownloads));
+      if (Object.isUndefined(tab) || !isPlaced || !this.fileTabs.has(tab.id) || tab.controller.status.state === PaneState.Loading || !String.isNullOrEmpty(tab.controller.status.url))
+        continue;
+      this.context.closeDocument(Resources.pageDocument, tab.id);
+      this.forget(tab.id);
+    }
+  }
+
   private goFirst(tab: PaneTab, url: string): void {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cancel = (): void => clearTimeout(timer);
@@ -1092,6 +1136,12 @@ export class Pages {
       if ((status.state === PaneState.Unavailable) !== (was.state === PaneState.Unavailable))
         this.noteShown();
       was = status;
+      if (status.state !== PaneState.Loading && this.fileTabs.has(tab.id)) {
+        if (String.isNullOrEmpty(status.url))
+          this.closeFileTabs();
+        else
+          this.fileTabs.delete(tab.id);
+      }
       if (status.state !== PaneState.Loading && this.typing.get(tab)?.isAnswered === true)
         this.endTyping(tab, place);
       if (status.state === PaneState.Loading)
@@ -1176,8 +1226,10 @@ export class Pages {
     const instance: string = crypto.randomUUID();
     if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, tab.id).toJson()) === true)
       this.listed.add(instance);
-    if (isAsked)
+    if (isAsked) {
       this.asked.add(instance);
+      this.fileTabs.set(instance, tab.controller.status.url);
+    }
     this.open(place.profileKey, url, instance, tab, isBehind);
   }
 
