@@ -227,8 +227,8 @@ test.describe("the pane", () => {
     await app.viewPages.runAtAsync(docs.url("/"), "location.href = '/slow'; true");
 
     await expect(app.window.locator(PAGE_AREA).filter({ visible: true }), "The page area never said it was busy.").toHaveAttribute("aria-busy", "true");
-    await expect(app.window.getByRole("progressbar", { name: "Loading the page", exact: true })).toBeVisible();
     await expect(app.window.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
+    await expect(app.window.getByRole("progressbar"), "A line shows while the page loads.").toHaveCount(0);
     expect(await shownViewsAsync(app.window), "The view didn't stay shown while the page loads.").toHaveLength(1);
     release();
     await expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url("/slow"), "Slow")]);
