@@ -8,7 +8,7 @@
 
 import type { HistoryListing, HistoryRequest } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
-import type { IModuleLog } from "@noldova/desktop.runtime";
+import { EraseOutcome, type IModuleLog } from "@noldova/desktop.runtime";
 
 import { HistoryClosedException } from "../exceptions/history-closed.exception.ts";
 import { HistoryNotOpenedException } from "../exceptions/history-not-opened.exception.ts";
@@ -135,7 +135,7 @@ export class History implements Disposable {
       this.save(store => this.isSaving() && change(store));
   }
 
-  private save(change: (store: HistoryStore) => boolean | Promise<boolean>): void {
+  private save(change: (store: HistoryStore, database: HistoryDatabase) => boolean | Promise<boolean>): void {
     this.runAsync(change)
       .then(isChanged => {
         if (isChanged)
@@ -151,9 +151,9 @@ export class History implements Disposable {
   private cleanLater(milliseconds: number): void {
     this.cleaning = setTimeout(() => {
       this.cleanLater(Resources.cleanHistoryMilliseconds);
-      this.save(store => {
+      this.save(async (store, database) => {
         const isChanged: boolean = store.clean(Date.now());
-        this.overwrite(store);
+        await this.overwriteAsync(store, database);
         return isChanged;
       });
     }, milliseconds);
@@ -166,7 +166,7 @@ export class History implements Disposable {
     this.publish();
   }
 
-  private runAsync<T>(work: (store: HistoryStore) => T | Promise<T>): Promise<T> {
+  private runAsync<T>(work: (store: HistoryStore, database: HistoryDatabase) => T | Promise<T>): Promise<T> {
     return this.inTurnAsync(async () => {
       try {
         return await this.useAsync(await this.openAsync(), work);
@@ -180,11 +180,11 @@ export class History implements Disposable {
     });
   }
 
-  private async useAsync<T>(database: HistoryDatabase, work: (store: HistoryStore) => T | Promise<T>): Promise<T> {
+  private async useAsync<T>(database: HistoryDatabase, work: (store: HistoryStore, database: HistoryDatabase) => T | Promise<T>): Promise<T> {
     await database.backgroundSaves.readyAsync();
     if (this.isClosed)
       throw new HistoryClosedException();
-    const result: T = await work(new HistoryStore(database));
+    const result: T = await work(new HistoryStore(database), database);
     // A flush that fails says so in the runtime's diagnostics, and the next change flushes again.
     database.backgroundSaves.savedAsync().catch(() => undefined);
     return result;
@@ -232,30 +232,28 @@ export class History implements Disposable {
     return this.openFileAsync();
   }
 
-  // Writes the file anew without what the person removed, and empties its log. Another reader of the file or a full disk can hold that off.
-  private overwrite(store: HistoryStore): void {
+  // Writes the file anew without what the person removed. The file notes that a removal waits until neither it nor its log holds one any more.
+  private async overwriteAsync(store: HistoryStore, database: HistoryDatabase): Promise<void> {
     this.cancelOverwrite();
-    try {
-      if (store.hasRemoval()) {
-        this.database?.rewrite();
-        store.forgetRemoval();
-      }
-      this.database?.emptyLog();
+    if (!store.hasRemoval())
+      return;
+    // Set first, so the next try comes however this one ends.
+    this.overwriteLater(Resources.overwriteAgainMilliseconds);
+    const outcome: EraseOutcome = await database.eraseAsync();
+    if (this.isClosed)
+      throw new HistoryClosedException();
+    if (outcome !== EraseOutcome.Erased) {
+      this.log.write(Resources.formatHistoryNotOverwritten(outcome));
+      return;
     }
-    catch (error) {
-      if (this.isClosed)
-        throw new HistoryClosedException();
-      if (HistoryDatabase.isDamage(error))
-        throw error;
-      this.log.write(Resources.formatHistoryNotOverwritten(String(error)));
-      this.overwriteLater(Resources.overwriteAgainMilliseconds);
-    }
+    store.forgetRemoval();
+    this.cancelOverwrite();
   }
 
   private overwriteLater(milliseconds: number): void {
     this.cancelOverwrite();
-    this.overwriting = setTimeout(() => this.save(store => {
-      this.overwrite(store);
+    this.overwriting = setTimeout(() => this.save(async (store, database) => {
+      await this.overwriteAsync(store, database);
       return false;
     }), milliseconds);
     this.overwriting.unref();

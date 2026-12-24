@@ -646,16 +646,15 @@ export class Resources {
   public static readonly hostColumn: string = "host";
   public static readonly titleColumn: string = "title";
   public static readonly visitedAtColumn: string = "visited_at";
-  // What writing the file anew needs beside it stays in memory, so no other file holds an entry.
+  // What SQLite puts aside for a query stays in memory, so no other file holds an entry.
   public static readonly temporaryInMemoryStatement: string = "PRAGMA temp_store = MEMORY";
-  public static readonly rewriteStatement: string = "VACUUM";
-  public static readonly emptyLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
-  public static readonly busyColumn: string = "busy";
-  public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
-  public static readonly busyTimeoutColumn: string = "timeout";
+  public static readonly checkFileStatement: string = "PRAGMA quick_check(1)";
+  public static readonly checkFileColumn: string = "quick_check";
+  public static readonly soundFile: string = "ok";
   public static readonly databaseCodeField: "errcode" = "errcode";
   // SQLite's codes for a damaged file and for one that is no database, and what its longer codes add to them.
-  public static readonly damageCodes: readonly number[] = [11, 26];
+  public static readonly damageCode: number = 11;
+  public static readonly damageCodes: readonly number[] = [Resources.damageCode, 26];
   public static readonly databaseCodeModulus: number = 256;
   public static readonly saveHistorySetting: string = "browser.saveHistory";
   public static readonly keptHistoryMilliseconds: number = 90 * 24 * 60 * 60 * 1_000;
@@ -928,12 +927,8 @@ export class Resources {
     return `A change of the browsing history wasn't saved: ${error}`;
   }
 
-  public static formatBusyTimeout(milliseconds: number): string {
-    return `PRAGMA busy_timeout = ${milliseconds}`;
-  }
-
-  public static formatHistoryNotOverwritten(error: string): string {
-    return `What was removed from the browsing history isn't overwritten in its file yet, which is tried again in a minute and at the next start: ${error}`;
+  public static formatHistoryNotOverwritten(outcome: string): string {
+    return `What was removed from the browsing history isn't overwritten in its file yet, which is tried again in a minute and at the next start: ${outcome}`;
   }
 
   public static formatVisitsQuery(conditions: readonly string[]): string {
