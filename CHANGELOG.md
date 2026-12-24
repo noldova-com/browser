@@ -4,6 +4,14 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.17
+
+- The address field also searches: text that isn't an address opens a search with DuckDuckGo, or with Bing, Google or Brave Search when the person chooses one in the settings. A list below the field offers the search and the open tabs that match, and an address the person typed or pressed before is completed as they type. The engine's own suggestions are off at first, and nothing goes to the engine while the person types until they're turned on. A search runs only in a tab of the person's own, so no agent reads it unless the person shares that tab (#387, #362).
+- Tabs of the person's own browsing download files, and a Downloads list in the toolbar pauses, resumes, cancels, opens and shows them. A download the person didn't start waits until they allow it. Files go to the system's downloads folder, or where the person says with the new setting "Ask where to save each file", off at first. An agent never downloads: a tab it acts in downloads nothing until the person takes the tab over (#394, #363).
+- An app can search the web for a text the person chose, such as one selected in the app, with the window part's new command `browser.search`. It takes `{ text }`, up to 500 characters, and opens the search in a new tab of the person's own (#396, #395).
+- A large filter list is unpacked faster on a busy computer, where it could take seconds (#398, #397).
+- Browser requires Noldova Desktop 0.0.70 or later in the range `>=0.0.70 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.70 and the UI kit, `@noldova/ui.components.angular`, to 0.0.112 (#391, #393).
+
 ## 0.0.16
 
 - When the person takes over a page, the agent's whole turn stays off it, not only the session that last acted. Before, another session of the same turn could act on the page after its chat had moved to another project. The next turn can act again, and another teammate isn't refused. When the person shares the page with a session again, only that session can act on it (#371, #368).
