@@ -9,9 +9,11 @@
 import { readFileSync } from "node:fs";
 
 import type { JsonObject } from "@noldova/context.json";
+import { test as textTest } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
+import { sharedAppTest } from "../fixtures/shared-app-test.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
@@ -127,10 +129,15 @@ async function openDoubleAsync(app: TestApp, servers: FixtureServers, body: stri
   return { server, view };
 }
 
+// A refused call leaves the app and the page as they were, which each test checks, so these tests share one app and its page.
 function testRefusedCall(call: IRefusedCall): void {
-  test(call.title, async ({ app, servers }) => {
-    await openDoubleAsync(app, servers, page());
+  sharedAppTest(call.title, async ({ app, servers, sharedApp }) => {
+    const opened = await sharedApp.prepareAsync(async () => {
+      await openDoubleAsync(app, servers, page());
+      return app.viewPages.runAsync(PAGE_STATE);
+    });
     const before = await app.viewPages.runAsync(PAGE_STATE);
+    expect(before, "The page isn't as it was opened, so an earlier test's refused call changed it.").toBe(opened);
 
     expect(await sendAsync(app, call.method, call.params), `The relay didn't refuse ${call.method}.`).toBe(NOT_ALLOWED);
 
@@ -140,7 +147,7 @@ function testRefusedCall(call: IRefusedCall): void {
 }
 
 test.describe("relay refusals", () => {
-  test("every refused call of the security model's table has a test, and each test names one", () => {
+  textTest("every refused call of the security model's table has a test, and each test names one", () => {
     expect(REFUSED_CALLS.map(t => t.title).sort()).toEqual(documentedTitles());
   });
 

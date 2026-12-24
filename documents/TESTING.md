@@ -224,6 +224,9 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
   `doubles.spec.ts` asks each double to open as soon as it takes the request, before the start check: the relay double's window part activates after the agent double's, so its test checks the gap, while the agent double's part is nearly always listening by then, so its test checks the wiring, its `listen` call and method.
   `e2e/tests/held-event.test.ts` checks the hold itself, in both doubles' copies, over Noldova Desktop's own event channel.
 - **`npm run test:e2e`** type-checks `e2e` and runs `e2e/specs` with Playwright through `e2e/run-tests.ts`, which passes its arguments on, turning `--shard=<part>/<parts>` into that part's test list, one test at a time, each test in an app of its own with new data and device folders, which it quits through Noldova Desktop's command line.
+  Only the tests of one [refused call](#calls-on-the-view) each in `relay-refusals.spec.ts` share an app, with `e2e/fixtures/shared-app-test.ts`: a refused call changes nothing, which each of them checks, and the loopback guard still checks each test.
+  After a failed test the next one starts a new app, which `shared-app.spec.ts` proves with a run of `e2e/failing`, where one test fails on purpose.
+  The tests that only compare a spec with the documents start no app ([#456](https://github.com/noldova-com/browser/issues/456)).
   On elevated Windows, Desktop adds `-elevated` to the data folder. The fixture passes the original folder to Electron on every launch and uses the resulting folder for seeded files, discovery, logs and the quit command. `test-app.spec.ts` checks that the fixture points to the folder holding runtime discovery before and after restart.
   `test-app.spec.ts` quits an app it launches itself twice, the second time after Playwright has seen it close, so a quit never asks Playwright for an app it already closed ([#63](https://github.com/noldova-com/browser/issues/63)), and checks that the app's downloads folder is one of the test's own, and that a page's session downloads there, a page the restart restores too.
 
@@ -248,7 +251,7 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
 
 ### Fixture servers
 
-- Every fixture server listens on `127.0.0.1` on a port the system picks, and belongs to one test; the "Loopback range" row's server listens on `127.0.0.2` instead, on a platform that routes it.
+- Every fixture server listens on `127.0.0.1` on a port the system picks, and belongs to one test, or to the tests that share an app; the "Loopback range" row's server listens on `127.0.0.2` instead, on a platform that routes it.
 - A test that fails, or whose app doesn't start, attaches two logs to its report, each line with its time: `requests.log`, each fixture server's requests with the client's port and the `Sec-Fetch-*` and purpose headers that say what kind of request each is, and `views.log`, each view's creation, navigation starts, commits with their frame's process, failed loads, renderer's end and destruction, read from the main process before the app quits ([#37](https://github.com/noldova-com/browser/issues/37)).
   A check that fails after the app has quit, such as the loopback proxy's, attaches no `views.log`.
 - On Linux and macOS a test that fails, or whose app doesn't start, first prints and attaches `machine.txt`, so a test that failed on a machine that became slow shows what took the machine: the load averages, the free memory, the swap and the ten busiest programs, each with its processor share and time, its age, its memory and its name, without its arguments or folder ([noldova-com/teamrun#2437](https://github.com/noldova-com/teamrun/issues/2437)).

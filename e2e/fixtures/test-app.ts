@@ -67,6 +67,7 @@ class AppRun {
 
 export class TestApp {
   public static readonly PROFILE_KEY: string = "e2e";
+  public static readonly FOLDERS_ANNOTATION: string = "app folders";
   private static readonly DISCONNECTED: string = "Disconnected";
   private static readonly FOLDER_PREFIX: string = "browser-e2e-";
   private static readonly ELEVATED_SUFFIX: string = "-elevated";
@@ -81,7 +82,7 @@ export class TestApp {
   public readonly deviceDirectory: string;
   private readonly launchDirectory: string;
   private readonly settings: readonly LaunchSetting[];
-  private readonly testInfo: TestInfo;
+  private testInfo: TestInfo;
   private readonly output: string[] = [];
   private readonly viewLog: string[] = [];
   private run: AppRun;
@@ -127,11 +128,15 @@ export class TestApp {
     await mkdir(path.join(root, TestApp.DOWNLOADS_FOLDER));
     for (const [name, text] of Object.entries(dataFiles))
       await writeFile(path.join(dataDirectory, name), text);
-    testInfo.annotations.push({ type: "app folders", description: root });
+    TestApp.annotate(testInfo, root, settings);
+    return new TestApp(await TestApp.startAsync(launchDirectory, deviceDirectory, settings, []), launchDirectory, dataDirectory, deviceDirectory, settings, testInfo);
+  }
+
+  private static annotate(testInfo: TestInfo, root: string, settings: readonly LaunchSetting[]): void {
+    testInfo.annotations.push({ type: TestApp.FOLDERS_ANNOTATION, description: root });
     for (const setting of settings)
       testInfo.annotations.push({ type: "launch setting", description: `${setting.arguments.join(" ")}: ${setting.reason}` });
     testInfo.annotations.push({ type: "launch setting", description: `app.setPath("downloads", ${TestApp.DOWNLOADS_FOLDER}): ${LaunchSettings.DOWNLOADS_FOLDER_REASON}` });
-    return new TestApp(await TestApp.startAsync(launchDirectory, deviceDirectory, settings, []), launchDirectory, dataDirectory, deviceDirectory, settings, testInfo);
   }
 
   private static downloadsFolderOf(launchDirectory: string): string {
@@ -273,6 +278,22 @@ export class TestApp {
   }
 
   public async quitAsync(): Promise<void> {
+    try {
+      await this.endAsync();
+    }
+    finally {
+      await this.attachLogsAsync();
+    }
+  }
+
+  // Has the app name its folders and settings in the test's report and attach its logs there, for a test whose app an earlier test started.
+  public reportTo(testInfo: TestInfo): void {
+    this.testInfo = testInfo;
+    TestApp.annotate(testInfo, path.dirname(this.launchDirectory), this.settings);
+  }
+
+  // Quits the app through the build's command line and waits until its process has ended, attaching nothing.
+  public async endAsync(): Promise<void> {
     const quit = spawn(process.execPath, [TestAppLayout.BUILD_COMMAND_LINE, "desktop-tools", "quit", "--json", "--timeout", String(HangLimits.APP_QUITS_WITHIN_S), "--data-dir", this.dataDirectory, "--device-dir", this.deviceDirectory], {
       cwd: TestAppLayout.APP_FOLDER
     });
@@ -291,16 +312,11 @@ export class TestApp {
       expect(code, `The command line's quit printed ${JSON.stringify(output)}.`).toBe(0);
     }
     finally {
-      try {
-        await this.closeAsync();
-      }
-      finally {
-        await this.attachLogsAsync();
-      }
+      await this.closeAsync();
     }
   }
 
-  private async attachLogsAsync(): Promise<void> {
+  public async attachLogsAsync(): Promise<void> {
     const logs = path.join(this.dataDirectory, TestApp.LOGS_FOLDER);
     const files = existsSync(logs) ? (await readdir(logs)).sort() : [];
     for (const file of files)
