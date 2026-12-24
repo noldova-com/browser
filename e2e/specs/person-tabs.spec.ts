@@ -128,6 +128,8 @@ async function agentClicksPayAsync(app: TestApp, tab: string): Promise<void> {
   expect(reference, `The snapshot has no link Pay: ${snapshot}`).not.toBe("");
   await app.requestAsync("agent-double.planAnswer", { action: "browser.clickInSharedTab", answer: "allowOnce" });
   await callAsync(app, "browser_click", { tab, reference });
+  // The bar's new button can make it higher and move the page below it, which a press by place mustn't meet halfway.
+  await expect(app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" }), "The bar doesn't say that the agent acts.").toBeVisible();
 }
 
 test.describe("the person's own tabs", () => {
