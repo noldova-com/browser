@@ -56,7 +56,9 @@ test.describe("the person's new tab page", () => {
     await openAsync(app, garden.url("/"), "Garden");
     await app.window.getByRole("button", { name: "Add to bookmarks", exact: true }).filter({ visible: true }).click();
     const box = app.window.locator("nol-browser-bookmark-box");
-    await box.getByRole("checkbox", { name: "Show on the new tab page" }).check();
+    const choice = box.getByRole("checkbox", { name: "Show on the new tab page" });
+    await choice.click();
+    await expect(choice, "The choice wasn't kept.").toBeChecked();
     await box.getByRole("button", { name: "Done", exact: true }).click();
     await expect(box).toHaveCount(0);
 
@@ -89,9 +91,9 @@ test.describe("the person's new tab page", () => {
     await closeTabAsync(app, "Shop");
     await expect.poll(() => closedAsync(app)).toEqual(["Shop"]);
     await pressInFieldAsync(app, NEW_TAB_KEY);
-    const tabs = await app.window.getByRole("tab").count();
     const row = app.window.locator(NEW_TAB_PAGE).getByRole("region", { name: "Recently closed" }).getByRole("button");
     await expect(row).toContainText(["Shop"]);
+    const tabs = await app.window.getByRole("tab").count();
     await row.click();
     await expect.poll(() => titlesAsync(app), { message: "The row didn't open the closed tab again." }).toEqual(["Garden", "Shop"]);
     await expect(app.window.getByRole("tab"), "The tab that came back didn't take the new tab's place.").toHaveCount(tabs);
