@@ -24,11 +24,6 @@ const NOTICE = "nol-browser-request-notice";
 const SPOKEN = ".cdk-live-announcer-element";
 const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
 const ATTACHMENT_LINE = /- link "Attachment"[^[]*\[(e\d+)\]/u;
-// The engine writes under a name of its own for a moment before the download has its folder, and deletes that file with a refused download. Chromium's
-// base/files/file_util_win.cc and file_util_posix.cc make the name, the latter of the app's bundle on macOS.
-const ENGINE_FILES: Partial<Record<NodeJS.Platform, RegExp>> = {
-  win32: /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/u, darwin: /^\.com\.noldova\.browsertest\.development\.[0-9a-f]{8}\.[A-Za-z0-9]{6}$/u, linux: /^\.org\.chromium\.Chromium\.[A-Za-z0-9]{6}$/u
-};
 const LINK_BOX = "display:inline-block;width:100px;height:40px";
 const PAGE = `<!doctype html><title>Files</title><body style="margin:0"><a href="/attachment" style="${LINK_BOX}">Attachment</a>`
   + `<a href="/linked" download="linked.txt" style="${LINK_BOX}">Linked</a>`
@@ -110,10 +105,6 @@ class SharedAgent {
   }
 }
 
-function withoutEngineFiles(names: readonly string[]): readonly string[] {
-  return names.filter(t => ENGINE_FILES[process.platform]?.test(t) !== true);
-}
-
 async function pressAsync(app: TestApp, left: number, button: "left" | "middle" = "left", top: number = 20): Promise<void> {
   const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
   if (Object.isNull(box))
@@ -147,7 +138,7 @@ test.describe("downloads in the person's own tab", () => {
       await expect(app.window.getByRole("button", { name: "Open: attachment.txt" })).toBeVisible({ timeout: 1000 });
     }, "The download never started.").toPass();
 
-    expect(withoutEngineFiles(early).filter(t => t !== "waiting"), "A file had a name before the person's choice.").toEqual([]);
+    expect(early.filter(t => t !== "waiting"), "A file had a name before the person's choice.").toEqual([]);
     expect(await site.readAsync("attachment.txt")).toBe("Attachment");
     await expect.poll(() => site.namesAsync(), { message: "Something else stayed in the downloads folder." }).toEqual(["attachment.txt"]);
   });
@@ -235,7 +226,7 @@ test.describe("downloads in the person's own tab", () => {
     await pressAsync(app, 50);
 
     await expect.poll(() => site.readAsync("attachment.txt"), { message: "The person's press downloads nothing after the next page." }).toBe("Attachment");
-    expect(withoutEngineFiles(refused), "A file was saved while the agent acted there.").toEqual([]);
+    expect(refused, "A file was saved while the agent acted there.").toEqual([]);
     await expect.poll(() => site.namesAsync(), { message: "Something of a refused or cancelled file stayed in the downloads folder." }).toEqual(["attachment.txt"]);
     expect(await site.readAsync("linked.txt"), "The person's press in the agent's tab saved its file later.").toBeNull();
   });
