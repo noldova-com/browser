@@ -25,13 +25,14 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
 @Component({
   imports: [RequestNoticeComponent],
-  template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [appName]="appName()" (focusLeaving)="leaves = leaves + 1"
+  template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [appName]="appName()" [isHeld]="isHeld()" (focusLeaving)="leaves = leaves + 1"
     (externalOpened)="links.push($event)" /></div>
     <div class="probe" style="background: var(--nol-raised); border: 1px solid var(--nol-card-border); color: var(--nol-warning)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController> = signal(new PaneController(null));
   public readonly appName: WritableSignal<string | null> = signal("Fixture App");
+  public readonly isHeld: WritableSignal<boolean> = signal(false);
   public readonly links: string[] = [];
   public leaves: number = 0;
 }
@@ -122,7 +123,7 @@ describe("RequestNoticeComponent", () => {
     }
 
     expect(notices).toEqual([
-      ["download", "Downloads aren't available in Fixture App's browser yet."],
+      ["download", "This page can't download files here."],
       ["tab", "This page asked for a new window, and Fixture App's browser didn't open it."],
       ["location_off", "Site permissions, such as the camera or your location, aren't available in Fixture App's browser yet."],
       ["upload_file", "Opening files from this computer isn't available in Fixture App's browser yet."],
@@ -151,12 +152,21 @@ describe("RequestNoticeComponent", () => {
 
   it("names the browser the person is in while the app's name is unknown, and the app once it is known", async () => {
     fixture.componentInstance.appName.set(null);
-    await refuseAsync(RefusedRequest.Download);
+    await refuseAsync(RefusedRequest.Authentication);
 
-    expect(shown()[1]).toBe("Downloads aren't available in this browser yet.");
+    expect(shown()[1]).toBe("Sign-in dialogs aren't available in this browser yet.");
     fixture.componentInstance.appName.set("Fixture App");
     await fixture.whenStable();
-    expect(shown()[1]).toBe("Downloads aren't available in Fixture App's browser yet.");
+    expect(shown()[1]).toBe("Sign-in dialogs aren't available in Fixture App's browser yet.");
+  });
+
+  it("says how to download in a tab an agent acted in, and nothing else of the tab's other refusals", async () => {
+    fixture.componentInstance.isHeld.set(true);
+    await refuseAsync(RefusedRequest.Download);
+    const download: string | undefined = shown()[1];
+    await refuseAsync(RefusedRequest.Certificate);
+
+    expect([download, shown()[1]]).toEqual(["Take over the tab to download here.", "This page's certificate wasn't accepted, so Fixture App's browser didn't open it."]);
   });
 
   it("starts every refused request's notice with a capital while the app's name is unknown", async () => {
@@ -180,7 +190,7 @@ describe("RequestNoticeComponent", () => {
     fixture.componentInstance.controller().offerPopup("https://more-ads.example.com/", null);
     await fixture.whenStable();
 
-    expect([alone, shown()[1]]).toEqual([[undefined, undefined, []], "Downloads aren't available in Fixture App's browser yet."]);
+    expect([alone, shown()[1]]).toEqual([[undefined, undefined, []], "This page can't download files here."]);
   });
 
   it("says why the pane didn't go to a typed address, each reason in its own words, with no action, in place of a refused request", async () => {
@@ -225,7 +235,7 @@ describe("RequestNoticeComponent", () => {
     await refuseAsync(RefusedRequest.Certificate);
 
     expect(said).toEqual([
-      ["Downloads aren't available in Fixture App's browser yet.", AnnouncementPoliteness.Polite],
+      ["This page can't download files here.", AnnouncementPoliteness.Polite],
       ["This page's certificate wasn't accepted, so Fixture App's browser didn't open it.", AnnouncementPoliteness.Polite]
     ]);
     expect(document.activeElement).toBe(before);
@@ -239,8 +249,8 @@ describe("RequestNoticeComponent", () => {
     await fixture.whenStable();
 
     expect([shown()[1], said]).toEqual([
-      "Downloads aren't available in Fixture App's browser yet.",
-      [["Downloads aren't available in Fixture App's browser yet.", AnnouncementPoliteness.Polite]]
+      "This page can't download files here.",
+      [["This page can't download files here.", AnnouncementPoliteness.Polite]]
     ]);
   });
 

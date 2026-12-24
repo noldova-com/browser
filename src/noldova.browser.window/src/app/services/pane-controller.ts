@@ -7,7 +7,7 @@
  */
 
 import { WebViewNavigationKind, type WebViewNavigation } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle } from "@noldova/desktop.window";
+import type { IWebViewFound, IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
 import type { AddressRefusal } from "../enums/address-refusal.ts";
@@ -76,6 +76,11 @@ export class PaneController {
     return this.hearing.onFavicon(listener);
   }
 
+  // While a page has the focus, its clicks and keys go to it alone, so a list open over the page asks here when to close.
+  public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
+    return this.view === null ? () => undefined : this.view.watchDismissal(listener);
+  }
+
   public onRefusedRedirect(listener: (event: ViewRefusalEvent) => boolean): () => void {
     return this.hearing.onRefusedRedirect(listener);
   }
@@ -94,8 +99,9 @@ export class PaneController {
       this.update(this.current.refuse(origin, false, address, cause));
   }
 
-  public async navigateAsync(url: string): Promise<WebViewNavigation> {
-    return this.followAnswer(await this.startNavigation().navigateAsync(url), url);
+  // An address the person asked for counts as their press, so a file it leads to is saved without asking again.
+  public async navigateAsync(url: string, isAsked: boolean = false): Promise<WebViewNavigation> {
+    return this.followAnswer(await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked }), url);
   }
 
   // The history entry back or forward goes to isn't known here, so a refusal of one names its origin alone.

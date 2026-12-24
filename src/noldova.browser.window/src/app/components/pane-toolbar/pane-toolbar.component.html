@@ -38,20 +38,29 @@ LICENSE file in the root directory of this source tree.
     </span>
     @if (!isNarrow() && blockedSite() !== null) {
       <button nol-icon-button type="button" class="nol-browser-toolbar-blocking" [label]="blockingTitle()" [icon]="blockingGlyph()"
-        [nolTooltip]="blockingTitle()" [nolTooltipSide]="below" [nolPopoverTrigger]="siteDetails" [nolPopoverSide]="below"></button>
+        [nolTooltip]="blockingTitle()" [nolTooltipSide]="below" #shield="nolPopoverTrigger" [nolPopoverTrigger]="siteDetails" [nolPopoverSide]="below"></button>
     }
     @if (!isNarrow() && popup() !== null) {
       <button nol-icon-button type="button" class="nol-browser-toolbar-popup" [label]="resources.popupBlocked" [icon]="resources.popupBlockedGlyph"
         [nolTooltip]="resources.popupBlocked" [nolTooltipSide]="below" [nolMenuTriggerFor]="popupMenu" [nolMenuAlignment]="end"></button>
     }
   </div>
+  @if (hasDownloads()) {
+    <span class="nol-browser-toolbar-downloads">
+      <button nol-toolbar-button type="button" [label]="resources.downloads" [icon]="resources.downloadsGlyph" [nolTooltip]="resources.downloads" [nolTooltipSide]="below"
+        #downloadsTrigger="nolPopoverTrigger" [nolPopoverTrigger]="downloadList" [nolPopoverSide]="below"></button>
+      @if (downloads()?.isMoving()) {
+        <nol-progress class="nol-browser-toolbar-downloads-progress" [label]="resources.downloads" [value]="downloads()?.fraction() ?? null" />
+      }
+    </span>
+  }
   @if (isNarrow() && isInsecure()) {
     <span class="nol-browser-toolbar-mark nol-browser-toolbar-glyph material-symbols-rounded" role="img" [attr.aria-label]="resources.notSecure" [nolTooltip]="resources.notSecure"
       [nolTooltipSide]="below">{{ resources.insecureGlyph }}</span>
   }
   @if (isNarrow() && blockedSite() !== null) {
     <button nol-toolbar-button type="button" class="nol-browser-toolbar-blocking-mark" [label]="blockingTitle()" [icon]="blockingGlyph()"
-      [nolTooltip]="blockingTitle()" [nolTooltipSide]="below" [nolPopoverTrigger]="siteDetails" [nolPopoverSide]="below"></button>
+      [nolTooltip]="blockingTitle()" [nolTooltipSide]="below" #shield="nolPopoverTrigger" [nolPopoverTrigger]="siteDetails" [nolPopoverSide]="below"></button>
   }
   @if (isNarrow() && popup() !== null) {
     <button nol-toolbar-button type="button" class="nol-browser-toolbar-popup-mark" [label]="resources.popupBlocked" [icon]="resources.popupBlockedGlyph"
@@ -80,6 +89,11 @@ LICENSE file in the root directory of this source tree.
 <ng-template #siteDetails>
   <nol-browser-site-details [label]="resources.siteDetails" [url]="status().url" [blocking]="blocking()" (blockingTurned)="blockingTurned.emit($event)"
     (trackingTurned)="trackingTurned.emit($event)" (closed)="closeSiteDetails()" />
+</ng-template>
+<ng-template #downloadList>
+  @if (downloads(); as list) {
+    <nol-browser-downloads [label]="resources.downloads" [downloads]="list" (closed)="closeDownloads()" (pageOpened)="openDownloadPage($event)" />
+  }
 </ng-template>
 <ng-template #popupMenu>
   <nol-menu class="nol-browser-toolbar-popup-menu">

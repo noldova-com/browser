@@ -1,0 +1,110 @@
+/*
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-popover-preferred-width: 25rem;
+  --nol-browser-downloads-row: 1.5rem;
+  --nol-browser-downloads-gap: 0.125rem;
+
+  display: grid;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-3);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+}
+
+.title strong {
+  flex: 1;
+}
+
+.rows {
+  display: grid;
+  gap: var(--nol-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0 var(--nol-space-2);
+}
+
+.glyph {
+  display: flex;
+  align-items: center;
+  height: var(--nol-browser-downloads-row);
+  color: var(--nol-text-muted);
+  font-size: var(--nol-icon);
+}
+
+.failed {
+  color: var(--nol-error);
+}
+
+.text {
+  grid-area: 2 / 2;
+  min-width: 0;
+}
+
+/* The question takes the whole width, so its buttons don't wrap it. */
+.waiting .text {
+  grid-column-end: 4;
+}
+
+.name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  height: var(--nol-browser-downloads-row);
+  color: var(--nol-text-strong);
+  white-space: pre;
+}
+
+.start {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.end {
+  flex: none;
+}
+
+.start,
+.end {
+  unicode-bidi: isolate;
+}
+
+.detail {
+  display: block;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  margin-block-start: var(--nol-space-1);
+}
+
+.actions {
+  display: flex;
+  grid-area: 1 / 3;
+  align-items: center;
+  gap: var(--nol-browser-downloads-gap);
+  min-height: var(--nol-browser-downloads-row);
+}
+
+.waiting .actions {
+  gap: var(--nol-space-2);
+}

@@ -439,6 +439,23 @@ describe("WorkspaceOrigins", () => {
       expect([...surface.publicViews]).toEqual([]);
     });
 
+    it("refuses downloads in a tab before an agent acts there, makes those of the page it left wait, and asks nothing for a chat's page", async () => {
+      await origins.readyAsync("page-1");
+      await origins.applyAsync("view-1", "workspace-1");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      const held: readonly unknown[] = surface.webViews.callsOf("setDownloadsAsync").slice();
+      await origins.releaseAsync("page-1");
+
+      expect(held).toEqual([["tab-1", "Allow"], ["tab-1", "Refuse"]]);
+      expect(surface.webViews.callsOf("setDownloadsAsync").slice(2)).toEqual([["tab-1", "Wait"]]);
+    });
+
+    it("fails a hold whose tab can still download, so no agent acts there", async () => {
+      surface.webViews.answer("setDownloadsAsync", () => Promise.reject(new Error("The window is gone.")));
+
+      await expect(origins.holdAsync("page-1", "tab-1", "links")).rejects.toThrow("The window is gone.");
+    });
+
     it("doesn't open a tab again after a hold that failed until the tab is released", async () => {
       await origins.readyAsync("page-1");
       surface.allowing = () => Promise.reject(new Error("The window is gone."));

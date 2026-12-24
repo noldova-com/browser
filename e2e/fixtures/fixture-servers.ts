@@ -45,6 +45,35 @@ class FixturePage {
   }
 }
 
+// A file that a server sends the first half of, and then waits. Each further request for it breaks at once.
+export class FixtureHalf {
+  private readonly body: string;
+  private readonly headers: Readonly<Record<string, string>>;
+  private response: ServerResponse | null = null;
+
+  public constructor(body: string, headers: Readonly<Record<string, string>>) {
+    this.body = body;
+    this.headers = headers;
+  }
+
+  public send(response: ServerResponse): void {
+    if (this.response !== null) {
+      response.socket?.resetAndDestroy();
+      return;
+    }
+    this.response = response;
+    response.writeHead(200, { "content-length": Buffer.byteLength(this.body), ...this.headers }).write(this.body.slice(0, this.body.length / 2));
+  }
+
+  public breakOff(): void {
+    this.response?.socket?.resetAndDestroy();
+  }
+
+  public finish(): void {
+    this.response?.end(this.body.slice(this.body.length / 2));
+  }
+}
+
 export class FixtureServer {
   private static readonly LOOPBACK: string = "127.0.0.1";
   private static readonly FETCH_HEADERS: readonly string[] = ["sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "sec-purpose", "purpose"];
@@ -61,6 +90,7 @@ export class FixtureServer {
   private readonly pages: Map<string, FixturePage>;
   private readonly redirects: Map<string, string> = new Map();
   private readonly holds: Map<string, Promise<void>> = new Map();
+  private readonly halves: Map<string, FixtureHalf> = new Map();
   private listened: number | null = null;
   private connected: number = 0;
   private readonly received: FixtureRequest[] = [];
@@ -135,7 +165,15 @@ export class FixtureServer {
   }
 
   public serve(path: string, body: string, headers: Readonly<Record<string, string>> = {}, status: number = FixtureServer.OK): void {
+    this.halves.delete(path);
     this.pages.set(path, new FixturePage(body, headers, status));
+  }
+
+  // Until the path is served again.
+  public serveHalf(path: string, body: string, headers: Readonly<Record<string, string>>): FixtureHalf {
+    const half = new FixtureHalf(body, headers);
+    this.halves.set(path, half);
+    return half;
   }
 
   // Holds the answer to each request for the path until the function it returns runs, so a view stays loading the path until then.
@@ -185,6 +223,11 @@ export class FixtureServer {
     const location = this.redirects.get(path);
     if (location !== undefined) {
       response.writeHead(302, { location, "cache-control": "no-store" }).end();
+      return;
+    }
+    const half = this.halves.get(path);
+    if (half !== undefined) {
+      half.send(response);
       return;
     }
     const page = this.pages.get(path);

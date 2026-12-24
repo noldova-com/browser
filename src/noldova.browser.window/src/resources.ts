@@ -8,6 +8,7 @@
 
 import { AddressKind, AddressKinds, AddressLimits, type BlockedHost, BlockingState, PageAction, type PageActivity, PageActivityState, type PageBlocking,
   TypedAddressRefusal } from "@noldova/browser.protocol";
+import { WebViewDownloadFailure, WebViewDownloadState } from "@noldova/desktop.protocol";
 import type { IconName } from "@noldova/ui.components.angular";
 
 import { AddressRefusal } from "./app/enums/address-refusal.ts";
@@ -18,6 +19,7 @@ import { RefusedRequest } from "./app/enums/refused-request.ts";
 import { ZoomStep } from "./app/enums/zoom-step.ts";
 import { KeyShortcut } from "./app/models/key-shortcut.ts";
 import { PageStateText } from "./app/models/page-state-text.ts";
+import type { DownloadRow } from "./app/models/download-row.ts";
 import type { PaneStatus } from "./app/models/pane-status.ts";
 import type { RefusedPage } from "./app/models/refused-page.ts";
 
@@ -53,6 +55,7 @@ export class Resources {
   public static readonly systemSitesSetting: string = "browser.systemSites";
   public static readonly localSitesSetting: string = "browser.localSites";
   public static readonly popupSitesSetting: string = "browser.popupSites";
+  public static readonly askWhereToSaveSetting: string = "browser.askWhereToSave";
   public static readonly searchEngineSetting: string = "browser.searchEngine";
   public static readonly searchSuggestionsSetting: string = "browser.searchSuggestions";
   public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
@@ -208,6 +211,43 @@ export class Resources {
   public static readonly nextMatchGlyph: IconName = "keyboard_arrow_down";
   public static readonly closeFind: string = "Close find";
   public static readonly closeGlyph: IconName = "close";
+  public static readonly downloads: string = "Downloads";
+  public static readonly downloadsGlyph: IconName = "download";
+  public static readonly closeDownloads: string = "Close downloads";
+  public static readonly clearDownloads: string = "Clear the list";
+  public static readonly clearDownloadsGlyph: IconName = "clear_all";
+  public static readonly allowDownload: string = "Download";
+  public static readonly cancelDownload: string = "Cancel";
+  public static readonly pauseDownload: string = "Pause";
+  public static readonly resumeDownload: string = "Resume";
+  public static readonly openDownload: string = "Open";
+  public static readonly showInFolder: string = "Show in folder";
+  public static readonly openDownloadPage: string = "Open page again";
+  public static readonly pauseGlyph: IconName = "pause";
+  public static readonly resumeGlyph: IconName = "play_arrow";
+  public static readonly openDownloadGlyph: IconName = "open_in_new";
+  public static readonly showInFolderGlyph: IconName = "folder_open";
+  public static readonly interruptedDownload: string = "The download was interrupted.";
+  public static readonly unnamedDownload: string = "Unnamed file";
+  public static readonly downloadNotOpened: string = "This file can't be opened from here. Show it in its folder instead.";
+  public static readonly downloadNotShown: string = "The file couldn't be shown. It may have been moved or deleted.";
+  public static readonly shownNameEnd: number = 12;
+  public static readonly downloadQuestionPauseMilliseconds: number = 500;
+  public static readonly downloadGlyphs: Readonly<Record<WebViewDownloadState, IconName>> = {
+    [WebViewDownloadState.Waiting]: "help",
+    [WebViewDownloadState.Progressing]: "download",
+    [WebViewDownloadState.Paused]: "pause_circle",
+    [WebViewDownloadState.Completed]: "check_circle",
+    [WebViewDownloadState.Cancelled]: "cancel",
+    [WebViewDownloadState.Failed]: "error"
+  };
+  private static readonly diskFull: string = "The disk is full.";
+  private static readonly downloadNotSaved: string = "The file couldn't be saved in its folder.";
+  private static readonly downloadNotMoved: string = "The file couldn't be moved into its folder.";
+  private static readonly downloadStopped: string = "The download stopped.";
+  private static readonly takeOverToDownload: string = "Take over the tab to download here.";
+  private static readonly byteStep: number = 1000;
+  private static readonly byteUnits: readonly string[] = ["bytes", "KB", "MB", "GB", "TB"];
   public static readonly noMatches: string = "No matches";
   public static readonly findTimedOut: string = "The search took too long";
   public static readonly findEnded: string = "The search stopped";
@@ -344,7 +384,7 @@ export class Resources {
     [AddressRefusal.SearchTooLong]: () => "This text is too long to search for."
   };
   private static readonly refusedRequests: Readonly<Record<RefusedRequest, (browser: string) => string>> = {
-    [RefusedRequest.Download]: t => `Downloads aren't available in ${t} yet.`,
+    [RefusedRequest.Download]: () => "This page can't download files here.",
     [RefusedRequest.NewWindow]: t => `This page asked for a new window, and ${t} didn't open it.`,
     [RefusedRequest.Permission]: t => `Site permissions, such as the camera or your location, aren't available in ${t} yet.`,
     [RefusedRequest.FileChooser]: t => `Opening files from this computer isn't available in ${t} yet.`,
@@ -512,8 +552,9 @@ export class Resources {
     return `The site wasn't added to the sites allowed to open pop-ups: ${Resources.kindOf(error)}.`;
   }
 
-  public static formatRefusedRequest(request: RefusedRequest, appName: string | null): string {
-    return Resources.refusedRequests[request](Resources.formatBrowser(appName));
+  // A tab an agent acted in downloads nothing until the person takes it over, their own press included.
+  public static formatRefusedRequest(request: RefusedRequest, appName: string | null, isHeld: boolean = false): string {
+    return isHeld && request === RefusedRequest.Download ? Resources.takeOverToDownload : Resources.refusedRequests[request](Resources.formatBrowser(appName));
   }
 
   public static formatSearch(words: string, opensTab: boolean): string {
@@ -561,6 +602,119 @@ export class Resources {
 
   public static formatPressNotFollowed(error: unknown): string {
     return `The person's click on a link to another site wasn't followed: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatDownloadChoiceNotApplied(error: unknown): string {
+    return `A tab still saves files as the setting said before: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatDownloadsNotRead(error: unknown): string {
+    return `This window's earlier downloads can't be listed: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatDownloadNotChanged(error: unknown): string {
+    return `Noldova Desktop didn't answer for a download: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatDownloadAction(action: string, row: DownloadRow): string {
+    return `${action}: ${row.name}`;
+  }
+
+  public static downloadGlyphOf(row: DownloadRow): IconName {
+    return row.isInterrupted ? Resources.downloadGlyphs[WebViewDownloadState.Failed] : Resources.downloadGlyphs[row.state];
+  }
+
+  public static formatDownloadProgress(row: DownloadRow): string {
+    return `Progress of ${row.name}`;
+  }
+
+  public static formatDownloadDetail(row: DownloadRow): string {
+    const { received } = row.download;
+    switch (row.state) {
+      case WebViewDownloadState.Waiting:
+        return Resources.formatDownloadQuestion(row, "this");
+      case WebViewDownloadState.Progressing:
+        return Resources.formatReceived(row);
+      case WebViewDownloadState.Paused:
+        return row.isInterrupted ? `${Resources.formatDownloadInterruption(row)} ${Resources.formatReceived(row)}` : `Paused, ${Resources.formatReceived(row)}`;
+      case WebViewDownloadState.Completed: {
+        const site: string | null = row.pageSite ?? row.fileSite;
+        return row.isOpenRefused ? Resources.downloadNotOpened : Object.isNull(site) ? Resources.formatBytes(received) : `${Resources.formatBytes(received)}, ${site}`;
+      }
+      case WebViewDownloadState.Cancelled:
+        return "Cancelled";
+      case WebViewDownloadState.Failed:
+        return Resources.formatDownloadFailure(row);
+    }
+  }
+
+  // What a screen reader hears of a download: that it asks, starts, ends or fails, and not what the person did to it themself.
+  public static formatDownloadAnnouncement(row: DownloadRow): string | null {
+    switch (row.state) {
+      case WebViewDownloadState.Waiting:
+        return `${Resources.formatDownloadQuestion(row, row.name)}. Open Downloads to answer.`;
+      case WebViewDownloadState.Progressing:
+        return `Downloading ${row.name}.`;
+      case WebViewDownloadState.Completed:
+        return `Downloaded ${row.name}.`;
+      case WebViewDownloadState.Paused:
+        return row.isInterrupted ? `${row.name}: ${Resources.formatDownloadInterruption(row)} Open Downloads to resume it.` : null;
+      case WebViewDownloadState.Failed:
+        return `${row.name} wasn't downloaded. ${Resources.formatDownloadFailure(row)}`;
+      default:
+        return null;
+    }
+  }
+
+  private static formatDownloadQuestion(row: DownloadRow, file: string): string {
+    const page: string | null = row.pageSite ?? row.fileSite;
+    const from: string = Object.isNull(row.pageSite) || Object.isNull(row.fileSite) || row.pageSite === row.fileSite ? "" : ` from ${row.fileSite}`;
+    return `${page ?? "This page"} wants to download ${file}${from}`;
+  }
+
+  // Noldova Desktop can't say whether the connection broke or something else did, only that the disk is full.
+  private static formatDownloadInterruption(row: DownloadRow): string {
+    return row.download.failure === WebViewDownloadFailure.DiskFull ? Resources.diskFull : Resources.interruptedDownload;
+  }
+
+  private static formatDownloadFailure(row: DownloadRow): string {
+    const { failure, path } = row.download;
+    switch (failure) {
+      case WebViewDownloadFailure.DiskFull:
+        return Resources.diskFull;
+      case WebViewDownloadFailure.NotSaved:
+        return Resources.downloadNotSaved;
+      case WebViewDownloadFailure.Kept:
+        return Object.isNull(path) ? Resources.downloadNotMoved : `${Resources.downloadNotMoved} It's kept in ${path}`;
+      default:
+        return Resources.downloadStopped;
+    }
+  }
+
+  private static formatReceived(row: DownloadRow): string {
+    const { received, total } = row.download;
+    if (total === 0)
+      return Resources.formatBytes(received);
+    const unit: number = Resources.unitOf(total);
+    return `${Resources.formatCount(received, unit)} of ${Resources.formatBytes(total)}`;
+  }
+
+  private static formatBytes(bytes: number): string {
+    const unit: number = Resources.unitOf(bytes);
+    return `${Resources.formatCount(bytes, unit)} ${bytes === 1 ? "byte" : String(Resources.byteUnits[unit])}`;
+  }
+
+  // One digit after the point below ten of a unit, as in 4.8 MB, and none above.
+  private static formatCount(bytes: number, unit: number): string {
+    const count: number = bytes / Resources.byteStep ** unit;
+    return count.toLocaleString("en-US", { maximumFractionDigits: unit > 0 && count < 10 ? 1 : 0 });
+  }
+
+  private static unitOf(bytes: number): number {
+    let unit: number = 0;
+    while (unit < Resources.byteUnits.length - 1 && Math.round(bytes / Resources.byteStep ** unit) >= Resources.byteStep)
+      unit++;
+    return unit;
   }
 
   public static formatViewNotOpened(error: unknown): string {

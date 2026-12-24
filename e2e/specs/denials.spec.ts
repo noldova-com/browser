@@ -52,7 +52,7 @@ const SECURITY_MODEL = new URL("../../documents/SECURITY-MODEL.md", import.meta.
 const DOWNLOADS_SETTLE_MS = 10_000;
 
 const PERMISSION_NOTICE = /^Site permissions, such as the camera or your location, aren't available in .+ yet\.$/;
-const DOWNLOAD_NOTICE = /^Downloads aren't available in .+ yet\.$/;
+const DOWNLOAD_NOTICE = "This page can't download files here.";
 const FILE_CHOOSER_NOTICE = /^Opening files from this computer isn't available in .+ yet\.$/;
 const AUTHENTICATION_NOTICE = /^Sign-in dialogs aren't available in .+ yet\.$/;
 const CERTIFICATE_NOTICE = /^This page's certificate wasn't accepted, so .+ didn't open it\.$/;

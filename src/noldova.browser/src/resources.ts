@@ -259,6 +259,10 @@ export class Resources {
   public static readonly pageBinding: string = "page";
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
+  public static readonly runningField: string = "running";
+  public static readonly downloadWork: string = "Downloading a file";
+  public static readonly downloadKindOne: string = "download";
+  public static readonly downloadKindMany: string = "downloads";
   public static readonly agentNameBinding: string = "agentName";
   public static readonly takenOver: string = "The person took this page over; this session can't act on it again.";
   public static readonly takenOverCode: string = "browser.takenOver";

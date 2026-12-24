@@ -112,6 +112,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.agentTools", true],
     ["browser.localSites", ""],
     ["browser.popupSites", ""],
+    ["browser.askWhereToSave", false],
     ["browser.unblockedSites", ""],
     ["browser.trackingSites", ""],
     ["browser.searchEngine", "DuckDuckGo"],
@@ -208,7 +209,7 @@ export class WindowContext extends FakeWindowPartContext {
       };
     });
     this.beStrict();
-    this.allow("markWorking", "onDocumentClosed", "onEvent", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingsRows");
+    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingsRows");
   }
 
   public get row(): string[] {
