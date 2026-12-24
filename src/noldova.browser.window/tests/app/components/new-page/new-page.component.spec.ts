@@ -95,6 +95,14 @@ describe("NewPageComponent", () => {
       .toEqual([["Favorites", "Recently closed"], [true, false, true, false], "c1.example", [0, 1, 1], 1, 0, 1]);
   });
 
+  it("starts the headings, the favorites' icons and names and the closed tabs' icons at one edge", async () => {
+    await showAsync(2, 2);
+    const edges: readonly number[] = [...[...host().querySelectorAll("h2")].map(t => t.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(t).paddingInlineStart)),
+      ...[button(".tile", 0).querySelector(".image"), button(".tile", 0).querySelector(".name"), button(".row", 0).querySelector(".image")].map(t => t?.getBoundingClientRect().left ?? Number.NaN)];
+
+    expect(new Set(edges.map(t => Math.round(t * 10))).size, edges.join(" ")).toBe(1);
+  });
+
   it("opens a favorite here, or behind with Ctrl, Cmd or the middle button, which doesn't scroll, and a closed tab again", async () => {
     await showAsync(2, 2);
     button(".tile", 1).click();

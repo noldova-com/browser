@@ -27,7 +27,7 @@ LICENSE file in the root directory of this source tree.
     }
     <span #place class="nol-browser-toolbar-place" [nolTooltip]="shown()" [nolTooltipTruncated]="true" [nolTooltipDisabled]="isEditing() || shown() === ''" [nolTooltipSide]="below"
       nolTooltipBeside=".nol-browser-toolbar-address">
-      <input #addressField type="text" class="nol-browser-toolbar-field" data-truncates spellcheck="false" autocomplete="off" [value]="address()"
+      <input #addressField type="text" class="nol-browser-toolbar-field" data-truncates spellcheck="false" autocomplete="off" [value]="address()" [attr.placeholder]="hint()"
         [attr.aria-label]="addressLabel()" [attr.aria-describedby]="describedBy()" [attr.aria-invalid]="isRefused() ? 'true' : null"
         role="combobox" aria-autocomplete="both" [attr.aria-expanded]="isListShown()" [attr.aria-controls]="isListShown() ? listId : null" [attr.aria-activedescendant]="activeId()"
         (pointerdown)="pressField()" (mouseup)="releaseField($event)" (focus)="startEditing()" (blur)="stopEditing()" (input)="edit($event)" (compositionend)="endComposition()" (keydown)="pressFieldKey($event)">

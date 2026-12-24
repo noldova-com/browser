@@ -396,16 +396,16 @@ describe("PageComponent", () => {
 
   it("shows the favorites and the closed tabs on a new tab of the person's own, and follows the setting", async () => {
     await openNewPageAsync();
-    const shown: readonly unknown[] = [tiles(), closedRows(), heading()];
+    const shown: readonly unknown[] = [tiles(), closedRows(), heading(), field().placeholder];
     context.settings.set("browser.newTabPage", false);
     context.raiseSettingChanged("browser.newTabPage", false, null, true);
     await stableAsync();
-    const off: readonly unknown[] = [tiles(), heading()];
+    const off: readonly unknown[] = [tiles(), heading(), field().placeholder];
     context.settings.set("browser.newTabPage", true);
     context.raiseSettingChanged("browser.newTabPage", true, null, true);
     await stableAsync();
 
-    expect([shown, off, tiles()]).toEqual([[["Docs"], ["Pricing"], undefined], [[], "Search or type an address"], ["Docs"]]);
+    expect([shown, off, tiles()]).toEqual([[["Docs"], ["Pricing"], undefined, "Search or type an address"], [[], "Search or type an address", ""], ["Docs"]]);
   });
 
   it("shows neither on a workspace's new tab, nor on the person's own with nothing to show", async () => {

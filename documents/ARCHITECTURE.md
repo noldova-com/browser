@@ -502,7 +502,7 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
 
 A new tab of the person's own shows their favorites and the tabs they closed last, until it has an address.
 It is `NewPageComponent`, a part of the app's window and not a page in a view, so no agent reads it, and it asks no site for anything.
-The address field keeps the focus, as in any empty tab.
+The address field keeps the focus, as in any empty tab, and says "Search or type an address" itself, since the page has a list in that place.
 
 - **When it shows:** in the person's own browsing only, while there is a favorite or a closed tab to show and the setting Show favorites on a new tab, `browser.newTabPage` on the Browser page's New tab group, is on, as it is by default.
   Else the tab says "Search or type an address", as an empty page of a chat's workspace always does.

@@ -13,8 +13,8 @@ import { Bookmark, BrowserMethods, ClosedPage, ClosedPageListing, SiteIcon } fro
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 
 import { BookmarkDialogComponent } from "../../../../src/app/components/bookmark-dialog/bookmark-dialog.component.ts";
 import { PageComponent } from "../../../../src/app/components/page/page.component.ts";
@@ -22,6 +22,7 @@ import { Pages } from "../../../../src/app/services/pages.ts";
 import { BookmarkAnswers } from "../../../fixtures/bookmark-answers.fixture.ts";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
+import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
 @Component({
   imports: [PageComponent],
@@ -58,7 +59,13 @@ describe("NewPageComponent in the design's look", () => {
     new ClosedPage("closed-5", "https://plain.example/a/page", "", null)
   ];
 
+  // Twice the size, so the edges can be judged.
+  beforeEach(async () => {
+    await ZoomFixture.zoomAsync(2);
+  });
+
   afterEach(async () => {
+    await ZoomFixture.resetAsync();
     AppearanceFixture.reset();
     await ForcedColorsFixture.resetAsync();
   });
@@ -90,6 +97,10 @@ describe("NewPageComponent in the design's look", () => {
         await fixture.whenStable();
 
         await page.screenshot({ element: document.querySelector(".frame") as HTMLElement, path: `${screenshots}/new-page-${name}-${mode}.png` });
+        for (const part of name === "full" ? ["tile", "row"] : []) {
+          await userEvent.hover(document.querySelector(`.${part}`) as HTMLElement);
+          await page.screenshot({ element: document.querySelector(".frame") as HTMLElement, path: `${screenshots}/new-page-${part}-hover-${mode}.png` });
+        }
         fixture.destroy();
         pages.close();
       });

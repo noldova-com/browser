@@ -216,3 +216,8 @@
   margin-inline: 0;
   padding-inline: var(--nol-space-1);
 }
+
+.nol-browser-toolbar-field::placeholder {
+  color: var(--nol-text-muted);
+  opacity: 1;
+}

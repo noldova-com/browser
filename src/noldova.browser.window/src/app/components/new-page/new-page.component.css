@@ -26,12 +26,12 @@
   box-sizing: border-box;
   width: min(100%, var(--nol-browser-new-page-column));
   margin-inline: auto;
-  padding: var(--nol-space-6) var(--nol-space-3);
+  padding: var(--nol-space-6) var(--nol-space-2);
 }
 
 h2 {
   margin: 0 0 var(--nol-space-2);
-  padding-inline: var(--nol-space-1);
+  padding-inline: var(--nol-space-2);
   color: var(--nol-text-muted);
   font-size: inherit;
   font-weight: var(--nol-weight-emphasis);
@@ -85,8 +85,9 @@ button:focus-visible {
   --nol-browser-new-page-image: 1.5rem;
 
   flex-direction: column;
+  align-items: flex-start;
   gap: var(--nol-space-2);
-  padding: var(--nol-space-3) var(--nol-space-1) var(--nol-space-2);
+  padding: var(--nol-space-3) var(--nol-space-2) var(--nol-space-2);
 }
 
 .row {
@@ -94,7 +95,7 @@ button:focus-visible {
 
   gap: var(--nol-space-2);
   height: var(--nol-browser-new-page-row);
-  padding: 0 var(--nol-space-1);
+  padding: 0 var(--nol-space-2);
   text-align: start;
 }
 

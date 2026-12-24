@@ -177,6 +177,8 @@ export class PaneToolbarComponent {
   public readonly noticeId = input<string | null>(null);
   public readonly refusalId = input<string | null>(null);
   public readonly shownAddress = input<string | null>(null);
+  // What the field says while it is empty, where the page itself doesn't say it.
+  public readonly hint = input<string | null>(null);
   public readonly suggester = input<EntrySuggester | null>(null);
   public readonly addressEntered = output<string>();
   public readonly searchEntered = output<string>();

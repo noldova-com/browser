@@ -85,6 +85,7 @@ export class Resources {
   public static readonly showBookmarksTitle: string = "Show bookmarks";
   public static readonly bookmarkChangeDelayMilliseconds: number = 50;
   public static readonly showOnNewTab: string = "Show on the new tab page";
+  public static readonly emptyPageHint: string = "Search or type an address";
   public static readonly favorites: string = "Favorites";
   public static readonly recentlyClosed: string = "Recently closed";
   public static readonly newPageId: string = "nol-browser-new-page-";
@@ -537,7 +538,7 @@ export class Resources {
     const browser: string = Resources.formatBrowserStart(appName);
     switch (status.state) {
       case PaneState.Empty:
-        return new PageStateText("travel_explore", "Search or type an address", null);
+        return new PageStateText("travel_explore", Resources.emptyPageHint, null);
       case PaneState.Failed: {
         const reason: string = `${status.failureReason}`;
         const why: string = Resources.loadFailures.get(reason) ?? `The page didn't load (${reason}).`;
