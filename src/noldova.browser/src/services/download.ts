@@ -52,10 +52,11 @@ export class Download {
 
   // The decoder alone decides when the reading ends: at its last byte, at the answer's error, at the signal or past the size limit. Waiting for the answer
   // to close too, as pipeline does, never ends once the server closed the connection while the decoder still had more to give.
+  // Each piece the decoder unpacks waits for another thread, so on a busy computer a list in Node's own pieces of 16 KB takes seconds.
   private static async readBodyAsync(url: string, response: IncomingMessage, signal: AbortSignal): Promise<Uint8Array> {
     const parts: Uint8Array[] = [];
     let length: number = 0;
-    const decoder: Transform = addAbortSignal(signal, response.headers["content-encoding"] === "gzip" ? createGunzip() : new PassThrough());
+    const decoder: Transform = addAbortSignal(signal, response.headers["content-encoding"] === "gzip" ? createGunzip({ chunkSize: Resources.unpackedPieceBytes }) : new PassThrough());
     response.on("error", error => decoder.destroy(error)).pipe(decoder);
     try {
       for await (const part of decoder as AsyncIterable<Uint8Array>) {
