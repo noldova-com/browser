@@ -13,18 +13,21 @@ import { WireContract } from "../services/wire-contract.ts";
 
 // A page the person keeps, or a folder of them, which has no address.
 export class Bookmark {
-  private static readonly FIELDS: readonly string[] = [Resources.idField, Resources.folderField, Resources.nameField, Resources.urlField];
+  private static readonly FIELDS: readonly string[] = [Resources.idField, Resources.folderField, Resources.nameField, Resources.urlField, Resources.isFavoriteField];
 
   public readonly id: number;
   public readonly folder: number | null;
   public readonly name: string;
   public readonly url: string | null;
+  // Whether the new tab page shows it; never for a folder.
+  public readonly isFavorite: boolean;
 
-  public constructor(id: number, folder: number | null, name: string, url: string | null) {
+  public constructor(id: number, folder: number | null, name: string, url: string | null, isFavorite: boolean) {
     this.id = id;
     this.folder = folder;
     this.name = name;
     this.url = url;
+    this.isFavorite = isFavorite;
   }
 
   public get isFolder(): boolean {
@@ -37,10 +40,13 @@ export class Bookmark {
     return new Bookmark(reader.readInteger(Resources.idField),
       reader.readNullableInteger(Resources.folderField),
       reader.readString(Resources.nameField),
-      reader.readNullableString(Resources.urlField));
+      reader.readNullableString(Resources.urlField),
+      reader.readBoolean(Resources.isFavoriteField));
   }
 
   public toJson(): JsonObject {
-    return { [Resources.idField]: this.id, [Resources.folderField]: this.folder, [Resources.nameField]: this.name, [Resources.urlField]: this.url };
+    return {
+      [Resources.idField]: this.id, [Resources.folderField]: this.folder, [Resources.nameField]: this.name, [Resources.urlField]: this.url, [Resources.isFavoriteField]: this.isFavorite
+    };
   }
 }

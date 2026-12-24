@@ -90,8 +90,8 @@ export class Bookmarks implements ISiteSource {
   }
 
   // The address is null for a folder. In another folder than its own it comes last.
-  public async editAsync(id: number, name: string, url: string | null, folder: number | null): Promise<boolean> {
-    return await this.changeAsync(BrowserMethods.editBookmark, new BookmarkEditRequest(id, name, url, folder).toJson()) === true;
+  public async editAsync(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean): Promise<boolean> {
+    return await this.changeAsync(BrowserMethods.editBookmark, new BookmarkEditRequest(id, name, url, folder, isFavorite).toJson()) === true;
   }
 
   // The place counts the folder's others; at its end by default.

@@ -84,6 +84,20 @@ export class Resources {
   public static readonly showBookmarksCommand: string = "browser.showBookmarks";
   public static readonly showBookmarksTitle: string = "Show bookmarks";
   public static readonly bookmarkChangeDelayMilliseconds: number = 50;
+  public static readonly showOnNewTab: string = "Show on the new tab page";
+  public static readonly emptyPageHint: string = "Search or type an address";
+  public static readonly favorites: string = "Favorites";
+  public static readonly recentlyClosed: string = "Recently closed";
+  public static readonly newPageId: string = "nol-browser-new-page-";
+  public static readonly closedPagesId: string = "-closed";
+  public static readonly newPageButtonSelector: string = "button";
+  public static readonly newTabPageSetting: string = "browser.newTabPage";
+  public static readonly reopenCommand: string = "browser.reopenClosedTab";
+  public static readonly reopenTitle: string = "Reopen closed tab";
+  public static readonly reopenGlyph: IconName = "undo";
+  public static readonly shownFavorites: number = 12;
+  public static readonly shownClosedPages: number = 8;
+  public static readonly malformedClosedPages: string = "The runtime part's closed tabs aren't in the expected form.";
   public static readonly topFolder: string = "";
   public static readonly folderSeparator: string = " / ";
   public static readonly dropMiddle: number = 0.5;
@@ -355,6 +369,8 @@ export class Resources {
   public static readonly reloadChord: string = "Mod+R";
   public static readonly reloadFunctionKey: string = "F5";
   public static readonly newPageChord: string = "Mod+T";
+  public static readonly reopenKey: string = "reopen";
+  public static readonly reopenChord: string = "Mod+Shift+T";
   public static readonly focusAddressChord: string = "Mod+L";
   public static readonly findChord: string = "Mod+F";
   public static readonly enterKey: string = "Enter";
@@ -417,7 +433,8 @@ export class Resources {
   public static readonly thisBrowserStart: string = "This browser";
   public static readonly noticeId: string = "-notice";
   public static readonly stateHeadingId: string = "-state-heading";
-  public static readonly pageStateSelector: string = "nol-browser-page-state";
+  // What the page area shows while it has no page.
+  public static readonly pageStateSelector: string = "nol-browser-page-state, nol-browser-new-page";
   public static readonly agentBarSelector: string = "nol-browser-agent-bar";
   public static readonly findBarSelector: string = "nol-browser-find-bar";
   public static readonly inputSelector: string = "input";
@@ -521,7 +538,7 @@ export class Resources {
     const browser: string = Resources.formatBrowserStart(appName);
     switch (status.state) {
       case PaneState.Empty:
-        return new PageStateText("travel_explore", "Search or type an address", null);
+        return new PageStateText("travel_explore", Resources.emptyPageHint, null);
       case PaneState.Failed: {
         const reason: string = `${status.failureReason}`;
         const why: string = Resources.loadFailures.get(reason) ?? `The page didn't load (${reason}).`;
@@ -680,6 +697,10 @@ export class Resources {
 
   public static formatNothingFound(words: string): string {
     return `No page in the history holds “${words}”.`;
+  }
+
+  public static formatClosedPagesNotRead(error: unknown): string {
+    return `The closed tabs weren't read: ${Resources.kindOf(error)}.`;
   }
 
   public static formatBookmarksNotRead(error: unknown): string {

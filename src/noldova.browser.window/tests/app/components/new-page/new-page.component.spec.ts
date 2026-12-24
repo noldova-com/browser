@@ -1,0 +1,165 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { Bookmark, BookmarkTree, ClosedPage } from "@noldova/browser.protocol";
+import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+
+import { NewPageComponent } from "../../../../src/app/components/new-page/new-page.component.ts";
+import { NewPageEntry } from "../../../../src/app/models/new-page-entry.ts";
+import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
+
+const ICON: string = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+
+describe("NewPageComponent", () => {
+  let fixture: ComponentFixture<NewPageComponent>;
+  let asked: string[];
+
+  function host(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  function buttons(kind: string): readonly HTMLButtonElement[] {
+    return [...host().querySelectorAll<HTMLButtonElement>(kind)];
+  }
+
+  function button(kind: string, index: number): HTMLButtonElement {
+    const found: HTMLButtonElement | undefined = buttons(kind).at(index);
+    if (Object.isUndefined(found))
+      throw new MissingPartError(`${kind} ${index}`);
+    return found;
+  }
+
+  function stops(kind: string): readonly number[] {
+    return buttons(kind).flatMap((t, index) => t.tabIndex === 0 ? [index] : []);
+  }
+
+  function focused(kind: string): number {
+    return buttons(kind).findIndex(t => t === document.activeElement);
+  }
+
+  function favorites(count: number): readonly NewPageEntry[] {
+    return NewPageEntry.favorites(new BookmarkTree(Array.from({ length: count }, (_, index) => new Bookmark(index + 1, null, `Page ${index}`, `https://f${index}.example/`, true))), new Map<string, string>([["f0.example", ICON]]));
+  }
+
+  function closed(count: number): readonly NewPageEntry[] {
+    return NewPageEntry.closed(Array.from({ length: count }, (_, index) => new ClosedPage(`closed-${index}`, `https://c${index}.example/`, `Closed ${index}`, index === 0 ? ICON : null)), new Map<string, string>());
+  }
+
+  async function press(key: string, options: KeyboardEventInit = {}): Promise<boolean> {
+    const event: KeyboardEvent = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options });
+    document.activeElement?.dispatchEvent(event);
+    await fixture.whenStable();
+    return event.defaultPrevented;
+  }
+
+  async function showAsync(favoriteCount: number, closedCount: number): Promise<void> {
+    fixture.componentRef.setInput("favorites", favorites(favoriteCount));
+    fixture.componentRef.setInput("closed", closed(closedCount));
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+  }
+
+  beforeEach(() => {
+    AppearanceFixture.apply();
+    asked = [];
+    fixture = TestBed.createComponent(NewPageComponent);
+    host().style.width = `${AppearanceFixture.toPixels(26)}px`;
+    fixture.componentInstance.opened.subscribe(t => asked.push(`open ${t.name}`));
+    fixture.componentInstance.openedBehind.subscribe(t => asked.push(`behind ${t.name}`));
+    fixture.componentInstance.reopened.subscribe(t => asked.push(`reopen ${t.key}`));
+  });
+
+  afterEach(() => {
+    fixture.destroy();
+    AppearanceFixture.reset();
+  });
+
+  it("names each section and shows only those with something in them, with icons that are pictures or a globe", async () => {
+    await showAsync(2, 2);
+    const names: readonly (string | null | undefined)[] = [...host().querySelectorAll("section")].map(t => document.getElementById(t.getAttribute("aria-labelledby") ?? "")?.textContent?.trim());
+    const icons: readonly boolean[] = [...buttons(".tile"), ...buttons(".row")].map(t => !Object.isNull(t.querySelector("img")));
+    const host1: string | undefined = button(".row", 1).querySelector(".host")?.textContent?.trim();
+    await showAsync(0, 1);
+    const onlyClosed: readonly number[] = [buttons(".tile").length, buttons(".row").length, host().querySelectorAll("h2").length];
+    await showAsync(1, 0);
+
+    expect([names, icons, host1, onlyClosed, buttons(".tile").length, buttons(".row").length, host().querySelectorAll("h2").length])
+      .toEqual([["Favorites", "Recently closed"], [true, false, true, false], "c1.example", [0, 1, 1], 1, 0, 1]);
+  });
+
+  it("starts the headings, the favorites' icons and names and the closed tabs' icons at one edge", async () => {
+    await showAsync(2, 2);
+    const edges: readonly number[] = [...[...host().querySelectorAll("h2")].map(t => t.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(t).paddingInlineStart)),
+      ...[button(".tile", 0).querySelector(".image"), button(".tile", 0).querySelector(".name"), button(".row", 0).querySelector(".image")].map(t => t?.getBoundingClientRect().left ?? Number.NaN)];
+
+    expect(new Set(edges.map(t => Math.round(t * 10))).size, edges.join(" ")).toBe(1);
+  });
+
+  it("opens a favorite here, or behind with Ctrl, Cmd or the middle button, which doesn't scroll, and a closed tab again", async () => {
+    await showAsync(2, 2);
+    button(".tile", 1).click();
+    for (const init of [{ ctrlKey: true }, { metaKey: true }])
+      button(".tile", 0).dispatchEvent(new MouseEvent("click", { bubbles: true, ...init }));
+    const middle: MouseEvent = new MouseEvent("mousedown", { button: 1, bubbles: true, cancelable: true });
+    const right: MouseEvent = new MouseEvent("mousedown", { button: 2, bubbles: true, cancelable: true });
+    for (const event of [middle, right, new MouseEvent("auxclick", { button: 1, bubbles: true }), new MouseEvent("auxclick", { button: 2, bubbles: true })])
+      button(".tile", 1).dispatchEvent(event);
+    button(".row", 1).click();
+
+    expect([asked, middle.defaultPrevented, right.defaultPrevented]).toEqual([["open Page 1", "behind Page 0", "behind Page 0", "behind Page 1", "reopen closed-1"], true, false]);
+  });
+
+  it("is one Tab stop for each section, at the entry the focus was on last, or the first once that is gone", async () => {
+    await showAsync(3, 3);
+    const first: readonly (readonly number[])[] = [stops(".tile"), stops(".row")];
+    button(".tile", 2).focus();
+    await fixture.whenStable();
+    await userEvent.tab();
+    const inRows: number = focused(".row");
+    button(".row", 1).focus();
+    await fixture.whenStable();
+    const moved: readonly (readonly number[])[] = [stops(".tile"), stops(".row")];
+    await userEvent.tab({ shift: true });
+    const back: number = focused(".tile");
+    await showAsync(2, 1);
+
+    expect([first, inRows, moved, back, stops(".tile"), stops(".row")]).toEqual([[[0], [0]], 0, [[2], [1]], 2, [0], [0]]);
+  });
+
+  it("moves through the favorites by tile and by line, and through the closed tabs by row, and stays at the ends", async () => {
+    await showAsync(6, 3);
+    const columns: number = buttons(".tile").filter(t => t.offsetTop === button(".tile", 0).offsetTop).length;
+    const tiles: number[] = [];
+    button(".tile", 0).focus();
+    for (const key of ["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "End", "ArrowRight", "Home"]) {
+      await press(key);
+      tiles.push(focused(".tile"));
+    }
+    const rows: number[] = [];
+    button(".row", 0).focus();
+    for (const key of ["ArrowUp", "ArrowDown", "End", "ArrowDown", "Home"]) {
+      await press(key);
+      rows.push(focused(".row"));
+    }
+
+    expect([columns > 1 && columns < 5, tiles, rows]).toEqual([true, [0, 1, 1 + columns, 1, 5, 5, 0], [0, 1, 2, 2, 0]]);
+  });
+
+  it("takes only the keys that move, and none with a modifier", async () => {
+    await showAsync(3, 0);
+    button(".tile", 0).focus();
+    const taken: boolean[] = [await press("Enter"), await press("a")];
+    for (const init of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }, { shiftKey: true }])
+      taken.push(await press("ArrowRight", init));
+
+    expect([taken, focused(".tile"), await press("ArrowRight")]).toEqual([[false, false, false, false, false, false], 0, true]);
+  });
+});

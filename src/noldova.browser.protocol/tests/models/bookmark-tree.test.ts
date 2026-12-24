@@ -12,15 +12,15 @@ import { Bookmark } from "../../src/models/bookmark.ts";
 import { BookmarkTree } from "../../src/models/bookmark-tree.ts";
 
 describe("BookmarkTree", () => {
-  const news: Bookmark = new Bookmark(1, null, "News", null);
-  const local: Bookmark = new Bookmark(2, 1, "Local", null);
-  const page: Bookmark = new Bookmark(3, 2, "Page", "https://example.com/a");
-  const other: Bookmark = new Bookmark(4, null, "Other", "https://other.example/");
+  const news: Bookmark = new Bookmark(1, null, "News", null, false);
+  const local: Bookmark = new Bookmark(2, 1, "Local", null, false);
+  const page: Bookmark = new Bookmark(3, 2, "Page", "https://example.com/a", false);
+  const other: Bookmark = new Bookmark(4, null, "Other", "https://other.example/", false);
   const tree: BookmarkTree = new BookmarkTree([news, local, page, other]);
 
   // Folders in each other, numbered from 1 on.
   function nest(depth: number): BookmarkTree {
-    return new BookmarkTree(Array.from({ length: depth }, (_, index) => new Bookmark(index + 1, index === 0 ? null : index, "Folder", null)));
+    return new BookmarkTree(Array.from({ length: depth }, (_, index) => new Bookmark(index + 1, index === 0 ? null : index, "Folder", null, false)));
   }
 
   it("finds bookmarks by their number and their address, and lists what lies in a folder", () => {
@@ -39,10 +39,10 @@ describe("BookmarkTree", () => {
 
   it("holds folders 8 deep, and pages in the deepest", () => {
     expect([nest(7).canHold(7, null, true), nest(8).canHold(8, null, true), nest(8).canHold(8, null, false)]).toEqual([true, false, true]);
-    expect(new BookmarkTree([...nest(7).bookmarks, new Bookmark(20, null, "Outer", null), new Bookmark(21, 20, "Inner", null)]).canHold(7, new Bookmark(20, null, "Outer", null), true)).toBe(false);
+    expect(new BookmarkTree([...nest(7).bookmarks, new Bookmark(20, null, "Outer", null, false), new Bookmark(21, 20, "Inner", null, false)]).canHold(7, new Bookmark(20, null, "Outer", null, false), true)).toBe(false);
   });
 
   it("is full with 5,000 bookmarks", () => {
-    expect([4_999, 5_000].map(t => new BookmarkTree(Array.from({ length: t }, (_, index) => new Bookmark(index, null, "", null))).isFull)).toEqual([false, true]);
+    expect([4_999, 5_000].map(t => new BookmarkTree(Array.from({ length: t }, (_, index) => new Bookmark(index, null, "", null, false))).isFull)).toEqual([false, true]);
   });
 });

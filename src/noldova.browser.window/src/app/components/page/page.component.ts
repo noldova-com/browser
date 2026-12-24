@@ -17,6 +17,7 @@ import { Announcer, DialogService } from "@noldova/ui.components.angular";
 import { Resources } from "../../../resources.ts";
 import { EntryAnswer } from "../../enums/entry-answer.ts";
 import { PaneState } from "../../enums/pane-state.ts";
+import { NewPageEntry } from "../../models/new-page-entry.ts";
 import type { OpenedPage } from "../../models/opened-page.ts";
 import type { PaneTab } from "../../models/pane-tab.ts";
 import type { RefusedPage } from "../../models/refused-page.ts";
@@ -31,13 +32,14 @@ import { PlaceholderTracker } from "../../services/placeholder-tracker.ts";
 import { AgentBarComponent } from "../agent-bar/agent-bar.component.ts";
 import { ClearDataDialogComponent } from "../clear-data-dialog/clear-data-dialog.component.ts";
 import { FindBarComponent } from "../find-bar/find-bar.component.ts";
+import { NewPageComponent } from "../new-page/new-page.component.ts";
 import { PageStateComponent } from "../page-state/page-state.component.ts";
 import { PaneToolbarComponent } from "../pane-toolbar/pane-toolbar.component.ts";
 import { RequestNoticeComponent } from "../request-notice/request-notice.component.ts";
 
 @Component({
   selector: "nol-browser-page",
-  imports: [AgentBarComponent, FindBarComponent, PageStateComponent, PaneToolbarComponent, RequestNoticeComponent],
+  imports: [AgentBarComponent, FindBarComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, RequestNoticeComponent],
   templateUrl: "./page.component.html",
   styleUrl: "./page.component.css",
   host: {
@@ -67,6 +69,7 @@ export class PageComponent {
   private isDestroyed: boolean = false;
   private readonly isMarked: Signal<boolean> = computed(() => !Object.isNull(this.mark()));
   private readonly zoom: WritableSignal<number> = signal(1);
+  private readonly showsNewPage: WritableSignal<boolean> = signal(this.readNewPage());
 
   protected readonly pageId: string = `${Resources.pageId}${PageComponent.count++}`;
   protected readonly downloads: Downloads = this.pages.downloads;
@@ -86,6 +89,16 @@ export class PageComponent {
   protected readonly suggester: WritableSignal<EntrySuggester | null> = signal(null);
   protected readonly refusal: Signal<RefusedPage | null> = computed(() => this.pages.refusals().get(this.instance()) ?? null);
   protected readonly refusedAddress: Signal<string | null> = computed(() => this.refusal()?.url ?? null);
+  protected readonly favorites: Signal<readonly NewPageEntry[]> = computed(() => NewPageEntry.favorites(this.bookmarks.tree(), this.bookmarks.images()));
+  protected readonly closedPages: Signal<readonly NewPageEntry[]> = computed(() => NewPageEntry.closed(this.pages.closedPages.pages(), this.bookmarks.images()));
+  // Whether the tab shows the new tab page: one of the person's own without an address, while there is something to show.
+  protected readonly isNewPage: Signal<boolean> = computed(() => {
+    const tab = this.tab();
+    this.version();
+    return this.showsNewPage() && !Object.isNull(tab) && tab.controller.status.state === PaneState.Empty && this.pages.isOwn(tab) && Object.isNull(this.refusal())
+      && this.favorites().length + this.closedPages().length > 0;
+  });
+  protected readonly hint: Signal<string | null> = computed(() => this.isNewPage() ? Resources.emptyPageHint : null);
   protected readonly isLoading: Signal<boolean> = computed(() => {
     const tab = this.tab();
     this.version();
@@ -136,6 +149,7 @@ export class PageComponent {
 
   public constructor() {
     inject(Announcer);
+    this.destroyRef.onDestroy(this.context.onSettingChanged(Resources.newTabPageSetting, () => this.showsNewPage.set(this.readNewPage())));
     this.destroyRef.onDestroy(() => {
       this.isDestroyed = true;
       this.release();
@@ -355,6 +369,20 @@ export class PageComponent {
     this.context.openLinkAsync(url, { place: LinkPlace.System }).catch((error: unknown) => this.errors.handleError(error));
   }
 
+  // The page takes the place of the button that had the focus.
+  protected openEntry(tab: PaneTab, entry: NewPageEntry): void {
+    this.focusToolbar();
+    this.follow(tab, this.pages.goToAsync(tab, entry.url));
+  }
+
+  protected reopen(tab: PaneTab, entry: NewPageEntry): void {
+    this.pages.reopenAsync(entry.key, tab).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  protected openBehind(entry: NewPageEntry): void {
+    this.pages.openLinkAsync(entry.url, true).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected answerRefusal(tab: PaneTab, url: string | null): void {
     this.pages.dismissRefusal(this.instance());
     this.focusToolbar();
@@ -402,6 +430,10 @@ export class PageComponent {
     return shown instanceof TargetRecipient ? shown.shareId : shown;
   }
 
+  private readNewPage(): boolean {
+    return this.context.readSetting(Resources.newTabPageSetting) === true;
+  }
+
   private show(instance: string): void {
     this.pages.showAsync(instance).then(tab => {
       if (Object.isNull(tab))
@@ -441,6 +473,8 @@ export class PageComponent {
       this.toolbar()?.reloadPage();
     else if (name === Resources.newPageKey)
       this.pages.openNew(tab);
+    else if (name === Resources.reopenKey)
+      this.pages.reopenAsync(null).catch((error: unknown) => this.errors.handleError(error));
     else if (name === Resources.focusAddressKey)
       this.toolbar()?.focusAddress();
     else if (name === Resources.findKey)

@@ -47,4 +47,6 @@ export class BrowserMethods {
   public static readonly editBookmark: string = "browser.editBookmark";
   public static readonly moveBookmark: string = "browser.moveBookmark";
   public static readonly removeBookmark: string = "browser.removeBookmark";
+  public static readonly readClosedPages: string = "browser.readClosedPages";
+  public static readonly reopenClosedPage: string = "browser.reopenClosedPage";
 }

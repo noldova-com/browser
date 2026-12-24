@@ -38,7 +38,7 @@ describe("BookmarkBoxComponent", () => {
   beforeEach(async () => {
     errors = [];
     closed = 0;
-    runtime = new BookmarkAnswers(new WindowContext(), [new Bookmark(1, null, "News", null), new Bookmark(2, 1, "Local", null), new Bookmark(3, null, "Page", "https://example.com/a")]);
+    runtime = new BookmarkAnswers(new WindowContext(), [new Bookmark(1, null, "News", null, false), new Bookmark(2, 1, "Local", null, false), new Bookmark(3, null, "Page", "https://example.com/a", false)]);
     bookmarks = new Bookmarks(runtime.context);
     await vi.waitFor(() => expect(bookmarks.isRead()).toBe(true));
     TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (t: unknown) => errors.push(t) } }] });
@@ -61,6 +61,14 @@ describe("BookmarkBoxComponent", () => {
     expect([first, document.activeElement, value, selectionStart, selectionEnd, find(".nol-select-value").textContent?.trim()]).toEqual([find("input"), find("input"), "Page", 0, 4, "Bookmarks"]);
   });
 
+  it("leaves the focus where a press in the box puts it, so the choice's words can be clicked", () => {
+    const box: HTMLElement = fixture.nativeElement as HTMLElement;
+    find(".favorite").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    box.focus();
+
+    expect(document.activeElement).toBe(box);
+  });
+
   it("saves a changed name as it closes, and nothing for the same one", async () => {
     find<HTMLInputElement>("input").value = " My page ";
     pressEnter(true);
@@ -70,7 +78,7 @@ describe("BookmarkBoxComponent", () => {
     fixture.destroy();
     await vi.waitFor(() => expect(runtime.names).toContain("My page"));
 
-    expect([composing, closed, runtime.changes()]).toEqual([0, 2, [{ id: 3, name: "My page", url: "https://example.com/a", folder: null }]]);
+    expect([composing, closed, runtime.changes()]).toEqual([0, 2, [{ id: 3, name: "My page", url: "https://example.com/a", folder: null, isFavorite: false }]]);
   });
 
   it("keeps the folder chosen just before it closes with a changed name", async () => {
@@ -81,7 +89,36 @@ describe("BookmarkBoxComponent", () => {
     fixture.destroy();
     await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "News/My page"]));
 
-    expect(runtime.changes()).toEqual([{ id: 3, folder: 1, place: 1 }, { id: 3, name: "My page", url: "https://example.com/a", folder: 1 }]);
+    expect(runtime.changes()).toEqual([{ id: 3, folder: 1, place: 1 }, { id: 3, name: "My page", url: "https://example.com/a", folder: 1, isFavorite: false }]);
+  });
+
+  it("puts the bookmark on the new tab page and takes it off at once, and keeps the mark with a changed name and folder", async () => {
+    const box: HTMLInputElement = find<HTMLInputElement>(".favorite input");
+    const label: string | undefined = find(".favorite").textContent?.trim();
+    box.click();
+    find<HTMLInputElement>("input").value = "My page";
+    find(".nol-select-button").click();
+    await fixture.whenStable();
+    document.querySelectorAll<HTMLElement>(".nol-select-option")[1]?.click();
+    fixture.destroy();
+    await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "News/My page"]));
+
+    expect([label, runtime.changes()]).toEqual(["Show on the new tab page", [{ id: 3, name: "Page", url: "https://example.com/a", folder: null, isFavorite: true }, { id: 3, folder: 1, place: 1 },
+      { id: 3, name: "My page", url: "https://example.com/a", folder: 1, isFavorite: true }]]);
+  });
+
+  it("shows whether the bookmark is on the new tab page, and marks none that another window removed", async () => {
+    const box: HTMLInputElement = find<HTMLInputElement>(".favorite input");
+    const before: boolean = box.checked;
+    fixture.componentRef.setInput("bookmark", new Bookmark(3, null, "Page", "https://example.com/a", true));
+    await fixture.whenStable();
+    const marked: boolean = box.checked;
+    runtime.bookmarks = [];
+    await bookmarks.readAsync();
+    box.click();
+    await fixture.whenStable();
+
+    expect([before, marked, runtime.changes()]).toEqual([false, true, []]);
   });
 
   it("saves no name for a bookmark another window removed", async () => {

@@ -23,6 +23,8 @@ const STATE_HEADING = ".nol-browser-page-state-heading";
 const STATE_DETAIL = ".nol-browser-page-state-detail";
 const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
 const LINK_BOX = "display:inline-block;width:100px;height:40px";
+// Where a page is whose navigation was cancelled.
+const ERROR_PAGE = "chrome-error://chromewebdata/";
 
 function pageOf(title: string, body: string = ""): string {
   return `<!doctype html><title>${title}</title><body style="margin:0">${body}`;
@@ -128,6 +130,10 @@ async function agentClicksPayAsync(app: TestApp, tab: string): Promise<void> {
   expect(reference, `The snapshot has no link Pay: ${snapshot}`).not.toBe("");
   await app.requestAsync("agent-double.planAnswer", { action: "browser.clickInSharedTab", answer: "allowOnce" });
   await callAsync(app, "browser_click", { tab, reference });
+  // The bar changes its text and its buttons during the call and after it, which can move the page below it, so a press by place waits for the bar's last form.
+  const bar = app.window.locator(AGENT_BAR).filter({ visible: true });
+  await expect(bar, "The bar still shows the agent's call.").toContainText(`Shared with ${AGENT}`);
+  await expect(bar.getByRole("button", { name: "Take over" }), "The bar offers no Take over after the agent's click.").toBeVisible();
 }
 
 test.describe("the person's own tabs", () => {
@@ -217,8 +223,9 @@ test.describe("the person's own tabs", () => {
 
     await expect.poll(() => popUps.listAsync(), { message: "The pop-up didn't reach the second site." }).toEqual([new PopUp(bank.origin, bank.url("/"))]);
     expect(await titlesAsync(app), "The sign-in opened a tab too.").toEqual(["Shop"]);
-    await popUps.runAsync(`location.href = ${JSON.stringify(intranet.url("/"))}; ''`);
-    await expect.poll(() => popUps.runAsync("location.href").catch(String), { message: "The pop-up never took the refused navigation." }).not.toBe(bank.url("/"));
+    await popUps.leaveForAsync(intranet.url("/"));
+    await expect.poll(() => popUps.runAsync("location.href").catch(String), { message: "The pop-up doesn't show the engine's error page." }).toBe(ERROR_PAGE);
+    expect(await popUps.listAsync(), "The pop-up closed.").toHaveLength(1);
     expect(intranet.requests, "The server on the person's network received a request.").toEqual([]);
   });
 
@@ -233,12 +240,10 @@ test.describe("the person's own tabs", () => {
     await expect.poll(() => popUps.listAsync()).toEqual([new PopUp(pay.origin, pay.url("/"))]);
 
     await agentClicksPayAsync(app, tab);
-    await popUps.runAsync(`location.href = ${JSON.stringify(bank.url("/"))}; ''`);
+    await popUps.leaveForAsync(bank.url("/"));
 
-    await expect.poll(() => popUps.runAsync("location.href").catch(String), { message: "The pop-up never took the refused navigation." }).not.toBe(pay.url("/"));
+    await expect.poll(() => popUps.listAsync(), { message: "The pop-up that went to the refused site is still open." }).toEqual([]);
     expect(bank.requests, "The refused site's server received a request.").toEqual([]);
-    await popUps.closeAsync();
-    await expect.poll(() => popUps.listAsync()).toEqual([]);
 
     await pressSignInAsync(app);
 
@@ -291,6 +296,29 @@ test.describe("the person's own tabs", () => {
     await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
 
     await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after the person's own step." }).toEqual(["Pay"]);
+  });
+
+  test("a tab the agent acted in still opens only the listed sites after the person closes it and opens it again", async ({ app, servers }) => {
+    const { shop, pay } = await PublicSites.startAsync(servers);
+    await openAsync(app, pay.url("/"), "Pay");
+    await app.requestAsync("agent-double.shareTab", { url: shop.url("/"), agentName: AGENT });
+    await expect.poll(() => titlesAsync(app)).toEqual(["Pay", "Shop"]);
+    const lines = ToolReply.textOf(await callAsync(app, "browser_tabs", {})).split("\n");
+    const tab = lines.filter(t => t.includes(new URL(shop.origin).hostname)).map(t => TAB_LINE.exec(t)?.[1]).find(Object.isString) ?? "";
+    expect(tab, `browser_tabs doesn't list the shop: ${lines.join(" ")}`).not.toBe("");
+    await agentClicksPayAsync(app, tab);
+    const heading = app.window.locator(STATE_HEADING).filter({ visible: true });
+    await expect(heading).toHaveText(`This workspace doesn't allow ${pay.origin}`);
+    const visited = shop.pagePaths.length;
+
+    await app.window.getByRole("tab", { selected: true }).click({ button: "middle" });
+    await expect(app.window.getByRole("tab")).toHaveCount(1);
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await field.focus();
+    await app.window.keyboard.press("ControlOrMeta+Shift+KeyT");
+
+    await expect(heading, "The tab that came back opened a site outside the list.").toHaveText(`This workspace doesn't allow ${shop.origin}`);
+    expect(shop.pagePaths.length, "The refused site's server received a request.").toBe(visited);
   });
 
   test("a link the person presses to a listed site in a tab the agent acted in is their own next step there", async ({ app, servers }) => {

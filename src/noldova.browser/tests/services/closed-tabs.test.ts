@@ -1,0 +1,71 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { ClosedPage, ClosedPageListing } from "@noldova/browser.protocol";
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { ClosedTab } from "../../src/models/closed-tab.ts";
+import { ClosedTabs } from "../../src/services/closed-tabs.ts";
+
+describe("ClosedTabs", () => {
+  let told: number;
+  let tabs: ClosedTabs;
+
+  beforeEach(() => {
+    told = 0;
+    tabs = new ClosedTabs(() => told++);
+  });
+
+  function tabOf(instance: string, url: string = "https://example.com/"): ClosedTab {
+    return new ClosedTab(new ClosedPage(instance, url, instance, null), false);
+  }
+
+  function instances(): string {
+    return tabs.listing.pages.map(t => t.instance).join(" ");
+  }
+
+  it("keeps the 25 closed last, the last one first, and each tab once", () => {
+    for (let index: number = 1; index <= 27; index++)
+      tabs.add(tabOf(String(index)));
+    const many: string = instances();
+    tabs.add(tabOf("20"));
+
+    expect(many).toBe(Array.from({ length: 25 }, (_, index) => String(27 - index)).join(" "));
+    expect([tabs.listing.pages.length, instances().slice(0, 8), instances().split(" ").filter(t => t === "20").length]).toEqual([25, "20 27 26", 1]);
+  });
+
+  it("finds a tab by its instance and the one closed last without one, and none that is gone", () => {
+    const first: ClosedTab = tabOf("first");
+    const last: ClosedTab = tabOf("last");
+    tabs.add(first);
+    tabs.add(last);
+    const found: readonly (ClosedTab | null)[] = [tabs.find("first"), tabs.find(null), tabs.find("other")];
+    tabs.remove(last);
+
+    expect(found).toEqual([first, last, null]);
+    expect([tabs.find(null), tabs.find("last"), tabs.listing]).toEqual([first, null, new ClosedPageListing([first.page])]);
+  });
+
+  it("removes a page's tabs, a site's or all of them, and tells only of a change", () => {
+    tabs.add(tabOf("a", "https://one.example/a"));
+    tabs.add(tabOf("b", "https://two.example/"));
+    tabs.add(tabOf("c", "https://one.example/c"));
+    tabs.removeSite("one.example");
+    const left: string = instances();
+    tabs.removeSite("one.example");
+    const toldOfSite: number = told;
+    tabs.add(tabOf("d", "https://two.example/d"));
+    tabs.add(tabOf("e", "https://two.example/#part"));
+    tabs.removePage("https://two.example/");
+    const other: string = instances();
+    tabs.clear();
+    tabs.clear();
+
+    expect([left, toldOfSite, other, instances(), told]).toEqual(["b", 4, "d", "", 8]);
+  });
+});

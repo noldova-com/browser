@@ -8,7 +8,7 @@
 
 import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { BrowserEvents, BrowserMethods, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
 import type { WebViewNavigation } from "@noldova/desktop.protocol";
 import { DocumentTone, type StatusBarItemState } from "@noldova/desktop.window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -42,6 +42,7 @@ import { OpenedDocument, TitleUpdate, WindowContext, WindowRequest } from "../..
 
 describe("Pages", () => {
   const UUID: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+  const REOPENED: ClosedPage = new ClosedPage("3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", "https://docs.example.com/pricing", "Pricing", "data:image/png;base64,iVBORw0KGgo=");
   let context: WindowContext;
   let pages: Pages;
   let declared: WindowContext["answerRequest"];
@@ -103,6 +104,11 @@ describe("Pages", () => {
     return context.requests.filter(t => t.method === method).map(t => t.parameters);
   }
 
+  function answerReopening(page: ClosedPage): void {
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage ? Promise.resolve(page.toJson()) : answer(method, parameters);
+  }
+
   function underlines(): string[] {
     return context.titles.filter(t => !Object.isUndefined(t.update.underline)).map(t => t.instance);
   }
@@ -134,6 +140,83 @@ describe("Pages", () => {
     pages.showBookmarks();
 
     expect([context.opened.at(-1)?.name, context.opened.at(-1)?.title]).toEqual(["browser.bookmarks", "Bookmarks"]);
+  });
+
+  it("tells the runtime part the title of a tab the person closes, and none for one it closes itself", async () => {
+    const closed: PaneTab = await openAsync("https://docs.example.com/", "links");
+    loading(viewOf(closed), "https://docs.example.com/", false, "Docs");
+    context.closeByPerson(closed.id);
+    const own: PaneTab = await openAsync("https://shop.example/", "links");
+    context.openDocuments = [own.id];
+    await pages.closeAsync("links", own.id);
+
+    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: closed.id, title: "Docs" }, { instance: own.id }]);
+  });
+
+  it("opens a closed tab again as the person's own, with its icon, in the place of the empty tab it was chosen in", async () => {
+    answerReopening(REOPENED);
+    const empty: PaneTab = await openAsync(null, "links");
+
+    await pages.reopenAsync("closed-1", empty);
+    const shown: PaneTab = shownOf(await pages.showAsync(REOPENED.instance));
+
+    expect([requestsOf(BrowserMethods.reopenClosedPage), context.opened.at(-1)?.title, pages.isOwn(shown), context.closed, requestsOf(BrowserMethods.forgetPage)])
+      .toEqual([[{ instance: "closed-1" }], REOPENED.url, true, [empty.id], [{ instance: empty.id }]]);
+    expect([context.titles.filter(t => t.instance === REOPENED.instance && !Object.isUndefined(t.update.image)).at(-1)?.update.image, requestsOf(BrowserMethods.allowTypedAddress)]).toEqual([REOPENED.image, []]);
+  });
+
+  it("closes no tab for a closed one that is gone, nor one that has a page by now or closed meanwhile", async () => {
+    const empty: PaneTab = await openAsync(null, "links");
+    await pages.reopenAsync("closed-1", empty);
+    const whileGone: number = context.opened.length;
+    answerReopening(REOPENED);
+    const used: PaneTab = await openAsync("https://docs.example.com/", "links");
+    await vi.waitFor(() => expect(used.controller.status.state).not.toBe(PaneState.Empty));
+    await pages.reopenAsync(null, used);
+    pages.release(empty);
+    await pages.reopenAsync(null, empty);
+
+    expect([whileGone, context.closed]).toEqual([1, []]);
+  });
+
+  it("reads the closed tabs again when the one asked for is gone, so the window shows it no more", async () => {
+    let kept: readonly ClosedPage[] = [REOPENED];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readClosedPages ? Promise.resolve(new ClosedPageListing(kept).toJson()) : declared(method, parameters);
+    await pages.closedPages.readAsync();
+    const before: readonly ClosedPage[] = pages.closedPages.pages();
+    kept = [];
+
+    await pages.reopenAsync(REOPENED.instance);
+
+    expect([before, pages.closedPages.pages(), context.opened]).toEqual([[REOPENED], [], []]);
+  });
+
+  it("gives a closed tab back to the runtime part, title and all, when Noldova Desktop doesn't open it, and keeps the empty one", async () => {
+    const refusal: Error = new Error("The title is blank.");
+    answerReopening(REOPENED);
+    const empty: PaneTab = await openAsync(null, "links");
+    const before: number = context.requests.length;
+    vi.spyOn(context, "openDocument").mockImplementation(() => {
+      throw refusal;
+    });
+
+    await expect(pages.reopenAsync(null, empty)).rejects.toBe(refusal);
+
+    const { instance, url, title, image }: ClosedPage = REOPENED;
+    expect([context.requests.slice(before).map(t => [t.method, t.parameters]), context.closed]).toEqual([[[BrowserMethods.reopenClosedPage, { instance: null }],
+      [BrowserMethods.rememberPage, { instance, profileKey: "links", url, image }], [BrowserMethods.forgetPage, { instance, title }]], []]);
+  });
+
+  it("gives a closed tab back when the part closed before the answer", async () => {
+    const answer: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage ? answer.promise : declared(method, parameters);
+    const reopening: Promise<void> = pages.reopenAsync(null);
+    pages.close();
+    answer.resolve(new ClosedPage(REOPENED.instance, REOPENED.url, REOPENED.title, null).toJson());
+
+    await expect(reopening).rejects.toThrow(PagesInactiveException);
+    expect([context.opened, requestsOf(BrowserMethods.rememberPage), requestsOf(BrowserMethods.forgetPage)])
+      .toEqual([[], [{ instance: REOPENED.instance, profileKey: "links", url: REOPENED.url }], [{ instance: REOPENED.instance, title: REOPENED.title }]]);
   });
 
   it("keeps the page a tab shows, with its icon once it has one", async () => {
@@ -426,7 +509,7 @@ describe("Pages", () => {
     const shown: PaneTab = shownOf(await keptShow);
 
     expect([closed, shown.id, agentPagesText(), surface().views.length, requestsOf(BrowserMethods.rememberPage).map(t => PageRecord.fromJson(t).instance), requestsOf(BrowserMethods.forgetPage)])
-      .toEqual([null, kept, "Helper · 1 page open", 1, [kept], [{ instance: closing }]]);
+      .toEqual([null, kept, "Helper · 1 page open", 1, [kept], [{ instance: closing, title: "" }]]);
   });
 
   it("closes the view, and counts and remembers nothing, for a tab the person closed while its view opened", async () => {
@@ -981,7 +1064,7 @@ describe("Pages", () => {
 
     context.closeByPerson(instance);
 
-    expect([[...pages.elsewhere()], requestsOf(BrowserMethods.forgetPage)]).toEqual([[], [{ instance }]]);
+    expect([[...pages.elsewhere()], requestsOf(BrowserMethods.forgetPage)]).toEqual([[], [{ instance, title: "" }]]);
   });
 
   it("opens the app's instance that no window holds, and brings one this window holds forward without asking the runtime part", async () => {
@@ -1026,7 +1109,7 @@ describe("Pages", () => {
     pages.close();
     context.closeByPerson(unshown);
 
-    expect([requestsOf(BrowserMethods.forgetPage), context.closeListenerCount]).toEqual([[{ instance: unshown }], 0]);
+    expect([requestsOf(BrowserMethods.forgetPage), context.closeListenerCount]).toEqual([[{ instance: unshown, title: "" }], 0]);
   });
 
   it("waits for no page Noldova Desktop refused to open, so its instance shows only through its record", async () => {
@@ -1448,7 +1531,7 @@ describe("Pages", () => {
     view.emit(new ViewFaviconEvent(image));
     expect(context.titles.some(t => t.update.image === image)).toBe(false);
     expect(requestsOf(BrowserMethods.rememberPage)).toHaveLength(1);
-    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: first }]);
+    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: first, title: "" }]);
   });
 
   it("ignores a saved image that arrives after the window part deactivates", async () => {
@@ -1912,7 +1995,7 @@ describe("Pages", () => {
     await pages.clearBrowsingDataAsync(other);
 
     expect([viewOf(tab).calls, context.working, context.titles.filter(t => Object.isUndefined(t.update.image)).length]).toEqual([["close"], [], 1]);
-    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: tab.id }]);
+    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: tab.id, title: "" }]);
   });
 
   it("keeps the record of a tab released as the part deactivates, so the window restores it", async () => {

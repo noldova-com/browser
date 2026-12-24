@@ -1,0 +1,50 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="content">
+  @if (favorites().length > 0) {
+    <section [attr.aria-labelledby]="favoritesId">
+      <h2 [id]="favoritesId">{{ resources.favorites }}</h2>
+      <ul class="tiles" (keydown)="step($event)">
+        @for (entry of favorites(); track entry.key) {
+          <li>
+            <button type="button" class="tile" [tabIndex]="entry === favoriteStop() ? 0 : -1" [nolTooltip]="entry.tooltip" (focus)="reach(entry)" (mousedown)="keepStill($event)"
+              (click)="press(entry, $event)" (auxclick)="pressMiddle(entry, $event)">
+              @if (entry.image; as image) {
+                <img class="image" draggable="false" [src]="image" alt="" />
+              } @else {
+                <span class="image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
+              }
+              <bdi class="name">{{ entry.name }}</bdi>
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+  @if (closed().length > 0) {
+    <section [attr.aria-labelledby]="closedId">
+      <h2 [id]="closedId">{{ resources.recentlyClosed }}</h2>
+      <ul class="rows" (keydown)="step($event)">
+        @for (entry of closed(); track entry.key) {
+          <li>
+            <button type="button" class="row" [tabIndex]="entry === closedStop() ? 0 : -1" [nolTooltip]="entry.tooltip" (focus)="reachClosed(entry)" (click)="reopened.emit(entry)">
+              @if (entry.image; as image) {
+                <img class="image" draggable="false" [src]="image" alt="" />
+              } @else {
+                <span class="image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
+              }
+              <bdi class="name">{{ entry.name }}</bdi>
+              <bdi class="host" dir="ltr">{{ entry.host }}</bdi>
+            </button>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+</div>

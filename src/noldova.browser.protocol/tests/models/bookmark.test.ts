@@ -13,12 +13,12 @@ import { Bookmark } from "../../src/models/bookmark.ts";
 
 describe("Bookmark", () => {
   it("reads its wire form and writes the same, a page's and a folder's", () => {
-    const page: Bookmark = Bookmark.fromJson({ id: 7, folder: 2, name: "Example", url: "https://example.com/a" });
-    const folder: Bookmark = Bookmark.fromJson({ id: 2, folder: null, name: "News", url: null });
+    const page: Bookmark = Bookmark.fromJson({ id: 7, folder: 2, name: "Example", url: "https://example.com/a", isFavorite: true });
+    const folder: Bookmark = Bookmark.fromJson({ id: 2, folder: null, name: "News", url: null, isFavorite: false });
 
-    expect([page, folder]).toEqual([new Bookmark(7, 2, "Example", "https://example.com/a"), new Bookmark(2, null, "News", null)]);
+    expect([page, folder]).toEqual([new Bookmark(7, 2, "Example", "https://example.com/a", true), new Bookmark(2, null, "News", null, false)]);
     expect([page.toJson(), folder.toJson()]).toEqual([
-      { id: 7, folder: 2, name: "Example", url: "https://example.com/a" }, { id: 2, folder: null, name: "News", url: null }
+      { id: 7, folder: 2, name: "Example", url: "https://example.com/a", isFavorite: true }, { id: 2, folder: null, name: "News", url: null, isFavorite: false }
     ]);
     expect([page.isFolder, folder.isFolder]).toEqual([false, true]);
   });
@@ -28,9 +28,10 @@ describe("Bookmark", () => {
     ["folder", { folder: "2" }],
     ["name", { name: null }],
     ["url", { url: 1 }],
+    ["isFavorite", { isFavorite: 1 }],
     ["other", { other: 1 }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, change) => {
-    const value: object = { ...{ id: 7, folder: 2, name: "Example", url: "https://example.com/a" }, ...change };
+    const value: object = { ...{ id: 7, folder: 2, name: "Example", url: "https://example.com/a", isFavorite: true }, ...change };
 
     expect(() => Bookmark.fromJson(value, "$.a")).toThrow(JsonException);
     expect(() => Bookmark.fromJson(value, "$.a")).toThrow(`$.a.${field}: `);

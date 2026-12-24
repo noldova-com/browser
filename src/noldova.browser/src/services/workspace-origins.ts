@@ -181,6 +181,19 @@ export class WorkspaceOrigins {
     return [...this.acting.has(instance) ? [instance] : [], ...this.openedFrom.get(instance) ?? []];
   }
 
+  // Whether the person's tab opens only the workspace's sites, also one a restored database says nothing about.
+  public keepsToList(instance: string): boolean {
+    return this.holdersOf(instance).length > 0 || this.known?.has(instance) === false;
+  }
+
+  // A closed tab that kept to the workspace's sites comes back with a mark of its own, since those it was opened from may be gone. A mark that can't be written throws first.
+  public holdAgain(instance: string): void {
+    this.holds.add(instance);
+    this.countHold(instance);
+    this.acting.add(instance);
+    this.publish(this.listed);
+  }
+
   // The person goes on in a page themself, so it opens any website again, whichever tab it came from. The other pages from there stay as they are.
   // A page that is already opening settles once it is open.
   public async resumeAsync(instance: string): Promise<void> {

@@ -94,6 +94,8 @@ test.describe("the person's bookmarks", () => {
     await app.window.keyboard.press("Alt+ArrowUp");
     await expect.poll(() => keptAsync(app), { message: "Alt and the arrow didn't move the bookmark." }).toEqual(["Reading", "Tools", "Garden"]);
     await expect(rowOf("Tools")).toBeFocused();
+    // The window draws the new order after the runtime part has it, and until then another row stands where the drag begins.
+    await expect(page.getByRole("treeitem").locator(".name"), "The window doesn't show the new order.").toHaveText(["Reading", "Tools", "Garden"]);
 
     const from = await rowOf("Garden").boundingBox();
     const to = await rowOf("Reading").boundingBox();

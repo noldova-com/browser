@@ -655,7 +655,7 @@ describe("PaneToolbarComponent", () => {
 
   it("keeps the box on its bookmark while the tab goes to another page, and closes it once the bookmark is gone", async () => {
     await loadAsync("https://news.example/a");
-    const runtime: BookmarkAnswers = await keepAsync([new Bookmark(1, null, "News", "https://news.example/a")]);
+    const runtime: BookmarkAnswers = await keepAsync([new Bookmark(1, null, "News", "https://news.example/a", false)]);
     find(".nol-browser-toolbar-star").click();
     await vi.waitFor(() => expect(box()).not.toBeNull());
 
