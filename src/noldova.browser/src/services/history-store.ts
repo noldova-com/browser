@@ -118,12 +118,14 @@ export class HistoryStore {
     return this.database.transaction(() => {
       const isOld: boolean = this.change(Resources.removeOldVisitsStatement, now - Resources.keptHistoryMilliseconds);
       const isExcess: boolean = this.change(Resources.removeExcessVisitsStatement, Resources.maximumVisits);
+      if (isOld || isExcess)
+        this.database.run(Resources.noteRemovalStatement);
       this.database.run(Resources.removeUnusedIconsStatement);
       return isOld || isExcess;
     });
   }
 
-  // Whether the file may still hold something the person removed.
+  // Whether the file may still hold something that was removed.
   public hasRemoval(): boolean {
     return !Object.isUndefined(this.database.read(Resources.readRemovalStatement));
   }

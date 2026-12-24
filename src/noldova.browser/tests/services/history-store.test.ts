@@ -140,16 +140,21 @@ describe("HistoryStore", () => {
     expect([urlsOf(list()), store.readClearedHosts(), database.readAll("SELECT host FROM visit_icons")]).toEqual([[], ["example.net"], []]);
   });
 
-  it("cleans away entries over 90 days old, and the oldest above 50,000", () => {
+  it("cleans away entries over 90 days old, and the oldest above 50,000, and notes a removal only when there were any", () => {
     store.add(visit("https://old.example/", NOON - 90 * DAY - 1));
     store.add(visit("https://kept.example/", NOON - 90 * DAY));
     const isOldRemoved: boolean = store.clean(NOON);
+    const isOldNoted: boolean = store.hasRemoval();
+    store.forgetRemoval();
     const left: readonly string[] = urlsOf(list());
     database.run("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50000) "
       + "INSERT INTO visits (day, host, url, title, words, visited_at, by_page) SELECT 'x', 'many.example', 'https://many.example/' || i, '', '', ?, 0 FROM n", NOON);
     const isExcessRemoved: boolean = store.clean(NOON);
+    const isExcessNoted: boolean = store.hasRemoval();
+    store.forgetRemoval();
 
     expect([isOldRemoved, left, isExcessRemoved, store.clean(NOON)]).toEqual([true, ["https://kept.example/"], true, false]);
+    expect([isOldNoted, isExcessNoted, store.hasRemoval()]).toEqual([true, true, false]);
     expect(database.read("SELECT count(*) AS count, count(DISTINCT host) AS hosts FROM visits")).toEqual({ count: 50_000, hosts: 1 });
   });
 });

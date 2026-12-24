@@ -9,7 +9,7 @@
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { DatabaseBusyException, MigratedDatabase, type Migration } from "@noldova/desktop.runtime";
+import { DatabaseDamagedException, type EraseOutcome, MigratedDatabase, type Migration } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.ts";
 
@@ -48,29 +48,17 @@ export class HistoryDatabase extends MigratedDatabase {
     return false;
   }
 
-  // Writes the file anew, since a deleted row can leave a copy of itself in a page that SQLite had moved rows out of.
-  public rewrite(): void {
-    this.runWithoutWaiting(() => void this.run(Resources.rewriteStatement));
+  // Writes the file anew and empties its log, since a deleted row can leave a copy of itself in a page that SQLite had moved rows out of.
+  // Noldova Desktop does it off the runtime's thread, and waits a moment for whoever else uses the file, its own background saves among them.
+  public eraseAsync(): Promise<EraseOutcome> {
+    return this.backgroundSaves.eraseDeletedAsync();
   }
 
-  // Writes the log back into the file and empties it.
-  public emptyLog(): void {
-    this.runWithoutWaiting(() => {
-      if (this.read(Resources.emptyLogStatement)?.[Resources.busyColumn] !== 0)
-        throw new DatabaseBusyException(Resources.historyFile);
-    });
-  }
-
-  // Another reader or writer of the file would hold up the whole runtime.
-  private runWithoutWaiting(work: () => void): void {
-    const waited: number = Number(this.read(Resources.readBusyTimeoutStatement)?.[Resources.busyTimeoutColumn]);
-    this.read(Resources.formatBusyTimeout(0));
-    try {
-      work();
-    }
-    finally {
-      this.read(Resources.formatBusyTimeout(waited));
-    }
+  // Throws when the file is damaged, which a failed outcome doesn't say.
+  public check(): void {
+    const found: string = String(this.read(Resources.checkFileStatement)?.[Resources.checkFileColumn]);
+    if (found !== Resources.soundFile)
+      throw new DatabaseDamagedException(Resources.historyName, Resources.historyFile, Resources.damageCode, found);
   }
 
   private static async removeCopiesAsync(folder: string): Promise<void> {

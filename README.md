@@ -94,7 +94,13 @@ Two specs wait for an animation frame, on purpose:
 
 A unit test file finishes in under 1 second and a component spec file's median test in under 100 milliseconds, as `npm run test:timing` checks, from the median of three runs on a quiet test machine; `npm test` only reports the files over 1 second.
 A maintainer accepts a unit test file over 1 second, or a component spec file over a 100 millisecond median test, here, with its time and why, and each component test over 1 second is listed with its cause.
-No unit test file is accepted; these component tests take over 1 second:
+These unit test files are accepted over 1 second:
+
+| Test file | Time | Why |
+|---|---|---|
+| `src/noldova.browser/tests/services/history.test.ts` | 2.4 to 3.0 s, of which 1.2 s for its test with another reader | What a person removes must be gone from the file, so its tests have Noldova Desktop really write the file anew, which starts a process each time, and one keeps the file busy, for which Noldova Desktop waits a second that nothing outside it can shorten. |
+
+These component tests take over 1 second:
 
 | Test file | Time | Why |
 |---|---|---|

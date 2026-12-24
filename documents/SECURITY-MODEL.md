@@ -271,8 +271,10 @@ The history holds the pages the person visits in their own tabs, on their comput
 - A title is the page's own text: it is cut at 512 characters, loses control and direction characters, is shown only as text, and always stands beside its host.
 - A page can't push the person's entries out: beyond 20 entries for one host, or 40 for all hosts together, in 10 minutes, one it adds by itself takes the place of its last one, and never of one the person added.
 - **What the person removes is gone:** a second after the last removal the file is written anew, since a deleted row can leave older copies of itself in the file, and its log is emptied.
-  Until then the removed entry can still be read in the file with other tools, also while that fails, as when another program reads the file or the disk is full; it is tried again each minute and at the next start.
-  An entry that only got too old is deleted without that, so parts of it can stay in the file until the person removes something.
+  Until then the removed entry can still be read in the file with other tools, also while that fails, as when another program reads the file or the disk is full; it is tried again each minute and 10 seconds after the next start.
+  So what is removed in the last second before the app quits stays in the file until 10 seconds into the next start that lasts that long.
+  While the file is written anew, a folder beside it, `history.sqlite-rewrite`, which only the person's account can open on macOS and Linux, holds a copy of the entries that stay; it goes as soon as that ends, or after a crash when the history is next opened, before anything reads it, at the latest 10 seconds into the next start, also with Save history off.
+  An entry that got too old, or is one too many, goes the same way, as soon as the clean-up 10 seconds after the start or once a day deletes it.
   The history has a file of its own, so no copy of the module's database holds an entry, and a damaged file is deleted, never put aside.
 - A press on an entry, on the History page or in the address field's list, is the person's own step: its site joins those an agent may open, as a typed address's does.
   Chosen in a chat's page, it opens there, so the agent of that chat can read the whole address, its query included.
