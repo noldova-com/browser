@@ -13,10 +13,10 @@ import { BookmarkDrop } from "../../../src/app/models/bookmark-drop.ts";
 import { BookmarkRow } from "../../../src/app/models/bookmark-row.ts";
 
 describe("BookmarkDrop", () => {
-  const folder: Bookmark = new Bookmark(1, null, "Folder", null);
-  const inside: Bookmark = new Bookmark(2, 1, "Inside", "https://a.example/");
-  const page: Bookmark = new Bookmark(3, null, "Page", "https://b.example/");
-  const last: Bookmark = new Bookmark(4, null, "Last", "https://c.example/");
+  const folder: Bookmark = new Bookmark(1, null, "Folder", null, false);
+  const inside: Bookmark = new Bookmark(2, 1, "Inside", "https://a.example/", false);
+  const page: Bookmark = new Bookmark(3, null, "Page", "https://b.example/", false);
+  const last: Bookmark = new Bookmark(4, null, "Last", "https://c.example/", false);
   const tree: BookmarkTree = new BookmarkTree([folder, inside, page, last]);
 
   function rowOf(id: number, ...open: readonly number[]): BookmarkRow {
@@ -47,7 +47,7 @@ describe("BookmarkDrop", () => {
   });
 
   it("goes nowhere at the end of the top while the bookmark is gone from the tree's limits", () => {
-    const deep: BookmarkTree = new BookmarkTree([...Array.from({ length: 9 }, (_, index) => new Bookmark(index + 1, index === 0 ? null : index, "Deep", null)), new Bookmark(20, null, "Last", "https://c.example/")]);
+    const deep: BookmarkTree = new BookmarkTree([...Array.from({ length: 9 }, (_, index) => new Bookmark(index + 1, index === 0 ? null : index, "Deep", null, false)), new Bookmark(20, null, "Last", "https://c.example/", false)]);
     const [moved] = deep.bookmarks;
     if (Object.isUndefined(moved))
       throw new Error("The tree is empty.");

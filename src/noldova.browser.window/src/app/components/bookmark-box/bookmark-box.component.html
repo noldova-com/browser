@@ -11,6 +11,7 @@ LICENSE file in the root directory of this source tree.
 <input #field nol-text-field type="text" [id]="nameId" [value]="bookmark().name" (keydown.enter)="pressEnter($event)" />
 <span aria-hidden="true">{{ resources.bookmarkFolder }}</span>
 <nol-select [options]="folders()" [value]="folder()" [label]="resources.bookmarkFolder" (valueChange)="move($event)" />
+<nol-checkbox class="favorite" [checked]="bookmark().isFavorite" (checkedChange)="mark($event)">{{ resources.showOnNewTab }}</nol-checkbox>
 <div class="actions">
   <button nol-button type="button" class="remove" [variant]="secondary" (click)="remove()">{{ resources.remove }}</button>
   <button nol-button type="button" class="done" (click)="closed.emit()">{{ resources.done }}</button>

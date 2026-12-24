@@ -1,0 +1,60 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { ClosedPageListing } from "@noldova/browser.protocol";
+
+import type { ClosedTab } from "../models/closed-tab.ts";
+import { Visit } from "../models/visit.ts";
+import { Resources } from "../resources.ts";
+
+// The tabs of their own that the person closed, the last one first. Only in memory, so none outlives the app, and what a tab was held to goes with it.
+export class ClosedTabs {
+  private readonly tell: () => void;
+  private tabs: readonly ClosedTab[] = [];
+
+  public constructor(tell: () => void) {
+    this.tell = tell;
+  }
+
+  public get listing(): ClosedPageListing {
+    return new ClosedPageListing(this.tabs.map(t => t.page));
+  }
+
+  public add(tab: ClosedTab): void {
+    this.change([tab, ...this.tabs.filter(t => t.page.instance !== tab.page.instance)].slice(0, Resources.maximumClosedTabs));
+  }
+
+  // The one closed last without an instance. Null when it isn't there, as once another window took it.
+  public find(instance: string | null): ClosedTab | null {
+    return this.tabs.find(t => Object.isNull(instance) || t.page.instance === instance) ?? null;
+  }
+
+  public remove(tab: ClosedTab): void {
+    this.change(this.tabs.filter(t => t !== tab));
+  }
+
+  // The address is the one the history keeps for a page, which can lack a part of the tab's own, such as the one after `#`.
+  public removePage(url: string): void {
+    this.change(this.tabs.filter(t => Visit.read(t.page.url, 0)?.url !== url));
+  }
+
+  public removeSite(host: string): void {
+    this.change(this.tabs.filter(t => URL.parse(t.page.url)?.host !== host));
+  }
+
+  public clear(): void {
+    this.change([]);
+  }
+
+  private change(tabs: readonly ClosedTab[]): void {
+    const isChanged: boolean = tabs.length !== this.tabs.length || tabs.some((t, index) => t !== this.tabs[index]);
+    this.tabs = tabs;
+    if (isChanged)
+      this.tell();
+  }
+}

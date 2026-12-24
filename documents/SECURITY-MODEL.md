@@ -303,11 +303,23 @@ The history holds the pages the person visits in their own tabs, on their comput
 **What this doesn't prevent:** a removed bookmark can stay in the database's backups until newer ones replace them, and in the file's free parts.
 After a restore, an app that stops between the reports of two windows leaves a tab of the second one unmarked when the backup doesn't know that tab.
 
+### Closed tabs
+
+- The runtime part takes `browser.readClosedPages` and `browser.reopenClosedPage` only from the app's main process, for one of its windows; no tool answers with a closed tab, and `browser.closedPagesChanged` carries nothing.
+- Only a tab of the person's own that they closed themself is kept, in memory only, with its address, its title, cut and cleaned as in the [history](#history), and its icon.
+- **Opening one again is no step of the person's in its page:** a tab that kept to the allowed origins as it closed, or one the runtime part can't tell after a restore, keeps to them when it comes back.
+  It comes back under a new instance, whose mark is written before the window hears of the tab; when the mark can't be kept, the tab stays on the list and doesn't open.
+  It allows no site either, unlike a press on a favorite, which counts as a typed address.
+- The kept note that a closed tab was held goes with the tab, as it leaves the list.
+- **What the person clears doesn't come back:** Clear browsing data and clearing the history empty the list as they start and again once they are done, since a tab closed in between still shows what is being cleared.
+  Removing a site from the history does the same for its tabs.
+- No log holds a closed tab's address or title.
+
 ### Clearing browsing data
 
 - Clear browsing data… asks the person in a dialog first, and only Clear has the runtime part clear the workspace's partition through the base, which removes its cookies, storage and cache and ends every pending request.
 - The runtime removes that workspace's saved tab icons from the database. Each window drops those icons, including ones on tabs that have yet to load.
-- In a tab of the person's own it removes the whole [history](#history) too, as its dialog says.
+- In a tab of the person's own it removes the whole [history](#history) too, as its dialog says, and the [closed tabs](#closed-tabs).
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
 
 ### Ad blocking
@@ -667,6 +679,7 @@ A change to any of these is risky in review:
 - what logs keep;
 - which pages the history keeps, who can read it, and what its removals leave behind;
 - who can read or change a bookmark, and what a restored database allows;
+- which closed tabs are kept, and what one that comes back may open;
 - the filter lists' addresses, the scriptlets' addresses, SHA-256 or index, the engine's version, or what a list's rule may put in a page;
 - a new tool;
 - a dependency on a DevTools-protocol or browser-automation library, since the module's own code drives the view through the base.

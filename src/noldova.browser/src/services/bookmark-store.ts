@@ -18,6 +18,7 @@ type Row = Record<string, unknown>;
 // window removed, changes nothing and says so.
 export class BookmarkStore {
   public static readonly migration: Migration = { id: Resources.bookmarksMigrationId, statements: Resources.bookmarksTables };
+  public static readonly favoritesMigration: Migration = { id: Resources.favoritesMigrationId, statements: Resources.favoritesTables };
 
   private readonly database: IModuleDatabase;
 
@@ -58,13 +59,13 @@ export class BookmarkStore {
     });
   }
 
-  // The address is null for a folder. In another folder than its own it comes last.
-  public edit(id: number, name: string, address: string | null, folder: number | null): boolean {
+  // The address is null for a folder, which can't be a favorite. In another folder than its own it comes last.
+  public edit(id: number, name: string, address: string | null, folder: number | null, isFavorite: boolean): boolean {
     const url: URL | null = Object.isNull(address) ? null : BookmarkStore.urlOf(address);
     return this.database.transaction(() => {
       const tree: BookmarkTree = this.read();
       const bookmark: Bookmark | null = tree.find(id);
-      if (Object.isNull(bookmark) || bookmark.isFolder !== Object.isNull(address) || Object.isNull(url) !== Object.isNull(address))
+      if (Object.isNull(bookmark) || bookmark.isFolder !== Object.isNull(address) || Object.isNull(url) !== Object.isNull(address) || (isFavorite && bookmark.isFolder))
         return false;
       if (!Object.isNull(url) && (tree.findPage(url.href) ?? bookmark).id !== id)
         return false;
@@ -73,7 +74,7 @@ export class BookmarkStore {
           return false;
         this.place(tree, bookmark, folder, tree.childrenOf(folder).length);
       }
-      this.database.run(Resources.editBookmarkStatement, Visit.titleOf(name), url?.href ?? null, url?.host ?? null, id);
+      this.database.run(Resources.editBookmarkStatement, Visit.titleOf(name), url?.href ?? null, url?.host ?? null, Number(isFavorite), id);
       this.database.run(Resources.removeUnusedBookmarkIconsStatement);
       return true;
     });
@@ -126,7 +127,7 @@ export class BookmarkStore {
   private add(folder: number | null, name: string, url: URL | null): Bookmark {
     const title: string = Visit.titleOf(name);
     const { lastInsertRowid } = this.database.run(Resources.addBookmarkStatement, folder, folder, title, url?.href ?? null, url?.host ?? null);
-    return new Bookmark(Number(lastInsertRowid), folder, title, url?.href ?? null);
+    return new Bookmark(Number(lastInsertRowid), folder, title, url?.href ?? null, false);
   }
 
   // The person keeps the page as they see it, the part after `#` too, but never a user name or a password.
@@ -141,6 +142,7 @@ export class BookmarkStore {
 
   private static bookmarkOf(row: Row): Bookmark {
     const { [Resources.folderColumn]: folder, [Resources.urlColumn]: url } = row;
-    return new Bookmark(Number(row[Resources.idColumn]), Object.isNull(folder) ? null : Number(folder), String(row[Resources.nameColumn]), Object.isNull(url) ? null : String(url));
+    return new Bookmark(Number(row[Resources.idColumn]), Object.isNull(folder) ? null : Number(folder), String(row[Resources.nameColumn]), Object.isNull(url) ? null : String(url),
+      row[Resources.favoriteColumn] === 1);
   }
 }

@@ -51,6 +51,7 @@ LICENSE file in the root directory of this source tree.
               <button nol-menu-item [label]="resources.openVisit" [icon]="resources.externalGlyph" (triggered)="act(row)"></button>
               <button nol-menu-item [label]="resources.editKept" [icon]="resources.editGlyph" (triggered)="edit(row)"></button>
               <button nol-menu-item [label]="resources.copyAddress" [icon]="resources.copyGlyph" (triggered)="copy(url)"></button>
+              <button nol-menu-item [label]="resources.showOnNewTab" [checked]="row.bookmark.isFavorite" [checkbox]="true" (triggered)="mark(row)"></button>
             } @else {
               <button nol-menu-item [label]="resources.openAllMenu" [icon]="resources.externalGlyph" [disabled]="pagesIn(row).length === 0" (triggered)="openAll(row)"></button>
               <button nol-menu-item [label]="resources.newFolderInside" [icon]="resources.newFolderGlyph" (triggered)="addFolder(row.bookmark.id)"></button>

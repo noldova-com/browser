@@ -294,7 +294,7 @@ describe("RuntimePart", () => {
 
   it("declares the allowed origins', the pages' and the held tabs' migrations in the order they shipped, each new one after them", () => {
     expect(new RuntimePart().migrations.map(t => t.id)).toEqual(["create-allowed-origins", "create-pages", "add-page-agent", "drop-starred-allowed-origins", "add-page-image",
-      "create-held-pages", "create-bookmarks"]);
+      "create-held-pages", "create-bookmarks", "mark-favorites"]);
   });
 
   it("keeps a page's record, which a later run reads, until the window forgets it", async () => {

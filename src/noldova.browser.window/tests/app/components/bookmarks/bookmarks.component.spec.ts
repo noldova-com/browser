@@ -9,6 +9,7 @@
 import { ErrorHandler } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { Bookmark, BrowserMethods, SiteIcon } from "@noldova/browser.protocol";
+import type { JsonObject } from "@noldova/context.json";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { Announcer, ClipboardWriter, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture } from "@noldova/ui.components.angular/testing";
@@ -124,8 +125,8 @@ describe("BookmarksComponent", () => {
     context = new WindowContext();
     errors = [];
     said = [];
-    runtime = new BookmarkAnswers(context, [new Bookmark(1, null, "Home", null), new Bookmark(2, 1, "Garden", null), new Bookmark(3, 2, "Roses", "https://garden.example/roses"), new Bookmark(4, 1, "Tools", "https://tools.example/"),
-      new Bookmark(5, null, "News", "https://news.example/"), new Bookmark(6, null, "", "https://other.example/a")]);
+    runtime = new BookmarkAnswers(context, [new Bookmark(1, null, "Home", null, false), new Bookmark(2, 1, "Garden", null, false), new Bookmark(3, 2, "Roses", "https://garden.example/roses", false), new Bookmark(4, 1, "Tools", "https://tools.example/", false),
+      new Bookmark(5, null, "News", "https://news.example/", false), new Bookmark(6, null, "", "https://other.example/a", false)]);
     runtime.icons = [new SiteIcon("garden.example", ICON)];
     const declared: WindowContext["answerRequest"] = context.answerRequest;
     context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: "https://garden.example" }) : declared(method, parameters);
@@ -191,7 +192,7 @@ describe("BookmarksComponent", () => {
   });
 
   it("stays at a folder that is open and empty", async () => {
-    runtime.bookmarks = [new Bookmark(1, null, "Empty", null), new Bookmark(5, null, "News", "https://news.example/")];
+    runtime.bookmarks = [new Bookmark(1, null, "Empty", null, false), new Bookmark(5, null, "News", "https://news.example/", false)];
     await pages.bookmarks.readAsync();
     await openAsync();
     await pressAsync(1, "ArrowRight");
@@ -214,7 +215,7 @@ describe("BookmarksComponent", () => {
     await vi.waitFor(() => expect(focused()).toBe("6"));
     await pressAsync(6, "Delete");
     await vi.waitFor(() => expect(focused()).toBe("1"));
-    runtime.bookmarks = [new Bookmark(5, null, "News", "https://news.example/")];
+    runtime.bookmarks = [new Bookmark(5, null, "News", "https://news.example/", false)];
     await pages.bookmarks.readAsync();
     await fixture.whenStable();
     await pressAsync(5, "Backspace");
@@ -239,10 +240,10 @@ describe("BookmarksComponent", () => {
   });
 
   it.each([
-    ["“Many” and the bookmark in it are removed.", [new Bookmark(8, 7, "Roses", "https://roses.example/")]],
-    ["“Many” and the 2 folders in it are removed.", [new Bookmark(8, 7, "Inner", null), new Bookmark(9, 8, "Innermost", null)]]
+    ["“Many” and the bookmark in it are removed.", [new Bookmark(8, 7, "Roses", "https://roses.example/", false)]],
+    ["“Many” and the 2 folders in it are removed.", [new Bookmark(8, 7, "Inner", null, false), new Bookmark(9, 8, "Innermost", null, false)]]
   ])("names what lies in a folder it removes: %s", async (text, inside) => {
-    runtime.bookmarks = [new Bookmark(7, null, "Many", null), ...inside];
+    runtime.bookmarks = [new Bookmark(7, null, "Many", null, false), ...inside];
     await pages.bookmarks.readAsync();
     await openAsync();
     await chooseAsync(7, "Remove");
@@ -251,7 +252,7 @@ describe("BookmarksComponent", () => {
   });
 
   it("opens all pages that lie in a folder itself, behind, and asks above ten", async () => {
-    runtime.bookmarks = [...runtime.bookmarks, new Bookmark(7, null, "Many", null), ...Array.from({ length: 11 }, (_, index) => new Bookmark(20 + index, 7, "Page", `https://many.example/${index}`)), new Bookmark(8, null, "Empty", null)];
+    runtime.bookmarks = [...runtime.bookmarks, new Bookmark(7, null, "Many", null, false), ...Array.from({ length: 11 }, (_, index) => new Bookmark(20 + index, 7, "Page", `https://many.example/${index}`, false)), new Bookmark(8, null, "Empty", null, false)];
     await pages.bookmarks.readAsync();
     await openAsync();
     await chooseAsync(1, "Open all in new tabs");
@@ -265,6 +266,23 @@ describe("BookmarksComponent", () => {
     await fixture.whenStable();
 
     expect([text, menuItems()[0]?.getAttribute("aria-disabled")]).toEqual([["Open 11 tabs?", "Every page in “Many” opens in a tab of its own.", 1], "true"]);
+  });
+
+  it("puts a page on the new tab page and takes it off from its menu, which shows it checked meanwhile, and keeps the focus on its row", async () => {
+    await openAsync();
+    const checked: (string | null | undefined)[] = [];
+    for (const isFavorite of [true, false]) {
+      find(".more", row(5)).click();
+      await fixture.whenStable();
+      const item: HTMLButtonElement | undefined = menuItems().find(t => t.textContent?.includes("Show on the new tab page"));
+      checked.push(item?.getAttribute("aria-checked"));
+      item?.click();
+      await vi.waitFor(() => expect(pages.bookmarks.tree().find(5)?.isFavorite).toBe(isFavorite));
+      await vi.waitFor(() => expect(focused()).toBe("5"));
+    }
+
+    const edit: JsonObject = { id: 5, name: "News", url: "https://news.example/", folder: null };
+    expect([checked, runtime.changes()]).toEqual([["false", "true"], [{ ...edit, isFavorite: true }, { ...edit, isFavorite: false }]]);
   });
 
   it("copies a page's address and says so, also when it couldn't", async () => {
@@ -337,7 +355,7 @@ describe("BookmarksComponent", () => {
     await openAsync();
     await dragAsync(5, 1, 0.5);
     runtime.isRefusing = true;
-    runtime.bookmarks = [new Bookmark(5, null, "News", "https://news.example/")];
+    runtime.bookmarks = [new Bookmark(5, null, "News", "https://news.example/", false)];
     await pages.bookmarks.readAsync();
     await dropAsync(5);
 
@@ -398,7 +416,7 @@ describe("BookmarksComponent", () => {
   });
 
   it("shows 500 rows, and more on request", async () => {
-    runtime.bookmarks = Array.from({ length: 501 }, (_, index) => new Bookmark(index + 1, null, "Page", `https://many.example/${index}`));
+    runtime.bookmarks = Array.from({ length: 501 }, (_, index) => new Bookmark(index + 1, null, "Page", `https://many.example/${index}`, false));
     await pages.bookmarks.readAsync();
     await openAsync();
     const first: number = shown().length;

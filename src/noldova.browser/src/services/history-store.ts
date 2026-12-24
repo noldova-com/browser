@@ -79,11 +79,14 @@ export class HistoryStore {
     return new HistoryListing(best, [], ranks.size > best.length);
   }
 
-  public remove(id: number): void {
-    this.database.transaction(() => {
+  // Returns the address of the visit, or null when it is gone already.
+  public remove(id: number): string | null {
+    return this.database.transaction(() => {
+      const url: unknown = this.database.read(Resources.readVisitUrlStatement, id)?.[Resources.urlColumn];
       this.database.run(Resources.removeVisitStatement, id);
       this.database.run(Resources.noteRemovalStatement);
       this.database.run(Resources.removeUnusedIconsStatement);
+      return Object.isString(url) ? url : null;
     });
   }
 

@@ -37,19 +37,19 @@ describe("module.json", () => {
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
-      "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark"] } });
+      "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage"] } });
   });
 
   it("declares the page activity, shared tabs, ad blocker, cleared icon, history and bookmark events the runtime part publishes, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged",
-      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged"] } });
+      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
   });
 });
 
 describe("settings.json", () => {
   it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, the search engine and its suggestions on its Search group, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, whether it asks where to save a file, off by default, on its Downloads group, and the ad blocker's switch, on by default, its sites, the switch that stops cross-site tracking, on by default, and the sites it leaves out on the group Ads and trackers, and whether it saves the history, on by default, on its History group", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
-      "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory"], settingsPages: ["browser.filterLists"] } });
+      "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory", "browser.newTabPage"], settingsPages: ["browser.filterLists"] } });
     expect(await readDeclarationAsync("../settings.json")).toMatchObject({ settings: [
       expect.objectContaining({ name: "browser.linkClick", default: "InApp", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "InApp", title: "In the app's browser" }, { value: "System", title: "In your browser" }] } }),
@@ -69,7 +69,8 @@ describe("settings.json", () => {
       expect.objectContaining({ name: "browser.unblockedSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" }),
       expect.objectContaining({ name: "browser.stopTracking", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Ads and trackers" }),
       expect.objectContaining({ name: "browser.trackingSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" }),
-      expect.objectContaining({ name: "browser.saveHistory", type: { kind: "Boolean" }, default: true, page: "Browser", group: "History" })
+      expect.objectContaining({ name: "browser.saveHistory", type: { kind: "Boolean" }, default: true, page: "Browser", group: "History" }),
+      expect.objectContaining({ name: "browser.newTabPage", type: { kind: "Boolean" }, default: true, page: "Browser", group: "New tab" })
     ], pages: [{ name: "browser.filterLists", title: "Filter lists" }] });
   });
 });
@@ -78,7 +79,7 @@ describe("module.json's window contributions", () => {
   it("declares the page, history and bookmarks documents and their commands, which the window part registers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({
       contributes: { documents: ["browser.page", "browser.history", "browser.bookmarks"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search",
-        "browser.showHistory", "browser.showBookmarks"] }
+        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab"] }
     });
   });
 
@@ -100,8 +101,9 @@ describe("module.json's window contributions", () => {
 });
 
 describe("webViews.json", () => {
-  it("declares the pane's keys the window part takes from its views: reload on Ctrl+R and F5, and Cmd+R on macOS, a new page on Ctrl+T, the address field on Ctrl+L, and find on Ctrl+F", async () => {
+  it("declares the pane's keys the window part takes from its views: reload on Ctrl+R and F5, and Cmd+R on macOS, a new page on Ctrl+T, the tab closed last on Ctrl+Shift+T, the address field on Ctrl+L, and find on Ctrl+F", async () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ keys: [{ name: "reload", keys: ["Mod+R", "F5"], macKeys: ["Mod+R"] }, { name: "newPage", keys: ["Mod+T"] },
+      { name: "reopen", keys: ["Mod+Shift+T"] },
       { name: "focusAddress", keys: ["Mod+L"] }, { name: "find", keys: ["Mod+F"] }] });
   });
 

@@ -80,7 +80,7 @@ describe("BookmarkDialogComponent", () => {
   beforeEach(async () => {
     errors = [];
     answers = [];
-    runtime = new BookmarkAnswers(new WindowContext(), [new Bookmark(1, null, "News", null), new Bookmark(2, 1, "Page", "https://example.com/a"), new Bookmark(3, null, "Other", "https://other.example/")]);
+    runtime = new BookmarkAnswers(new WindowContext(), [new Bookmark(1, null, "News", null, false), new Bookmark(2, 1, "Page", "https://example.com/a", false), new Bookmark(3, null, "Other", "https://other.example/", false)]);
     bookmarks = new Bookmarks(runtime.context);
     await vi.waitFor(() => expect(bookmarks.isRead()).toBe(true));
     TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (t: unknown) => errors.push(t) } }] });
@@ -102,7 +102,23 @@ describe("BookmarkDialogComponent", () => {
     await vi.waitFor(() => expect(answers).toEqual([2]));
 
     expect(shown).toEqual(["Edit bookmark", "Page", "https://example.com/a", "News"]);
-    expect([runtime.names, runtime.changes()]).toEqual([["News", "Other", "Better"], [{ id: 2, name: "Better", url: "https://example.com/b", folder: null }]]);
+    expect([runtime.names, runtime.changes()]).toEqual([["News", "Other", "Better"], [{ id: 2, name: "Better", url: "https://example.com/b", folder: null, isFavorite: false }]]);
+  });
+
+  it("puts a page on the new tab page once it's saved, and has no such choice for a folder", async () => {
+    await openAsync(2, 1);
+    const box: HTMLInputElement = find<HTMLInputElement>(".favorite input");
+    const before: boolean = box.checked;
+    box.click();
+    await stableAsync();
+    const unsaved: number = runtime.changes().length;
+    await saveAsync();
+    await vi.waitFor(() => expect(answers).toEqual([2]));
+    await openAsync(2, 1);
+    const kept: boolean = find<HTMLInputElement>(".favorite input").checked;
+    await openAsync(1, null);
+
+    expect([before, unsaved, runtime.changes(), kept, host().querySelector(".favorite")]).toEqual([false, 0, [{ id: 2, name: "Page", url: "https://example.com/a", folder: 1, isFavorite: true }], true, null]);
   });
 
   it("says why an address can't be saved, at its field, and sends nothing", async () => {
@@ -130,7 +146,7 @@ describe("BookmarkDialogComponent", () => {
     await saveAsync();
     await vi.waitFor(() => expect(answers).toEqual([1]));
 
-    expect([parts, isDisabled, runtime.changes()]).toEqual([["Edit folder", null], true, [{ id: 1, name: "Reading", url: null, folder: null }]]);
+    expect([parts, isDisabled, runtime.changes()]).toEqual([["Edit folder", null], true, [{ id: 1, name: "Reading", url: null, folder: null, isFavorite: false }]]);
   });
 
   it("adds a new folder in the one it opened for", async () => {
@@ -171,7 +187,7 @@ describe("BookmarkDialogComponent", () => {
     await saveAsync();
 
     await vi.waitFor(() => expect(find(".problem").textContent?.trim()).toBe("This wasn't saved. The bookmark may be gone, its address may be too long, or the bookmarks are full."));
-    expect([answers, runtime.changes(), bookmarks.tree().find(3)?.name]).toEqual([[], [{ id: 3, name: "Renamed", url: "https://other.example/", folder: 1 }], "Other"]);
+    expect([answers, runtime.changes(), bookmarks.tree().find(3)?.name]).toEqual([[], [{ id: 3, name: "Renamed", url: "https://other.example/", folder: 1, isFavorite: false }], "Other"]);
   });
 
   it("leaves on Cancel and at its close button", async () => {

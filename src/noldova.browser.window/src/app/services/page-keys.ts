@@ -17,7 +17,8 @@ export class PageKeys {
   public static readonly newPage: WebViewKey = new WebViewKey(Resources.newPageKey, [KeyChord.parse(Resources.newPageChord)]);
   public static readonly focusAddress: WebViewKey = new WebViewKey(Resources.focusAddressKey, [KeyChord.parse(Resources.focusAddressChord)]);
   public static readonly find: WebViewKey = new WebViewKey(Resources.findKey, [KeyChord.parse(Resources.findChord)]);
-  public static readonly all: readonly WebViewKey[] = [PageKeys.reload, PageKeys.newPage, PageKeys.focusAddress, PageKeys.find];
+  public static readonly reopen: WebViewKey = new WebViewKey(Resources.reopenKey, [KeyChord.parse(Resources.reopenChord)]);
+  public static readonly all: readonly WebViewKey[] = [PageKeys.reload, PageKeys.newPage, PageKeys.reopen, PageKeys.focusAddress, PageKeys.find];
 
   public static platformOf(platform: string): string {
     if (platform.startsWith(Resources.macPlatformPrefix))

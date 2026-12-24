@@ -41,6 +41,10 @@ export class BrowserWindowPart implements IWindowPart {
       pages.openBeside(commandArguments);
       return Promise.resolve(null);
     }, t => pages.canOpenBeside(t)));
+    context.registerCommand(new CommandContribution(Resources.reopenCommand, Resources.reopenTitle, Resources.reopenGlyph, Resources.reopenChord, async () => {
+      await pages.reopenAsync(null);
+      return null;
+    }, t => pages.canReopenBeside(t)));
     // Desktop retains the row arguments from menu resolution through dispatch. Capture the
     // displayed generation and recipient here so an old menu cannot act on a replacement.
     const choices = new WeakMap<object, () => Promise<void>>();

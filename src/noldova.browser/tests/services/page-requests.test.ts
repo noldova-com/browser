@@ -32,13 +32,15 @@ describe("PageRequests", () => {
     expect(PageRequests.readOpening({ instance, opener: "7c9e6679-7425-40de-944b-e07fc1f90ae7" })).toEqual({ instance, opener: "7c9e6679-7425-40de-944b-e07fc1f90ae7" });
     expect([PageRequests.readTypedAddress({ profileKey: "workspace-1", url: "https://example.com/", instance, isPressed: true }), PageRequests.readTypedAddress({ profileKey: "workspace-1", url: "" })])
       .toEqual([{ profileKey: "workspace-1", url: "https://example.com/", instance, isPressed: true }, { profileKey: "workspace-1", url: "", instance: null, isPressed: false }]);
+    expect([PageRequests.readClosing({ instance }), PageRequests.readClosing({ instance, title: "" }), PageRequests.readClosedPage({ instance }), PageRequests.readClosedPage({ instance: null })])
+      .toEqual([{ instance }, { instance, title: "" }, { instance }, { instance: null }]);
     expect([PageRequests.readOpenPages({ instances: [instance] }), PageRequests.readOpenPages({ instances: [] })]).toEqual([{ instances: [instance] }, { instances: [] }]);
     expect(PageRequests.readBrowsingData({ profileKey: "workspace-1" })).toEqual({ profileKey: "workspace-1" });
     expect([PageRequests.readHistory({ text: "a", before: null }), PageRequests.readVisit({ id: 1 }), PageRequests.readSite({ host: "example.com" })])
       .toEqual([{ text: "a", before: null }, { id: 1 }, { host: "example.com" }]);
     expect([PageRequests.readBookmark({ id: 1 }), PageRequests.readBookmarkPage({ url: "https://example.com/", name: "a", image: null }), PageRequests.readBookmarkFolder({ folder: 2, name: "a" }),
-      PageRequests.readBookmarkEdit({ id: 1, name: "a", url: null, folder: null }), PageRequests.readBookmarkMove({ id: 1, folder: null, place: 0 })])
-      .toEqual([{ id: 1 }, { url: "https://example.com/", name: "a", image: null }, { folder: 2, name: "a" }, { id: 1, name: "a", url: null, folder: null }, { id: 1, folder: null, place: 0 }]);
+      PageRequests.readBookmarkEdit({ id: 1, name: "a", url: null, folder: null, isFavorite: false }), PageRequests.readBookmarkMove({ id: 1, folder: null, place: 0 })])
+      .toEqual([{ id: 1 }, { url: "https://example.com/", name: "a", image: null }, { folder: 2, name: "a" }, { id: 1, name: "a", url: null, folder: null, isFavorite: false }, { id: 1, folder: null, place: 0 }]);
     expect([PageRequests.readStop({ instance, isTakingOver: true }), PageRequests.readStop({ instance, isTakingOver: false })])
       .toEqual([{ instance, isTakingOver: true }, { instance, isTakingOver: false }]);
   });

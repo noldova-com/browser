@@ -14,7 +14,7 @@ import { BookmarkRow } from "../../../src/app/models/bookmark-row.ts";
 describe("BookmarkRow", () => {
   const images: ReadonlyMap<string, string> = new Map<string, string>([["garden.example", "data:image/png;base64,AA=="]]);
   const tree: BookmarkTree = new BookmarkTree([
-    new Bookmark(1, null, "Home", null), new Bookmark(2, 1, "Garden", null), new Bookmark(3, 2, "Roses", "https://garden.example/roses"), new Bookmark(4, null, " ", "https://other.example/a"), new Bookmark(5, null, "Empty", null)
+    new Bookmark(1, null, "Home", null, false), new Bookmark(2, 1, "Garden", null, false), new Bookmark(3, 2, "Roses", "https://garden.example/roses", false), new Bookmark(4, null, " ", "https://other.example/a", false), new Bookmark(5, null, "Empty", null, false)
   ]);
 
   it("lists the rows of open folders with their level and place, and the others closed", () => {

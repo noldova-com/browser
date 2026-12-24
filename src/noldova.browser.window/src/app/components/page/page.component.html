@@ -36,7 +36,9 @@ LICENSE file in the root directory of this source tree.
     } @else if (isForgotten()) {
       <nol-browser-page-state [isForgotten]="true" [appName]="appName()" (closed)="close()" />
     } @else if (tab(); as tab) {
-      @if (placedTab() === null) {
+      @if (isNewPage()) {
+        <nol-browser-new-page [favorites]="favorites()" [closed]="closedPages()" (opened)="openEntry(tab, $event)" (openedBehind)="openBehind($event)" (reopened)="reopen(tab, $event)" />
+      } @else if (placedTab() === null) {
         <nol-browser-page-state [controller]="tab.controller" [refusal]="refusal()" [appName]="appName()" [agentName]="sharedAgent()" [headingId]="stateHeadingId" (focusLeaving)="focusToolbar()"
           (refusalAnswered)="answerRefusal(tab, $event)" />
       }

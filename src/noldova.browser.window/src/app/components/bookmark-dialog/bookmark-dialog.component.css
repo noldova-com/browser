@@ -18,6 +18,10 @@
   width: 100%;
 }
 
+.favorite {
+  grid-column: 2;
+}
+
 .problem {
   margin: var(--nol-space-2) 0 0;
   color: var(--nol-error);

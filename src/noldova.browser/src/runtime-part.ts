@@ -6,8 +6,10 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { randomUUID } from "node:crypto";
+
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
-  BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, SearchOpening, type SearchRequest,
+  BrowserMethods, ClosedPage, HeldPages, LocalSites, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest, SearchOpening, type SearchRequest,
   type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
@@ -15,16 +17,19 @@ import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePar
 
 import { TabNotPersonsException } from "./exceptions/tab-not-persons.exception.ts";
 import { BrowserLimits } from "./models/browser-limits.ts";
+import { ClosedTab } from "./models/closed-tab.ts";
 import { PageHolders } from "./models/page-holders.ts";
 import type { SessionPage } from "./models/session-page.ts";
 import { SessionStates } from "./models/session-states.ts";
 import type { TabShare } from "./models/tab-share.ts";
 import { TabShares } from "./models/tab-shares.ts";
 import { ToolKit } from "./models/tool-kit.ts";
+import { Visit } from "./models/visit.ts";
 import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
 import { AddressSearches } from "./services/address-searches.ts";
 import { BookmarkStore } from "./services/bookmark-store.ts";
+import { ClosedTabs } from "./services/closed-tabs.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
@@ -49,7 +54,7 @@ export class RuntimePart implements IRuntimePart {
   private stopEvents: (() => void) | null = null;
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
-    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration];
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration];
   // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
   public readonly settlesRestore: boolean = true;
 
@@ -138,6 +143,9 @@ export class RuntimePart implements IRuntimePart {
       const bookmarksChanged: EventChannel = context.declareEvent(BrowserEvents.bookmarksChanged);
       registrations.push(bookmarksChanged);
       const bookmarks: BookmarkStore = new BookmarkStore(context.database);
+      const closedPagesChanged: EventChannel = context.declareEvent(BrowserEvents.closedPagesChanged);
+      registrations.push(closedPagesChanged);
+      const closedTabs: ClosedTabs = new ClosedTabs(() => closedPagesChanged.publish(null));
       const tellBookmarks = (isChanged: boolean): boolean => {
         if (isChanged)
           bookmarksChanged.publish(null);
@@ -226,8 +234,11 @@ export class RuntimePart implements IRuntimePart {
       });
       context.registerMethod(BrowserMethods.forgetPage, {
         handleAsync: t => RuntimePart.answer(() => {
-          const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
+          const { instance, title }: PageClosingRequest = PageRequests.readClosing(RuntimePart.fromWindow(t).payload);
           if (!holders.isHeldElsewhere(instance, t)) {
+            const record: PageRecord | null = pages.read(instance);
+            if (Object.isString(title) && record?.profileKey === Resources.linkProfile && !String.isNullOrEmpty(record.url))
+              closedTabs.add(new ClosedTab(new ClosedPage(instance, record.url, Visit.titleOf(title), record.image ?? null), origins.keepsToList(instance)));
             pages.delete(instance);
             holders.letGo(instance);
             targets.release(instance);
@@ -276,9 +287,35 @@ export class RuntimePart implements IRuntimePart {
           return null;
         })
       });
+      context.registerMethod(BrowserMethods.readClosedPages, {
+        handleAsync: t => RuntimePart.answer(() => {
+          RuntimePart.fromWindow(t);
+          return closedTabs.listing.toJson();
+        })
+      });
+      // The first window that asks gets the tab. It comes back under a new instance, so nothing left of the closed one, such as its share or its place in Back, is taken for
+      // it, and with its mark written before the window hears of it. This is no step of the person's in the page: it allows no site and ends no hold.
+      context.registerMethod(BrowserMethods.reopenClosedPage, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const tab: ClosedTab | null = closedTabs.find(PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload).instance);
+          if (Object.isNull(tab))
+            return null;
+          const { url, title, image }: ClosedPage = tab.page;
+          const instance: string = randomUUID();
+          if (tab.isHeld)
+            origins.holdAgain(instance);
+          closedTabs.remove(tab);
+          holders.claim(instance, t);
+          visits.expectKept(instance, url);
+          return new ClosedPage(instance, url, title, image).toJson();
+        })
+      });
+      // A tab the person closes while the data is still being cleared shows what is cleared, so the closed tabs go once it is done.
       const clearHistoryAsync = async (): Promise<void> => {
         visits.dropMoves();
+        closedTabs.clear();
         await history.clearAsync(await origins.readHostsAsync(Resources.linkProfile));
+        closedTabs.clear();
       };
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
@@ -301,7 +338,9 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: async t => {
           const { id }: VisitRequest = PageRequests.readVisit(RuntimePart.fromWindow(t).payload);
           visits.dropMoves();
-          await history.removeAsync(id);
+          const url: string | null = await history.removeAsync(id);
+          if (!Object.isNull(url))
+            closedTabs.removePage(url);
           return null;
         }
       });
@@ -309,7 +348,9 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: async t => {
           const { host }: SiteRequest = PageRequests.readSite(RuntimePart.fromWindow(t).payload);
           visits.dropMoves();
+          closedTabs.removeSite(host);
           await history.removeSiteAsync(host, (await origins.readHostsAsync(Resources.linkProfile)).includes(host));
+          closedTabs.removeSite(host);
           return null;
         }
       });
@@ -344,8 +385,8 @@ export class RuntimePart implements IRuntimePart {
       });
       context.registerMethod(BrowserMethods.editBookmark, {
         handleAsync: t => RuntimePart.answer(() => {
-          const { id, name, url, folder }: BookmarkEditRequest = PageRequests.readBookmarkEdit(RuntimePart.fromWindow(t).payload);
-          return tellBookmarks(bookmarks.edit(id, name, url, folder));
+          const { id, name, url, folder, isFavorite }: BookmarkEditRequest = PageRequests.readBookmarkEdit(RuntimePart.fromWindow(t).payload);
+          return tellBookmarks(bookmarks.edit(id, name, url, folder, isFavorite));
         })
       });
       context.registerMethod(BrowserMethods.moveBookmark, {

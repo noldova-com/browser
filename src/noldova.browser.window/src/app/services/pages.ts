@@ -7,8 +7,8 @@
  */
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
-import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
-  PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
+import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
+  PageClosingRequest, PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
@@ -49,6 +49,7 @@ import type { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { Bookmarks } from "./bookmarks.ts";
+import { ClosedPages } from "./closed-pages.ts";
 import { Downloads } from "./downloads.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { EntrySuggester } from "./entry-suggester.ts";
@@ -109,6 +110,7 @@ export class Pages {
   public readonly blockings: PageBlockings;
   public readonly downloads: Downloads;
   public readonly bookmarks: Bookmarks;
+  public readonly closedPages: ClosedPages;
   public readonly listings: PageListings;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
@@ -126,6 +128,7 @@ export class Pages {
     this.listings = new PageListings(context);
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
+    this.closedPages = new ClosedPages(context);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -147,7 +150,7 @@ export class Pages {
       }
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
-    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t));
+    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t, true));
     void this.readSharesAsync();
     void this.listings.readAsync();
     void this.downloads.readAsync();
@@ -571,6 +574,33 @@ export class Pages {
       this.openNew(tab);
   }
 
+  // The key works in a tab of any workspace, though only the person's own tabs come back.
+  public canReopenBeside(commandArguments: JsonValue): boolean {
+    return this.closedPages.pages().length > 0 && this.canOpenBeside(commandArguments);
+  }
+
+  // Opens a closed tab again, or the one closed last for null, under a new instance. It takes the place of the given tab when that still has no page.
+  public async reopenAsync(instance: string | null, empty: PaneTab | null = null): Promise<void> {
+    const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenClosedPage, new ClosedPageRequest(instance).toJson()));
+    if (Object.isNull(page))
+      return;
+    try {
+      if (this.isClosed)
+        throw new PagesInactiveException(this.appName());
+      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image), page.instance, null, false);
+    }
+    catch (error) {
+      // The runtime part has the tab as open by now, so it closes again, which puts it back into the list and drops its mark.
+      this.request(BrowserMethods.rememberPage, new PageRecord(page.instance, Resources.linkProfile, page.url, page.image ?? undefined).toJson(), Resources.formatNotKept);
+      this.request(BrowserMethods.forgetPage, new PageClosingRequest(page.instance, page.title).toJson(), Resources.formatNotKept);
+      throw error;
+    }
+    if (Object.isNull(empty) || !this.shown.has(empty) || empty.controller.status.state !== PaneState.Empty)
+      return;
+    this.context.closeDocument(Resources.pageDocument, empty.id);
+    this.forget(empty.id);
+  }
+
   public async clearBrowsingDataAsync(tab: PaneTab): Promise<void> {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (!Object.isUndefined(place))
@@ -707,6 +737,7 @@ export class Pages {
     this.listings.close();
     this.downloads.close();
     this.bookmarks.close();
+    this.closedPages.close();
     this.fileTabs.clear();
     this.stopDownloadChoice();
     this.stopClosing();
@@ -881,7 +912,8 @@ export class Pages {
     this.stopFirstLoad(tab);
   }
 
-  private forget(instance: string): void {
+  private forget(instance: string, isPersons: boolean = false): void {
+    const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title ?? "";
     this.markElsewhere(instance, false);
     this.pending.delete(instance);
     this.images.delete(instance);
@@ -902,7 +934,7 @@ export class Pages {
       this.closed.add(instance);
     this.agentPages.closeTab(instance);
     this.blockings.forget(instance);
-    this.request(BrowserMethods.forgetPage, new PageRequest(instance).toJson(), Resources.formatNotKept);
+    this.request(BrowserMethods.forgetPage, new PageClosingRequest(instance, isPersons ? title : undefined).toJson(), Resources.formatNotKept);
   }
 
   private markElsewhere(instance: string, isElsewhere: boolean): void {

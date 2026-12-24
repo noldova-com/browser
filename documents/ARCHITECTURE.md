@@ -146,16 +146,17 @@ Its look follows the app's design, whose rules this section writes out.
 - **Visibility:** Noldova Desktop hides the view while its document is inactive or out of place.
 - **Layering:** the page's view is an element of the window's page, so Noldova Desktop's menus, dialogs, cards and notifications, and the module's own menu and dialog, lie over the live page like over any other element, and the page under them stays live.
 - **Keys:** keys pressed in the page don't reach the window's key handling, so Noldova Desktop forwards the app's own shortcuts from the view.
-  The pane's own keys are declared in `webViews.json`'s `keys`, and Noldova Desktop sends the window part a `Key` event for each one pressed in the page: `reload` on Ctrl+R and F5, Cmd+R on macOS, `newPage` on Ctrl+T, `focusAddress` on Ctrl+L and `find` on Ctrl+F, Cmd on macOS.
+  The pane's own keys are declared in `webViews.json`'s `keys`, and Noldova Desktop sends the window part a `Key` event for each one pressed in the page: `reload` on Ctrl+R and F5, Cmd+R on macOS, `newPage` on Ctrl+T, `reopen` on Ctrl+Shift+T, `focusAddress` on Ctrl+L and `find` on Ctrl+F, Cmd on macOS.
   A declared key goes to the pane ahead of an app's shortcut on the same key while the page has the focus, since Noldova Desktop 0.0.3 ([desktop#44](https://github.com/noldova-com/desktop/issues/44)), so an app that binds Ctrl+L to a command keeps it outside the pane, and in the page Ctrl+L focuses the address field.
   `loadingKeys` declares `stop` on Escape, which Noldova Desktop sends only while the page loads, from the engine's start of a load to its end, and the window part stops the page as the toolbar's Stop does; the rest of the time Escape reaches the page, so a page's own use of it, such as closing its dialog, keeps working, except the first key pressed soon after the view takes the focus or right after Escape stopped a load, which Noldova Desktop 0.0.11 loses ([desktop#514](https://github.com/noldova-com/desktop/issues/514)).
   The limit: while anything in the view loads, an iframe included, Escape stops the load and never reaches the page, so a page's own dialog doesn't close on Escape until every frame has loaded, as Noldova Desktop sends a loading key whenever the view loads, before the page can take it ([desktop#516](https://github.com/noldova-com/desktop/issues/516)).
   F6 and Shift+F6 are Noldova Desktop's: they move the focus through the window's regions, the page's view and the rest of its group, such as the toolbar, as two stops, so Shift+F6 in the page moves to the toolbar and F6 there moves back; Browser declares neither.
   The page document takes the same keys pressed in its own elements, such as the toolbar, ahead of the app's commands, as a field keeps its own keys, and there Escape stops a loading page, except in the address field, where it puts back the page's address.
-  Reload reloads the page as the toolbar's Reload does, a new page opens empty on the same workspace at the end of the row, its address field focused, the address field takes the focus with its whole address selected, and find opens the find bar, or focuses its field with its text selected.
+  Reload reloads the page as the toolbar's Reload does, a new page opens empty on the same workspace at the end of the row, its address field focused, reopen brings back the person's tab [closed last](#new-tab-page), the address field takes the focus with its whole address selected, and find opens the find bar, or focuses its field with its text selected.
   Ctrl+T, or Cmd+T on macOS, is also the default key of the window part's command `browser.newPage`, so it is one of the app's shortcuts, which a person may rebind; in the page it goes first, ahead of the declared `newPage`, and Noldova Desktop runs the command with no arguments, as for a press in the window.
   With no arguments the command opens a new page beside the page whose document holds the focus, in its toolbar or its view, which the window part reads from the page element under the window's focused element, by its `data-instance`; anywhere else it is disabled.
   In the window's own elements, such as a terminal, a disabled command leaves the press to the part that has the focus; in another module's web view, Noldova Desktop takes the press before the page sees it and doesn't hand a disabled command's press back, so neither part gets it until [desktop#177](https://github.com/noldova-com/desktop/issues/177) is fixed, and a person who needs Ctrl+T in that module's pages can rebind `browser.newPage`.
+  `browser.reopenClosedTab`, on Ctrl+Shift+T or Cmd+Shift+T, works the same way, and is disabled too while no closed tab is kept.
 - **New page:** the page document declares its tab row's menu place, `browser.pageTabRow` in `menus.json`, so the tab row of each group that holds a page shows `browser.newPage` as Noldova Desktop's icon button before the group's own buttons, at their size and with no gap, with the `add` glyph and the tooltip "New page (Ctrl+T)", or "New page (⌘T)" on macOS, from its key.
   Noldova Desktop gives the row's command the group, and, while the group's active tab is a page, its document and instance; the command opens an empty page on that page's workspace at the end of the group, which a click in its tab row has made the active one, with its address field focused, as Ctrl+T does.
   While the group's active tab is another module's document, or a page with no view, such as one that can't open again, the button shows but is disabled.
@@ -199,7 +200,7 @@ Its look follows the app's design, whose rules this section writes out.
   A search that takes the engine longer than its limit says "The search took too long", and one a navigation, a crash or a newer search ended says "The search stopped", rather than no matches; a load, even one that commits nothing such as a download, a new address with no load, such as a `#part` or `pushState`, or a crash ends the search with `endFind`, clears the count and keeps the text, and the next Enter searches again.
 - **States:** a loading or loaded page shows in its view; every other state hides the view and shows, in the middle of the view's place, a large glyph, a heading, what happened and what the person can do, the first action the main one, and announces the heading politely.
   Its sides come in from 2rem to 0.75rem on a narrow page, and its column never grows past its width, so at the pane's 10rem, and at 200% zoom, its text and buttons stay inside it, as does its actions row, which would otherwise take its widest button's width.
-  An empty page says "Search or type an address"; a failed load says "Can't reach" and the host, why, with Try again and Copy address; a refused navigation names the origin the app's browser doesn't open, or the address when its origin is opaque, such as `about:srcdoc`'s, with Back while the page has history; a crashed page says "This page stopped working", with Reload.
+  An empty page says "Search or type an address", unless it shows the [new tab page](#new-tab-page); a failed load says "Can't reach" and the host, why, with Try again and Copy address; a refused navigation names the origin the app's browser doesn't open, or the address when its origin is opaque, such as `about:srcdoc`'s, with Back while the page has history; a crashed page says "This page stopped working", with Reload.
   A frame's refused navigation stays in the page: Noldova Desktop shows its own refused page in that frame, naming the view by the name the pane gives `webViews.openAsync`, "<app>'s browser", or "This browser" for a view opened before the app's name is known.
   Noldova Desktop brings a crashed view back only by a navigation and answers its reload with no history, even under a refused navigation that left it crashed, so a reload, from the state's Reload or the toolbar's, that the view answers with no history loads the page's address again ([#104](https://github.com/noldova-com/browser/issues/104)).
   The page's own refused navigation to a public site over http or https, which Noldova Desktop reports as an event, to an address with no username or password and within `AddressLimits.maximumUrlLength`, says the workspace doesn't allow it, that its address isn't among the workspace's sites, and that typing it in the address field opens it, since typing it adds its site.
@@ -494,7 +495,31 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
   The history has its own file and is in no backup.
   After a restore the runtime part counts each of the person's tabs as one an agent acted in, as [SECURITY-MODEL.md](SECURITY-MODEL.md#bookmarks) says.
 - **In the address field's list** the bookmarks that fit stand after open tabs and before pages of the history that fit as well, with the note Bookmark.
+- **A favorite** is a bookmark with the choice Show on the new tab page, in the star's box, in Edit bookmark and in a page's menu on the Bookmarks page; a folder has none.
 - Clear browsing data keeps the bookmarks and their icons.
+
+### New tab page
+
+A new tab of the person's own shows their favorites and the tabs they closed last, until it has an address.
+It is `NewPageComponent`, a part of the app's window and not a page in a view, so no agent reads it, and it asks no site for anything.
+The address field keeps the focus, as in any empty tab.
+
+- **When it shows:** in the person's own browsing only, while there is a favorite or a closed tab to show and the setting Show favorites on a new tab, `browser.newTabPage` on the Browser page's New tab group, is on, as it is by default.
+  Else the tab says "Search or type an address", as an empty page of a chat's workspace always does.
+- **Favorites:** the first 12 marked bookmarks in the order of the Bookmarks page, each with its site's icon and its name.
+  A press opens one in the same tab as a typed address, and a middle, Ctrl or Cmd click opens it behind.
+- **Recently closed:** the last 8 tabs the person closed, each with its icon, title and host.
+  A press opens one again in the new tab's place.
+  Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
+- **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
+- **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart.
+  The window part sends the tab's title with `browser.forgetPage` only when the person closed the tab, so one that an app closes isn't on the list, nor is a tab without an address.
+  `browser.closedPagesChanged`, which carries nothing, has each window ask `browser.readClosedPages` again.
+- **Opening again:** `browser.reopenClosedPage` answers the tab once, to the first window that asks, with a new instance, so nothing of the closed tab, such as a share, is taken for it.
+  The tab goes to its last address; its Back and Forward, scroll position and typed text don't come back yet ([desktop#1226](https://github.com/noldova-com/desktop/issues/1226)).
+  A tab that kept to the allowed origins because of an agent still does, as [SECURITY-MODEL.md](SECURITY-MODEL.md#closed-tabs) says.
+  When the window can't open it, the window sends it back with `browser.rememberPage` and `browser.forgetPage`, which puts it on the list again.
+- **Clearing:** Clear browsing data in a tab of the person's own and clearing the history empty the list, and removing a page or a site from the history takes its tabs off it.
 
 ### Ad blocking
 
@@ -914,6 +939,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | An engine's suggestions | At most 64 KB, within 3 seconds, with no redirect followed, and of them at most 4 phrases of at most 120 characters |
 | An entry of the history | An address of at most 2,048 characters and the first 512 of its title; at most 50,000 entries, for 90 days |
 | A bookmark | An address of at most 2,048 characters and a name of at most 512; at most 5,000 bookmarks and folders together, with folders at most 8 deep |
+| The closed tabs | The last 25 the person closed, in memory until the runtime part stops |
 | The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |
@@ -967,7 +993,7 @@ How an unanswered, expired or withdrawn request fails is in [SECURITY-MODEL.md](
 ### Hosting
 
 Noldova Desktop's runtime and window host the module's parts and give them their contexts: the window part, `windowPart`, keeps its context's web views while it is active, and the runtime part, `RuntimePart`, activates and deactivates with the module.
-The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage` and `browser.search` and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
+The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage`, `browser.reopenClosedTab` and `browser.search` and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
 It registers as the in-app browser of Noldova Desktop's open-link path, `registerInAppBrowser`, with `LinkPlace` from Noldova Desktop's window package and `LinkGesture` from the UI kit.
 The window part sends the runtime part its requests through its context's `requestAsync`, and the runtime part takes each with `registerMethod`, which `module.json` contributes, only from the app's main process for one of its windows, as [SECURITY-MODEL.md](SECURITY-MODEL.md#typed-addresses) says.
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.

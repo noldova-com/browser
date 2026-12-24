@@ -8,7 +8,7 @@
 
 import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, afterNextRender, computed, inject, input, output, viewChild } from "@angular/core";
 import type { Bookmark } from "@noldova/browser.protocol";
-import { ButtonComponent, ButtonVariant, PopoverDirective, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, CheckboxComponent, PopoverDirective, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
 import type { Bookmarks } from "../../services/bookmarks.ts";
@@ -16,7 +16,7 @@ import type { Bookmarks } from "../../services/bookmarks.ts";
 // What the star opens: the bookmark's name and folder. The name is saved as the box closes, however it does.
 @Component({
   selector: "nol-browser-bookmark-box",
-  imports: [ButtonComponent, SelectComponent, TextFieldComponent],
+  imports: [ButtonComponent, CheckboxComponent, SelectComponent, TextFieldComponent],
   templateUrl: "./bookmark-box.component.html",
   styleUrl: "./bookmark-box.component.css",
   hostDirectives: [{ directive: PopoverDirective, inputs: ["label"] }],
@@ -59,7 +59,12 @@ export class BookmarkBoxComponent {
   }
 
   protected move(folder: string): void {
-    this.moving = this.bookmarks().moveAsync(this.bookmark().id, folder === Resources.topFolder ? null : Number(folder)).catch((error: unknown) => this.errors.handleError(error));
+    this.change(() => this.bookmarks().moveAsync(this.bookmark().id, folder === Resources.topFolder ? null : Number(folder)));
+  }
+
+  protected mark(isFavorite: boolean): void {
+    const { id }: Bookmark = this.bookmark();
+    this.change(() => this.editAsync(this.bookmarks(), id, t => t.name, () => isFavorite));
   }
 
   protected remove(): void {
@@ -74,12 +79,21 @@ export class BookmarkBoxComponent {
       this.run(this.saveNameAsync(this.bookmarks(), id, typed));
   }
 
-  // The name goes with the folder, so a folder chosen just before has to be there first. A bookmark that is gone has nothing to save.
+  // An edit carries the bookmark's other values too, so each change waits for the one before it.
+  private change(action: () => Promise<unknown>): void {
+    this.moving = this.moving.then(action).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   private async saveNameAsync(bookmarks: Bookmarks, id: number, name: string): Promise<void> {
     await this.moving;
+    await this.editAsync(bookmarks, id, () => name, t => t.isFavorite);
+  }
+
+  // A bookmark that is gone has nothing to save.
+  private async editAsync(bookmarks: Bookmarks, id: number, nameOf: (kept: Bookmark) => string, isFavorite: (kept: Bookmark) => boolean): Promise<void> {
     const kept: Bookmark | null = bookmarks.tree().find(id);
     if (!Object.isNull(kept))
-      await bookmarks.editAsync(id, name, kept.url, kept.folder);
+      await bookmarks.editAsync(id, nameOf(kept), kept.url, kept.folder, isFavorite(kept));
   }
 
   private run(action: Promise<unknown>): void {
