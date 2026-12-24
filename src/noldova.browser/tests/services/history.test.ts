@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -269,6 +269,20 @@ describe("History", () => {
 
     expect(failed).toEqual([[], 1, [expect.stringContaining(EraseOutcome.TooLittleSpace)]]);
     expect([next, erase.mock.calls.length, await holdsAsync("removed.example")]).toEqual([2, 2, false]);
+  });
+
+  it("takes away soon after the start what a crash left of a file written anew, also while the person has saving off", async () => {
+    await openAgainAsync();
+    const left: string = path.join(folder.path, "history.sqlite-rewrite");
+    await mkdir(left);
+    await writeFile(path.join(left, "etilqs_1"), "https://kept.example/");
+    isSaving = false;
+    fakeTimers();
+    const clean = vi.spyOn(HistoryStore.prototype, "clean");
+    history.start();
+    await passAsync(10_000);
+
+    expect([clean.mock.calls.length, (await readdir(folder.path)).includes("history.sqlite-rewrite")]).toEqual([1, false]);
   });
 
   it("starts over when a file that couldn't be written anew proves damaged, and keeps a sound one", async () => {
