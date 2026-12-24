@@ -301,6 +301,7 @@ The history holds the pages the person visits in their own tabs, on their comput
 - No log holds a bookmark's address or name.
 
 **What this doesn't prevent:** a removed bookmark can stay in the database's backups until newer ones replace them, and in the file's free parts.
+After a restore, an app that stops between the reports of two windows leaves a tab of the second one unmarked when the backup doesn't know that tab.
 
 ### Clearing browsing data
 

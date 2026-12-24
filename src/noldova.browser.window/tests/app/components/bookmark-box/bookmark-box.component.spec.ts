@@ -135,6 +135,21 @@ describe("BookmarkBoxComponent", () => {
     await vi.waitFor(() => expect(errors).toEqual([runtime.failure]));
   });
 
+  it("hands on the failure of a move once, and still saves the name", async () => {
+    const failure: Error = new Error("gone");
+    find<HTMLInputElement>("input").value = "My page";
+    find(".nol-select-button").click();
+    await fixture.whenStable();
+    runtime.failure = failure;
+    document.querySelectorAll<HTMLElement>(".nol-select-option")[1]?.click();
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    runtime.failure = null;
+    fixture.destroy();
+    await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "My page"]));
+
+    expect(errors).toEqual([failure]);
+  });
+
   it("draws its field as wide as the folder below", () => {
     const width: number = find(".nol-select-button").getBoundingClientRect().width;
 
