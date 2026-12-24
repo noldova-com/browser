@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { MachineState } from "../fixtures/machine-state.ts";
+import { ProcessControl } from "../fixtures/process-control.ts";
 
 describe.skipIf(process.platform === "win32")("MachineState", () => {
   it("lists the load, the memory, the swap and the ten busiest programs", async () => {
@@ -58,8 +59,7 @@ describe.skipIf(process.platform === "win32")("MachineState", () => {
       writeFileSync(hanging, `#!/bin/sh\nsleep 600 &\necho $! > "${file}"\nexec sleep 600\n`, { mode: 0o755 });
 
       const lines = (await MachineState.readAsync(hanging, 400)).split("\n");
-      if (existsSync(file))
-        process.kill(Number(readFileSync(file, "utf8")));
+      ProcessControl.stopWritten(file);
 
       expect(lines.at(-1)).toBe("not read: hanging-ps ran past its 400 ms and was stopped.");
     }
