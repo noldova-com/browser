@@ -322,6 +322,10 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A search opens in the tab only when that is one of the person's own, `links`, which no agent has; from an app's page, or a tab an agent acts in, it opens in a new tab of the person's own right beside it, in front, and the tab it came from keeps its page.
   It opens there too when an agent's call starts in the tab before the search does, or when Noldova Desktop refuses the search in the tab.
   The list says so before the person chooses: "Search for “…” in a new tab", with the engine's name at the row's end; the engine's phrases below show neither again, and a screen reader hears both for each of them.
+- **From the app:** the window part's command `browser.search`, whose arguments are `{ text }`, searches for a text the person chose elsewhere, such as one selected in the app, for a command they run themselves.
+  It always opens a new tab of the person's own, in front, and answers its instance; line breaks and repeated spaces in the text become one space.
+  The text is always a search, also when it looks like an address.
+  A text that is missing, blank or longer than 500 characters makes the command unavailable, fails its run and opens no tab.
 - **The sites agents may open** stay as they are: a search sends no address to `browser.allowTypedAddress`, and a link the person presses to an engine's own hosts joins nothing in a tab of their own, also when it opens a new tab or an agent held the tab to its list.
   The window part marks such a request `isPressed`, and the runtime part, which knows the engines' hosts, keeps the address off the list.
   In an app's page, which opens only the sites on its list, a link that opens a new tab joins as any other does.
@@ -859,7 +863,7 @@ How an unanswered, expired or withdrawn request fails is in [SECURITY-MODEL.md](
 ### Hosting
 
 Noldova Desktop's runtime and window host the module's parts and give them their contexts: the window part, `windowPart`, keeps its context's web views while it is active, and the runtime part, `RuntimePart`, activates and deactivates with the module.
-The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage` and `browser.newPage` and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
+The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage` and `browser.search` and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
 It registers as the in-app browser of Noldova Desktop's open-link path, `registerInAppBrowser`, with `LinkPlace` from Noldova Desktop's window package and `LinkGesture` from the UI kit.
 The window part sends the runtime part its requests through its context's `requestAsync`, and the runtime part takes each with `registerMethod`, which `module.json` contributes, only from the app's main process for one of its windows, as [SECURITY-MODEL.md](SECURITY-MODEL.md#typed-addresses) says.
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.

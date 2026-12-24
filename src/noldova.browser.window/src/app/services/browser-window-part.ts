@@ -20,6 +20,7 @@ import { OpenPageArguments } from "./open-page-arguments.ts";
 import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
 import { Pages } from "./pages.ts";
+import { SearchArguments } from "./search-arguments.ts";
 import { ShareTabArguments } from "./share-tab-arguments.ts";
 
 export class BrowserWindowPart implements IWindowPart {
@@ -81,6 +82,9 @@ export class BrowserWindowPart implements IWindowPart {
       await pages.closeAsync(profileKey, instance);
       return null;
     }, () => true, null, t => ClosePageArguments.isValid(t)));
+    context.registerCommand(new CommandContribution(Resources.searchCommand, Resources.searchTitle, null, null,
+      async (commandArguments: JsonValue) => pages.searchInNewTabAsync(SearchArguments.read(commandArguments)),
+      () => true, null, t => SearchArguments.isValid(t)));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
