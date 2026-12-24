@@ -57,6 +57,21 @@ describe("PendingNavigations", () => {
     expect([pending, navigations.isPending("view-1")]).toEqual([true, false]);
   });
 
+  it("gives the address the main frame last showed, through a pending navigation, and none for a view no commit or read named a frame of", () => {
+    const surface: ScriptedViews = new ScriptedViews(["view-1"]);
+    const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
+    surface.hang("Page.getFrameTree");
+    const unknown: string | null = navigations.shownAddressOf("view-1");
+    void navigations.followAsync("view-1");
+    const unnamed: string | null = navigations.shownAddressOf("view-1");
+    navigations.watch("view-1", "main", "https://shop.test/");
+    start(surface);
+    const pending: string | null = navigations.shownAddressOf("view-1");
+    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://shop.test/help" } });
+
+    expect([unknown, unnamed, pending, navigations.shownAddressOf("view-1")]).toEqual([null, null, "https://shop.test/", "https://shop.test/help"]);
+  });
+
   it("ends a pending navigation when the main frame stops loading without a commit, as for a download", () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);

@@ -17,6 +17,7 @@ import { ConsoleTool } from "../../src/tools/console.tool.ts";
 import { NavigateTool } from "../../src/tools/navigate.tool.ts";
 import { ScreenshotTool } from "../../src/tools/screenshot.tool.ts";
 import { SnapshotTool } from "../../src/tools/snapshot.tool.ts";
+import { TabsTool } from "../../src/tools/tabs.tool.ts";
 import { WaitForTool } from "../../src/tools/wait-for.tool.ts";
 import type { JsonObject, JsonValue } from "../../src/types/json-value.ts";
 import { CallFailures } from "../fixtures/call-failures.fixture.ts";
@@ -24,7 +25,7 @@ import { ScriptedViews } from "../fixtures/scripted-views.fixture.ts";
 import { ToolBench } from "../fixtures/tool-bench.fixture.ts";
 
 // A call while the view's main frame waits for a navigation's next document, when every call the page answers waits for that document,
-// waits for it until its time ends: a read then answers with the page the view's history still shows, and an input fails before it's sent.
+// waits for it until its time ends: a read then answers with the page the view still shows, and an input fails before it's sent.
 describe("a call while a navigation is pending", () => {
   const FRAME: JsonObject = { frameTree: { frame: { id: "F1", loaderId: "L1", url: "https://shop.test/cart/", securityOrigin: "https://shop.test" } } };
   const HISTORY: JsonObject = { currentIndex: 0, entries: [{ url: "https://shop.test/cart/", title: "Cart" }] };
@@ -75,7 +76,7 @@ describe("a call while a navigation is pending", () => {
     expect([sent, bench.surface.snapshotRequests.length, texts(result).includes(Resources.stillLoading)]).toEqual([1, 2, false]);
   });
 
-  it("answers a snapshot with the page the view's history shows and the still-loading note when the next document doesn't come in time, reading nothing", async () => {
+  it("answers a snapshot with the page the view shows and the still-loading note when the next document doesn't come in time, reading nothing", async () => {
     await watchAsync();
     startNavigation();
     const running: Promise<ToolResult> = bench.runAsync(new SnapshotTool(bench.kit), bench.call({}));
@@ -120,7 +121,7 @@ describe("a call while a navigation is pending", () => {
     expect([texts(result).slice(-2), bench.surface.snapshotRequests.length]).toEqual([[Resources.formatNavigated("https://shop.test/cart/", "Cart"), Resources.stillLoading], 2]);
   });
 
-  it("answers a screenshot with the page the view's history shows and the still-loading note when the next document doesn't come in time, capturing nothing", async () => {
+  it("answers a screenshot with the page the view shows and the still-loading note when the next document doesn't come in time, capturing nothing", async () => {
     await watchAsync();
     startNavigation();
     const running: Promise<ToolResult> = bench.runAsync(new ScreenshotTool(bench.kit), bench.call({}));
@@ -131,7 +132,7 @@ describe("a call while a navigation is pending", () => {
     expect([texts(result).slice(-2), bench.methods.includes("Page.captureScreenshot")]).toEqual([[Resources.formatNavigated("https://shop.test/cart/", "Cart"), Resources.stillLoading], false]);
   });
 
-  it("reads the console at once, naming the page the view's history shows, and starts no console for the next document", async () => {
+  it("reads the console at once, naming the page the view shows, and starts no console for the next document", async () => {
     await watchAsync();
     startNavigation();
     const before: number = bench.methods.length;
@@ -143,7 +144,7 @@ describe("a call while a navigation is pending", () => {
     expect([result.structured, bench.methods.slice(before)]).toEqual([{ page: { url: "https://shop.test/cart/", title: "Cart" } }, ["Page.getNavigationHistory"]]);
   });
 
-  it("ends a wait for text unmet when the next document doesn't come in its time, with the page the view's history shows", async () => {
+  it("ends a wait for text unmet when the next document doesn't come in its time, with the page the view shows", async () => {
     await watchAsync();
     startNavigation();
     const before: number = bench.methods.length;
@@ -292,6 +293,63 @@ describe("a call while a navigation is pending", () => {
     expect(bench.permissions.requests.map(t => t.details)).toEqual([[LEFT, { label: "To", kind: "Text", value: "https://shop.test/start" },
       { label: "Still loading", kind: "Text", value: "https://shop.test/list" }]]);
     expect(result.structured).toEqual({ page: { url: "https://shop.test/start", title: "Cart" } });
+  });
+
+  // A Back from the cart to the list whose document doesn't come: the history's current entry is already the list's, as the engine answers.
+  async function goBackAsync(): Promise<void> {
+    await watchAsync();
+    startAt("https://shop.test/list", "L2");
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries: [{ url: "https://shop.test/list", title: "List" }, { url: "https://shop.test/cart/", title: "Cart" }] });
+  }
+
+  it("answers a snapshot and a screenshot during a pending Back with the page still shown, not the one it goes to", async () => {
+    await goBackAsync();
+    const running: Promise<ToolResult[]> = Promise.all([new SnapshotTool(bench.kit), new ScreenshotTool(bench.kit)].map(t => bench.runAsync(t, bench.call({}))));
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    const results: readonly ToolResult[] = await running;
+
+    expect(results.map(t => [texts(t).slice(-2), t.structured])).toEqual(Array.from({ length: 2 }, () =>
+      [[Resources.formatNavigated("https://shop.test/cart/", "Cart"), Resources.stillLoading], { page: { url: "https://shop.test/cart/", title: "Cart" } }]));
+  });
+
+  it("answers a navigate back whose page doesn't come with the page still shown, and that the other one is still opening", async () => {
+    const entries: readonly JsonValue[] = [{ url: "https://shop.test/list", title: "List" }, { url: "https://shop.test/cart/", title: "Cart" }];
+    bench.keep("workspace-1", ["https://shop.test"]);
+    await watchAsync();
+    bench.surface.answer("Page.getNavigationHistory", { currentIndex: 1, entries });
+    bench.surface.afterNavigation = (): void => {
+      startAt("https://shop.test/list", "L2");
+      bench.surface.answer("Page.getNavigationHistory", { currentIndex: 0, entries });
+    };
+    const running: Promise<ToolResult> = bench.runAsync(new NavigateTool(bench.kit), bench.call({ action: "back" }));
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    const result: ToolResult = await running;
+
+    expect([texts(result).slice(-2), result.structured]).toEqual([[Resources.formatNavigated("https://shop.test/cart/", "Cart"), Resources.formatStillOpening("https://shop.test/list")],
+      { page: { url: "https://shop.test/cart/", title: "Cart" } }]);
+  });
+
+  it("names the page still shown in a console read and an unmet wait during a pending Back", async () => {
+    await goBackAsync();
+    const reading: Promise<ToolResult> = bench.runAsync(new ConsoleTool(bench.kit), bench.call({}));
+    await vi.advanceTimersByTimeAsync(0);
+    const read: ToolResult = await reading;
+    const waiting: Promise<ToolResult> = bench.runAsync(new WaitForTool(bench.kit), bench.call({ text: "List", timeoutMilliseconds: 1_000 }));
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    const waited: ToolResult = await waiting;
+
+    expect([read.structured, waited.structured]).toEqual(Array.from({ length: 2 }, () => ({ page: { url: "https://shop.test/cart/", title: "Cart" } })));
+  });
+
+  it("lists the session's page during a pending Back by the page still shown", async () => {
+    await goBackAsync();
+
+    const result: ToolResult = await bench.runAsync(new TabsTool(bench.kit), bench.call({}));
+
+    expect(texts(result).at(-1)).toBe("- tab page-1: this session's own page, https://shop.test/cart/, titled \"Cart\"");
   });
 
   it.each(["its document comes", "another load takes its place", "the page shown moves within its document"])("refuses to take a load's place when %s while the person decides", async change => {

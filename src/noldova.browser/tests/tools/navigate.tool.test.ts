@@ -37,7 +37,7 @@ function frame(url: string, origin: string, loaderId: string): JsonObject {
   return { frameTree: { frame: { id: "F1", loaderId, url: address ?? url, securityOrigin: origin, ...parts } } };
 }
 
-// A move whose load doesn't come in time, and whether the view's history shows its page already.
+// A move whose load doesn't come in time, and whether the view shows its page already.
 class StillLoadingCase {
   public readonly move: string;
   public readonly input: JsonObject;
@@ -535,13 +535,13 @@ describe("NavigateTool", () => {
 
   it.each([
     new StillLoadingCase("a reload, which stays at the page's address", { action: "reload" }, false),
-    new StillLoadingCase("a URL the view's history already shows", { url: "https://docs.example/next" }, true)
+    new StillLoadingCase("a URL the view already shows", { url: "https://docs.example/next" }, true)
   ])("says only that the page is still loading for $move", async (row: StillLoadingCase) => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     bench.surface.afterNavigation = (viewId: string): void => {
       if (row.isShown)
         land();
-      bench.surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: {} });
+      bench.surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: row.isShown ? { id: "F1", loaderId: "L2", url: "https://docs.example/next" } : {} });
     };
 
     const running: Promise<ToolResult> = bench.runAsync(tool, bench.call(row.input, new AbortController(), ToolBench.SESSION, 2_050));

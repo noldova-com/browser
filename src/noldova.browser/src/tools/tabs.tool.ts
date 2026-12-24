@@ -23,13 +23,12 @@ import type { TabShare } from "../models/tab-share.ts";
 import { ToolDescriptors } from "../models/tool-descriptors.ts";
 import type { ToolKit } from "../models/tool-kit.ts";
 import { Resources } from "../resources.ts";
-import { HistoryPageReader } from "../services/history-page.reader.ts";
 import { InputValidator } from "../services/input.validator.ts";
 import { ToolFailures } from "../services/tool-failures.ts";
 import { ToolResults } from "../services/tool-results.ts";
 
 // Lists the pages a session can use: its own page, while the app bound one that is open, and each tab the person shared with it, by the
-// address and title its history shows, which are the page's own words and so untrusted.
+// address and title it shows, which are the page's own words and so untrusted.
 export class TabsTool implements IBrowserTool {
   private readonly kit: ToolKit;
   public readonly descriptor: IToolDescriptor = ToolDescriptors.tabs;
@@ -74,7 +73,7 @@ export class TabsTool implements IBrowserTool {
   // The page the view shows, or null for one that closed while the list read it.
   private async readOpenAsync(viewId: string, options: CallOptions): Promise<OriginPage | null> {
     try {
-      return await HistoryPageReader.readAsync(this.kit.calls, viewId, options);
+      return await this.kit.readShownPageAsync(viewId, options);
     }
     catch (error) {
       if (ToolFailures.isViewClosed(error))
@@ -90,7 +89,7 @@ export class TabsTool implements IBrowserTool {
         return null;
       let line: string;
       if (share.allows(frame.origin)) {
-        const shown = await HistoryPageReader.readAsync(this.kit.calls, viewId, options);
+        const shown = await this.kit.readShownPageAsync(viewId, options);
         if (shown.origin !== frame.origin || shown.page.url !== frame.url
           || !frame.matchesDocument(await this.kit.readFrameAsync(viewId, options)))
           return null;

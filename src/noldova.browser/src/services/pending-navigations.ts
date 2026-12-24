@@ -77,6 +77,12 @@ export class PendingNavigations implements Disposable {
     return this.views.get(viewId)?.load ?? null;
   }
 
+  // The address the view's main frame last showed, which a pending navigation leaves as it is, or null while no commit or read named the frame.
+  public shownAddressOf(viewId: string): string | null {
+    const navigation: PendingNavigation | undefined = this.views.get(viewId);
+    return Object.isUndefined(navigation) || navigation.frameId === PendingNavigations.UNNAMED ? null : navigation.address;
+  }
+
   // Has the view's next navigation at the expected address count as the agent's own, or none with null.
   public expect(viewId: string, expected: ExpectedLoad | null): void {
     this.views.get(viewId)?.expect(expected);
