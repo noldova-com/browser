@@ -26,6 +26,11 @@ input {
   grid-column: 1 / -1;
 }
 
+/* Under the fields, as it has no name of its own beside it. */
+.favorite {
+  grid-column: 2;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;

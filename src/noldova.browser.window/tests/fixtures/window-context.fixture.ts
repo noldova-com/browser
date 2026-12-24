@@ -70,11 +70,11 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
     "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
-    "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark"
+    "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
-    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks"
+    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab"
   ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
   private static readonly declaredStatusBarItems: ReadonlySet<string> = new Set<string>(["browser.agentPages"]);
@@ -116,6 +116,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.editBookmark", true],
     ["browser.moveBookmark", true],
     ["browser.removeBookmark", true],
+    ["browser.readClosedPages", { pages: [] }],
+    ["browser.reopenClosedPage", null],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false, lacksScriptlets: false }]
   ]);
   private static readonly settingDefaults: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
@@ -130,7 +132,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.trackingSites", ""],
     ["browser.searchEngine", "DuckDuckGo"],
     ["browser.searchSuggestions", false],
-    ["browser.saveHistory", true]
+    ["browser.saveHistory", true],
+    ["browser.newTabPage", true]
   ]);
   public override readonly webViews: FakeWindowWebViews;
   public readonly views: FakeWebViews = new FakeWebViews();

@@ -293,6 +293,29 @@ test.describe("the person's own tabs", () => {
     await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after the person's own step." }).toEqual(["Pay"]);
   });
 
+  test("a tab the agent acted in still opens only the listed sites after the person closes it and opens it again", async ({ app, servers }) => {
+    const { shop, pay } = await PublicSites.startAsync(servers);
+    await openAsync(app, pay.url("/"), "Pay");
+    await app.requestAsync("agent-double.shareTab", { url: shop.url("/"), agentName: AGENT });
+    await expect.poll(() => titlesAsync(app)).toEqual(["Pay", "Shop"]);
+    const lines = ToolReply.textOf(await callAsync(app, "browser_tabs", {})).split("\n");
+    const tab = lines.filter(t => t.includes(new URL(shop.origin).hostname)).map(t => TAB_LINE.exec(t)?.[1]).find(Object.isString) ?? "";
+    expect(tab, `browser_tabs doesn't list the shop: ${lines.join(" ")}`).not.toBe("");
+    await agentClicksPayAsync(app, tab);
+    const heading = app.window.locator(STATE_HEADING).filter({ visible: true });
+    await expect(heading).toHaveText(`This workspace doesn't allow ${pay.origin}`);
+    const visited = shop.pagePaths.length;
+
+    await app.window.getByRole("tab", { selected: true }).click({ button: "middle" });
+    await expect(app.window.getByRole("tab")).toHaveCount(1);
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await field.focus();
+    await app.window.keyboard.press("ControlOrMeta+Shift+KeyT");
+
+    await expect(heading, "The tab that came back opened a site outside the list.").toHaveText(`This workspace doesn't allow ${shop.origin}`);
+    expect(shop.pagePaths.length, "The refused site's server received a request.").toBe(visited);
+  });
+
   test("a link the person presses to a listed site in a tab the agent acted in is their own next step there", async ({ app, servers }) => {
     const { shop, pay } = await PublicSites.startAsync(servers);
     shop.serve("/", pageOf("Shop", `<a href="/more" style="${LINK_BOX}">Pay</a>`));

@@ -63,11 +63,11 @@ export class BookmarkAnswers {
   }
 
   private static pageOf({ name, url }: BookmarkPageRequest): Bookmark {
-    return new Bookmark(100, null, name, url);
+    return new Bookmark(100, null, name, url, false);
   }
 
   private static folderOf({ folder, name }: BookmarkFolderRequest): Bookmark {
-    return new Bookmark(100, folder, name, null);
+    return new Bookmark(100, folder, name, null, false);
   }
 
   private add(bookmark: Bookmark): JsonValue {
@@ -75,15 +75,15 @@ export class BookmarkAnswers {
     return bookmark.toJson();
   }
 
-  private edit({ id, name, url, folder }: BookmarkEditRequest): void {
-    const edited: Bookmark = new Bookmark(id, folder, name, url);
+  private edit({ id, name, url, folder, isFavorite }: BookmarkEditRequest): void {
+    const edited: Bookmark = new Bookmark(id, folder, name, url, isFavorite);
     const isStaying: boolean = this.bookmarks.some(t => t.id === id && t.folder === folder);
     this.bookmarks = isStaying ? this.bookmarks.map(t => t.id === id ? edited : t) : [...this.bookmarks.filter(t => t.id !== id), edited];
   }
 
   private move({ id, folder, place }: BookmarkMoveRequest): void {
     const others: readonly Bookmark[] = this.bookmarks.filter(t => t.id !== id);
-    const moved: readonly Bookmark[] = this.bookmarks.filter(t => t.id === id).map(t => new Bookmark(id, folder, t.name, t.url));
+    const moved: readonly Bookmark[] = this.bookmarks.filter(t => t.id === id).map(t => new Bookmark(id, folder, t.name, t.url, t.isFavorite));
     this.bookmarks = [...others.filter(t => t.folder !== folder), ...others.filter(t => t.folder === folder).toSpliced(place, 0, ...moved)];
   }
 

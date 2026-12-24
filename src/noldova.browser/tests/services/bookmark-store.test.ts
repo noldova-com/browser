@@ -21,7 +21,7 @@ describe("BookmarkStore", () => {
   let store: BookmarkStore;
 
   beforeEach(() => {
-    database = new SqliteModuleDatabase([BookmarkStore.migration]);
+    database = new SqliteModuleDatabase([BookmarkStore.migration, BookmarkStore.favoritesMigration]);
     store = new BookmarkStore(database);
   });
 
@@ -104,10 +104,10 @@ describe("BookmarkStore", () => {
     addPage("b");
     const folder: number = addFolder("folder");
 
-    expect(store.edit(page, "A", "https://example.com/a", null)).toBe(true);
-    expect([store.edit(page, "A", "https://example.com/b", null), store.edit(page, "A", "no address", null), store.edit(page, "A", null, null), store.edit(folder, "F", "https://example.com/f", null),
-      store.edit(99, "G", null, null)]).toEqual([false, false, false, false, false]);
-    expect([store.edit(page, "C", "https://example.com/c", null), store.edit(folder, "F", null, null)]).toEqual([true, true]);
+    expect(store.edit(page, "A", "https://example.com/a", null, false)).toBe(true);
+    expect([store.edit(page, "A", "https://example.com/b", null, false), store.edit(page, "A", "no address", null, false), store.edit(page, "A", null, null, false), store.edit(folder, "F", "https://example.com/f", null, false),
+      store.edit(99, "G", null, null, false)]).toEqual([false, false, false, false, false]);
+    expect([store.edit(page, "C", "https://example.com/c", null, false), store.edit(folder, "F", null, null, false)]).toEqual([true, true]);
     expect(store.read().bookmarks.map(t => [t.name, t.url])).toEqual([["C", "https://example.com/c"], ["b", "https://example.com/b"], ["F", null]]);
   });
 
@@ -116,11 +116,22 @@ describe("BookmarkStore", () => {
     const folder: number = addFolder("folder");
     addPage("c");
     store.move(addPage("b"), folder, 0);
-    const refused: readonly boolean[] = [store.edit(page, "A", "https://example.com/new", 99), store.edit(folder, "F", null, folder)];
+    const refused: readonly boolean[] = [store.edit(page, "A", "https://example.com/new", 99, false), store.edit(folder, "F", null, folder, false)];
     const names: readonly string[] = [namesIn(), namesIn(folder)];
 
     expect([refused, names]).toEqual([[false, false], ["a folder c", "b"]]);
-    expect([store.edit(page, "A", "https://example.com/new", folder), namesIn(), namesIn(folder)]).toEqual([true, "folder c", "b A"]);
+    expect([store.edit(page, "A", "https://example.com/new", folder, false), namesIn(), namesIn(folder)]).toEqual([true, "folder c", "b A"]);
+  });
+
+  it("marks a page as a favorite, keeps the mark as it moves, and marks no folder", () => {
+    const folder: number = addFolder("folder");
+    const page: number = addPage("a");
+    const marked: boolean = store.edit(page, "a", "https://example.com/a", null, true);
+    store.move(page, folder, 0);
+    const refused: boolean = store.edit(folder, "folder", null, null, true);
+
+    expect([marked, refused, store.read().bookmarks.filter(t => t.isFavorite).map(t => t.id)]).toEqual([true, false, [page]]);
+    expect([store.edit(page, "a", "https://example.com/a", folder, false), store.read().bookmarks.some(t => t.isFavorite)]).toEqual([true, false]);
   });
 
   it("removes a folder with all that lies in it, and gives its number to no other", () => {
@@ -142,7 +153,7 @@ describe("BookmarkStore", () => {
     const afterFirst: readonly string[] = store.readListing().icons.map(t => t.host);
     store.remove(Number(pages[1]));
     const afterLast: readonly string[] = store.readListing().icons.map(t => t.host);
-    store.edit(Number(pages[2]), "a", "https://three.example/", null);
+    store.edit(Number(pages[2]), "a", "https://three.example/", null, false);
 
     expect(written).toEqual([true, false, true, false]);
     expect(both).toEqual([new SiteIcon("one.example", OTHER_ICON), new SiteIcon("two.example", ICON)]);

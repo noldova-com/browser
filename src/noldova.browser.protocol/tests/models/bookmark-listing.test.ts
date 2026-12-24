@@ -15,10 +15,10 @@ import { SiteIcon } from "../../src/models/site-icon.ts";
 
 describe("BookmarkListing", () => {
   it("reads its wire form and writes the same", () => {
-    const message: BookmarkListing = BookmarkListing.fromJson({ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a" }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] });
+    const message: BookmarkListing = BookmarkListing.fromJson({ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a", isFavorite: false }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] });
 
-    expect(message).toEqual(new BookmarkListing([new Bookmark(7, null, "Example", "https://example.com/a")], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")]));
-    expect(message.toJson()).toEqual({ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a" }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] });
+    expect(message).toEqual(new BookmarkListing([new Bookmark(7, null, "Example", "https://example.com/a", false)], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")]));
+    expect(message.toJson()).toEqual({ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a", isFavorite: false }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] });
   });
 
   it.each([
@@ -27,7 +27,7 @@ describe("BookmarkListing", () => {
     ["icons", { icons: null }],
     ["other", { other: 1 }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, change) => {
-    const value: object = { ...{ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a" }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] }, ...change };
+    const value: object = { ...{ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a", isFavorite: false }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] }, ...change };
 
     expect(() => BookmarkListing.fromJson(value, "$.a")).toThrow(JsonException);
     expect(() => BookmarkListing.fromJson(value, "$.a")).toThrow(`$.a.${field}: `);

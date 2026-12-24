@@ -8,7 +8,7 @@
 
 import { Component, ElementRef, ErrorHandler, type Signal, type WritableSignal, computed, inject, input, linkedSignal, output, signal, viewChild } from "@angular/core";
 import type { Bookmark } from "@noldova/browser.protocol";
-import { ButtonComponent, ButtonVariant, DialogComponent, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
+import { ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
 import type { Bookmarks } from "../../services/bookmarks.ts";
@@ -16,7 +16,7 @@ import type { Bookmarks } from "../../services/bookmarks.ts";
 // Edits a bookmark, or names a new folder when it's given none.
 @Component({
   selector: "nol-browser-bookmark-dialog",
-  imports: [ButtonComponent, DialogComponent, SelectComponent, TextFieldComponent],
+  imports: [ButtonComponent, CheckboxComponent, DialogComponent, SelectComponent, TextFieldComponent],
   templateUrl: "./bookmark-dialog.component.html",
   styleUrl: "./bookmark-dialog.component.css"
 })
@@ -37,6 +37,7 @@ export class BookmarkDialogComponent {
   protected readonly title: Signal<string> = computed(() => Object.isNull(this.bookmark()) ? Resources.newFolder : this.isPage() ? Resources.editBookmark : Resources.editFolder);
   protected readonly name: WritableSignal<string> = linkedSignal(() => this.bookmark()?.name ?? "");
   protected readonly url: WritableSignal<string> = linkedSignal(() => this.bookmark()?.url ?? "");
+  protected readonly isFavorite: WritableSignal<boolean> = linkedSignal(() => this.bookmark()?.isFavorite === true);
   protected readonly place: WritableSignal<string> = linkedSignal(() => String(this.folder() ?? Resources.topFolder));
   protected readonly folders: Signal<readonly SelectOption[]> = computed(() => this.bookmarks().foldersFor(this.bookmark()));
   protected readonly problem: WritableSignal<string | null> = signal(null);
@@ -93,6 +94,6 @@ export class BookmarkDialogComponent {
     const folder: number | null = this.place() === Resources.topFolder ? null : Number(this.place());
     if (Object.isNull(bookmark))
       return (await bookmarks.addFolderAsync(folder, name))?.id ?? null;
-    return await bookmarks.editAsync(bookmark.id, name, bookmark.isFolder ? null : this.url().trim(), folder) ? bookmark.id : null;
+    return await bookmarks.editAsync(bookmark.id, name, bookmark.isFolder ? null : this.url().trim(), folder, this.isFavorite()) ? bookmark.id : null;
   }
 }

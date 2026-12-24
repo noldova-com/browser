@@ -218,6 +218,19 @@
       "scopes": [],
       "page": "Browser",
       "group": "History"
+    },
+    {
+      "name": "browser.newTabPage",
+      "title": "Show favorites on a new tab",
+      "description": "A new tab of your own shows your favorites and the tabs you closed last. Nothing is loaded from the web for it.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "New tab"
     }
   ],
   "pages": [

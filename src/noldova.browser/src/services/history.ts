@@ -75,7 +75,8 @@ export class History implements Disposable {
   }
 
   // Each removal settles once no list shows what was removed. The file and its log lose it soon after, once for all removals close together.
-  public removeAsync(id: number): Promise<void> {
+  // The address of the visit, or null when it is gone already.
+  public removeAsync(id: number): Promise<string | null> {
     return this.eraseAsync(store => store.remove(id));
   }
 
@@ -160,10 +161,11 @@ export class History implements Disposable {
     this.cleaning.unref();
   }
 
-  private async eraseAsync(change: (store: HistoryStore) => void): Promise<void> {
-    await this.runAsync(change);
+  private async eraseAsync<T>(change: (store: HistoryStore) => T): Promise<T> {
+    const changed: T = await this.runAsync(change);
     this.overwriteLater(Resources.overwriteMilliseconds);
     this.publish();
+    return changed;
   }
 
   private runAsync<T>(work: (store: HistoryStore) => T | Promise<T>): Promise<T> {

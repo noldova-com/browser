@@ -149,6 +149,11 @@ export class BookmarksComponent {
     this.openDialog(row.bookmark, row.bookmark.folder);
   }
 
+  protected mark(row: BookmarkRow): void {
+    const { id, name, url, folder, isFavorite }: Bookmark = row.bookmark;
+    this.run(this.bookmarks.editAsync(id, name, url, folder, !isFavorite).then(() => this.keepFocus(id)));
+  }
+
   protected addFolder(folder: number | null): void {
     this.openDialog(null, folder);
   }

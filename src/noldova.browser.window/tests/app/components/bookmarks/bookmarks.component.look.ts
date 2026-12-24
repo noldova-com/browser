@@ -36,9 +36,9 @@ describe("BookmarksComponent in the design's look", () => {
       it(`draws the bookmarks with ${name} in the ${mode} theme`, async () => {
         AppearanceFixture.apply(DefaultTheme.theme, mode);
         const kept: readonly Bookmark[] = name === "none" ? [] : [
-          new Bookmark(1, null, "Reading", null), new Bookmark(2, 1, "Languages", null), new Bookmark(3, 2, "Getting started - Example Docs", "https://docs.example.com/guide"),
-          new Bookmark(4, 1, "A very long name of a page that goes on and on until it no longer fits beside its host and its button in the row at all", "https://maps.example.net/"),
-          new Bookmark(5, null, "Example News", "https://news.example.org/"), new Bookmark(6, null, "", "https://example.com/blank")
+          new Bookmark(1, null, "Reading", null, false), new Bookmark(2, 1, "Languages", null, false), new Bookmark(3, 2, "Getting started - Example Docs", "https://docs.example.com/guide", false),
+          new Bookmark(4, 1, "A very long name of a page that goes on and on until it no longer fits beside its host and its button in the row at all", "https://maps.example.net/", false),
+          new Bookmark(5, null, "Example News", "https://news.example.org/", false), new Bookmark(6, null, "", "https://example.com/blank", false)
         ];
         const context: WindowContext = new WindowContext();
         const runtime: BookmarkAnswers = new BookmarkAnswers(context, kept);

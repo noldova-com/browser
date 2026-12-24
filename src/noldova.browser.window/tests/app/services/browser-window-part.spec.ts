@@ -93,6 +93,22 @@ describe("BrowserWindowPart", () => {
     expect([...Pages.of(context).activities().keys()]).toEqual(["page-2"]);
   });
 
+  it("shows no closed tab of the run that ended once the runtime starts again", async () => {
+    const part: BrowserWindowPart = new BrowserWindowPart();
+    const context: WindowContext = new WindowContext();
+    const answer: Answer = context.answerRequest;
+    let kept: readonly JsonObject[] = [{ instance: "closed-1", url: "https://shop.example/", title: "Shop", image: null }];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readClosedPages ? Promise.resolve({ pages: kept }) : answer(method, parameters);
+    await part.activateAsync(context);
+    const { closedPages }: Pages = Pages.of(context);
+    await vi.waitFor(() => expect(closedPages.pages().map(t => t.title)).toEqual(["Shop"]));
+    kept = [];
+
+    expect(await part.reconnectAsync()).toBe(true);
+
+    expect(closedPages.pages()).toEqual([]);
+  });
+
   it("asks to be rebuilt when the runtime starts again but the window can't tell it its open pages or read the pages' calls again", async () => {
     const part: BrowserWindowPart = new BrowserWindowPart();
     const context: WindowContext = new WindowContext();
@@ -185,7 +201,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([8, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([9, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -238,7 +254,7 @@ describe("BrowserWindowPart", () => {
     const target: JsonObject = { profileKey: "workspace-1", instance };
     await commandAt(context, 0).runAsync(target);
     context.openDocuments = [instance];
-    const command: CommandContribution = commandAt(context, 4);
+    const command: CommandContribution = commandAt(context, 5);
 
     expect([command.name, command.title, await command.runAsync(target), context.closed]).toEqual(["browser.closePage", "Close a page", null, [instance]]);
     expect(await commandAt(context, 0).runAsync(target)).toBe(instance);
@@ -248,7 +264,7 @@ describe("BrowserWindowPart", () => {
   it("applies browser.closePage only to its arguments, and rejects others", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
-    const command: CommandContribution = commandAt(context, 4);
+    const command: CommandContribution = commandAt(context, 5);
 
     expect([command.isApplicable({ profileKey: "workspace-1", instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" }), command.isApplicable(null), command.isEnabled(null)]).toEqual([true, false, true]);
     await expect(command.runAsync({ profileKey: "links", instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" })).rejects.toThrow(ClosePageArgumentsInvalidException);
@@ -258,7 +274,7 @@ describe("BrowserWindowPart", () => {
   it("registers browser.search, which searches for its text in a new tab and answers the tab's instance, and rejects other arguments", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
-    const command: CommandContribution = commandAt(context, 5);
+    const command: CommandContribution = commandAt(context, 6);
 
     expect([command.name, command.title, command.isApplicable({ text: "words" }), command.isApplicable({}), command.isEnabled(null)])
       .toEqual(["browser.search", "Search the web", true, false, true]);
@@ -271,7 +287,7 @@ describe("BrowserWindowPart", () => {
   it("registers browser.showHistory, Show history, which opens the one History tab", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
-    const command: CommandContribution = commandAt(context, 6);
+    const command: CommandContribution = commandAt(context, 7);
 
     expect([command.name, command.title, command.icon, command.defaultKey, command.isEnabled(null)]).toEqual(["browser.showHistory", "Show history", "history", null, true]);
     expect([await command.runAsync(null), await command.runAsync(null)]).toEqual([null, null]);
@@ -281,7 +297,7 @@ describe("BrowserWindowPart", () => {
   it("registers browser.showBookmarks, Show bookmarks, which opens the one Bookmarks tab", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
-    const command: CommandContribution = commandAt(context, 7);
+    const command: CommandContribution = commandAt(context, 8);
 
     expect([command.name, command.title, command.icon, command.defaultKey, command.isEnabled(null)]).toEqual(["browser.showBookmarks", "Show bookmarks", "bookmarks", null, true]);
     expect([await command.runAsync(null), await command.runAsync(null)]).toEqual([null, null]);
@@ -307,6 +323,29 @@ describe("BrowserWindowPart", () => {
 
     expect([context.opened.map(t => t.title), shown.controller.status.state, context.views.views.at(-1)?.profileKey])
       .toEqual([["https://docs.example.com/", "New tab"], PaneState.Empty, "workspace-2"]);
+  });
+
+  it("registers browser.reopenClosedTab, Reopen closed tab on Ctrl+Shift+T, or Cmd+Shift+T on macOS, which opens the person's tab closed last beside a page, and is unavailable while none is kept", async () => {
+    const context: WindowContext = new WindowContext();
+    const closed: JsonObject = { instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", url: "https://docs.example.com/", title: "Docs", image: null };
+    let kept: readonly JsonObject[] = [];
+    const declared: Answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readClosedPages ? Promise.resolve({ pages: kept }) : method === BrowserMethods.reopenClosedPage ? Promise.resolve(closed) : declared(method, parameters);
+    await new BrowserWindowPart().activateAsync(context);
+    const pages: Pages = Pages.of(context);
+    const instance: string = pages.open("workspace-2", "https://shop.example/");
+    await pages.showAsync(instance);
+    const command: CommandContribution = commandAt(context, 2);
+    const row: JsonObject = { tabGroup: "2", document: "browser.page", instance };
+    const whileNone: boolean = command.isEnabled(row);
+    kept = [closed];
+    context.emit(BrowserEvents.closedPagesChanged, null);
+    await vi.waitFor(() => expect(pages.closedPages.pages()).toHaveLength(1));
+
+    expect([command.name, command.title, command.icon, command.defaultKey?.text]).toEqual(["browser.reopenClosedTab", "Reopen closed tab", "undo", "Mod+Shift+T"]);
+    expect([whileNone, command.isEnabled(row), command.isEnabled({ tabGroup: "2" }), command.isEnabled(null)]).toEqual([false, true, false, false]);
+    expect([await command.runAsync(row), context.opened.at(-1)?.instance, context.requests.filter(t => t.method === BrowserMethods.reopenClosedPage).map(t => t.parameters)])
+      .toEqual([null, closed["instance"], [{ instance: null }]]);
   });
 
   it("enables browser.newPage for a tab row's page as its page shows and disables it once the page goes, so a tab row that reads it in a computed follows", async () => {
@@ -355,8 +394,8 @@ describe("BrowserWindowPart", () => {
     const targetLabel = "Research";
     const documentRow = { tabGroup: "1", document: "browser.page", instance };
     const row = { ...documentRow, targetId, targetLabel };
-    const share = commandAt(context, 2);
-    const stop = commandAt(context, 3);
+    const share = commandAt(context, 3);
+    const stop = commandAt(context, 4);
     expect(share.isEnabled(row)).toBe(false);
     expect(await share.runAsync(null)).toBeNull();
     await expect(stop.runAsync(null)).rejects.toThrow();
@@ -400,7 +439,7 @@ describe("BrowserWindowPart", () => {
     const app: string = pages.open("workspace-1", "https://docs.test/");
     await pages.showAsync(own);
     await pages.showAsync(app);
-    const command: CommandContribution = commandAt(context, 2);
+    const command: CommandContribution = commandAt(context, 3);
     const row: JsonObject = { tabGroup: "1", document: "browser.page", instance: own, session: "session-1", agentName: "Scout" };
 
     expect([command.name, command.title, command.icon]).toEqual(["browser.shareTab", "Let a teammate use this tab", "group"]);
@@ -421,7 +460,7 @@ describe("BrowserWindowPart", () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
     const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    const command: CommandContribution = commandAt(context, 3);
+    const command: CommandContribution = commandAt(context, 4);
     const row: JsonObject = { tabGroup: "1", document: "browser.page", instance };
 
     const pages = Pages.of(context);

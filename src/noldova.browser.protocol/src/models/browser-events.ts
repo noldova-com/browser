@@ -16,4 +16,5 @@ export class BrowserEvents {
   public static readonly filterListsChanged: string = "browser.filterListsChanged";
   public static readonly historyChanged: string = "browser.historyChanged";
   public static readonly bookmarksChanged: string = "browser.bookmarksChanged";
+  public static readonly closedPagesChanged: string = "browser.closedPagesChanged";
 }

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Bookmark, BookmarkListing, FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, SearchOpening, SuggestedPhrases,
+import { Bookmark, BookmarkListing, ClosedPage, ClosedPageListing, FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, SearchOpening, SuggestedPhrases,
   type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
@@ -14,6 +14,7 @@ import { JsonException, type JsonObject, type JsonValue } from "@noldova/context
 import { Resources } from "../../resources.ts";
 import { AppNameAnswerMalformedException } from "../exceptions/app-name-answer-malformed.exception.ts";
 import { BookmarksMalformedException } from "../exceptions/bookmarks-malformed.exception.ts";
+import { ClosedPagesMalformedException } from "../exceptions/closed-pages-malformed.exception.ts";
 import { FilterListsMalformedException } from "../exceptions/filter-lists-malformed.exception.ts";
 import { HeldPagesAnswerMalformedException } from "../exceptions/held-pages-answer-malformed.exception.ts";
 import { HistoryListingMalformedException } from "../exceptions/history-listing-malformed.exception.ts";
@@ -96,6 +97,14 @@ export class PageAnswers {
 
   public static readBookmark(value: JsonValue): Bookmark | null {
     return Object.isNull(value) ? null : PageAnswers.read(() => Bookmark.fromJson(value), (path, options) => new BookmarksMalformedException(path, options));
+  }
+
+  public static readClosedPages(value: JsonValue): ClosedPageListing {
+    return PageAnswers.read(() => ClosedPageListing.fromJson(value), (path, options) => new ClosedPagesMalformedException(path, options));
+  }
+
+  public static readClosedPage(value: JsonValue): ClosedPage | null {
+    return Object.isNull(value) ? null : PageAnswers.read(() => ClosedPage.fromJson(value), (path, options) => new ClosedPagesMalformedException(path, options));
   }
 
   public static readAppName(answer: JsonValue): string {

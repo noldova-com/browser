@@ -576,6 +576,7 @@ export class Resources {
   public static readonly insertHeldPageStatement: string = "INSERT OR IGNORE INTO held_pages (instance) VALUES (?)";
   public static readonly deleteHeldPageStatement: string = "DELETE FROM held_pages WHERE instance = ?";
   public static readonly instanceColumn: string = "instance";
+  public static readonly maximumClosedTabs: number = 25;
   public static readonly bookmarksMigrationId: string = "create-bookmarks";
   public static readonly bookmarksTables: readonly string[] = [
     "CREATE TABLE bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, folder INTEGER, position INTEGER NOT NULL, name TEXT NOT NULL, url TEXT UNIQUE, host TEXT) STRICT",
@@ -583,10 +584,12 @@ export class Resources {
     "CREATE INDEX bookmarks_host ON bookmarks (host)",
     "CREATE TABLE bookmark_icons (host TEXT NOT NULL PRIMARY KEY, image TEXT NOT NULL) STRICT"
   ];
-  public static readonly readBookmarksStatement: string = "SELECT id, folder, name, url FROM bookmarks ORDER BY position, id";
+  public static readonly favoritesMigrationId: string = "mark-favorites";
+  public static readonly favoritesTables: readonly string[] = ["ALTER TABLE bookmarks ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0"];
+  public static readonly readBookmarksStatement: string = "SELECT id, folder, name, url, favorite FROM bookmarks ORDER BY position, id";
   public static readonly addBookmarkStatement: string = "INSERT INTO bookmarks (folder, position, name, url, host) "
     + "VALUES (?, (SELECT coalesce(max(position) + 1, 0) FROM bookmarks WHERE folder IS ?), ?, ?, ?)";
-  public static readonly editBookmarkStatement: string = "UPDATE bookmarks SET name = ?, url = ?, host = ? WHERE id = ?";
+  public static readonly editBookmarkStatement: string = "UPDATE bookmarks SET name = ?, url = ?, host = ?, favorite = ? WHERE id = ?";
   public static readonly placeBookmarkStatement: string = "UPDATE bookmarks SET folder = ?, position = ? WHERE id = ?";
   public static readonly removeBookmarkStatement: string = "DELETE FROM bookmarks WHERE id = ?";
   public static readonly readBookmarkIconsStatement: string = "SELECT host, image FROM bookmark_icons ORDER BY host";
@@ -598,6 +601,7 @@ export class Resources {
   // The bookmarks and the icons' pictures of one answer, in characters. One answer holds 16 MB, and the rest is for the icons' hosts.
   public static readonly maximumBookmarkListingLength: number = 15 * 1024 * 1024;
   public static readonly folderColumn: string = "folder";
+  public static readonly favoriteColumn: string = "favorite";
   public static readonly nameColumn: string = "name";
   // The history's own database, beside the module's, so no copy that Noldova Desktop makes of the module's holds it.
   public static readonly historyFile: string = "history.sqlite";
@@ -623,6 +627,7 @@ export class Resources {
   public static readonly visitAgainStatement: string = "UPDATE visits SET visited_at = ? WHERE day = ? AND url = ?";
   public static readonly removePageVisitStatement: string = "DELETE FROM visits WHERE day = ? AND url = ? AND by_page = 1";
   public static readonly nameVisitStatement: string = "UPDATE visits SET title = ?, words = ? WHERE day = ? AND url = ? AND title <> ?";
+  public static readonly readVisitUrlStatement: string = "SELECT url FROM visits WHERE id = ?";
   public static readonly removeVisitStatement: string = "DELETE FROM visits WHERE id = ?";
   public static readonly removeSiteStatement: string = "DELETE FROM visits WHERE host = ?";
   public static readonly removeVisitsStatement: string = "DELETE FROM visits";

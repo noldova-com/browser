@@ -218,6 +218,18 @@ export declare class BrowserEvents {
    * ```
    */
   public static readonly bookmarksChanged: string;
+
+  /**
+   * The event that tells every window that the person's closed tabs changed. It carries null, so no address leaves the runtime part with it.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserEvents.closedPagesChanged;
+   * ```
+   */
+  public static readonly closedPagesChanged: string;
 }
 
 /**
@@ -330,7 +342,7 @@ export declare class BrowserMethods {
   public static readonly readPage: string;
 
   /**
-   * The request that forgets a page document that closed. It carries an {@link PageRequest} and is answered with null.
+   * The request that forgets a page document that closed. It carries a {@link PageClosingRequest} and is answered with null.
    *
    * @example
    * ```ts
@@ -729,6 +741,30 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly removeBookmark: string;
+
+  /**
+   * Reads the tabs of their own that the person closed. It carries null and is answered with a {@link ClosedPageListing}.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.readClosedPages;
+   * ```
+   */
+  public static readonly readClosedPages: string;
+
+  /**
+   * Takes a closed tab out of the list so the window opens it again. It carries a {@link ClosedPageRequest} and is answered with the {@link ClosedPage} under a new instance, or null when it isn't there.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.reopenClosedPage;
+   * ```
+   */
+  public static readonly reopenClosedPage: string;
 
   /**
    * Assign an open tab to a registered target at the observed generation.
@@ -3467,21 +3503,27 @@ export declare class Bookmark {
   public readonly url: string | null;
 
   /**
+   * Whether the new tab page shows it; never for a folder.
+   */
+  public readonly isFavorite: boolean;
+
+  /**
    * Creates the message.
    *
    * @param id The bookmark's number, which no other one ever gets.
    * @param folder The number of the folder it's in, or null at the top.
    * @param name The name the person sees.
    * @param url The page's address, or null for a folder.
+   * @param isFavorite Whether the new tab page shows it; never for a folder.
    *
    * @example
    * ```ts
    * import { Bookmark } from "@noldova/browser.protocol";
    *
-   * const message: Bookmark = new Bookmark(7, null, "Example", "https://example.com/a");
+   * const message: Bookmark = new Bookmark(7, null, "Example", "https://example.com/a", false);
    * ```
    */
-  public constructor(id: number, folder: number | null, name: string, url: string | null);
+  public constructor(id: number, folder: number | null, name: string, url: string | null, isFavorite: boolean);
 
   /**
    * Whether it's a folder, so without an address.
@@ -3489,7 +3531,7 @@ export declare class Bookmark {
   public get isFolder(): boolean;
 
   /**
-   * Reads the message from its wire form, `{ id, folder, name, url }`.
+   * Reads the message from its wire form, `{ id, folder, name, url, isFavorite }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -3500,7 +3542,7 @@ export declare class Bookmark {
    * ```ts
    * import { Bookmark } from "@noldova/browser.protocol";
    *
-   * const message: Bookmark = Bookmark.fromJson({ id: 7, folder: null, name: "Example", url: "https://example.com/a" });
+   * const message: Bookmark = Bookmark.fromJson({ id: 7, folder: null, name: "Example", url: "https://example.com/a", isFavorite: false });
    * ```
    */
   public static fromJson(value: unknown, path?: string): Bookmark;
@@ -3515,7 +3557,255 @@ export declare class Bookmark {
    * import type { JsonObject } from "@noldova/context.json";
    * import { Bookmark } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new Bookmark(7, null, "Example", "https://example.com/a").toJson();
+   * const json: JsonObject = new Bookmark(7, null, "Example", "https://example.com/a", false).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A tab of their own that the person closed and can open again.
+ */
+export declare class ClosedPage {
+  /**
+   * The instance that names the closed tab in the list. In the answer to {@link BrowserMethods.reopenClosedPage} it's the new instance the tab opens under.
+   */
+  public readonly instance: string;
+
+  /**
+   * The page's address.
+   */
+  public readonly url: string;
+
+  /**
+   * The page's title, or an empty text without one.
+   */
+  public readonly title: string;
+
+  /**
+   * The page's icon as a data address, or null without one.
+   */
+  public readonly image: string | null;
+
+  /**
+   * Creates the message.
+   *
+   * @param instance The instance that names the closed tab in the list, or the new one it opens under.
+   * @param url The page's address.
+   * @param title The page's title, or an empty text without one.
+   * @param image The page's icon as a data address, or null without one.
+   *
+   * @example
+   * ```ts
+   * import { ClosedPage } from "@noldova/browser.protocol";
+   *
+   * const message: ClosedPage = new ClosedPage("7c9e6679-7425-40de-944b-e07fc1f90ae7", "https://example.com/a", "Example", null);
+   * ```
+   */
+  public constructor(instance: string, url: string, title: string, image: string | null);
+
+  /**
+   * Reads the message from its wire form, `{ instance, url, title, image }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { ClosedPage } from "@noldova/browser.protocol";
+   *
+   * const message: ClosedPage = ClosedPage.fromJson({ instance: "7c9e6679-7425-40de-944b-e07fc1f90ae7", url: "https://example.com/a", title: "Example", image: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): ClosedPage;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { ClosedPage } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new ClosedPage("7c9e6679-7425-40de-944b-e07fc1f90ae7", "https://example.com/a", "Example", null).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The tabs of their own that the person closed, the last one first.
+ */
+export declare class ClosedPageListing {
+  /**
+   * The closed tabs, the last one first.
+   */
+  public readonly pages: readonly ClosedPage[];
+
+  /**
+   * Creates the message.
+   *
+   * @param pages The closed tabs, the last one first.
+   *
+   * @example
+   * ```ts
+   * import { ClosedPage, ClosedPageListing } from "@noldova/browser.protocol";
+   *
+   * const message: ClosedPageListing = new ClosedPageListing([new ClosedPage("7c9e6679-7425-40de-944b-e07fc1f90ae7", "https://example.com/a", "Example", null)]);
+   * ```
+   */
+  public constructor(pages: readonly ClosedPage[]);
+
+  /**
+   * Reads the message from its wire form, `{ pages }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { ClosedPageListing } from "@noldova/browser.protocol";
+   *
+   * const message: ClosedPageListing = ClosedPageListing.fromJson({ pages: [{ instance: "7c9e6679-7425-40de-944b-e07fc1f90ae7", url: "https://example.com/a", title: "Example", image: null }] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): ClosedPageListing;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { ClosedPage, ClosedPageListing } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new ClosedPageListing([new ClosedPage("7c9e6679-7425-40de-944b-e07fc1f90ae7", "https://example.com/a", "Example", null)]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names a closed tab to open again.
+ */
+export declare class ClosedPageRequest {
+  /**
+   * The tab's document instance, or null for the one closed last.
+   */
+  public readonly instance: string | null;
+
+  /**
+   * Creates the message.
+   *
+   * @param instance The tab's document instance, or null for the one closed last.
+   *
+   * @example
+   * ```ts
+   * import { ClosedPageRequest } from "@noldova/browser.protocol";
+   *
+   * const message: ClosedPageRequest = new ClosedPageRequest(null);
+   * ```
+   */
+  public constructor(instance: string | null);
+
+  /**
+   * Reads the message from its wire form, `{ instance }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { ClosedPageRequest } from "@noldova/browser.protocol";
+   *
+   * const message: ClosedPageRequest = ClosedPageRequest.fromJson({ instance: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): ClosedPageRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { ClosedPageRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new ClosedPageRequest(null).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Says that a page is gone for good.
+ */
+export declare class PageClosingRequest {
+  /**
+   * The page's document instance.
+   */
+  public readonly instance: string;
+
+  /**
+   * The page's title when the person closed the tab, which can then open again; left out otherwise.
+   */
+  public readonly title?: string;
+
+  /**
+   * Creates the message.
+   *
+   * @param instance The page's document instance.
+   * @param title The page's title when the person closed the tab, which can then open again; left out otherwise.
+   *
+   * @example
+   * ```ts
+   * import { PageClosingRequest } from "@noldova/browser.protocol";
+   *
+   * const message: PageClosingRequest = new PageClosingRequest("7c9e6679-7425-40de-944b-e07fc1f90ae7", "Example");
+   * ```
+   */
+  public constructor(instance: string, title?: string);
+
+  /**
+   * Reads the message from its wire form, `{ instance, title? }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { PageClosingRequest } from "@noldova/browser.protocol";
+   *
+   * const message: PageClosingRequest = PageClosingRequest.fromJson({ instance: "7c9e6679-7425-40de-944b-e07fc1f90ae7", title: "Example" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PageClosingRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { PageClosingRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new PageClosingRequest("7c9e6679-7425-40de-944b-e07fc1f90ae7", "Example").toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -3732,24 +4022,30 @@ export declare class BookmarkEditRequest {
   public readonly folder: number | null;
 
   /**
+   * Whether the new tab page shows it from then on; never for a folder.
+   */
+  public readonly isFavorite: boolean;
+
+  /**
    * Creates the message.
    *
    * @param id The bookmark's number.
    * @param name The name the person sees.
    * @param url The page's address, or null for a folder.
    * @param folder The folder it lies in from then on, or null for the top.
+   * @param isFavorite Whether the new tab page shows it from then on; never for a folder.
    *
    * @example
    * ```ts
    * import { BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkEditRequest = new BookmarkEditRequest(7, "Example", "https://example.com/a", null);
+   * const message: BookmarkEditRequest = new BookmarkEditRequest(7, "Example", "https://example.com/a", null, false);
    * ```
    */
-  public constructor(id: number, name: string, url: string | null, folder: number | null);
+  public constructor(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean);
 
   /**
-   * Reads the message from its wire form, `{ id, name, url, folder }`.
+   * Reads the message from its wire form, `{ id, name, url, folder, isFavorite }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -3760,7 +4056,7 @@ export declare class BookmarkEditRequest {
    * ```ts
    * import { BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkEditRequest = BookmarkEditRequest.fromJson({ id: 7, name: "Example", url: "https://example.com/a", folder: null });
+   * const message: BookmarkEditRequest = BookmarkEditRequest.fromJson({ id: 7, name: "Example", url: "https://example.com/a", folder: null, isFavorite: false });
    * ```
    */
   public static fromJson(value: unknown, path?: string): BookmarkEditRequest;
@@ -3775,7 +4071,7 @@ export declare class BookmarkEditRequest {
    * import type { JsonObject } from "@noldova/context.json";
    * import { BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new BookmarkEditRequest(7, "Example", "https://example.com/a", null).toJson();
+   * const json: JsonObject = new BookmarkEditRequest(7, "Example", "https://example.com/a", null, false).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -3873,7 +4169,7 @@ export declare class BookmarkListing {
    * ```ts
    * import { BookmarkListing, Bookmark, SiteIcon } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkListing = new BookmarkListing([new Bookmark(7, null, "Example", "https://example.com/a")], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")]);
+   * const message: BookmarkListing = new BookmarkListing([new Bookmark(7, null, "Example", "https://example.com/a", false)], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")]);
    * ```
    */
   public constructor(bookmarks: readonly Bookmark[], icons: readonly SiteIcon[]);
@@ -3890,7 +4186,7 @@ export declare class BookmarkListing {
    * ```ts
    * import { BookmarkListing } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkListing = BookmarkListing.fromJson({ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a" }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] });
+   * const message: BookmarkListing = BookmarkListing.fromJson({ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a", isFavorite: false }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] });
    * ```
    */
   public static fromJson(value: unknown, path?: string): BookmarkListing;
@@ -3905,7 +4201,7 @@ export declare class BookmarkListing {
    * import type { JsonObject } from "@noldova/context.json";
    * import { BookmarkListing, Bookmark, SiteIcon } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new BookmarkListing([new Bookmark(7, null, "Example", "https://example.com/a")], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")]).toJson();
+   * const json: JsonObject = new BookmarkListing([new Bookmark(7, null, "Example", "https://example.com/a", false)], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")]).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -3929,7 +4225,7 @@ export declare class BookmarkTree {
    * ```ts
    * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
    *
-   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null, false), new Bookmark(8, 7, "Example", "https://example.com/a", false)]);
    * ```
    */
   public constructor(bookmarks: readonly Bookmark[]);
@@ -3949,7 +4245,7 @@ export declare class BookmarkTree {
    * ```ts
    * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
    *
-   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null, false), new Bookmark(8, 7, "Example", "https://example.com/a", false)]);
    * const folder: Bookmark | null = tree.find(7);
    * ```
    */
@@ -3965,7 +4261,7 @@ export declare class BookmarkTree {
    * ```ts
    * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
    *
-   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null, false), new Bookmark(8, 7, "Example", "https://example.com/a", false)]);
    * const page: Bookmark | null = tree.findPage("https://example.com/a");
    * ```
    */
@@ -3981,7 +4277,7 @@ export declare class BookmarkTree {
    * ```ts
    * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
    *
-   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null, false), new Bookmark(8, 7, "Example", "https://example.com/a", false)]);
    * const pages: readonly Bookmark[] = tree.childrenOf(7);
    * ```
    */
@@ -3997,8 +4293,8 @@ export declare class BookmarkTree {
    * ```ts
    * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
    *
-   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
-   * const all: readonly Bookmark[] = tree.branchOf(new Bookmark(7, null, "News", null));
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null, false), new Bookmark(8, 7, "Example", "https://example.com/a", false)]);
+   * const all: readonly Bookmark[] = tree.branchOf(new Bookmark(7, null, "News", null, false));
    * ```
    */
   public branchOf(bookmark: Bookmark): readonly Bookmark[];
@@ -4013,7 +4309,7 @@ export declare class BookmarkTree {
    * ```ts
    * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
    *
-   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null, false), new Bookmark(8, 7, "Example", "https://example.com/a", false)]);
    * const path: readonly Bookmark[] | null = tree.pathOf(7);
    * ```
    */
@@ -4031,7 +4327,7 @@ export declare class BookmarkTree {
    * ```ts
    * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
    *
-   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null, false), new Bookmark(8, 7, "Example", "https://example.com/a", false)]);
    * const canHold: boolean = tree.canHold(7, null, true);
    * ```
    */

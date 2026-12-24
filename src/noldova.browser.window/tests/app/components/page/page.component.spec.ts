@@ -268,6 +268,32 @@ describe("PageComponent", () => {
     return view;
   }
 
+  function keepNewPage(): void {
+    answerWith(BrowserMethods.readBookmarks, () => ({ bookmarks: [{ id: 1, folder: null, name: "Docs", url: "https://docs.example.com/", isFavorite: true }], icons: [] }));
+    answerWith(BrowserMethods.readClosedPages, () => ({ pages: [{ instance: "closed-1", url: "https://shop.example/pricing", title: "Pricing", image: null }] }));
+    answerWith(BrowserMethods.reopenClosedPage, () => ({ instance: crypto.randomUUID(), url: "https://shop.example/pricing", title: "Pricing", image: null }));
+  }
+
+  function tiles(): readonly (string | undefined)[] {
+    return [...element.querySelectorAll(".nol-browser-new-page .tile .name")].map(t => t.textContent?.trim());
+  }
+
+  function closedRows(): readonly (string | undefined)[] {
+    return [...element.querySelectorAll(".nol-browser-new-page .row .name")].map(t => t.textContent?.trim());
+  }
+
+  // A new tab of the person's own, with one favorite and one closed tab to show.
+  async function openNewPageAsync(): Promise<FakeWebView> {
+    keepNewPage();
+    await pages.bookmarks.readAsync();
+    await pages.closedPages.readAsync();
+    await showAsync(pages.open("links", null));
+    const view: FakeWebView | undefined = surface().views.at(-1);
+    if (Object.isUndefined(view))
+      throw new MissingPartError("view the new tab opened");
+    return view;
+  }
+
   async function placeAsync(): Promise<FakeWebView> {
     const view: FakeWebView = await openAsync("https://one.example/");
     await vi.waitFor(() => expect(view.isShown).toBe(true));
@@ -366,6 +392,74 @@ describe("PageComponent", () => {
 
     await vi.waitFor(() => expect(document.activeElement).toBe(field()));
     expect([heading(), view.isShown, view.calls]).toEqual(["Search or type an address", false, ["mount"]]);
+  });
+
+  it("shows the favorites and the closed tabs on a new tab of the person's own, and follows the setting", async () => {
+    await openNewPageAsync();
+    const shown: readonly unknown[] = [tiles(), closedRows(), heading(), field().placeholder];
+    context.settings.set("browser.newTabPage", false);
+    context.raiseSettingChanged("browser.newTabPage", false, null, true);
+    await stableAsync();
+    const off: readonly unknown[] = [tiles(), heading(), field().placeholder];
+    context.settings.set("browser.newTabPage", true);
+    context.raiseSettingChanged("browser.newTabPage", true, null, true);
+    await stableAsync();
+
+    expect([shown, off, tiles()]).toEqual([[["Docs"], ["Pricing"], undefined, "Search or type an address"], [[], "Search or type an address", ""], ["Docs"]]);
+  });
+
+  it("shows neither on a workspace's new tab, nor on the person's own with nothing to show", async () => {
+    keepNewPage();
+    await pages.bookmarks.readAsync();
+    await pages.closedPages.readAsync();
+    await openAsync();
+    const inWorkspace: readonly unknown[] = [tiles(), closedRows(), heading()];
+    fixture?.destroy();
+    answerWith(BrowserMethods.readBookmarks, () => ({ bookmarks: [], icons: [] }));
+    answerWith(BrowserMethods.readClosedPages, () => ({ pages: [] }));
+    await pages.bookmarks.readAsync();
+    await pages.closedPages.readAsync();
+    await showAsync(pages.open("links", null));
+
+    expect([inWorkspace, heading()]).toEqual([[[], [], "Search or type an address"], "Search or type an address"]);
+  });
+
+  it("goes to a favorite in the tab itself, allowed as typed, with the focus on the toolbar, and opens one behind with Ctrl", async () => {
+    const view: FakeWebView = await openNewPageAsync();
+    find(".tile").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe("https://docs.example.com/"));
+    const behind: boolean | undefined = context.opened.at(-1)?.activate;
+    const isStaying: boolean = tiles().length > 0;
+    find(".tile").focus();
+    find(".tile").click();
+    await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
+    await stableAsync();
+
+    expect([behind, isStaying, tiles(), document.activeElement, requestsOf(BrowserMethods.allowTypedAddress).length]).toEqual([false, true, [], button("Reload", "Stop"), 2]);
+  });
+
+  it("opens a closed tab again from its row in place of the new tab, and from its key in the page and in the toolbar", async () => {
+    const view: FakeWebView = await openNewPageAsync();
+    const instance: string = openedInstance();
+    find(".nol-browser-new-page .row").click();
+    await vi.waitFor(() => expect(context.closed).toEqual([instance]));
+    view.emitOther(WebViewEventKind.Key, { name: "reopen" });
+    const pressed: KeyboardEvent = press(find(".nol-browser-toolbar-field"), withMod("T", "KeyT", { shiftKey: true }));
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.reopenClosedPage)).toHaveLength(3));
+
+    expect([pressed.defaultPrevented, requestsOf(BrowserMethods.reopenClosedPage), context.opened[1]?.title]).toEqual([true, [{ instance: "closed-1" }, { instance: null }, { instance: null }], "https://shop.example/pricing"]);
+  });
+
+  it("hands a favorite and a closed tab that don't open to the error handler", async () => {
+    const view: FakeWebView = await openNewPageAsync();
+    const failure: Error = new Error("gone");
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage || method === BrowserMethods.allowTypedAddress ? Promise.reject(failure) : answer(method, parameters);
+    find(".nol-browser-new-page .row").click();
+    find(".tile").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    view.emitOther(WebViewEventKind.Key, { name: "reopen" });
+
+    await vi.waitFor(() => expectErrors([failure, failure, failure]));
   });
 
   it("starts a page opened without an address in a pane narrower than 16rem with its field shown across the row and focused", async () => {
@@ -1443,7 +1537,7 @@ describe("PageComponent", () => {
     fixture?.componentInstance.isShown.set(false);
     await stableAsync();
 
-    await vi.waitFor(() => expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance }]));
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance, title: "" }]));
     expect([view.calls.slice(-2), errors]).toEqual([["hide", "close"], []]);
   });
 

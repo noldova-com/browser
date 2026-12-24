@@ -43,4 +43,8 @@ describe("BrowserMethods", () => {
     expect([BrowserMethods.readBookmarks, BrowserMethods.addBookmark, BrowserMethods.addBookmarkFolder, BrowserMethods.editBookmark, BrowserMethods.moveBookmark, BrowserMethods.removeBookmark])
       .toEqual(["browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark"]);
   });
+
+  it("names the closed tabs' requests under the module's id", () => {
+    expect([BrowserMethods.readClosedPages, BrowserMethods.reopenClosedPage]).toEqual(["browser.readClosedPages", "browser.reopenClosedPage"]);
+  });
 });

@@ -71,6 +71,8 @@ export class Resources {
   public static readonly idField: string = "id";
   public static readonly folderField: string = "folder";
   public static readonly nameField: string = "name";
+  public static readonly isFavoriteField: string = "isFavorite";
+  public static readonly pagesField: string = "pages";
   public static readonly instanceField: string = "instance";
   public static readonly instancesField: string = "instances";
   public static readonly isClaimedField: string = "isClaimed";
