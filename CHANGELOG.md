@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.21
+
+- A new tab of the person's own shows their favorites and the tabs they closed last. A bookmark is a favorite once the person chooses "Show on the new tab page" for it, and the first 12 show. A press on a closed tab opens it again, and Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last. The list of closed tabs is only in memory, so a restart empties it, and clearing the browsing data or the history empties it too. The titles of the person's own open tabs are kept beside their addresses until the tabs close, so a tab that was never in front after a restart still shows its title there. The new setting "Show favorites on a new tab" is on at first. No agent can read the page (#438, #453, #365).
+- What the person removes from the history is now written out of its file at once also while Noldova Desktop reads that file, where it could stay in the file for another minute. While the file is written anew, a folder beside it holds a copy of the entries that stay. Pages that got older than 90 days are written out of the file the same way (#442, #439, #443).
+- Browser requires Noldova Desktop 0.0.75 or later in the range `>=0.0.75 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.75 (#441).
+
 ## 0.0.20
 
 - The person can keep pages as bookmarks: a star in the address field, a Bookmarks page with folders and a search, and bookmarks in the address field's list. No tool or command answers with a bookmark, and only the person's own press adds or changes one. Bookmarks are in Browser's own database, which now has Noldova Desktop's daily backup (#429, #364).
