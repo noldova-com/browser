@@ -7,7 +7,7 @@
   "dependencies": {},
   "noldovaDesktop": ">=0.0.70 <0.1.0",
   "contributes": {
-    "commands": ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"],
+    "commands": ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search"],
     "documents": ["browser.page"],
     "events": ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged", "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared"],
     "statusBarItems": ["browser.agentPages"],

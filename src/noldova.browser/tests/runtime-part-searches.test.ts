@@ -68,6 +68,14 @@ describe("RuntimePart's searches", () => {
     expect([await store.readAsync("workspace-1"), await store.readAsync("links")]).toEqual([[], []]);
   });
 
+  it("searches for a text that looks like an address, as for any other", async () => {
+    const context: BrowserContext = new BrowserContext(views());
+    await new RuntimePart().activateAsync(context);
+
+    expect(await requestAsync(context, BrowserMethods.openSearch, { text: "https://example.com/a?b=c", instance: OWN }))
+      .toEqual({ url: `${ENGINE}/?q=https%3A%2F%2Fexample.com%2Fa%3Fb%3Dc`, opensTab: false });
+  });
+
   it("gives no address for a search that is too long for one", async () => {
     const context: BrowserContext = new BrowserContext(views());
     await new RuntimePart().activateAsync(context);
