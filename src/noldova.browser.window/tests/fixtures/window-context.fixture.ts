@@ -72,7 +72,7 @@ export class WindowContext extends FakeWindowPartContext {
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
-    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"
+    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search"
   ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
   private static readonly declaredStatusBarItems: ReadonlySet<string> = new Set<string>(["browser.agentPages"]);

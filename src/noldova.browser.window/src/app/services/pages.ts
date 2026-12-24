@@ -27,6 +27,7 @@ import { PageInAnotherWindowException } from "../exceptions/page-in-another-wind
 import { PageOnOtherWorkspaceException } from "../exceptions/page-on-other-workspace.exception.ts";
 import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import { PagesInactiveException } from "../exceptions/pages-inactive.exception.ts";
+import { SearchTooLongException } from "../exceptions/search-too-long.exception.ts";
 import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
 import type { TargetChoice } from "../models/target-choice.ts";
 import type { TargetRecipient } from "../models/target-recipient.ts";
@@ -344,6 +345,19 @@ export class Pages {
   // The person typed in the tab's address field, so the tab stays whatever its link leads to.
   public keepFileTab(instance: string): void {
     this.fileTabs.delete(instance);
+  }
+
+  // A search a command runs, always in a new tab of the person's own.
+  public async searchInNewTabAsync(words: string): Promise<string> {
+    const instance: string = crypto.randomUUID();
+    const { url }: SearchOpening = PageAnswers.readSearchOpening(await this.context.requestAsync(BrowserMethods.openSearch, new SearchRequest(words, instance).toJson()));
+    if (this.isClosed)
+      throw new PagesInactiveException(this.appName());
+    if (Object.isNull(url))
+      throw new SearchTooLongException();
+    this.open(Resources.linkProfile, url, instance);
+    this.searched.add(instance);
+    return instance;
   }
 
   // Whether the page opened for a search and its view hasn't taken the focus yet.

@@ -75,7 +75,7 @@ describe("settings.json", () => {
 describe("module.json's window contributions", () => {
   it("declares the page document and the commands that open and close one, which the window part registers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({
-      contributes: { documents: ["browser.page"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab"] }
+      contributes: { documents: ["browser.page"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search"] }
     });
   });
 

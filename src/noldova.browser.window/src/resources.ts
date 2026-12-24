@@ -31,6 +31,7 @@ export class Resources {
   public static readonly openPageCommand: string = "browser.openPage";
   public static readonly closePageCommand: string = "browser.closePage";
   public static readonly newPageCommand: string = "browser.newPage";
+  public static readonly searchCommand: string = "browser.search";
   public static readonly pageTabRowPlace: string = "browser.pageTabRow";
   public static readonly shareTabCommand: string = "browser.shareTab";
   public static readonly shareTabTitle: string = "Let a teammate use this tab";
@@ -44,9 +45,11 @@ export class Resources {
   public static readonly openPageTitle: string = "Open a page";
   public static readonly closePageTitle: string = "Close a page";
   public static readonly newPageTitle: string = "New page";
+  public static readonly searchTitle: string = "Search the web";
   public static readonly newPageGlyph: IconName = "add";
   public static readonly documentArgument: string = "document";
   public static readonly instanceArgument: string = "instance";
+  public static readonly whitespacePattern: RegExp = /\s+/gu;
   public static readonly linkClickSetting: string = "browser.linkClick";
   public static readonly linkMiddleClickSetting: string = "browser.linkMiddleClick";
   public static readonly systemSitesSetting: string = "browser.systemSites";
@@ -93,7 +96,10 @@ export class Resources {
   public static readonly linkProfile: string = "links";
   public static readonly openPageArguments: string = "browser.openPage needs { profileKey?, url?, instance? }: a profile key of lowercase letters, digits and hyphens other than links, or none for the person's own browsing, the address as text, and the instance as a lowercase UUID, with a profile key.";
   public static readonly closePageArguments: string = "browser.closePage needs { profileKey, instance }: the profile key of the page's workspace, of lowercase letters, digits and hyphens other than links, and the page's instance as a lowercase UUID.";
+  public static readonly searchArguments: string = "browser.search needs { text }: the words to search for, as text that isn't blank.";
+  public static readonly searchTextTooLong: string = "The text is too long to search for.";
   public static readonly profileKeyPattern: RegExp = /^[a-z0-9][a-z0-9-]{0,63}$/u;
+  public static readonly maximumSearchLength: number = 500;
   public static readonly maximumSessionLength: number = 256;
   public static readonly maximumAgentNameLength: number = 80;
   public static readonly instancePattern: RegExp = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;

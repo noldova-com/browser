@@ -12,6 +12,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
+import { PagesInactiveException } from "../../../src/app/exceptions/pages-inactive.exception.ts";
+import { SearchTooLongException } from "../../../src/app/exceptions/search-too-long.exception.ts";
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
@@ -164,6 +166,30 @@ describe("Pages for a search", () => {
     const answer: EntryAnswer = await pages.searchAsync(tab, "rust");
 
     expect([answer, await later, viewOf(tab).calls, context.opened.length]).toEqual([EntryAnswer.Stayed, EntryAnswer.Gone, ["navigate https://example.com/"], 1]);
+  });
+
+  it("searches for a command in a new tab of the person's own, which takes the focus", async () => {
+    const instance: string = await pages.searchInNewTabAsync("rust");
+    const search: PaneTab | null = await pages.showAsync(instance);
+
+    expect([requestsOf(BrowserMethods.openSearch), requestsOf(BrowserMethods.allowTypedAddress)]).toEqual([[{ text: "rust", instance }], []]);
+    expect(context.opened.map(t => [t.instance, t.title, t.activate])).toEqual([[instance, RESULTS, undefined]]);
+    expect([search?.view?.profileKey, pages.takeSearched(instance), pages.takeSearched(instance)]).toEqual(["links", true, false]);
+  });
+
+  it("opens no tab for a command's search that is too long, fails, or is answered once the part closed", async () => {
+    opening = () => Promise.resolve({ opensTab: false });
+    await expect(pages.searchInNewTabAsync("rust")).rejects.toThrow(SearchTooLongException);
+    const failure: RangeError = new RangeError("The runtime part is gone.");
+    opening = () => Promise.reject(failure);
+    await expect(pages.searchInNewTabAsync("rust")).rejects.toBe(failure);
+    opening = () => {
+      pages.close();
+      return Promise.resolve({ url: RESULTS, opensTab: true });
+    };
+    await expect(pages.searchInNewTabAsync("rust")).rejects.toThrow(PagesInactiveException);
+
+    expect(context.opened).toEqual([]);
   });
 
   it("says in the list whether the search opens a new tab: from an app's page, or while an agent has the tab or the one it came from", async () => {
