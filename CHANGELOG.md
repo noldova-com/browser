@@ -4,6 +4,15 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.20
+
+- The person can keep pages as bookmarks: a star in the address field, a Bookmarks page with folders and a search, and bookmarks in the address field's list. No tool or command answers with a bookmark, and only the person's own press adds or changes one. Bookmarks are in Browser's own database, which now has Noldova Desktop's daily backup (#429, #364).
+- Pages visited in the person's own tabs are kept for 90 days, on their computer only, with a History page and visited pages in the address field's list. The new setting Save history is on at first. The person removes an entry, a site or everything, and Clear browsing data in a tab of their own clears the history too. A page an agent opened is never kept, and no tool, command or event gives an entry (#416, #364).
+- A link the person presses to an allowed site, in a tab an agent acted in, is now their own next step, so the tab then opens any site again (#427, #257).
+- While Back or Forward waits for its page, every tool names the page the tab still shows, where it named the one the tab was going to (#428, #350).
+- A filter list whose connection is reset in the middle no longer counts as whole, so the last good list stays (#424, #383).
+- Browser requires Noldova Desktop 0.0.74 or later in the range `>=0.0.74 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.74 and the UI kit, `@noldova/ui.components.angular`, to 0.0.118 (#421, #426).
+
 ## 0.0.19
 
 - The blue loading line below the address bar is gone, and with it the 2 px strip it lay in. A loading page still shows in its tab's ring and in the Stop button, and a download keeps its own bar (#411, #409).
