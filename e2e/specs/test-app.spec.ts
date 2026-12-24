@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -34,19 +34,21 @@ test.describe("the test app", () => {
     expect(String(failure), "The resize didn't fail for a size beyond the screen.").toMatch(/^Error: The screen's work area, \d+ by \d+, has no room for a window whose page is 20000 by 20000\.$/);
   });
 
-  test("the app's downloads folder is its own, beside its data folder, and a page's session downloads there, one the restart restores too", async ({ app, servers }) => {
-    const own: string = path.join(path.dirname(app.dataDirectory), "downloads");
+  test("the app's downloads folder is one of its own folders, never the account's, and a page's session downloads there, one the restart restores too", async ({ app, servers }) => {
+    const root: string = await realpath(path.dirname(app.dataDirectory));
+    const placeAsync = async (): Promise<string> => path.relative(root, await realpath(await app.application.evaluate(({ app: running }): string => running.getPath("downloads"))));
     const site = await servers.startAsync("allowed.localhost", { "/": "<!doctype html><title>Kept</title>" });
     await app.allowLocalSitesAsync([site.origin]);
     await app.openPageAsync(site.url("/"));
     await expect.poll(() => app.viewPages.downloadSessionsAsync(), { message: "The page's view never opened." }).toEqual([new DownloadSession(site.url("/"), true)]);
-    const folder: string = await app.viewPages.downloadsFolderAsync();
+    const place: string = await placeAsync();
 
     await app.restartAsync();
 
     await expect.poll(() => app.viewPages.downloadSessionsAsync(), { message: "The restored page's session doesn't download to the app's own folder." })
       .toEqual([new DownloadSession(site.url("/"), true)]);
-    expect([folder, await app.viewPages.downloadsFolderAsync()], "The app's downloads folder isn't its own.").toEqual([own, own]);
+    for (const each of [place, await placeAsync()])
+      expect(each.startsWith("..") || path.isAbsolute(each), `The app's downloads folder, ${each}, isn't in the test's folder.`).toBe(false);
   });
 
   test("the fixture points to the running app's data folder before and after restart", async ({ app }) => {

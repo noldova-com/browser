@@ -437,10 +437,6 @@ export class ViewPages {
     return new ProtocolHandlers(handlers.views, handlers.windows);
   }
 
-  public async downloadsFolderAsync(): Promise<string> {
-    return this.application.evaluate(({ app }): string => app.getPath("downloads"));
-  }
-
   // Offers each view a Bluetooth device, as the engine does when a page asks for one, and gives each view's address, whether its contents
   // took the choice from the engine, and the device ids it chose.
   public async bluetoothChoicesAsync(): Promise<readonly BluetoothChoice[]> {
