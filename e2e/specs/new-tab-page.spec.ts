@@ -57,6 +57,11 @@ test.describe("the person's new tab page", () => {
     await app.window.getByRole("button", { name: "Add to bookmarks", exact: true }).filter({ visible: true }).click();
     const box = app.window.locator("nol-browser-bookmark-box");
     const choice = box.getByRole("checkbox", { name: "Show on the new tab page" });
+    const words = box.getByText("Show on the new tab page", { exact: true });
+    await words.click();
+    await expect(choice, "A click on the words didn't turn the choice on.").toBeChecked();
+    await words.click();
+    await expect(choice, "A click on the words didn't turn the choice off.").not.toBeChecked();
     await choice.click();
     await expect(choice, "The choice wasn't kept.").toBeChecked();
     await box.getByRole("button", { name: "Done", exact: true }).click();
