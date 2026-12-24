@@ -17,12 +17,14 @@ import { TypedRedirectPageNotOpenException } from "../exceptions/typed-redirect-
 import { Resources } from "../resources.ts";
 import type { DatabaseHoldStore } from "./database-hold-store.ts";
 import type { DatabaseOriginStore } from "./database-origin-store.ts";
+import { DownloadPermits } from "./download-permits.ts";
 import { TypedAddressPolicy } from "./typed-address-policy.ts";
 
 export class WorkspaceOrigins {
   private readonly views: IRuntimeWebViews;
   private readonly store: DatabaseOriginStore;
   private readonly holds: DatabaseHoldStore;
+  private readonly downloads: DownloadPermits;
   private settingsOrigins: readonly string[];
   private readonly kept: Map<string, Promise<ReadonlySet<string>>> = new Map<string, Promise<ReadonlySet<string>>>();
   private readonly turns: Map<string, Promise<void>> = new Map<string, Promise<void>>();
@@ -45,6 +47,7 @@ export class WorkspaceOrigins {
     this.views = views;
     this.store = store;
     this.holds = holds;
+    this.downloads = new DownloadPermits(views);
     this.acting = new Set<string>(holds.read());
     this.settingsOrigins = settingsOrigins;
   }
@@ -119,7 +122,7 @@ export class WorkspaceOrigins {
     });
   }
 
-  // Closes the person's tab to every site outside the list, and settles once Noldova Desktop did, which also stops an open load still going.
+  // Closes the person's tab to every site outside the list and to downloads, and settles once Noldova Desktop did, which also stops an open load still going.
   // A failure there leaves it closed as far as this part knows, so a later change can't open it before its release. The mark that outlives a
   // restart comes first, so an agent never acts in a tab that a restart would open.
   public async holdAsync(instance: string, viewId: string, profileKey: string): Promise<void> {
@@ -218,7 +221,12 @@ export class WorkspaceOrigins {
     return this.endViewPassingAsync(viewId, profileKey);
   }
 
+  public meetView(viewId: string): void {
+    this.downloads.meet(viewId);
+  }
+
   public forgetView(viewId: string): void {
+    this.downloads.forget(viewId);
     this.passing.delete(viewId);
     this.stopped.delete(viewId);
   }
@@ -272,9 +280,12 @@ export class WorkspaceOrigins {
     await Promise.all(views.map(t => this.setAsync(t.id, profileKey)));
   }
 
-  // Runs in the workspace's turn. Whether the view is open to any website is read as the call is sent, so a hold that came meanwhile counts.
+  // Runs in the workspace's turn. Whether the view is open to any website is read as each call is sent, so a hold that came meanwhile counts.
+  // Only the person's own workspace has tabs that may download files.
   private async setAsync(viewId: string, profileKey: string): Promise<void> {
     const origins: readonly string[] = await this.originsOfViewAsync(viewId, profileKey);
+    if (profileKey === Resources.linkProfile)
+      await this.downloads.applyAsync(viewId, this.isOpen(viewId, profileKey));
     await this.views.setAllowedOriginsAsync(viewId, origins, this.isOpen(viewId, profileKey));
   }
 

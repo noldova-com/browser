@@ -9,7 +9,7 @@
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle, IWebViewLayer, WebViewDismissal } from "@noldova/desktop.window";
+import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
 import { ViewEventKind } from "../../src/app/enums/view-event-kind.ts";
@@ -83,7 +83,10 @@ export class FakeWebView implements IWebViewHandle {
   public readonly pane: WebViewPane;
   public readonly profileKey: string;
   public readonly calls: string[] = [];
+  // The addresses the person asked for, whose navigation counts as their press.
+  public readonly asked: string[] = [];
   public readonly downloadChoices: WebViewDownloads[] = [];
+  public downloadChoiceFailure: Error | null = null;
   public readonly element: HTMLElement = FakeWebView.createElement();
   public host: HTMLElement | null = null;
   public isShown: boolean = false;
@@ -103,9 +106,21 @@ export class FakeWebView implements IWebViewHandle {
     this.scripts = scripts;
   }
 
+  public get dismissalWatches(): number {
+    return this.dismissals.size;
+  }
+
   public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
     this.dismissals.add(listener);
     return () => void this.dismissals.delete(listener);
+  }
+
+  // Ends every wait with what the person, or a navigation, did in the page, as the host does.
+  public raiseDismissal(reason: WebViewDismissal): void {
+    const told: readonly ((reason: WebViewDismissal) => void)[] = [...this.dismissals];
+    this.dismissals.clear();
+    for (const listener of told)
+      listener(reason);
   }
 
   public async getZoomAsync(): Promise<number> {
@@ -240,13 +255,16 @@ export class FakeWebView implements IWebViewHandle {
     this.setShown(false);
   }
 
-  public setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
+  public async setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
     this.downloadChoices.push(choice);
-    return Promise.resolve();
+    if (this.downloadChoiceFailure !== null)
+      throw this.downloadChoiceFailure;
   }
 
-  public async navigateAsync(url: string): Promise<WebViewNavigation> {
+  public async navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation> {
     this.record(`navigate ${url}`);
+    if (options?.countsAsPress === true)
+      this.asked.push(url);
     if (this.host === null)
       await new Promise<void>(resolve => this.unmountedNavigations.push(resolve));
     if (this.isClosed)
@@ -440,10 +458,14 @@ export class FakeWebViews {
 
   public readonly views: FakeWebView[] = [];
   public readonly names: (string | null)[] = [];
+  public readonly options: (IWebViewOpenOptions | undefined)[] = [];
 
   public constructor() {
+    this.webViews.allow("onDownload");
+    this.webViews.answer("downloadsAsync", () => Promise.resolve([]));
     this.webViews.answer("openAsync", (pane, profileKey, options) => {
       this.names.push(options?.name ?? null);
+      this.options.push(options);
       return this.openAsync(pane, profileKey);
     });
   }

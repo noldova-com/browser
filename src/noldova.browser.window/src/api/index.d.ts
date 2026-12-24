@@ -8,7 +8,7 @@
 
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
 import type { WebViewNavigation } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle, IWindowPart } from "@noldova/desktop.window";
+import type { IWebViewFound, IWebViewHandle, IWindowPart, WebViewDismissal } from "@noldova/desktop.window";
 
 /**
  * Why the pane didn't go to an address the person typed: the pane's or the runtime part's refusal, the protocol's `TypedAddressRefusal`
@@ -1560,6 +1560,23 @@ export declare class PaneController {
   public onZoom(listener: (factor: number) => void): () => void;
 
   /**
+   * Waits for the person's next click or Escape in the page, or for the page's next navigation, and tells the listener once which came,
+   * so a list open over the page can close. A page has its clicks and keys to itself while it has the focus. Without a view, it tells nothing.
+   *
+   * @param listener Called once, with what ended the wait.
+   * @returns The function that ends the wait without a call.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function closeWith(controller: PaneController, close: () => void): () => void {
+   *   return controller.watchDismissal(() => close());
+   * }
+   * ```
+   */
+  public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void;
+
+  /**
    * Tells the listener each icon report from Desktop, including equal images across documents, without a change of status, until it stops listening or the controller closes.
    *
    * @param listener Called with the new icon as a `data:image` URL, or null for none.
@@ -1682,6 +1699,7 @@ export declare class PaneController {
    * Loads an address, after Noldova Desktop's origin check; a refusal also turns the status `Refused`.
    *
    * @param url The address to load.
+   * @param isAsked Whether the person asked for this address, as by typing it: a file it leads to is then saved without asking again. False by default.
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
@@ -1694,7 +1712,7 @@ export declare class PaneController {
    * }
    * ```
    */
-  public navigateAsync(url: string): Promise<WebViewNavigation>;
+  public navigateAsync(url: string, isAsked?: boolean): Promise<WebViewNavigation>;
 
   /**
    * Goes back one history entry, for the pane's back control; a refusal also turns the status `Refused`.

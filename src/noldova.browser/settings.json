@@ -125,6 +125,19 @@
       "group": "Sites"
     },
     {
+      "name": "browser.askWhereToSave",
+      "title": "Ask where to save each file",
+      "description": "Asks for a folder and a name before a file is saved. While it's off, files are saved in your downloads folder.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": false,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Downloads"
+    },
+    {
       "name": "browser.blockAds",
       "title": "Block ads and trackers",
       "description": "Blocks requests for ads and trackers and hides the space they leave, with filter lists this app downloads and updates daily.",

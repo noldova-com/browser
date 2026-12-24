@@ -211,7 +211,7 @@ Its look follows the app's design, whose rules this section writes out.
   Each action that starts a load takes the state away, so the focus moves first to the toolbar's Reload, or Stop in its place, as it does when the page loads another way.
   When Noldova Desktop gives the page no view, or closes its view, the page says "<app>'s browser can't show pages here", its controls are unavailable and it refuses to navigate.
 - **Notices:** when the host refuses something the page asked for, a one-line notice on the raised surface, its glyph in the warning colour, shows at the top of the page area, 0.25rem in from the document's sides, and the page's view sits 0.25rem under it, so nothing covers the page; it is announced politely, without taking focus.
-  It says the app's browser doesn't have what the page asked for yet, such as "Downloads aren't available in this app's browser yet.", with Open in external browser; a refused address's notice has no action; a blocked pop-up shows no notice, only the toolbar's sign, as **New windows** says.
+  It says the app's browser doesn't have what the page asked for yet, such as "Sign-in dialogs aren't available in this app's browser yet.", or that the page can't [download files](#downloads) here, with Open in external browser; a refused address's notice has no action; a blocked pop-up shows no notice, only the toolbar's sign, as **New windows** says.
   At the pane's 10rem, and at 200% zoom, its glyph stays beside the text, its action wraps under it, whole, and nothing scrolls sideways.
   The window part asks the runtime part once for the app's name, with `browser.readAppName`, which answers from the build's product file; while it has none, the notice says "this browser".
   The latest notice replaces the one before, and the page's next load removes it, moving the focus it held to the toolbar's Reload, or Stop in its place.
@@ -396,6 +396,33 @@ The window part is Noldova Desktop's in-app browser: a web link the person opens
 - **The links workspace:** every link's page shares one workspace, `links`, the person's own browsing, apart from the workspaces the app opens pages on for its teammates; so sign-ins there aren't shared with an app's workspace's pages, nor theirs with it.
   The module keeps the key for itself: `browser.openPage` refuses it by name as invalid arguments, and opens a page there only when it names no workspace and no instance, and a tool call whose session the app bound to it fails as `browser.unbound`, so no app's agents act in the person's link browsing.
   The module can't tell which of the app's workspaces a link came from, since Noldova Desktop's path carries none.
+
+### Downloads
+
+A page of the person's own browsing, on the workspace `links`, downloads files; a page of an app's workspace and a sign-in pop-up download none.
+
+- **Who decides:** the window part opens such a tab's view with Noldova Desktop's `downloads`, `downloadsWait` and `downloadsNeedPermit`, so the runtime part decides too, and the stricter of the two holds.
+  The runtime part sets its answer in the same place as the tab's sites: it refuses downloads from an agent's first click, typing, key press or navigation in a shared tab until the person takes the tab over or its share ends, and lets them only wait from then until the tab's next document, so a late answer to the agent's click never passes as the person's.
+  A tab opened from one an agent acts in downloads nothing for as long as it keeps to the workspace's sites.
+  A download the person started before goes on, and no tool starts, names or lists one.
+- **What starts one:** the person's press in the page, for up to three files, and an address the person asked for: typed, chosen from the list, or behind a link they pressed that opens a tab.
+  Any other waits for the person, in the list: one a page starts by itself, a fourth file after one press, and one behind a link pressed elsewhere in the app.
+  Reload, back and a tab restored at the start never count as asked for.
+- **Where files go:** the downloads folder, or where the person says for each file once Ask where to save each file, `browser.askWhereToSave` on the Browser page's Downloads group, is on; a change applies to open tabs too, from their next download.
+- **The toolbar's Downloads button** comes with the window's first download, after the address field, also in a narrow pane, and stays while the list has a row; a bar under its icon shows how much of all that runs is here.
+- **The list** shows the window's downloads, the newest first, whichever tab they came from: what each is doing, its size, the site of the page it came from, and the file's own site while one waits and the two differ.
+  It leaves out of a name the characters that show nothing or turn the text around them, and cuts a long one before its ending, so its kind always shows.
+  Its buttons allow, cancel, pause and resume a download, open a finished file or show it in its folder, and open a failed one's page again; the icon button Clear the list takes the ended ones out of the list and leaves their files.
+  It opens by itself for a download that waits, and leaves the focus where the person is; a click or Escape in the page closes it, as either does elsewhere in the window, and a navigation doesn't.
+  Noldova Desktop never opens a program or a script, so after such a try the row offers only its folder.
+  A failure says the disk is full only when Noldova Desktop found it so, and "The download stopped." when nobody can say why.
+  One that breaks off but can go on says "The download was interrupted.", or that the disk is full, with Resume beside it, and never "Paused", which only the person does.
+- **A question** opens the list by itself, once, in the tab whose page asks; its Download button does nothing for its first half second, so a press meant for the page starts nothing.
+- **A tab for a file:** a tab that opened for a link and got a file instead of a page closes again once the file is on its way, unless the person typed in its address field.
+- **What is kept:** nothing after the window closes. Clear browsing data empties the ended rows too.
+- **Closing:** a download goes on after its tab closes, and stops with its window.
+  The runtime part reports running downloads as work, so quitting the app asks first; closing one window of several doesn't, since Noldova Desktop's close check can't tell a window's close from a tab's.
+- **Screen readers** hear once that a download asks, starts, ends or fails, from whichever tab shows.
 
 ### Ad blocking
 
