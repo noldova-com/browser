@@ -254,7 +254,6 @@ export class Resources {
   public static readonly findBarId: string = "nol-browser-find-";
   public static readonly findGroup: string = "-find";
   public static readonly findCountId: string = "-count";
-  public static readonly loading: string = "Loading the page";
   public static readonly loadStarted: string = "Loading the page.";
   public static readonly loadStopped: string = "Stopped loading the page.";
   public static readonly loadGroup: string = "-load";

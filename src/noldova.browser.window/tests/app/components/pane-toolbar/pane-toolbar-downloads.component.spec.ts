@@ -10,7 +10,7 @@ import { Component, type Signal, type WritableSignal, signal, viewChild } from "
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { WebViewDownloadFailure, WebViewDownloadState } from "@noldova/desktop.protocol";
 import { WebViewDismissal } from "@noldova/desktop.window";
-import { Announcer } from "@noldova/ui.components.angular";
+import { Announcer, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -18,8 +18,13 @@ import { userEvent } from "vitest/browser";
 import { PaneToolbarComponent } from "../../../../src/app/components/pane-toolbar/pane-toolbar.component.ts";
 import { Downloads } from "../../../../src/app/services/downloads.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
+import { ContrastFixture } from "../../../fixtures/contrast.fixture.ts";
 import { DownloadValues } from "../../../fixtures/download-values.fixture.ts";
+import { EmulatedMediaFixture } from "../../../fixtures/emulated-media.fixture.ts";
 import { type FakeWebView, FakeWebViews } from "../../../fixtures/fake-web-views.fixture.ts";
+import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
+import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
+import { MotionFixture } from "../../../fixtures/motion.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
 @Component({
@@ -52,6 +57,13 @@ describe("PaneToolbarComponent's downloads", () => {
     return element.querySelector<HTMLButtonElement>(".nol-browser-toolbar-downloads button");
   }
 
+  function bar(): HTMLElement {
+    const found: HTMLElement | null = element.querySelector<HTMLElement>(".nol-browser-toolbar-downloads .nol-progress-bar");
+    if (Object.isNull(found))
+      throw new MissingPartError("the download's bar");
+    return found;
+  }
+
   function list(): HTMLElement | null {
     return document.querySelector<HTMLElement>("nol-browser-downloads");
   }
@@ -68,10 +80,11 @@ describe("PaneToolbarComponent's downloads", () => {
     element = fixture.nativeElement as HTMLElement;
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
     fixture.destroy();
     AppearanceFixture.reset();
+    await EmulatedMediaFixture.resetAsync();
   });
 
   it("shows the button with the first download, with how far it is, also in a narrow pane, and says each change once", async () => {
@@ -85,6 +98,27 @@ describe("PaneToolbarComponent's downloads", () => {
 
     expect([before, running, narrow, element.querySelector(".nol-browser-toolbar-downloads nol-progress"), list(), said])
       .toEqual([null, "0.25", true, null, null, ["Downloading report.pdf.", "Downloaded report.pdf."]]);
+  });
+
+  it("keeps the download's bar at 3:1 against the toolbar in Light and Dark, and in a system color under forced colors", async () => {
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Progressing));
+    const row: HTMLElement = bar().closest<HTMLElement>(".nol-browser-toolbar-row") ?? element;
+    const ratios: number[] = [ThemeMode.Light, ThemeMode.Dark].map(t => {
+      AppearanceFixture.apply(DefaultTheme.theme, t);
+      return ContrastFixture.ofFills(bar(), row);
+    });
+    await ForcedColorsFixture.activateAsync();
+
+    expect([ratios.filter(t => t < 3), getComputedStyle(bar()).backgroundColor]).toEqual([[], ForcedColorsFixture.resolve("Highlight")]);
+  });
+
+  it("stops the movement of the download's bar, the toolbar's only animation, when reduced motion is preferred", async () => {
+    await raiseAsync(DownloadValues.sized(WebViewDownloadState.Progressing, 1, 0));
+    const moving: number = element.getAnimations({ subtree: true }).length;
+    await MotionFixture.reduceAsync();
+    await fixture.whenStable();
+
+    expect([moving > 0, element.getAnimations({ subtree: true }), getComputedStyle(bar()).animationName]).toEqual([true, [], "none"]);
   });
 
   it("opens the list below the button, and closes it from the list", async () => {

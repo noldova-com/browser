@@ -170,7 +170,7 @@ Its look follows the app's design, whose rules this section writes out.
   More's first item, Edit address, or the address key, shows the field across the row in place of the buttons.
   It stays until it loses the focus or Enter or Escape ends the edit; Enter and Escape move the focus back to More.
   So the toolbar keeps one 2.5rem line down to the document's smallest width, 10rem, at any panel text size.
-  Back and Forward stay focusable but unavailable without history there, Reload becomes Stop in the same place while the page loads, and the kit's progress bar shows under the row meanwhile, in a 2px space kept empty while nothing loads so the page doesn't move, the page area is marked busy, and the page says politely, once each, that it is loading and that it has loaded, by its title or else its address, or that it stopped when the person pressed Stop; loads that follow each other quickly say only the last.
+  Back and Forward stay focusable but unavailable without history there, Reload becomes Stop in the same place while the page loads, the page area is marked busy, and the page says politely, once each, that it is loading and that it has loaded, by its title or else its address, or that it stopped when the person pressed Stop; loads that follow each other quickly say only the last.
   The page creates the kit's live region when it first draws, so the first thing it says is spoken into a region a screen reader already follows.
   Its tooltips open below it.
 - **Address field:** a field in the input's colours, 0.25rem from the buttons and More, with a lock before an `https:` page's address and "Not secure" before an `http:` page's, shown only while the field shows the address of the page the pane holds, and never beside typed text, an entered address or an address the pane shows in its place, such as a refused one; where those words would leave the address under 2.5rem, the glyph shows alone, the words staying the field's description and the glyph's tooltip.
@@ -263,7 +263,6 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 | Toolbar | `--nol-browser-toolbar-height` | `2.5rem` | The toolbar's row |
 | Toolbar | `--nol-browser-toolbar-gap` | `0.125rem` | The space between the row's controls, and after "Not secure"'s glyph beside More |
 | Toolbar | `--nol-browser-toolbar-button-gap` | `max(var(--nol-browser-toolbar-gap), calc(24.5px - 1.5rem))` | The space between Back, Forward and Reload, which keeps their targets 24px apart |
-| Toolbar | `--nol-browser-progress-height` | `2px` | The progress bar's space under the row |
 | Find bar | `--nol-browser-find-height` | `2.5rem` | The find bar's row |
 | Find bar | `--nol-browser-find-width` | `20rem` | The find field's width, which shrinks in a narrower pane |
 | Find bar | `--nol-browser-find-button-gap` | `max(0.125rem, calc(24.5px - 1.5rem))` | The space between Previous match, Next match and Close find, which keeps their targets 24px apart |

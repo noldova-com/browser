@@ -52,8 +52,6 @@ class HostComponent {
   public readonly toolbar: Signal<PaneToolbarComponent> = viewChild.required(PaneToolbarComponent);
 }
 
-const LOADING_BAR_HEIGHT: number = 2;
-
 describe("PaneToolbarComponent", () => {
   const LONG = `https://example.test/${"long-path/".repeat(40)}`;
   let fixture: ComponentFixture<HostComponent>;
@@ -251,7 +249,7 @@ describe("PaneToolbarComponent", () => {
     expect([button("Back"), button("Forward"), button("Reload", "Stop")].map(t => [t.getAttribute("aria-label"), t.getAttribute("aria-disabled"), t.disabled]))
       .toEqual([["Back", "true", false], ["Forward", "true", false], ["Reload", "true", false]]);
     expect(element.querySelector("[role=toolbar]")?.getAttribute("aria-label")).toBe("Page");
-    expect([field().value, field().getAttribute("aria-label"), element.querySelector("nol-progress")]).toEqual(["", "Address", null]);
+    expect([field().value, field().getAttribute("aria-label")]).toEqual(["", "Address"]);
   });
 
   it("does nothing for an unavailable button", async () => {
@@ -281,20 +279,17 @@ describe("PaneToolbarComponent", () => {
     expect(view.calls).toEqual(["back", "forward"]);
   });
 
-  it("turns Reload into Stop in the same place while the page loads, with the progress bar under the row", async () => {
+  it("turns Reload into Stop in the same place while the page loads, with no progress bar", async () => {
     await commitAsync("https://one.example/");
     const reload = button("Reload", "Stop");
     await showAsync(state("https://one.example/", true));
 
-    expect([button("Reload", "Stop"), reload.getAttribute("aria-label"), reload.textContent?.trim(), reload.getAttribute("aria-disabled")]).toEqual([reload, "Stop", "close", null]);
-    const bar: HTMLElement = find("nol-progress");
-    const row: HTMLElement = find(".nol-browser-toolbar-row");
-
-    expect([bar.getAttribute("aria-label"), bar.getBoundingClientRect().top >= row.getBoundingClientRect().bottom - 0.5]).toEqual(["Loading the page", true]);
+    expect([button("Reload", "Stop"), reload.getAttribute("aria-label"), reload.textContent?.trim(), reload.getAttribute("aria-disabled"), element.querySelector("nol-progress")])
+      .toEqual([reload, "Stop", "close", null, null]);
     reload.click();
     await showAsync(state("https://one.example/"));
 
-    expect([reload.getAttribute("aria-label"), reload.textContent?.trim(), element.querySelector("nol-progress")]).toEqual(["Reload", "refresh", null]);
+    expect([reload.getAttribute("aria-label"), reload.textContent?.trim()]).toEqual(["Reload", "refresh"]);
     reload.click();
     await fixture.whenStable();
 
@@ -1161,7 +1156,7 @@ describe("PaneToolbarComponent", () => {
         const [host, back, reload, more, address] = [boxOf(element.querySelector("nol-browser-toolbar")), boxOf(button("Back")), boxOf(button("Reload", "Stop")), boxOf(button("More")),
           boxOf(element.querySelector(".nol-browser-toolbar-address"))];
         seen.push([width, address.top < back.bottom && address.bottom > back.top, rem(address.left - reload.right), rem(more.left - address.right),
-          rem(host.height - LOADING_BAR_HEIGHT), rem(field().getBoundingClientRect().width) >= 2.5]);
+          rem(host.height), rem(field().getBoundingClientRect().width) >= 2.5]);
       }
       await sizeAsync(15.75);
       const row = element.querySelector(".nol-browser-toolbar-row");
@@ -1286,7 +1281,7 @@ describe("PaneToolbarComponent", () => {
       const inset = AppearanceFixture.toPixels(0.375, panelSize);
 
       AppearanceFixture.expectPixels(box.width, AppearanceFixture.toPixels(10, panelSize));
-      AppearanceFixture.expectPixels(box.height, AppearanceFixture.toPixels(2.5, panelSize) + LOADING_BAR_HEIGHT);
+      AppearanceFixture.expectPixels(box.height, AppearanceFixture.toPixels(2.5, panelSize));
       for (const part of buttons) {
         AppearanceFixture.expectPixels(part.top, back.top);
         AppearanceFixture.expectPixels(part.width, AppearanceFixture.toPixels(1.5, panelSize));
@@ -1307,7 +1302,7 @@ describe("PaneToolbarComponent", () => {
       const [markBox, fieldBox] = [mark.getBoundingClientRect(), field().getBoundingClientRect()];
       const inside = AppearanceFixture.toPixels(0.25, panelSize) + Number.parseFloat(getComputedStyle(address).borderLeftWidth);
 
-      AppearanceFixture.expectPixels(box.height, AppearanceFixture.toPixels(2.5, panelSize) + LOADING_BAR_HEIGHT);
+      AppearanceFixture.expectPixels(box.height, AppearanceFixture.toPixels(2.5, panelSize));
       AppearanceFixture.expectPixels(markBox.left - box.left, inset + inside);
       AppearanceFixture.expectPixels(box.right - fieldBox.right, inset + inside);
       AppearanceFixture.expectPixels(fieldBox.left - markBox.right, AppearanceFixture.toPixels(0.25, panelSize));

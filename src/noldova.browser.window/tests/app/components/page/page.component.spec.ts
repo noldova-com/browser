@@ -33,7 +33,6 @@ import { FakeWebView, type FakeWebViews } from "../../../fixtures/fake-web-views
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
 import { LiveRegionFixture } from "../../../fixtures/live-region.fixture.ts";
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
-import { MotionFixture } from "../../../fixtures/motion.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
 class RoundedBounds {
@@ -1353,7 +1352,6 @@ describe("PageComponent", () => {
       "StaticText \"Not secure\"",
       "combobox \"http://one.example/\" description=\"Not secure\" expanded=false hasPopup=listbox",
       "button \"More\" expanded=false hasPopup=menu",
-      "progressbar \"Loading the page\"",
       "paragraph",
       `  StaticText "This page can't download files here."`,
       "button \"Open in external browser\""
@@ -1975,7 +1973,6 @@ describe("PageComponent colors", () => {
         new ContrastPair("the address's host", ContrastFixture.ofText(find(".nol-browser-toolbar-host")), 4.5),
         new ContrastPair("the address's path", ContrastFixture.ofText(find(".nol-browser-toolbar-path")), 4.5),
         new ContrastPair("the address field's border", ContrastFixture.ofEdge(find(".nol-browser-toolbar-address"), "border-top-color"), 3),
-        new ContrastPair("the loading bar", ContrastFixture.ofFills(find("nol-progress .nol-progress-bar"), find(".nol-browser-toolbar-row")), 3),
         new ContrastPair("the notice's glyph", ContrastFixture.ofText(find(".nol-browser-request-notice-glyph")), 3),
         new ContrastPair("the notice", ContrastFixture.ofText(find(".nol-browser-request-notice-message")), 4.5),
         new ContrastPair("Open in external browser", ContrastFixture.ofText(find(".nol-browser-request-notice-action")), 4.5)
@@ -2016,14 +2013,13 @@ describe("PageComponent colors", () => {
     });
   }
 
-  it("keeps a cue in system colors for focus, the invalid field, loading, the notice and the menu's border under forced colors", async () => {
+  it("keeps a cue in system colors for focus, the invalid field, the notice and the menu's border under forced colors", async () => {
     await ForcedColorsFixture.activateAsync();
     const highlight = ForcedColorsFixture.resolve("Highlight");
     const text = ForcedColorsFixture.resolve("CanvasText");
     await loadingPageAsync();
     const bar = getComputedStyle(find(".nol-browser-request-notice-bar"));
     const cues: unknown[] = [
-      ["loading bar", getComputedStyle(find("nol-progress .nol-progress-bar")).backgroundColor],
       ["notice", bar.borderTopStyle, bar.borderTopColor],
       ["address field", getComputedStyle(find(".nol-browser-toolbar-address")).borderTopStyle, getComputedStyle(find(".nol-browser-toolbar-address")).borderTopColor]
     ];
@@ -2047,7 +2043,6 @@ describe("PageComponent colors", () => {
     cues.push(["invalid field", invalid.borderTopStyle, invalid.borderTopColor, invalid.borderTopWidth]);
 
     expect(cues).toEqual([
-      ["loading bar", highlight],
       ["notice", "solid", text],
       ["address field", "solid", text],
       ["toolbar button focus", "solid", highlight, true],
@@ -2059,7 +2054,7 @@ describe("PageComponent colors", () => {
     ]);
   });
 
-  it("keeps the page's top where it is when a load starts and when it ends, with the bar filling its kept space, in Light, in Dark and under forced colors", async () => {
+  it("starts the page directly below the toolbar's row, also when a load starts and when it ends, with nothing moving, in Light, in Dark and under forced colors", async () => {
     const moves: unknown[] = [];
     for (const mode of [ThemeMode.Light, ThemeMode.Dark, null]) {
       if (Object.isNull(mode))
@@ -2067,26 +2062,16 @@ describe("PageComponent colors", () => {
       else
         AppearanceFixture.apply(DefaultTheme.theme, mode);
       const view = await openAsync();
-      const top = (): number => find(".nol-browser-page-view").getBoundingClientRect().top;
+      const gap = (): number => find(".nol-browser-page-view").getBoundingClientRect().top - find(".nol-browser-toolbar-row").getBoundingClientRect().bottom;
       await emitAsync(view, new ViewStateEvent("https://one.example/", "One", false, false, false));
-      const idle = top();
+      const idle = gap();
       await emitAsync(view, new ViewStateEvent("https://one.example/", "One", true, false, false));
-      const loading = top();
-      const bar = find("nol-progress").getBoundingClientRect().height;
-      const box = find(".nol-browser-toolbar-progress").getBoundingClientRect().height;
+      const loading = gap();
+      const moving = element.getAnimations({ subtree: true }).length;
       await emitAsync(view, new ViewStateEvent("https://one.example/", "One", false, false, false));
-      moves.push([mode ?? "forced colors", bar > 0, box - bar, loading - idle, top() - idle]);
+      moves.push([mode ?? "forced colors", idle, loading, gap(), moving]);
     }
 
-    expect(moves).toEqual([[ThemeMode.Light, true, 0, 0, 0], [ThemeMode.Dark, true, 0, 0, 0], ["forced colors", true, 0, 0, 0]]);
-  });
-
-  it("stops the loading bar's movement, the page's only animation, when reduced motion is preferred", async () => {
-    await loadingPageAsync();
-    const moving = element.getAnimations({ subtree: true }).length;
-    await MotionFixture.reduceAsync();
-    await fixture?.whenStable();
-
-    expect([moving > 0, element.getAnimations({ subtree: true }), getComputedStyle(find("nol-progress .nol-progress-bar")).animationName]).toEqual([true, [], "none"]);
+    expect(moves).toEqual([[ThemeMode.Light, 0, 0, 0, 0], [ThemeMode.Dark, 0, 0, 0, 0], ["forced colors", 0, 0, 0, 0]]);
   });
 });
