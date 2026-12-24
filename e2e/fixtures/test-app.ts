@@ -96,6 +96,11 @@ export class TestApp {
     this.listen(run);
   }
 
+  // Where the person's files go. The app's own "downloads" path names the engine's folder once a view opened.
+  public get downloadsFolder(): string {
+    return TestApp.downloadsFolderOf(this.launchDirectory);
+  }
+
   public get application(): ElectronApplication {
     return this.run.application;
   }
@@ -129,6 +134,10 @@ export class TestApp {
     return new TestApp(await TestApp.startAsync(launchDirectory, deviceDirectory, settings, []), launchDirectory, dataDirectory, deviceDirectory, settings, testInfo);
   }
 
+  private static downloadsFolderOf(launchDirectory: string): string {
+    return path.join(path.dirname(launchDirectory), TestApp.DOWNLOADS_FOLDER);
+  }
+
   private static async startAsync(dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], carried: readonly ViewRequest[]): Promise<AppRun> {
     const application = await _electron.launch({
       executablePath: (await readFile(TestAppLayout.EXECUTABLE_RECORD, "utf8")).trim(),
@@ -151,7 +160,7 @@ export class TestApp {
       const made: IDownloadSession[] = [session.defaultSession, ...webContents.getAllWebContents().map((t: ISessionOwner) => t.session)];
       for (const each of made)
         own(each);
-    }, path.join(path.dirname(dataDirectory), TestApp.DOWNLOADS_FOLDER));
+    }, TestApp.downloadsFolderOf(dataDirectory));
     const viewRequests = await ViewRequests.watchAsync(application, carried);
     const viewPages = await ViewPages.watchAsync(application);
     return new AppRun(application, await application.firstWindow(), viewRequests, viewPages);
