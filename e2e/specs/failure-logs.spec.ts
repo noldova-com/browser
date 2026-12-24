@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { MachineState } from "../fixtures/machine-state.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
 const PAGE = "<!doctype html><title>Logged</title><p>Logged fixture page</p>";
@@ -59,5 +60,12 @@ test.describe("a failed test's logs", () => {
       lines.some(t => new RegExp(`^${TIME} view \\d+ fails ${escaped(gone.url("/"))} -102 ERR_CONNECTION_REFUSED in a frame$`).test(t)),
       lines.some(t => ended.test(t))
     ], `views.log lacks the page's commit, the frame's failed load or the renderer's end: ${JSON.stringify(lines)}`).toEqual([true, true, true]);
+  });
+
+  test("machine.txt lists the machine's load, memory and busiest programs on Linux and macOS", async ({}, testInfo) => {
+    await MachineState.attachAsync(testInfo);
+
+    const bodies = testInfo.attachments.filter(t => t.name === "machine.txt").map(t => t.body?.toString("utf8") ?? "");
+    expect(bodies).toEqual(process.platform === "win32" ? [] : [expect.stringMatching(/^load averages: .+\nmemory: .+\nswap: .+\nbusiest programs .+:\n\d+ /u)]);
   });
 });
