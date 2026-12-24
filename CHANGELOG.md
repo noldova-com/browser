@@ -4,6 +4,11 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.18
+
+- The address field shows the page's address again after the person types or pastes exactly that address. Since 0.0.17, it could stay empty once the page opened (#406, #405).
+- Browser requires Noldova Desktop 0.0.71 or later in the range `>=0.0.71 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.71 and the UI kit, `@noldova/ui.components.angular`, to 0.0.113 (#402, #404).
+
 ## 0.0.17
 
 - The address field also searches: text that isn't an address opens a search with DuckDuckGo, or with Bing, Google or Brave Search when the person chooses one in the settings. A list below the field offers the search and the open tabs that match, and an address the person typed or pressed before is completed as they type. The engine's own suggestions are off at first, and nothing goes to the engine while the person types until they're turned on. A search runs only in a tab of the person's own, so no agent reads it unless the person shares that tab (#387, #362).
