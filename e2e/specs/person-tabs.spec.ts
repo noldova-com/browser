@@ -311,11 +311,11 @@ test.describe("the person's own tabs", () => {
     await pressAsync(app, shop.url("/more"));
     await expect.poll(() => titlesAsync(app), { message: "The person's press opened nothing." }).toEqual(["Last"]);
 
-    // The press loads its page without waiting for the runtime part, so a try before that took the step is refused.
+    // The press loads its page without waiting for the runtime part, so a try before that took the step is refused; one whose tab has moved on by then finds no page to run in.
     await expect.poll(async () => {
       const titles = await titlesAsync(app);
       if (titles.includes("Last"))
-        await app.viewPages.runAtAsync(shop.url("/last"), `location.href = ${JSON.stringify(pay.url("/"))}; ""`);
+        await app.viewPages.runAtAsync(shop.url("/last"), `location.href = ${JSON.stringify(pay.url("/"))}; ""`).catch(() => "");
       return titles;
     }, { message: "The tab opened no other site after the person's press." }).toEqual(["Pay"]);
   });
