@@ -100,6 +100,21 @@ describe("DownloadsComponent", () => {
     expect(calls).toEqual(["allow download-1"]);
   });
 
+  it("opens a finished file only half a second after a waiting row came, since that row shows the list or moves the others", async () => {
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Completed));
+    press("Open: report.pdf");
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Waiting, "download-2", "plan.pdf"));
+
+    press("Open: report.pdf");
+    vi.advanceTimersByTime(499);
+    press("Open: report.pdf");
+    const early: readonly string[] = [...calls];
+    vi.advanceTimersByTime(1);
+    press("Open: report.pdf");
+
+    expect([early, calls]).toEqual([["open download-1"], ["open download-1", "open download-1"]]);
+  });
+
   it("offers for each state what can be done with it", async () => {
     const offered: unknown[] = [];
     for (const download of [DownloadValues.of(WebViewDownloadState.Progressing), DownloadValues.of(WebViewDownloadState.Paused), DownloadValues.unresumable(),

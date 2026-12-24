@@ -235,12 +235,10 @@ export class Resources {
     [WebViewDownloadState.Cancelled]: "cancel",
     [WebViewDownloadState.Failed]: "error"
   };
-  private static readonly downloadFailures: Readonly<Record<WebViewDownloadFailure, string>> = {
-    [WebViewDownloadFailure.DiskFull]: "The disk is full.",
-    [WebViewDownloadFailure.NotSaved]: "The file couldn't be saved in its folder.",
-    [WebViewDownloadFailure.Kept]: "The file couldn't be moved into its folder.",
-    [WebViewDownloadFailure.Stopped]: "The download stopped."
-  };
+  private static readonly diskFull: string = "The disk is full.";
+  private static readonly downloadNotSaved: string = "The file couldn't be saved in its folder.";
+  private static readonly downloadNotMoved: string = "The file couldn't be moved into its folder.";
+  private static readonly downloadStopped: string = "The download stopped.";
   private static readonly takeOverToDownload: string = "Take over the tab to download here.";
   private static readonly byteStep: number = 1000;
   private static readonly byteUnits: readonly string[] = ["bytes", "KB", "MB", "GB", "TB"];
@@ -670,13 +668,21 @@ export class Resources {
 
   // Noldova Desktop can't say whether the connection broke or something else did, only that the disk is full.
   private static formatDownloadInterruption(row: DownloadRow): string {
-    return row.download.failure === WebViewDownloadFailure.DiskFull ? Resources.downloadFailures[WebViewDownloadFailure.DiskFull] : Resources.interruptedDownload;
+    return row.download.failure === WebViewDownloadFailure.DiskFull ? Resources.diskFull : Resources.interruptedDownload;
   }
 
   private static formatDownloadFailure(row: DownloadRow): string {
     const { failure, path } = row.download;
-    const reason: string = Resources.downloadFailures[failure ?? WebViewDownloadFailure.Stopped];
-    return failure === WebViewDownloadFailure.Kept && !Object.isNull(path) ? `${reason} It's kept in ${path}` : reason;
+    switch (failure) {
+      case WebViewDownloadFailure.DiskFull:
+        return Resources.diskFull;
+      case WebViewDownloadFailure.NotSaved:
+        return Resources.downloadNotSaved;
+      case WebViewDownloadFailure.Kept:
+        return Object.isNull(path) ? Resources.downloadNotMoved : `${Resources.downloadNotMoved} It's kept in ${path}`;
+      default:
+        return Resources.downloadStopped;
+    }
   }
 
   private static formatReceived(row: DownloadRow): string {

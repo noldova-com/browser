@@ -54,7 +54,7 @@ export class DownloadsComponent {
 
   // A press right after the row came was meant for the page or for another row, so it starts nothing.
   protected allow(row: DownloadRow): void {
-    if (this.ready().has(row.id))
+    if (this.isSettled(row))
       this.run(this.downloads().allowAsync(row.id));
   }
 
@@ -66,8 +66,10 @@ export class DownloadsComponent {
     this.run(this.downloads().cancelAsync(row.id));
   }
 
+  // A waiting row that just came opened the list under the pointer or moved this row there, so the press was meant for something else.
   protected open(row: DownloadRow): void {
-    this.run(this.downloads().openAsync(row.id));
+    if (this.downloads().rows().every(t => this.isSettled(t)))
+      this.run(this.downloads().openAsync(row.id));
   }
 
   protected showInFolder(row: DownloadRow): void {
@@ -76,6 +78,10 @@ export class DownloadsComponent {
 
   protected clear(): void {
     this.run(this.downloads().clearAsync());
+  }
+
+  private isSettled(row: DownloadRow): boolean {
+    return !row.isWaiting || this.ready().has(row.id);
   }
 
   // The pressed button may go with what it did, and the list then keeps the focus. The list itself may have closed meanwhile.

@@ -72,7 +72,7 @@ describe("DownloadRow", () => {
       "The file couldn't be moved into its folder. It's kept in /downloads/.download-a/report.pdf", "The file couldn't be moved into its folder.", "The download stopped."]);
   });
 
-  it("says that a failed one stopped when no reason came with it", () => {
+  it("says that a failed one stopped when Noldova Desktop names no other reason", () => {
     expect(detail(DownloadValues.of(WebViewDownloadState.Failed))).toBe("The download stopped.");
   });
 
