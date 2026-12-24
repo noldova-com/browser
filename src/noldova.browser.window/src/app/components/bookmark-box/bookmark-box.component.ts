@@ -7,7 +7,7 @@
  */
 
 import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, afterNextRender, computed, inject, input, output, viewChild } from "@angular/core";
-import { Bookmark } from "@noldova/browser.protocol";
+import type { Bookmark } from "@noldova/browser.protocol";
 import { ButtonComponent, ButtonVariant, PopoverDirective, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -68,17 +68,18 @@ export class BookmarkBoxComponent {
   }
 
   private saveName(): void {
-    const { id, folder, name, url } = this.bookmark();
+    const { id, name } = this.bookmark();
     const typed: string = this.field().nativeElement.value.trim();
     if (!this.isRemoved && typed !== name.trim())
-      this.run(this.saveNameAsync(this.bookmarks(), new Bookmark(id, folder, typed, url)));
+      this.run(this.saveNameAsync(this.bookmarks(), id, typed));
   }
 
-  // The name goes with the folder, so a folder chosen just before has to be there first.
-  private async saveNameAsync(bookmarks: Bookmarks, { id, folder, name, url }: Bookmark): Promise<void> {
+  // The name goes with the folder, so a folder chosen just before has to be there first. A bookmark that is gone has nothing to save.
+  private async saveNameAsync(bookmarks: Bookmarks, id: number, name: string): Promise<void> {
     await this.moving;
     const kept: Bookmark | null = bookmarks.tree().find(id);
-    await bookmarks.editAsync(id, name, url, Object.isNull(kept) ? folder : kept.folder);
+    if (!Object.isNull(kept))
+      await bookmarks.editAsync(id, name, kept.url, kept.folder);
   }
 
   private run(action: Promise<unknown>): void {

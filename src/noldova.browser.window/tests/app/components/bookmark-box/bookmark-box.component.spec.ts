@@ -84,6 +84,16 @@ describe("BookmarkBoxComponent", () => {
     expect(runtime.changes()).toEqual([{ id: 3, folder: 1, place: 1 }, { id: 3, name: "My page", url: "https://example.com/a", folder: 1 }]);
   });
 
+  it("saves no name for a bookmark another window removed", async () => {
+    find<HTMLInputElement>("input").value = "My page";
+    runtime.bookmarks = [];
+    await bookmarks.readAsync();
+    fixture.destroy();
+    await bookmarks.readAsync();
+
+    expect(runtime.changes()).toEqual([]);
+  });
+
   it("saves nothing for the same name", () => {
     fixture.destroy();
 
