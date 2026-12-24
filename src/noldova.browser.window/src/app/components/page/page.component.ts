@@ -98,6 +98,7 @@ export class PageComponent {
     return this.showsNewPage() && !Object.isNull(tab) && tab.controller.status.state === PaneState.Empty && this.pages.isOwn(tab) && Object.isNull(this.refusal())
       && this.favorites().length + this.closedPages().length > 0;
   });
+  protected readonly hint: Signal<string | null> = computed(() => this.isNewPage() ? Resources.emptyPageHint : null);
   protected readonly isLoading: Signal<boolean> = computed(() => {
     const tab = this.tab();
     this.version();
