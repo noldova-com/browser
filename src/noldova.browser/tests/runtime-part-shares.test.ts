@@ -471,9 +471,9 @@ describe("RuntimePart's shared tabs", () => {
     await vi.waitFor(() => expect(context.events.get(BrowserEvents.listedPages)).toEqual([{ held: [SHARED], opened: [] }, { held: [], opened: [] }]));
   });
 
-  it("keeps a tab an agent acted in to the allowed sites as its share ends without the person, until the person types an address or goes back there", async () => {
+  it("keeps a tab an agent acted in to the allowed sites as its share ends without the person, until the person types an address, goes back or presses a link there", async () => {
     for (const isTarget of [true, false])
-      for (const isTyping of [true, false]) {
+      for (const step of ["typing", "going back", "a link"]) {
         const surface: ScriptedViews = views();
         const context: BrowserContext = new BrowserContext(surface);
         const create: MockInstance<typeof BrowserTools.create> = vi.spyOn(BrowserTools, "create");
@@ -493,13 +493,31 @@ describe("RuntimePart's shared tabs", () => {
         await requestAsync(context, BrowserMethods.allowTypedAddress, { instance: SHARED, profileKey: "links", url: "http://192.168.1.2/" });
         const ended: unknown[] = [kit.shares.find(SHARED), surface.publicViews.has("view-2")];
 
-        if (isTyping)
+        if (step === "a link") {
+          surface.emitViewEvent("view-2", WebViewEventKind.LinkPressed, { address: `${MAIL}/next` });
+          await vi.waitFor(() => expect(surface.publicViews.has("view-2")).toBe(true));
+        }
+        else if (step === "typing")
           await requestAsync(context, BrowserMethods.allowTypedAddress, { instance: SHARED, profileKey: "links", url: `${MAIL}/typed` });
         else
           await requestAsync(context, BrowserMethods.resumePage, { instance: SHARED });
 
-        expect([ended, surface.publicViews.has("view-2")], `target ${isTarget}, typing ${isTyping}`).toEqual([[null, false], true]);
+        expect([ended, surface.publicViews.has("view-2")], `target ${isTarget}, step ${step}`).toEqual([[null, false], true]);
       }
+  });
+
+  it("keeps a tab an agent acted in to the allowed sites when the person presses a link there while it is still shared", async () => {
+    const surface: ScriptedViews = views();
+    const context: BrowserContext = new BrowserContext(surface);
+    await new RuntimePart().activateAsync(context);
+    const session: ToolSession = context.tools.openSession("one", BINDINGS);
+    await requestAsync(context, BrowserMethods.sharePage, { instance: SHARED, session: session.id, agentName: "Scout" });
+    await session.callAsync("browser_navigate", { tab: SHARED, url: `${MAIL}/next` });
+
+    surface.emitViewEvent("view-2", WebViewEventKind.LinkPressed, { address: `${MAIL}/next` });
+    await requestAsync(context, BrowserMethods.readyPage, { instance: SHARED });
+
+    expect([surface.publicViews.has("view-2"), await requestAsync(context, BrowserMethods.readListedPages, null)]).toEqual([false, { held: [SHARED], opened: [] }]);
   });
 
   it("keeps a tab an agent acted in to the allowed sites after the runtime part starts again, for the view still there and for the restored one, until the person goes on there", async () => {

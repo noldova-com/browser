@@ -293,6 +293,33 @@ test.describe("the person's own tabs", () => {
     await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after the person's own step." }).toEqual(["Pay"]);
   });
 
+  test("a link the person presses to a listed site in a tab the agent acted in is their own next step there", async ({ app, servers }) => {
+    const { shop, pay } = await PublicSites.startAsync(servers);
+    shop.serve("/", pageOf("Shop", `<a href="/more" style="${LINK_BOX}">Pay</a>`));
+    shop.serve("/more", pageOf("More", `<a href="/last" style="${LINK_BOX}">Last</a>`));
+    shop.serve("/last", pageOf("Last"));
+    await openAsync(app, shop.url("/"), "Shop");
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await field.fill(shop.url("/"));
+    await field.press("Enter");
+    await expect.poll(() => shop.pagePaths, { message: "The address the person typed didn't load." }).toEqual(["/", "/"]);
+    await agentClicksPayAsync(app, await sharedTabAsync(app));
+    await expect.poll(() => titlesAsync(app), { message: "The agent's click didn't open the listed site." }).toEqual(["More"]);
+    await app.restartAsync();
+    await expect.poll(() => titlesAsync(app), { message: "The restored tab didn't open the listed site." }).toEqual(["More"]);
+
+    await pressAsync(app, shop.url("/more"));
+    await expect.poll(() => titlesAsync(app), { message: "The person's press opened nothing." }).toEqual(["Last"]);
+
+    // The press loads its page without waiting for the runtime part, so a try before that took the step is refused.
+    await expect.poll(async () => {
+      const titles = await titlesAsync(app);
+      if (titles.includes("Last"))
+        await app.viewPages.runAtAsync(shop.url("/last"), `location.href = ${JSON.stringify(pay.url("/"))}; ""`);
+      return titles;
+    }, { message: "The tab opened no other site after the person's press." }).toEqual(["Pay"]);
+  });
+
   test("a new window from a tab the agent acts in keeps to the listed sites until the person takes that tab over", async ({ app, servers }) => {
     const { shop, bank } = await PublicSites.startAsync(servers);
     shop.serve("/", pageOf("Shop", `<a href="#here" style="${LINK_BOX}">Pay</a><button style="${LINK_BOX}" onclick="window.open('${bank.url("/")}')">Sign in</button>`));

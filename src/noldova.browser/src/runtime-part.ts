@@ -392,6 +392,7 @@ export class RuntimePart implements IRuntimePart {
       case WebViewEventKind.LinkPressed:
         if (!searches.isEngine(String(event.details[Resources.addressField])))
           RuntimePart.allowPressed(event, kit, origins, log);
+        RuntimePart.resumePressed(event, kit);
         break;
       case WebViewEventKind.Crashed:
         sessions.dropReferences(event.view);
@@ -420,6 +421,13 @@ export class RuntimePart implements IRuntimePart {
       return;
     void origins.allowTypedAsync(new TypedAddressRequest(profileKey, String(event.details[Resources.addressField])))
       .catch((error: unknown) => log.write(Resources.formatPressNotAllowed(event.view, String(RuntimePart.unapplied(error)))));
+  }
+
+  // The press is also the person's own next step in the tab, wherever its link goes, as Noldova Desktop never reports an agent's click so.
+  private static resumePressed(event: WebViewEvent, kit: ToolKit): void {
+    const instance: string | null = kit.webViews.list().find(t => t.id === event.view)?.pane.instance ?? null;
+    if (!Object.isNull(instance))
+      void kit.resumeAsync(instance);
   }
 
   // A shared tab whose page closed, such as with its window, ends its share.
