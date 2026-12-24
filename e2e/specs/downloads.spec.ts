@@ -19,6 +19,7 @@ const VIEW = ".nol-browser-page-view";
 const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
 const DOWNLOADS = "nol-browser-downloads";
 const ROW = `${DOWNLOADS} .row`;
+const AGENT = "Scout";
 const AGENT_BAR = "nol-browser-agent-bar";
 const NOTICE = "nol-browser-request-notice";
 const SPOKEN = ".cdk-live-announcer-element";
@@ -59,7 +60,7 @@ class FilesSite {
     server.serve("/linked", "Linked", { "content-type": "text/plain" });
     for (const part of [1, 2, 3, 4])
       server.serve(`/part-${part}`, `Part ${part}`, { "content-type": "text/plain" });
-    await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
+    await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: AGENT });
     await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The person's tab didn't open the site." }).toEqual(["Files"]);
     await expect.poll(() => app.viewPages.runAsync("String(performance.getEntriesByName(\"first-contentful-paint\").length > 0)"), { message: "The page never painted." }).toBe("true");
     return new FilesSite(server, app.downloadsFolder);
@@ -213,6 +214,9 @@ test.describe("downloads in the person's own tab", () => {
 
     await agent.clickAttachmentAsync();
     await expect(notice, "The agent's click showed no refusal.").toContainText("Take over the tab to download here.");
+    // The bar changes its text and its buttons after the agent's call, which can move the page below it.
+    await expect(app.window.locator(AGENT_BAR).filter({ visible: true }), "The bar still shows the agent's call.").toContainText(`Shared with ${AGENT}`);
+    await expect(takeOver).toBeVisible();
     await pressAsync(app, 150);
     await expect.poll(() => site.server.pagePaths, { message: "The person's press never asked the site for the file." }).toContain("/linked");
     const refused = await site.namesAsync();
