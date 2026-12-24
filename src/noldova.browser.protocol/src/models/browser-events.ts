@@ -14,4 +14,5 @@ export class BrowserEvents {
   public static readonly targetSharesChanged: string = "browser.targetSharesChanged";
   public static readonly pageBlocking: string = "browser.pageBlocking";
   public static readonly filterListsChanged: string = "browser.filterListsChanged";
+  public static readonly historyChanged: string = "browser.historyChanged";
 }

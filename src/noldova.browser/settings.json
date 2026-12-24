@@ -205,6 +205,19 @@
       "scopes": [],
       "page": "Browser",
       "group": "Ads and trackers"
+    },
+    {
+      "name": "browser.saveHistory",
+      "title": "Save history",
+      "description": "Keeps the pages you visit in tabs of your own on this computer, for 90 days. Turning it off keeps what's already saved.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "History"
     }
   ],
   "pages": [

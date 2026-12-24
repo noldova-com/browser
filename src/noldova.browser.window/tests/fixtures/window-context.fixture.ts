@@ -68,11 +68,12 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
     "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
-    "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites"
+    "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
+    "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory"
   ]);
-  private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page"]);
+  private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
-    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search"
+    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory"
   ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
   private static readonly declaredStatusBarItems: ReadonlySet<string> = new Set<string>(["browser.agentPages"]);
@@ -103,6 +104,11 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.suggest", { phrases: [] }],
     ["browser.openSearch", { url: "https://duckduckgo.com/?q=words", opensTab: false }],
     ["browser.readTypedSites", { hosts: [] }],
+    ["browser.readHistory", { visits: [], icons: [], hasMore: false }],
+    ["browser.suggestVisits", { visits: [], icons: [], hasMore: false }],
+    ["browser.removeVisit", null],
+    ["browser.removeSiteVisits", null],
+    ["browser.clearHistory", null],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false, lacksScriptlets: false }]
   ]);
   private static readonly settingDefaults: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
@@ -116,7 +122,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.unblockedSites", ""],
     ["browser.trackingSites", ""],
     ["browser.searchEngine", "DuckDuckGo"],
-    ["browser.searchSuggestions", false]
+    ["browser.searchSuggestions", false],
+    ["browser.saveHistory", true]
   ]);
   public override readonly webViews: FakeWindowWebViews;
   public readonly views: FakeWebViews = new FakeWebViews();

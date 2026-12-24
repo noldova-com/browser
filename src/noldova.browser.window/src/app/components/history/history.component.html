@@ -1,0 +1,66 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="head">
+  <div class="bar">
+    <nol-text-field-box class="search" [icon]="resources.findFieldGlyph">
+      <input #field type="text" nol-text-field [placeholder]="resources.searchHistory" [attr.aria-label]="resources.searchHistory" (input)="search()" />
+    </nol-text-field-box>
+    <button nol-button type="button" class="clear" [variant]="secondary" (click)="clear()">{{ resources.clearHistory }}</button>
+  </div>
+</div>
+<div class="content">
+  @if (!list.isSaving()) {
+    <div class="off">
+      <p>{{ resources.historyOff }}</p>
+      <button nol-button type="button" class="settings" [variant]="secondary" (click)="openSettings()">{{ resources.openSettings }}</button>
+    </div>
+  }
+  <p class="state" role="status">
+    @if (list.hasFailed()) {
+      {{ resources.historyNotRead }}
+    } @else if (list.isRead() && list.days().length === 0) {
+      {{ list.shownWords().trim() === "" ? resources.noHistory : resources.formatNothingFound(list.shownWords().trim()) }}
+    }
+  </p>
+  @for (day of list.days(); track day.start) {
+    <section class="day" [attr.aria-label]="nameOf(day)">
+      <h2>{{ nameOf(day) }}</h2>
+      <ul role="list">
+        @for (entry of day.entries; track entry.id) {
+          <li class="row">
+            <button type="button" class="open" [attr.data-visit]="entry.id" [tabIndex]="entry === stop() ? 0 : -1" [nolContextMenuTriggerFor]="menu"
+              [nolTooltip]="resources.formatTooltipAddress(entry.url)" (focus)="reach(entry)" (click)="press(entry, $event)" (auxclick)="pressMiddle(entry, $event)"
+              (mousedown)="keepStill($event)" (keydown)="pressKey(entry, $event)">
+              @if (entry.image; as image) {
+                <img class="image" [src]="image" alt="" />
+              } @else {
+                <span class="image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
+              }
+              <bdi class="title">{{ entry.title }}</bdi>
+              <bdi class="host" dir="ltr">{{ entry.host }}</bdi>
+              <span class="time">{{ times.time(entry.visitedAt) }}</span>
+            </button>
+            <button nol-toolbar-button type="button" class="remove" [tabIndex]="entry === stop() ? 0 : -1" [icon]="resources.closeGlyph" [label]="resources.formatRemoveVisit(entry.title)"
+              [nolTooltip]="resources.removeVisit" [nolTooltipSide]="below" (focus)="reach(entry)" (click)="remove(entry)"></button>
+          </li>
+          <ng-template #menu>
+            <nol-menu>
+              <button nol-menu-item [label]="resources.openVisit" [icon]="resources.externalGlyph" (triggered)="open(entry)"></button>
+              <button nol-menu-item [label]="resources.copyAddress" [icon]="resources.copyGlyph" (triggered)="copy(entry)"></button>
+              <button nol-menu-item [label]="resources.formatRemoveSite(entry.host)" [icon]="resources.clearGlyph" (triggered)="removeSite(entry)"></button>
+            </nol-menu>
+          </ng-template>
+        }
+      </ul>
+    </section>
+  }
+  @if (list.hasMore()) {
+    <button nol-button type="button" class="more" [variant]="secondary" (click)="showMore()">{{ resources.showMoreHistory }}</button>
+  }
+</div>

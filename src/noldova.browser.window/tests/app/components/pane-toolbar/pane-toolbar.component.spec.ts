@@ -29,7 +29,7 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 @Component({
   imports: [PaneToolbarComponent],
   template: `<div class="frame" style="margin-top: 20rem" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [openLink]="openLink()" noticeId="notice-1" refusalId="refusal-1" [shownAddress]="shownAddress()" (addressEntered)="entered.push($event)"
-    (entryLeft)="left = left + 1" (clearBrowsingData)="cleared = cleared + 1" (findRequested)="findings = findings + 1" (popupOpened)="opened.push($event)"
+    (entryLeft)="left = left + 1" (historyRequested)="histories = histories + 1" (clearBrowsingData)="cleared = cleared + 1" (findRequested)="findings = findings + 1" (popupOpened)="opened.push($event)"
     (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" (trackingTurned)="trackingTurned.push($event)" /></div>
     <div class="probe" style="background: var(--nol-input); border: 1px solid var(--nol-input-border); color: var(--nol-text-strong); outline: 1px solid var(--nol-accent)"></div>
     <div class="muted" style="color: var(--nol-text-muted); border-radius: var(--nol-radius-small); height: var(--nol-field-height)"></div>
@@ -46,6 +46,7 @@ class HostComponent {
   public readonly entered: string[] = [];
   public readonly opened: string[] = [];
   public readonly allowed: string[] = [];
+  public histories: number = 0;
   public cleared: number = 0;
   public left: number = 0;
   public findings: number = 0;
@@ -491,7 +492,7 @@ describe("PaneToolbarComponent", () => {
     expect([tip.textContent?.trim(), tip.getBoundingClientRect().top >= button("More").getBoundingClientRect().bottom - 0.5, button("More").textContent?.trim()]).toEqual(["More", true, "more_horiz"]);
   });
 
-  it("opens Copy address, Open in external browser, Zoom, Find on page and Clear browsing data under More, each with its glyph", async () => {
+  it("opens Copy address, Open in external browser, Zoom, Find on page, History and Clear browsing data under More, each with its glyph", async () => {
     fixture.componentInstance.openLink.set(() => Promise.resolve());
     await loadAsync("https://one.example/");
 
@@ -502,6 +503,7 @@ describe("PaneToolbarComponent", () => {
       ["open_in_new", "Open in external browser", null],
       ["zoom_in", "Zoom", null],
       ["find_in_page", "Find on page", null],
+      ["history", "History", null],
       ["delete_sweep", "Clear browsing data…", null]
     ]);
     const panel = find(".nol-browser-toolbar-menu").getBoundingClientRect();
@@ -521,7 +523,7 @@ describe("PaneToolbarComponent", () => {
       await userEvent.keyboard(key);
       await fixture.whenStable();
 
-      await vi.waitFor(() => expect([key, items().length, document.activeElement]).toEqual([key, 5, items()[0]]));
+      await vi.waitFor(() => expect([key, items().length, document.activeElement]).toEqual([key, 6, items()[0]]));
       await userEvent.keyboard("{Escape}");
       await fixture.whenStable();
       expect([key, items(), document.activeElement]).toEqual([key, [], button("More")]);
@@ -536,7 +538,7 @@ describe("PaneToolbarComponent", () => {
 
     await userEvent.keyboard("{ArrowDown}");
 
-    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", null, "true", null]]);
+    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", null, "true", null, null]]);
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard("{ArrowUp}{Enter}");
     await fixture.whenStable();
@@ -591,12 +593,19 @@ describe("PaneToolbarComponent", () => {
     await loadAsync("https://one.example/");
     button("More").focus();
     await userEvent.keyboard("{ArrowUp}");
-    await vi.waitFor(() => expect(document.activeElement).toBe(items()[4]));
+    await vi.waitFor(() => expect(document.activeElement).toBe(items()[5]));
 
     await userEvent.keyboard("{Enter}");
     await fixture.whenStable();
 
     expect([fixture.componentInstance.cleared, items(), document.activeElement, errors]).toEqual([1, [], button("More"), []]);
+  });
+
+  it("asks for the History page, also without a page", async () => {
+    (await openMenuAsync())[4]?.click();
+    await fixture.whenStable();
+
+    expect([fixture.componentInstance.histories, items(), errors]).toEqual([1, [], []]);
   });
 
   it("asks the page to find on it from Find on page, which shows Noldova Desktop's find key, and does nothing for it without a page", async () => {
@@ -613,7 +622,7 @@ describe("PaneToolbarComponent", () => {
     expect([shown, fixture.componentInstance.findings, items(), document.activeElement]).toEqual([0, 1, [], button("More")]);
   });
 
-  it("makes Copy address and Find on page unavailable without a page, Open in external browser for an address that isn't a web page's or without a link call, and Zoom and Clear browsing data without a view", async () => {
+  it("makes Copy address and Find on page unavailable without a page, Open in external browser for an address that isn't a web page's or without a link call, Zoom and Clear browsing data without a view, and History never", async () => {
     const states: (string | null)[][] = [];
     const readAsync = async (): Promise<void> => {
       states.push((await openMenuAsync()).map(t => t.getAttribute("aria-disabled")));
@@ -632,8 +641,8 @@ describe("PaneToolbarComponent", () => {
     await fixture.whenStable();
     await readAsync();
 
-    expect(states).toEqual([["true", "true", null, "true", null], [null, "true", null, null, null], [null, "true", null, null, null], [null, null, null, null, null],
-      ["true", "true", "true", "true", "true"]]);
+    expect(states).toEqual([["true", "true", null, "true", null, null], [null, "true", null, null, null, null], [null, "true", null, null, null, null], [null, null, null, null, null, null],
+      ["true", "true", "true", "true", null, "true"]]);
   });
 
   it("shows the page's zoom at More's Zoom, which opens Zoom in, Zoom out and Reset to 100%, each with its glyph and Noldova Desktop's key", async () => {

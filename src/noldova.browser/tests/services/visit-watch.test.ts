@@ -1,0 +1,305 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
+import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
+import { History } from "../../src/services/history.ts";
+import { VisitWatch } from "../../src/services/visit-watch.ts";
+import { WorkspaceOrigins } from "../../src/services/workspace-origins.ts";
+import type { JsonObject } from "../../src/types/json-value.ts";
+import { SqliteModuleDatabase } from "../fixtures/desktop-fakes.fixture.ts";
+import { ScriptedViews } from "../fixtures/scripted-views.fixture.ts";
+
+const ONE: string = "https://example.com/one";
+const TWO: string = "https://example.com/two";
+
+describe("VisitWatch", () => {
+  let surface: ScriptedViews;
+  let database: SqliteModuleDatabase;
+  let origins: WorkspaceOrigins;
+  let watch: VisitWatch;
+  // What the history was asked to do, in order.
+  let done: string[];
+  // For each entry it was asked to add, whether a page did so by itself.
+  let byPage: boolean[];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    surface = new ScriptedViews(["view-1", "view-2"]);
+    surface.instances.set("view-1", "page-1");
+    surface.instances.set("view-2", "page-2");
+    surface.profileKeys.set("view-1", "links");
+    surface.profileKeys.set("view-2", "links");
+    database = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, DatabaseHoldStore.migration]);
+    origins = new WorkspaceOrigins(surface.webViews, new DatabaseOriginStore(database), new DatabaseHoldStore(database), []);
+    const history: History = new History("unused", () => true, () => undefined, new FakeModuleLog());
+    done = [];
+    byPage = [];
+    vi.spyOn(history, "add").mockImplementation((t, isByPage) => {
+      done.push(`add ${t.url}`);
+      byPage.push(isByPage === true);
+    });
+    vi.spyOn(history, "move").mockImplementation((from, to) => void done.push(`move ${from.url} ${to.url}`));
+    vi.spyOn(history, "name").mockImplementation((visit, title) => void done.push(`name ${visit.url} ${title}`));
+    vi.spyOn(history, "writeIcon").mockImplementation(host => void done.push(`icon ${host}`));
+    watch = new VisitWatch(surface.webViews, origins, history, () => "main");
+    watch.follow("view-1", "page-1", true);
+  });
+
+  afterEach(() => {
+    watch[Symbol.dispose]();
+    database[Symbol.dispose]();
+    vi.useRealTimers();
+  });
+
+  function begin(url: string, navigationType: string = "differentDocument", frameId: string = "main"): void {
+    surface.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId, url, loaderId: "loader", navigationType });
+  }
+
+  function ask(url: string): void {
+    surface.emitProtocolEvent("view-1", "Page.frameRequestedNavigation", { frameId: "main", url, reason: "scriptInitiated", disposition: "currentTab" });
+  }
+
+  function commit(url: string, change: JsonObject = {}): void {
+    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url, ...change }, type: "Navigation" });
+  }
+
+  function load(url: string, navigationType?: string): void {
+    begin(url, navigationType);
+    commit(url);
+  }
+
+  function moveTo(url: string): void {
+    surface.emitProtocolEvent("view-1", "Page.navigatedWithinDocument", { frameId: "main", url, navigationType: "historyApi" });
+  }
+
+  it("adds each page a load of the person's shows, at the address a redirect ends at", () => {
+    load(ONE);
+    begin("https://example.com/go");
+    commit(TWO, { urlFragment: "#top" });
+    load(ONE);
+
+    expect(done).toEqual([`add ${ONE}`, `add ${TWO}`, `add ${ONE}`]);
+  });
+
+  it.each(["reload", "reloadBypassingCache", "restore", "restoreWithPost", "historyDifferentDocument"])("adds nothing for a %s, whose later title still names the entry", type => {
+    load(ONE, type);
+    watch.noteTitle("view-1", ONE, "One");
+
+    expect(done).toEqual([`name ${ONE} One`]);
+  });
+
+  it("adds nothing as a restored tab shows its page again, and the next page", () => {
+    watch.expectKept("page-1", ONE);
+    load(ONE);
+    load(ONE);
+    watch.expectKept("page-1", TWO);
+    watch.forgetPage("page-1");
+    load(TWO);
+
+    expect(done).toEqual([`add ${ONE}`, `add ${TWO}`]);
+  });
+
+  it("adds nothing for a page that failed, one that isn't on the web, a load without a page, or a frame in the page", () => {
+    begin("https://down.example/");
+    commit("chrome-error://chromewebdata/", { unreachableUrl: "https://down.example/" });
+    load("about:blank");
+    begin("https://example.com/file");
+    begin(ONE, "differentDocument", "inner");
+    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "inner", parentId: "main", url: ONE } });
+    surface.emitProtocolEvent("view-1", "Page.loadEventFired", { timestamp: 1 });
+    surface.emitProtocolEvent("view-1", "Page.frameStoppedLoading", { frameId: "main" });
+    moveTo("about:blank");
+    vi.advanceTimersByTime(5_000);
+
+    expect(done).toEqual([]);
+  });
+
+  it("counts no load an agent started, also when the person takes the tab over before the page comes, and the next one", async () => {
+    await origins.holdAsync("page-1", "view-1", "links");
+    begin(ONE);
+    await origins.releaseAsync("page-1");
+    commit(ONE);
+    watch.noteTitle("view-1", ONE, "One");
+    moveTo(`${ONE}/a`);
+    vi.advanceTimersByTime(5_000);
+    const before: readonly string[] = [...done];
+    load(TWO);
+
+    expect([before, done]).toEqual([[], [`add ${TWO}`]]);
+  });
+
+  it("counts no load that a page asks for which an agent opened, until the person presses a link there, whether the press or the load is known first", async () => {
+    await origins.holdAsync("page-1", "view-1", "links");
+    load(ONE);
+    await origins.releaseAsync("page-1");
+    for (const name of ["a", "b"]) {
+      ask(`${ONE}/${name}`);
+      load(`${ONE}/${name}`);
+    }
+    const before: readonly string[] = [...done];
+    ask(TWO);
+    begin(TWO);
+    watch.notePress("view-1", TWO);
+    commit(TWO);
+    ask(`${TWO}/next`);
+    load(`${TWO}/next`);
+
+    expect([before, done]).toEqual([[], [`add ${TWO}`, `add ${TWO}/next`]]);
+  });
+
+  it("counts no load during which an agent began to act, whether it still does or has ended", async () => {
+    begin(ONE);
+    await origins.holdAsync("page-1", "view-1", "links");
+    commit(ONE);
+    begin(TWO);
+    await origins.releaseAsync("page-1");
+    begin(TWO);
+    await origins.holdAsync("page-1", "view-1", "links");
+    await origins.releaseAsync("page-1");
+    commit(TWO);
+
+    expect(done).toEqual([]);
+  });
+
+  it("takes no title, icon or move of the person's own page while an agent acts there, nor after, until the person goes on there", async () => {
+    load(ONE);
+    moveTo(`${ONE}/a`);
+    await origins.holdAsync("page-1", "view-1", "links");
+    vi.advanceTimersByTime(5_000);
+    watch.noteTitle("view-1", `${ONE}/a`, "Agent's");
+    watch.noteIcon("page-1", ONE, "icon");
+    moveTo(`${ONE}/b`);
+    await origins.releaseAsync("page-1");
+    moveTo(`${ONE}/c`);
+    vi.advanceTimersByTime(5_000);
+    const before: readonly string[] = [...done];
+    await origins.resumeAsync("page-1");
+    moveTo(`${ONE}/d`);
+    vi.advanceTimersByTime(2_000);
+
+    expect([before, done.slice(1)]).toEqual([[`add ${ONE}`], [`add ${ONE}/d`]]);
+  });
+
+  it("counts nothing in a page that opened from a tab an agent acts in, until the person goes on there", async () => {
+    await origins.holdAsync("page-2", "view-2", "links");
+    origins.noteOpening("page-1", "page-2");
+    commit(ONE);
+    await origins.resumeAsync("page-1");
+    load(TWO);
+
+    expect(done).toEqual([`add ${TWO}`]);
+  });
+
+  it("counts a new view's first page when its load began unseen, but not a later one's, nor one in a view that was open before", () => {
+    commit(ONE);
+    commit(TWO);
+    watch.follow("view-2", "page-2", false);
+    surface.emitProtocolEvent("view-2", "Page.frameNavigated", { frame: { id: "main", url: TWO } });
+
+    expect(done).toEqual([`add ${ONE}`]);
+  });
+
+  it("follows a view that was open before by the main frame its frame tree named", () => {
+    watch.follow("view-2", "page-2", false);
+    for (const frameId of ["inner", "main"])
+      surface.emitProtocolEvent("view-2", "Page.frameStartedNavigating", { frameId, url: frameId === "main" ? TWO : ONE, navigationType: "differentDocument" });
+    surface.emitProtocolEvent("view-2", "Page.frameNavigated", { frame: { id: "main", url: TWO } });
+
+    expect(done).toEqual([`add ${TWO}`]);
+  });
+
+  it("adds a move within the page once its address stood for two seconds, and none for the part after # or a step back", () => {
+    load(ONE);
+    moveTo(`${ONE}#top`);
+    moveTo(`${ONE}?v=1`);
+    vi.advanceTimersByTime(1_999);
+    moveTo(`${ONE}?v=2`);
+    vi.advanceTimersByTime(2_000);
+    begin(`${ONE}?v=1`, "historySameDocument");
+    moveTo(`${ONE}?v=1`);
+    watch.noteTitle("view-1", `${ONE}?v=1`, "First");
+    vi.advanceTimersByTime(2_000);
+
+    expect(done).toEqual([`add ${ONE}`, `add ${ONE}?v=2`, `name ${ONE}?v=1 First`]);
+  });
+
+  it("drops a move that waits when another page comes, the person removes entries or the view closes", () => {
+    load(ONE);
+    moveTo(`${ONE}?v=1`);
+    load(TWO);
+    moveTo(`${TWO}?v=1`);
+    watch.dropMoves();
+    moveTo(`${TWO}?v=2`);
+    watch.forget("view-1");
+    watch.forget("view-1");
+    vi.advanceTimersByTime(5_000);
+
+    expect([done, surface.protocolListenerCount]).toEqual([[`add ${ONE}`, `add ${TWO}`], 0]);
+  });
+
+  it("lets a page add twenty entries by itself, then moves the tab's last one on, while the person's own always count", () => {
+    load(ONE);
+    for (let index: number = 0; index < 22; index++) {
+      ask(`${TWO}/${index}`);
+      load(`${TWO}/${index}`);
+    }
+    const first: readonly string[] = done.splice(0);
+    ask(`${TWO}/x`);
+    begin(`${TWO}/x`);
+    watch.notePress("view-1", `${TWO}/x`);
+    commit(`${TWO}/x`);
+    ask(`${TWO}/y`);
+    watch.notePress("view-1", `${TWO}/y`);
+    load(`${TWO}/y`);
+    load(`${TWO}/z`);
+
+    expect([first.filter(t => t.startsWith("add")).length, first.slice(-2)]).toEqual([21, [`move ${TWO}/19 ${TWO}/20`, `move ${TWO}/20 ${TWO}/21`]]);
+    expect(done).toEqual([`add ${TWO}/x`, `add ${TWO}/y`, `add ${TWO}/z`]);
+    expect(byPage).toEqual([false, ...Array.from({ length: 20 }, () => true), false, false, false]);
+  });
+
+  it("adds nothing beyond the twenty when the tab has no entry to move on", () => {
+    for (let index: number = 0; index < 20; index++) {
+      ask(`${TWO}/${index}`);
+      load(`${TWO}/${index}`);
+    }
+    load("about:blank");
+    ask(ONE);
+    load(ONE);
+
+    expect(done).toHaveLength(20);
+  });
+
+  it("names an entry by its page's title, whether that comes before or after the page, and never by its address", () => {
+    begin(ONE);
+    watch.noteTitle("view-1", ONE, "example.com/one");
+    watch.noteTitle("view-1", ONE, "One");
+    commit(ONE);
+    watch.noteTitle("view-1", ONE, "One, later");
+    watch.noteTitle("view-1", TWO, "Two");
+    watch.noteTitle("view-1", "https://example.com/", "example.com");
+    watch.noteTitle("view-1", "about:blank", "Blank");
+    watch.noteTitle("view-9", ONE, "Other");
+
+    expect(done).toEqual([`add ${ONE}`, `name ${ONE} One`, `name ${ONE} One, later`]);
+  });
+
+  it("gives a site its icon", () => {
+    watch.noteIcon("page-1", ONE, "icon");
+    watch.noteIcon("page-1", "about:blank", "icon");
+    watch.noteIcon("page-9", ONE, "icon");
+    watch.notePress("view-9", ONE);
+    watch.follow("view-1", "page-1", true);
+
+    expect([done, surface.protocolListenerCount]).toEqual([["icon example.com"], 1]);
+  });
+});

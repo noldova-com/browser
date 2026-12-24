@@ -19,7 +19,8 @@ export default defineConfig({
         test: {
           name: "module",
           include: ["src/noldova.browser/tests/**/*.test.ts"],
-          setupFiles: ["src/noldova.browser/tests/context-core.setup.ts"]
+          setupFiles: ["src/noldova.browser/tests/context-core.setup.ts"],
+          globalSetup: ["src/noldova.browser/tests/module-folders.setup.ts"]
         }
       },
       {

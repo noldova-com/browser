@@ -245,13 +245,22 @@ export class Pages {
     return true;
   }
 
-  public async openLinkAsync(url: string): Promise<void> {
+  public async openLinkAsync(url: string, isBehind: boolean = false): Promise<void> {
     const answer: TypedAddressAnswer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(Resources.linkProfile, url).toJson()));
     if (answer.kind === TypedAddressAnswerKind.Refused)
       throw new LinkRefusedException(answer.reason);
     if (this.isClosed)
       throw new PagesInactiveException(this.appName());
-    this.open(Resources.linkProfile, url);
+    this.open(Resources.linkProfile, url, null, null, isBehind);
+  }
+
+  public showHistory(): void {
+    this.context.openDocument(Resources.historyDocument, Resources.historyInstance, Resources.historyTitle, { imageGlyph: Resources.historyGlyph });
+  }
+
+  // Whether the tab is the person's own browsing, whose pages the history keeps.
+  public isOwn(tab: PaneTab): boolean {
+    return this.shown.get(tab)?.place.profileKey === Resources.linkProfile;
   }
 
   public open(profileKey: string, url: string | null, picked: string | null = null, opener: PaneTab | null = null, isBehind: boolean = false): string {
@@ -790,7 +799,7 @@ export class Pages {
       const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.title) };
       return isBehind ? { ...Pages.pageOptions, after, marker, activate: false } : { ...Pages.pageOptions, after, marker };
     }
-    return Pages.pageOptions;
+    return isBehind ? { ...Pages.pageOptions, activate: false } : Pages.pageOptions;
   }
 
   private static apply(shown: ReadonlyMap<string, PageActivity>, activity: PageActivity): ReadonlyMap<string, PageActivity> {

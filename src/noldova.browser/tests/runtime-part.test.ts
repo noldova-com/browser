@@ -487,7 +487,12 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.resumePage, { instance }),
       new MethodRequest(BrowserMethods.readTargetShares, null),
       new MethodRequest(BrowserMethods.sharePageWithTarget, null),
-      new MethodRequest(BrowserMethods.stopTargetShare, null)
+      new MethodRequest(BrowserMethods.stopTargetShare, null),
+      new MethodRequest(BrowserMethods.readHistory, { text: "", before: null }),
+      new MethodRequest(BrowserMethods.suggestVisits, { text: "a", before: null }),
+      new MethodRequest(BrowserMethods.removeVisit, { id: 1 }),
+      new MethodRequest(BrowserMethods.removeSiteVisits, { host: "example.com" }),
+      new MethodRequest(BrowserMethods.clearHistory, null)
     ];
 
     for (const { method, payload } of requests) {

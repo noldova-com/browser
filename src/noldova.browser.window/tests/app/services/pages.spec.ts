@@ -2452,6 +2452,17 @@ describe("Pages", () => {
       expect(present(surface().views.at(-1), "view").profileKey).toBe("links");
     });
 
+    it("opens a link behind the tab the person is on, and says which tabs are the person's own", async () => {
+      await pages.openLinkAsync("https://example.com/behind", true);
+      const own: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+      const chat: PaneTab = shownOf(await pages.showAsync(await pages.openAsync("workspace-1", null, null)));
+      const known: readonly boolean[] = [pages.isOwn(own), pages.isOwn(chat)];
+      pages.release(own);
+
+      expect(context.opened.map(t => t.activate)).toEqual([false, undefined]);
+      expect(known).toEqual([true, false]);
+    });
+
     it("rejects, opening nothing, when the runtime part refuses the address, so Noldova Desktop opens it in the system's browser", async () => {
       answer = { kind: "Refused", reason: "Local" };
 

@@ -47,6 +47,38 @@ export class Resources {
   public static readonly newPageTitle: string = "New page";
   public static readonly searchTitle: string = "Search the web";
   public static readonly newPageGlyph: IconName = "add";
+  public static readonly historyDocument: string = "browser.history";
+  public static readonly historyInstance: string = "history";
+  public static readonly historyTitle: string = "History";
+  public static readonly historyGlyph: IconName = "history";
+  public static readonly historyNote: string = "History";
+  public static readonly historyListing: string = "The runtime part's history entries aren't in the expected form.";
+  public static readonly showHistoryCommand: string = "browser.showHistory";
+  public static readonly showHistoryTitle: string = "Show history";
+  public static readonly saveHistorySetting: string = "browser.saveHistory";
+  public static readonly openSettingsCommand: string = "desktop.openSettings";
+  public static readonly settingsPageArgument: string = "page";
+  public static readonly browserSettingsPage: string = "Browser";
+  public static readonly openSettings: string = "Open Settings";
+  public static readonly historySearchDelayMilliseconds: number = 150;
+  public static readonly historyChangeDelayMilliseconds: number = 250;
+  public static readonly visitDelayMilliseconds: number = 50;
+  public static readonly longestTooltipAddress: number = 300;
+  public static readonly middleButton: number = 1;
+  public static readonly removeKeys: readonly string[] = ["Delete", "Backspace"];
+  public static readonly rowSteps: Readonly<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1, Home: -Infinity, End: Infinity };
+  public static readonly searchHistory: string = "Search history";
+  public static readonly clearHistory: string = "Clear history…";
+  public static readonly clearHistoryTitle: string = "Clear history?";
+  public static readonly clearHistoryDetail: string = "This removes all pages from the history on this computer. The address field stops suggesting their sites. You stay signed in.";
+  public static readonly historyOff: string = "Saving is off, so pages you visit now aren't added.";
+  public static readonly historyNotRead: string = "The history couldn't be read. Start the app again, or clear the history.";
+  public static readonly noHistory: string = "Pages you visit in tabs of your own appear here. Pages a teammate opens don't.";
+  public static readonly today: string = "Today";
+  public static readonly yesterday: string = "Yesterday";
+  public static readonly openVisit: string = "Open in a new tab";
+  public static readonly removeVisit: string = "Remove from history";
+  public static readonly showMoreHistory: string = "Show more";
   public static readonly documentArgument: string = "document";
   public static readonly instanceArgument: string = "instance";
   public static readonly whitespacePattern: RegExp = /\s+/gu;
@@ -176,7 +208,8 @@ export class Resources {
   public static readonly clearGlyph: IconName = "delete_sweep";
   public static readonly clearBrowsingData: string = "Clear browsing data…";
   public static readonly clearDataTitle: string = "Clear browsing data?";
-  public static readonly clearDataDetail: string = "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again.";
+  public static readonly clearDataDetail: string = "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your history stays.";
+  public static readonly clearOwnDataDetail: string = "The sites you opened in your own tabs forget you: their cookies, sign-ins and data are removed, and you sign in again. Your whole history is removed too.";
   public static readonly clearData: string = "Clear";
   public static readonly cancel: string = "Cancel";
   public static readonly clearDataInitialFocus: string = ".nol-browser-clear-data-cancel";
@@ -577,6 +610,34 @@ export class Resources {
 
   public static formatTypedSitesNotRead(error: unknown): string {
     return `The sites the person typed weren't read, so the address field completes none: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatVisitsNotRead(error: unknown): string {
+    return `The history's pages for the address field weren't read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatHistoryNotRead(error: unknown): string {
+    return `The history wasn't read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatNothingFound(words: string): string {
+    return `No page in the history holds “${words}”.`;
+  }
+
+  public static formatRemoveSite(host: string): string {
+    return `Remove everything from ${host}`;
+  }
+
+  public static formatRemoveVisit(title: string): string {
+    return `Remove ${title} from history`;
+  }
+
+  public static formatHistoryRowSelector(id: number): string {
+    return `[data-visit="${id}"]`;
+  }
+
+  public static formatTooltipAddress(url: string): string {
+    return url.length > Resources.longestTooltipAddress ? `${url.slice(0, Resources.longestTooltipAddress)}…` : url;
   }
 
   public static formatNoAppName(error: unknown): string {

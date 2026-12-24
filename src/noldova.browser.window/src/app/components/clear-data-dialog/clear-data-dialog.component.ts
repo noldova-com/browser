@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, output } from "@angular/core";
+import { Component, input, output } from "@angular/core";
 import { ButtonComponent, ButtonVariant, DialogComponent, DialogDescriptionDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -20,5 +20,7 @@ export class ClearDataDialogComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
 
+  public readonly title = input<string>(Resources.clearDataTitle);
+  public readonly detail = input<string>(Resources.clearDataDetail);
   public readonly answered = output<boolean>();
 }
