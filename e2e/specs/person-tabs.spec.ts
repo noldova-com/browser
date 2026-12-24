@@ -219,7 +219,7 @@ test.describe("the person's own tabs", () => {
 
     await expect.poll(() => popUps.listAsync(), { message: "The pop-up didn't reach the second site." }).toEqual([new PopUp(bank.origin, bank.url("/"))]);
     expect(await titlesAsync(app), "The sign-in opened a tab too.").toEqual(["Shop"]);
-    await popUps.runAsync(`location.href = ${JSON.stringify(intranet.url("/"))}; ''`);
+    await popUps.leaveForAsync(intranet.url("/"));
     await expect.poll(() => popUps.runAsync("location.href").catch(String), { message: "The pop-up never took the refused navigation." }).not.toBe(bank.url("/"));
     expect(intranet.requests, "The server on the person's network received a request.").toEqual([]);
   });
@@ -235,12 +235,10 @@ test.describe("the person's own tabs", () => {
     await expect.poll(() => popUps.listAsync()).toEqual([new PopUp(pay.origin, pay.url("/"))]);
 
     await agentClicksPayAsync(app, tab);
-    await popUps.runAsync(`location.href = ${JSON.stringify(bank.url("/"))}; ''`);
+    await popUps.leaveForAsync(bank.url("/"));
 
-    await expect.poll(() => popUps.runAsync("location.href").catch(String), { message: "The pop-up never took the refused navigation." }).not.toBe(pay.url("/"));
+    await expect.poll(() => popUps.listAsync(), { message: "The pop-up that went to the refused site is still open." }).toEqual([]);
     expect(bank.requests, "The refused site's server received a request.").toEqual([]);
-    await popUps.closeAsync();
-    await expect.poll(() => popUps.listAsync()).toEqual([]);
 
     await pressSignInAsync(app);
 
