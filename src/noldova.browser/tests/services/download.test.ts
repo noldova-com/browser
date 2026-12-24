@@ -60,6 +60,25 @@ describe("Download", () => {
     await expect(Download.readAsync(server.address("/upgraded.txt"), "error", 40_000, signal)).rejects.toThrow(Resources.noAnswer);
   });
 
+  it("fails an answer that names no length when its connection is reset, and reads the whole of one whose server closes it", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+
+    await expect(Download.readAsync(server.address("/reset.txt"), "error", 40_000, signal)).rejects.toMatchObject({ code: "ECONNRESET" });
+    const whole: Uint8Array = await Download.readAsync(server.address("/plain.txt"), "error", 40_000, signal);
+
+    expect(new TextDecoder().decode(whole)).toBe(server.list);
+  });
+
+  it("keeps a list that had arrived whole when its connection fails while the list is unpacked", async () => {
+    await using server: FilterServer = await FilterServer.startAsync();
+    server.list = "||ads.example^\n".repeat(200_000);
+    FilterServer.failOnceArrived(new Error("reset"));
+
+    const read: Uint8Array = await Download.readAsync(server.address("/packed.txt"), "error", 40_000, signal);
+
+    expect(read.byteLength).toBe(server.list.length);
+  });
+
   it("asks an https address over TLS alone", async () => {
     await using server: FilterServer = await FilterServer.startAsync();
 
