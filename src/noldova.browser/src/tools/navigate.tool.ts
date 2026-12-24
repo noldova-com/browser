@@ -37,7 +37,6 @@ import { ToolDescriptors } from "../models/tool-descriptors.ts";
 import { ToolKit } from "../models/tool-kit.ts";
 import { UrlMove } from "../models/url-move.ts";
 import { Resources } from "../resources.ts";
-import { HistoryPageReader } from "../services/history-page.reader.ts";
 import { InputValidator } from "../services/input.validator.ts";
 import { LoadWaiter } from "../services/load-waiter.ts";
 import { PermissionCards } from "../services/permission-cards.ts";
@@ -118,12 +117,12 @@ export class NavigateTool implements IBrowserTool {
       if (loads.isWithoutDocument)
         throw new NavigationNotOpenedException();
 
-      // While the main frame waits for the next document's answer, every call the page answers waits too, so the view's history says
-      // which page it still shows.
+      // While the main frame waits for the next document's answer, every call the page answers waits too, so the page still shown is
+      // read without asking it.
       if (!isLoaded) {
         if (page.isShared)
           return ToolResults.status(Resources.stillLoading);
-        const shown: OriginPage = await HistoryPageReader.readAsync(this.kit.calls, page.viewId, options);
+        const shown: OriginPage = await this.kit.readShownPageAsync(page.viewId, options);
         const isLeft: boolean = shown.page.url === frame.url && target.url !== frame.url;
         return ToolResults.page(shown.origin, [ToolContent.fromText(Resources.formatNavigated(shown.page.url, shown.page.title), shown.origin),
           ToolContent.fromText(isLeft ? Resources.formatStillOpening(target.url) : Resources.stillLoading, null)], shown.page);

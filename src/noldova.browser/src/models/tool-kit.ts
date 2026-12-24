@@ -349,6 +349,11 @@ export class ToolKit {
     return frame;
   }
 
+  // The page the view shows, also while its main frame waits for the next document: the one read every tool that names a page then uses.
+  public async readShownPageAsync(viewId: string, options: CallOptions): Promise<OriginPage> {
+    return HistoryPageReader.readAsync(this.calls, this.navigations, viewId, options);
+  }
+
   // Runs `readAsync` once no navigation of the view's main frame waits for its next document, waiting for a pending one until `until`, as
   // every call the page answers waits for that document; a navigation that starts during the read sends it back to that wait. `null` when
   // a navigation still waits at `until`. A read sent back ends before the next one starts, so none of its late steps undoes the next's.
@@ -378,13 +383,13 @@ export class ToolKit {
     return frame;
   }
 
-  // The answer of a read whose page still waits for its next document: the page the view's history still shows, which the engine answers
-  // itself, and the note that the next one is still loading.
+  // The answer of a read whose page still waits for its next document: the page the view still shows, which the page itself isn't asked
+  // for, and the note that the next one is still loading.
   public async stillLoadingAsync(page: SessionPage, options: CallOptions): Promise<ToolResult> {
     if (page.isShared)
       throw new PageLoadingException();
     const viewId = page.viewId;
-    const shown: OriginPage = await HistoryPageReader.readAsync(this.calls, viewId, options);
+    const shown: OriginPage = await this.readShownPageAsync(viewId, options);
     return ToolResults.page(shown.origin, [ToolContent.fromText(Resources.formatNavigated(shown.page.url, shown.page.title), shown.origin),
       ToolContent.fromText(Resources.stillLoading, null)], shown.page);
   }
@@ -579,7 +584,7 @@ export class ToolKit {
     if (!isLoaded) {
       if (page.isShared)
         return ToolResults.status(message);
-      const shown: OriginPage = await HistoryPageReader.readAsync(this.calls, viewId, options);
+      const shown: OriginPage = await this.readShownPageAsync(viewId, options);
       return ToolResults.done(message, shown.origin, shown.page, element, false);
     }
     const frame: FrameFacts = await this.readFrameAsync(viewId, options);
@@ -678,7 +683,7 @@ export class ToolKit {
     if (source.origin === Resources.opaquePageOrigin || !Object.isNull(source.failedUrl) || !source.documentId || !source.frameId)
       throw new TabNotSharedException();
     if (!this.findShare(call, page).allows(source.origin)) {
-      const shown = await HistoryPageReader.readAsync(this.calls, page.viewId, options);
+      const shown = await this.readShownPageAsync(page.viewId, options);
       if (shown.origin !== source.origin || shown.page.url !== source.url)
         throw new PageChangedAfterGrantException();
       await this.allowSiteAsync(activity, call, page, source.origin, source.url, shown.page.title, new LeftPage(source));

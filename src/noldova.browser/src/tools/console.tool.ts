@@ -26,7 +26,6 @@ import { ShownPage } from "../models/shown-page.ts";
 import { ToolDescriptors } from "../models/tool-descriptors.ts";
 import { ToolKit } from "../models/tool-kit.ts";
 import { Resources } from "../resources.ts";
-import { HistoryPageReader } from "../services/history-page.reader.ts";
 import { InputValidator } from "../services/input.validator.ts";
 import { OutputLimits } from "../services/output-limits.ts";
 import { ToolResults } from "../services/tool-results.ts";
@@ -49,12 +48,12 @@ export class ConsoleTool implements IBrowserTool {
     const page: SessionPage = this.kit.pages.find(call);
     return this.kit.actAsync(call, page, PageAction.Reading, async activity => {
       const options: CallOptions = ToolKit.optionsFor(activity, call, progress, false);
-      // The buffer is the module's own, so while the page waits for its next document the read doesn't wait, and names the page the view's
-      // history still shows; the console starts with the next read.
+      // The buffer is the module's own, so while the page waits for its next document the read doesn't wait, and names the page the view
+      // still shows; the console starts with the next read.
       const read: OriginPage | null = await this.kit.readSettledAsync(page.viewId, Date.now(), options.signal, () => this.readPageAsync(page.viewId, options));
       if (page.isShared && Object.isNull(read))
         throw new PageLoadingException();
-      const shown: OriginPage = read ?? await HistoryPageReader.readAsync(this.kit.calls, page.viewId, options);
+      const shown: OriginPage = read ?? await this.kit.readShownPageAsync(page.viewId, options);
       const given: number = this.kit.sessions.readCursor(call.session, page.viewId);
       const from: number = cursor ?? given;
       if (from > given)

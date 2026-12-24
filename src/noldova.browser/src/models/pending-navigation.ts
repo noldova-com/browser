@@ -27,6 +27,11 @@ export class PendingNavigation {
     return this.frame.id;
   }
 
+  // The address the frame last showed, which a pending navigation leaves as it is.
+  public get address(): string {
+    return this.frame.address;
+  }
+
   public get isPending(): boolean {
     return !Object.isNull(this.pending);
   }

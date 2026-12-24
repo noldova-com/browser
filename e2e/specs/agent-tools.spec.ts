@@ -204,6 +204,29 @@ test.describe("the agent tools on a real page", () => {
     await expect.poll(() => app.viewPages.listAsync(), { message: "The next page never loaded once its answer came." }).toEqual([new ViewPage(docs.url("/next"), NEXT_TITLE)]);
   });
 
+  // The engine's history already gives the page a Back goes to while that page's document hasn't come.
+  test("reads and the tab list during a Back whose page is held name the page still shown", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": LINKS, "/next": NEXT });
+    const bindings = await openAsync(app, docs);
+    await app.viewPages.runAtAsync(docs.url("/"), "setTimeout(() => location.assign('/next')); ''");
+    await expect.poll(() => app.viewPages.listAsync(), { message: "The next page never loaded." }).toEqual([new ViewPage(docs.url("/next"), NEXT_TITLE)]);
+    const release = docs.hold("/");
+    const before = docs.requests.filter(t => t.path === "/").length;
+    await app.viewPages.runAtAsync(docs.url("/next"), "setTimeout(() => history.back()); ''");
+    await expect.poll(() => docs.requests.filter(t => t.path === "/").length, { message: "The Back never asked for its page." }).toBe(before + 1);
+
+    const read = ToolReply.textsOf(await callAsync(app, bindings, "browser_snapshot"));
+    const logged = JSON.stringify(await callAsync(app, bindings, "browser_console"));
+    const listed = ToolReply.textsOf(await callAsync(app, bindings, "browser_tabs"));
+    release();
+
+    expect(read.filter(t => t.startsWith("URL: ") || t.startsWith("The page is still loading"))).toEqual([`URL: ${docs.url("/next")}\nTitle: ${NEXT_TITLE}`,
+      "The page is still loading; wait for it with browser_wait_for before you act on it."]);
+    expect(logged, "The console read named another page.").toContain(`"url":"${docs.url("/next")}"`);
+    expect(listed.join("\n"), "The tab list named another page.").toContain(`${docs.url("/next")}, titled "${NEXT_TITLE}"`);
+    await expect.poll(() => app.viewPages.listAsync(), { message: "The Back never landed once its page came." }).toEqual([new ViewPage(docs.url("/"), START_TITLE)]);
+  });
+
   test("typing into a field that replaces itself on focus types nothing and fails as a changed page, and typing again after a new snapshot works", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": SWAPPING });
     const bindings = await openAsync(app, docs);

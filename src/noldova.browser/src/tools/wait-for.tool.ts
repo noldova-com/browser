@@ -29,7 +29,6 @@ import { ToolDescriptors } from "../models/tool-descriptors.ts";
 import { ToolKit } from "../models/tool-kit.ts";
 import { Resources } from "../resources.ts";
 import { AccessibilitySnapshot } from "../services/accessibility-snapshot.ts";
-import { HistoryPageReader } from "../services/history-page.reader.ts";
 import { InputValidator } from "../services/input.validator.ts";
 import { JsonShapes } from "../services/json-shapes.ts";
 import { LoadWaiter } from "../services/load-waiter.ts";
@@ -76,7 +75,7 @@ export class WaitForTool implements IBrowserTool {
     });
   }
 
-  // The page the wait ends on, or the one the view's history still shows while the page waits for its next document at `until`.
+  // The page the wait ends on, or the one the view still shows while the page waits for its next document at `until`.
   private async readShownAsync(page: SessionPage, until: number, options: CallOptions): Promise<ShownPage> {
     const viewId = page.viewId;
     const shown: ShownPage | null = await this.kit.readSettledAsync(viewId, until, options.signal, async () => {
@@ -85,7 +84,7 @@ export class WaitForTool implements IBrowserTool {
     });
     if (page.isShared && Object.isNull(shown))
       throw new PageLoadingException();
-    return shown ?? (await HistoryPageReader.readAsync(this.kit.calls, viewId, options)).page;
+    return shown ?? (await this.kit.readShownPageAsync(viewId, options)).page;
   }
 
   // A check that runs once the page has its next document, and isn't met when the page still waits for it at `until`.
