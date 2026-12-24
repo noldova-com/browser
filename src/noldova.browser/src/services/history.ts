@@ -8,7 +8,7 @@
 
 import type { HistoryListing, HistoryRequest } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
-import { DatabaseBusyException, type IModuleLog } from "@noldova/desktop.runtime";
+import type { IModuleLog } from "@noldova/desktop.runtime";
 
 import { HistoryClosedException } from "../exceptions/history-closed.exception.ts";
 import { HistoryNotOpenedException } from "../exceptions/history-not-opened.exception.ts";
@@ -29,7 +29,7 @@ export class History implements Disposable {
   private failure: HistoryNotOpenedException | null = null;
   private turn: Promise<void> = Promise.resolve();
   private cleaning: NodeJS.Timeout | null = null;
-  private reclaiming: NodeJS.Timeout | null = null;
+  private overwriting: NodeJS.Timeout | null = null;
   private isClosed: boolean = false;
 
   public constructor(folder: string, isSaving: () => boolean, publish: () => void, log: IModuleLog) {
@@ -39,14 +39,14 @@ export class History implements Disposable {
     this.log = log;
   }
 
-  // Removes what is too old, soon and once a day. The first time also overwrites what an earlier run removed and couldn't overwrite.
+  // Removes what is too old, soon and once a day. Then also overwrites what the person removed, if an earlier try failed or never came.
   public start(): void {
     this.cleanLater(Resources.firstCleanMilliseconds);
   }
 
-  public add(visit: Visit): void {
+  public add(visit: Visit, isByPage: boolean = false): void {
     this.saveWhileOn(store => {
-      store.add(visit);
+      store.add(visit, isByPage);
       return true;
     });
   }
@@ -74,7 +74,7 @@ export class History implements Disposable {
     return this.runAsync(store => store.suggest(typed));
   }
 
-  // Each removal settles once the file and its log no longer hold what was removed, or once that waits for another reader of the file.
+  // Each removal settles once no list shows what was removed. The file and its log lose it soon after, once for all removals close together.
   public removeAsync(id: number): Promise<void> {
     return this.eraseAsync(store => store.remove(id));
   }
@@ -124,7 +124,7 @@ export class History implements Disposable {
     this.isClosed = true;
     if (!Object.isNull(this.cleaning))
       clearTimeout(this.cleaning);
-    this.cancelReclaim();
+    this.cancelOverwrite();
     this.database?.close();
     this.database = null;
   }
@@ -151,9 +151,9 @@ export class History implements Disposable {
   private cleanLater(milliseconds: number): void {
     this.cleaning = setTimeout(() => {
       this.cleanLater(Resources.cleanHistoryMilliseconds);
-      this.save(async store => {
+      this.save(store => {
         const isChanged: boolean = store.clean(Date.now());
-        await this.reclaimAsync();
+        this.overwrite(store);
         return isChanged;
       });
     }, milliseconds);
@@ -161,10 +161,8 @@ export class History implements Disposable {
   }
 
   private async eraseAsync(change: (store: HistoryStore) => void): Promise<void> {
-    await this.runAsync(async store => {
-      change(store);
-      await this.reclaimAsync();
-    });
+    await this.runAsync(change);
+    this.overwriteLater(Resources.overwriteMilliseconds);
     this.publish();
   }
 
@@ -234,37 +232,39 @@ export class History implements Disposable {
     return this.openFileAsync();
   }
 
-  // Overwrites what was deleted, in the file and its log. Another reader of the file can hold that off, so it is tried again soon.
-  private async reclaimAsync(): Promise<void> {
-    this.cancelReclaim();
-    for (const pause of [...Resources.reclaimPauses, null])
-      try {
-        await this.database?.reclaimSpaceAsync();
-        return;
+  // Writes the file anew without what the person removed, and empties its log. Another reader of the file or a full disk can hold that off.
+  private overwrite(store: HistoryStore): void {
+    this.cancelOverwrite();
+    try {
+      if (store.hasRemoval()) {
+        this.database?.rewrite();
+        store.forgetRemoval();
       }
-      catch (error) {
-        if (!(error instanceof DatabaseBusyException))
-          throw error;
-        if (Object.isNull(pause)) {
-          this.log.write(Resources.formatHistoryNotReclaimed(String(error)));
-          this.reclaimLater();
-          return;
-        }
-        await new Promise<void>(resolve => void setTimeout(resolve, pause));
-      }
+      this.database?.emptyLog();
+    }
+    catch (error) {
+      if (this.isClosed)
+        throw new HistoryClosedException();
+      if (HistoryDatabase.isDamage(error))
+        throw error;
+      this.log.write(Resources.formatHistoryNotOverwritten(String(error)));
+      this.overwriteLater(Resources.overwriteAgainMilliseconds);
+    }
   }
 
-  private reclaimLater(): void {
-    if (this.isClosed)
-      return;
-    this.reclaiming = setTimeout(() => this.save(() => this.reclaimAsync().then(() => false)), Resources.reclaimAgainMilliseconds);
-    this.reclaiming.unref();
+  private overwriteLater(milliseconds: number): void {
+    this.cancelOverwrite();
+    this.overwriting = setTimeout(() => this.save(store => {
+      this.overwrite(store);
+      return false;
+    }), milliseconds);
+    this.overwriting.unref();
   }
 
-  private cancelReclaim(): void {
-    if (!Object.isNull(this.reclaiming))
-      clearTimeout(this.reclaiming);
-    this.reclaiming = null;
+  private cancelOverwrite(): void {
+    if (!Object.isNull(this.overwriting))
+      clearTimeout(this.overwriting);
+    this.overwriting = null;
   }
 
   private inTurnAsync<T>(work: () => Promise<T>): Promise<T> {

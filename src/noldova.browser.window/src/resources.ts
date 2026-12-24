@@ -70,9 +70,9 @@ export class Resources {
   public static readonly searchHistory: string = "Search history";
   public static readonly clearHistory: string = "Clear history…";
   public static readonly clearHistoryTitle: string = "Clear history?";
-  public static readonly clearHistoryDetail: string = "All pages in the history are removed from this computer, and the address field stops completing their sites. You stay signed in to them.";
+  public static readonly clearHistoryDetail: string = "This removes all pages from the history on this computer. The address field stops suggesting their sites. You stay signed in.";
   public static readonly historyOff: string = "Saving is off, so pages you visit now aren't added.";
-  public static readonly historyNotRead: string = "The history couldn't be read. Close this tab and open it again.";
+  public static readonly historyNotRead: string = "The history couldn't be read. Start the app again, or clear the history.";
   public static readonly noHistory: string = "Pages you visit in tabs of your own appear here. Pages a teammate opens don't.";
   public static readonly today: string = "Today";
   public static readonly yesterday: string = "Yesterday";
@@ -208,8 +208,8 @@ export class Resources {
   public static readonly clearGlyph: IconName = "delete_sweep";
   public static readonly clearBrowsingData: string = "Clear browsing data…";
   public static readonly clearDataTitle: string = "Clear browsing data?";
-  public static readonly clearDataDetail: string = "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again.";
-  public static readonly clearOwnDataDetail: string = "Sites you opened in tabs of your own forget you: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your whole history is removed too.";
+  public static readonly clearDataDetail: string = "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your history stays.";
+  public static readonly clearOwnDataDetail: string = "The sites you opened in your own tabs forget you: their cookies, sign-ins and data are removed, and you sign in again. Your whole history is removed too.";
   public static readonly clearData: string = "Clear";
   public static readonly cancel: string = "Cancel";
   public static readonly clearDataInitialFocus: string = ".nol-browser-clear-data-cancel";

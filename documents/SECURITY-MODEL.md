@@ -264,12 +264,15 @@ The history holds the pages the person visits in their own tabs, on their comput
 
 - A page counts only when its tab was open to any website, so no agent acted there, as its load began and as it came, and no agent began an action in between.
   So a load that an agent started never counts, also when the person presses Take over before it ends; after Take over, the person's own next step counts.
+  A page that doesn't count itself, as one an agent opened, can't add another by going there on its own; the person's press on a link does.
   A later title, an icon and a move within the page pass the same check.
 - The runtime part takes `browser.readHistory`, `browser.suggestVisits`, `browser.removeVisit`, `browser.removeSiteVisits` and `browser.clearHistory` only from the app's main process, for one of its windows, as it does the [page records](#page-records)' requests; no tool or command answers with an entry, and `browser.historyChanged` carries nothing.
 - An address is kept without its user name, its password and the part after `#`, which can hold a sign-in token; a part that starts with `#/` or `#!` stays, up to its own `?`, unless it holds a `=`.
 - A title is the page's own text: it is cut at 512 characters, loses control and direction characters, is shown only as text, and always stands beside its host.
-- A page can't push the person's entries out: beyond 20 entries for one site in 10 minutes, those it adds by itself take the place of its last one.
-- **What the person removes is gone:** the database overwrites a deleted row, and each removal ends only once the file's log is written back and shortened, or, while another reader holds the file, is tried again until it is.
+- A page can't push the person's entries out: beyond 20 entries for one host, or 40 for all hosts together, in 10 minutes, one it adds by itself takes the place of its last one, and never of one the person added.
+- **What the person removes is gone:** a second after the last removal the file is written anew, since a deleted row can leave older copies of itself in the file, and its log is emptied.
+  Until then the removed entry can still be read in the file with other tools, also while that fails, as when another program reads the file or the disk is full; it is tried again each minute and at the next start.
+  An entry that only got too old is deleted without that, so parts of it can stay in the file until the person removes something.
   The history has a file of its own, so no copy of the module's database holds an entry, and a damaged file is deleted, never put aside.
 - A press on an entry, on the History page or in the address field's list, is the person's own step: its site joins those an agent may open, as a typed address's does.
   Chosen in a chat's page, it opens there, so the agent of that chat can read the whole address, its query included.

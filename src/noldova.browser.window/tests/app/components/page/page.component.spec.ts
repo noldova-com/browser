@@ -1010,7 +1010,7 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton(dialog, "cancel")));
     expectOverView(dialogPart(dialog, "nol-dialog"), view);
     expect([dialog.querySelector("[nolDialogDescription]")?.textContent?.trim(), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([
-      "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again.", []
+      "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your history stays.", []
     ]);
     dialogButton(dialog, "clear").click();
     await stableAsync();
@@ -1031,11 +1031,11 @@ describe("PageComponent", () => {
     menuItem("History")?.click();
     await stableAsync();
 
-    expect(detail).toBe("Sites you opened in tabs of your own forget you: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your whole history is removed too.");
+    expect(detail).toBe("The sites you opened in your own tabs forget you: their cookies, sign-ins and data are removed, and you sign in again. Your whole history is removed too.");
     expect(context.opened.at(-1)?.name).toBe("browser.history");
   });
 
-  it("keeps Clear before Cancel on one row in the Clear browsing data dialog under forced colours", async () => {
+  it("keeps Cancel before Clear on one row in the Clear browsing data dialog under forced colours", async () => {
     await placeAsync();
     const dialog: HTMLElement = await askToClearAsync();
     await ForcedColorsFixture.activateAsync();
@@ -1043,7 +1043,7 @@ describe("PageComponent", () => {
       const clear: DOMRect = dialogButton(dialog, "clear").getBoundingClientRect();
       const cancel: DOMRect = dialogButton(dialog, "cancel").getBoundingClientRect();
 
-      expect([clear.right <= cancel.left, Math.round(clear.top - cancel.top)]).toEqual([true, 0]);
+      expect([cancel.right <= clear.left, Math.round(clear.top - cancel.top)]).toEqual([true, 0]);
     }
     finally {
       await ForcedColorsFixture.resetAsync();

@@ -28,6 +28,8 @@ describe("VisitWatch", () => {
   let watch: VisitWatch;
   // What the history was asked to do, in order.
   let done: string[];
+  // For each entry it was asked to add, whether a page did so by itself.
+  let byPage: boolean[];
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -40,7 +42,11 @@ describe("VisitWatch", () => {
     origins = new WorkspaceOrigins(surface.webViews, new DatabaseOriginStore(database), new DatabaseHoldStore(database), []);
     const history: History = new History("unused", () => true, () => undefined, new FakeModuleLog());
     done = [];
-    vi.spyOn(history, "add").mockImplementation(t => void done.push(`add ${t.url}`));
+    byPage = [];
+    vi.spyOn(history, "add").mockImplementation((t, isByPage) => {
+      done.push(`add ${t.url}`);
+      byPage.push(isByPage === true);
+    });
     vi.spyOn(history, "move").mockImplementation((from, to) => void done.push(`move ${from.url} ${to.url}`));
     vi.spyOn(history, "name").mockImplementation((visit, title) => void done.push(`name ${visit.url} ${title}`));
     vi.spyOn(history, "writeIcon").mockImplementation(host => void done.push(`icon ${host}`));
@@ -129,6 +135,25 @@ describe("VisitWatch", () => {
     load(TWO);
 
     expect([before, done]).toEqual([[], [`add ${TWO}`]]);
+  });
+
+  it("counts no load that a page asks for which an agent opened, until the person presses a link there, whether the press or the load is known first", async () => {
+    await origins.holdAsync("page-1", "view-1", "links");
+    load(ONE);
+    await origins.releaseAsync("page-1");
+    for (const name of ["a", "b"]) {
+      ask(`${ONE}/${name}`);
+      load(`${ONE}/${name}`);
+    }
+    const before: readonly string[] = [...done];
+    ask(TWO);
+    begin(TWO);
+    watch.notePress("view-1", TWO);
+    commit(TWO);
+    ask(`${TWO}/next`);
+    load(`${TWO}/next`);
+
+    expect([before, done]).toEqual([[], [`add ${TWO}`, `add ${TWO}/next`]]);
   });
 
   it("counts no load during which an agent began to act, whether it still does or has ended", async () => {
@@ -227,7 +252,7 @@ describe("VisitWatch", () => {
       ask(`${TWO}/${index}`);
       load(`${TWO}/${index}`);
     }
-    const byPage: readonly string[] = done.splice(0);
+    const first: readonly string[] = done.splice(0);
     ask(`${TWO}/x`);
     begin(`${TWO}/x`);
     watch.notePress("view-1", `${TWO}/x`);
@@ -237,8 +262,9 @@ describe("VisitWatch", () => {
     load(`${TWO}/y`);
     load(`${TWO}/z`);
 
-    expect([byPage.filter(t => t.startsWith("add")).length, byPage.slice(-2)]).toEqual([21, [`move ${TWO}/19 ${TWO}/20`, `move ${TWO}/20 ${TWO}/21`]]);
+    expect([first.filter(t => t.startsWith("add")).length, first.slice(-2)]).toEqual([21, [`move ${TWO}/19 ${TWO}/20`, `move ${TWO}/20 ${TWO}/21`]]);
     expect(done).toEqual([`add ${TWO}/x`, `add ${TWO}/y`, `add ${TWO}/z`]);
+    expect(byPage).toEqual([false, ...Array.from({ length: 20 }, () => true), false, false, false]);
   });
 
   it("adds nothing beyond the twenty when the tab has no entry to move on", () => {

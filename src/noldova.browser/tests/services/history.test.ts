@@ -8,9 +8,9 @@
 
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import { HistoryRequest, type HistoryListing } from "@noldova/browser.protocol";
-import { DatabaseBusyException } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -49,6 +49,23 @@ describe("History", () => {
     return listing.visits.map(t => t.url);
   }
 
+  // Lets the time pass after which the file is written anew. The timers must be fake.
+  async function passAsync(milliseconds: number = 1_000): Promise<void> {
+    vi.advanceTimersByTime(milliseconds);
+    await urlsAsync();
+  }
+
+  // Desktop's runtime writes to a new file in the background for a moment, so the file is opened again, as in an app that ran before.
+  async function openAgainAsync(): Promise<void> {
+    await urlsAsync();
+    history[Symbol.dispose]();
+    history = create();
+  }
+
+  function fakeTimers(): void {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  }
+
   async function holdsAsync(text: string): Promise<boolean> {
     const names: readonly string[] = (await readdir(folder.path)).filter(t => t !== "history.sqlite-shm");
     const files: readonly Buffer[] = await Promise.all(names.map(t => readFile(path.join(folder.path, t))));
@@ -72,7 +89,7 @@ describe("History", () => {
   });
 
   it("saves visits in their turn, tells of each change without what it is, and has them after a restart", async () => {
-    history.add(visit("https://example.com/a"));
+    history.add(visit("https://example.com/a"), true);
     history.name(visit("https://example.com/a"), "Garden");
     history.name(visit("https://example.com/a"), "Garden");
     history.writeIcon("example.com", "data:image/png;base64,iVBORw0KGgo=");
@@ -94,6 +111,7 @@ describe("History", () => {
   });
 
   it("leaves nothing of a removed entry, site or history in the file or its log", async () => {
+    await openAgainAsync();
     for (let index: number = 0; index < 60; index++) {
       history.add(visit(`https://one.example/${index}`));
       history.add(visit(`https://two.example/${index}`));
@@ -101,11 +119,15 @@ describe("History", () => {
     }
     const listing: HistoryListing = await history.listAsync(new HistoryRequest("https://one.example/17", null));
     const wasThere: boolean = await holdsAsync("one.example/17");
+    fakeTimers();
     await history.removeAsync(listing.visits[0]?.id ?? 0);
+    await passAsync();
     const afterEntry: boolean = await holdsAsync("one.example/17");
     await history.removeSiteAsync("two.example", false);
+    await passAsync();
     const afterSite: boolean = await holdsAsync("two.example");
     await history.clearAsync(["three.example"]);
+    await passAsync();
 
     expect([wasThere, afterEntry, afterSite, await holdsAsync("three.example/"), await holdsAsync("one.example")]).toEqual([true, false, false, false, false]);
     expect([await urlsAsync(), changes]).toEqual([[], 183]);
@@ -161,36 +183,114 @@ describe("History", () => {
     expect([early, first, clean.mock.calls.length, changes]).toEqual([0, 1, 2, 1]);
   });
 
-  it("overwrites what was removed again soon when another reader holds the file, and settles before that", async () => {
+  // SQLite overwrites the row it deletes, but not what it left behind as it moved rows between pages, which takes many rows of mixed length, as these are.
+  it("leaves nothing of a removed site among thousands of entries of mixed length", async () => {
+    const filled: HistoryDatabase = await HistoryDatabase.openAsync(folder.path);
+    const store: HistoryStore = new HistoryStore(filled);
+    let seed: number = 4;
+    const next = (limit: number): number => {
+      seed = (seed * 48_271) % 2_147_483_647;
+      return seed % limit;
+    };
+    filled.transaction(() => {
+      for (let index: number = 0; index < 3_000; index++) {
+        const length: number = next(10) === 0 ? next(1_500) : next(60);
+        const page: Visit = visit(`https://${next(10) === 0 ? "removed" : `kept${next(40)}`}.example/${next(100_000)}/${"p".repeat(length)}`);
+        store.add(page);
+        store.name(page, "t".repeat(next(80)));
+      }
+    });
+    filled.close();
     await urlsAsync();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const reclaim = vi.spyOn(HistoryDatabase.prototype, "reclaimSpaceAsync").mockRejectedValue(new DatabaseBusyException("history.sqlite"));
-    const removing: Promise<void> = history.removeAsync(1);
-    await vi.advanceTimersByTimeAsync(1_750);
-    await removing;
-    const tries: number = reclaim.mock.calls.length;
-    reclaim.mockResolvedValue();
-    await vi.advanceTimersByTimeAsync(60_000);
-    await urlsAsync();
+    fakeTimers();
 
-    expect([tries, reclaim.mock.calls.length, writtenTo(log).length]).toEqual([5, 6, 1]);
+    await history.removeSiteAsync("removed.example", false);
+    await passAsync();
+
+    expect([await holdsAsync("removed.example"), await holdsAsync("kept1.example")]).toEqual([false, true]);
   });
 
-  it("tries no more once it closed during the last try, and fails with any other failure of the file", async () => {
+  it("writes the file anew once for removals close together, and not for entries that only got too old", async () => {
+    await openAgainAsync();
+    for (const name of ["a", "b", "c"])
+      history.add(visit(`https://example.com/${name}`));
     await urlsAsync();
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const reclaim = vi.spyOn(HistoryDatabase.prototype, "reclaimSpaceAsync").mockRejectedValueOnce(new Error("disk")).mockRejectedValue(new DatabaseBusyException("history.sqlite"));
+    fakeTimers();
+    const rewrite = vi.spyOn(HistoryDatabase.prototype, "rewrite");
+    const empty = vi.spyOn(HistoryDatabase.prototype, "emptyLog");
+    for (const id of [1, 2]) {
+      await history.removeAsync(id);
+      await passAsync(999);
+    }
+    const early: number = rewrite.mock.calls.length;
+    await passAsync(1);
+    const once: number = rewrite.mock.calls.length;
+    vi.spyOn(HistoryStore.prototype, "clean").mockReturnValue(true);
+    history.start();
+    await passAsync(10_000);
 
-    await expect(history.removeAsync(1)).rejects.toThrow("disk");
-    const removing: Promise<void> = history.removeAsync(1);
-    await vi.advanceTimersByTimeAsync(1_000);
-    reclaim.mockImplementation(() => {
-      history[Symbol.dispose]();
-      return Promise.reject(new DatabaseBusyException("history.sqlite"));
+    expect([early, once, rewrite.mock.calls.length, empty.mock.calls.length]).toEqual([0, 1, 1, 2]);
+  });
+
+  it("waits for no other reader of the file, says so, and empties the log a minute later", async () => {
+    history.add(visit("https://removed.example/"));
+    await openAgainAsync();
+    await urlsAsync();
+    using reader: DatabaseSync = new DatabaseSync(path.join(folder.path, "history.sqlite"));
+    reader.exec("BEGIN");
+    reader.prepare("SELECT count(*) FROM visits").get();
+    fakeTimers();
+    await history.removeSiteAsync("removed.example", false);
+    await passAsync();
+    const early: readonly unknown[] = [await urlsAsync(), writtenTo(log).length, await holdsAsync("removed.example")];
+    reader.exec("COMMIT");
+    await passAsync(60_000);
+
+    expect([early, writtenTo(log), await holdsAsync("removed.example")]).toEqual([[[], 1, true], [expect.stringContaining("was busy")], false]);
+  });
+
+  it("tells of a removal the file couldn't be written anew for, such as on a full disk, and tries again at the next start", async () => {
+    history.add(visit("https://example.com/a"));
+    await openAgainAsync();
+    fakeTimers();
+    const rewrite = vi.spyOn(HistoryDatabase.prototype, "rewrite").mockImplementation(() => {
+      throw new Error("disk is full");
     });
-    await vi.advanceTimersByTimeAsync(100_000);
-    await removing;
-    expect(reclaim).toHaveBeenCalledTimes(6);
+    const told: number = changes;
+    await history.removeAsync(1);
+    await passAsync();
+    const failed: readonly unknown[] = [await urlsAsync(), changes - told, writtenTo(log)];
+    history[Symbol.dispose]();
+    rewrite.mockReset();
+    history = create();
+    history.start();
+    await passAsync(10_000);
+    const next: number = rewrite.mock.calls.length;
+    await passAsync(24 * 60 * 60 * 1_000);
+
+    expect(failed).toEqual([[], 1, [expect.stringContaining("disk is full")]]);
+    expect([next, rewrite.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("starts over when the file proves damaged as it is written anew, and tries nothing more once it closed", async () => {
+    await urlsAsync();
+    fakeTimers();
+    const rewrite = vi.spyOn(HistoryDatabase.prototype, "rewrite").mockImplementationOnce(() => {
+      throw Object.assign(new Error("damaged"), { errcode: 11 });
+    });
+    await history.removeAsync(1);
+    await passAsync();
+    const written: readonly string[] = writtenTo(log);
+    rewrite.mockImplementationOnce(() => {
+      history[Symbol.dispose]();
+      throw new Error("closed");
+    });
+    await history.removeAsync(1);
+    vi.advanceTimersByTime(1_000);
+    await expect(urlsAsync()).rejects.toThrow();
+    vi.advanceTimersByTime(100_000);
+
+    expect([written, rewrite.mock.calls.length]).toEqual([[expect.stringMatching(/^The browsing history's file was damaged/u)], 2]);
   });
 
   it("says that a change wasn't saved, without what it was", async () => {

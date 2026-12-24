@@ -204,11 +204,12 @@ test.describe("the history of the person's own tabs", () => {
     await titles.first().hover();
     await page.getByRole("button", { name: "Remove Last from history" }).click();
     await expect(titles).toHaveText(["Shop", "Garden"]);
-    expect([await saved.holdsAsync("/last"), await saved.holdsAsync(shop.url("/"))], "The removed page's address is still in the file.").toEqual([false, true]);
+    await expect.poll(() => saved.holdsAsync("/last"), { message: "The removed page's address is still in the file." }).toBe(false);
+    expect(await saved.holdsAsync(shop.url("/")), "The other page's address isn't in the file.").toBe(true);
     await titles.first().click({ button: "right" });
     await app.window.getByRole("menuitem", { name: "Remove everything from shop.open.test" }).click();
     await expect(titles).toHaveText(["Garden"]);
-    expect(await saved.holdsAsync(shop.url("/")), "The removed site's address is still in the file.").toBe(false);
+    await expect.poll(() => saved.holdsAsync(shop.url("/")), { message: "The removed site's address is still in the file." }).toBe(false);
     await page.getByRole("searchbox").or(page.getByRole("textbox")).fill("nothing");
     await expect(page.getByRole("status")).toHaveText("No page in the history holds “nothing”.");
     await page.getByRole("textbox").fill("");
@@ -216,7 +217,8 @@ test.describe("the history of the person's own tabs", () => {
     await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title).sort(), { message: "The entry didn't open in a tab of its own." }).toEqual(["Garden", "Last"]);
 
     await app.requestAsync("browser.clearHistory", null);
-    expect([await saved.titlesAsync(), await saved.holdsAsync(garden.url("/"))]).toEqual([[], false]);
+    expect(await saved.titlesAsync()).toEqual([]);
+    await expect.poll(() => saved.holdsAsync(garden.url("/")), { message: "The cleared history's address is still in the file." }).toBe(false);
     await app.restartAsync();
     expect(await saved.titlesAsync()).toEqual([]);
   });

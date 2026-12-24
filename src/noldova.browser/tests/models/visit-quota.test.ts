@@ -13,11 +13,18 @@ import { VisitQuota } from "../../src/models/visit-quota.ts";
 const MINUTE: number = 60_000;
 
 describe("VisitQuota", () => {
-  it("gives a site twenty entries in ten minutes, whatever name below its own it uses, and another site its own", () => {
+  it("gives a host twenty entries in ten minutes, and another host its own, also when both share a suffix", () => {
     const quota: VisitQuota = new VisitQuota();
-    const taken: readonly boolean[] = Array.from({ length: 21 }, (_value: unknown, index: number) => quota.take(`a${index}.example.com`, index));
+    const taken: readonly boolean[] = Array.from({ length: 21 }, (_value: unknown, index: number) => quota.take("one.co.uk", index));
 
-    expect([taken.filter(t => t).length, taken.at(-1), quota.take("example.org", 30)]).toEqual([20, false, true]);
+    expect([taken.filter(t => t).length, taken.at(-1), quota.take("two.co.uk", 30)]).toEqual([20, false, true]);
+  });
+
+  it("gives all hosts together forty in ten minutes, so a page gets no more by moving through names", () => {
+    const quota: VisitQuota = new VisitQuota();
+    const taken: readonly boolean[] = Array.from({ length: 41 }, (_value: unknown, index: number) => quota.take(`a${index}.example.com`, index));
+
+    expect([taken.filter(t => t).length, taken.at(-1), quota.take("example.org", 10 * MINUTE)]).toEqual([40, false, true]);
   });
 
   it("gives more once the first are ten minutes old, and doesn't count those a clock set back left in the future", () => {

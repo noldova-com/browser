@@ -8,29 +8,25 @@
 
 import { Resources } from "../resources.ts";
 
-// How many entries pages may add by themselves, for each site and span of time, so none can push the person's own out of the history.
+// How many entries pages may add by themselves, for each host and for all together in a span of time, so none can push the person's own out of the history.
 export class VisitQuota {
   private readonly times: Map<string, readonly number[]> = new Map<string, readonly number[]>();
 
   // Whether one more entry fits, which then counts.
   public take(host: string, now: number): boolean {
-    for (const [site, times] of this.times) {
+    let all: number = 0;
+    for (const [known, times] of this.times) {
       const recent: readonly number[] = times.filter(t => t > now - Resources.pageVisitsMilliseconds && t <= now);
       if (recent.length === 0)
-        this.times.delete(site);
+        this.times.delete(known);
       else
-        this.times.set(site, recent);
+        this.times.set(known, recent);
+      all += recent.length;
     }
-    const site: string = VisitQuota.siteOf(host);
-    const taken: readonly number[] = this.times.get(site) ?? [];
-    if (taken.length >= Resources.maximumPageVisits)
+    const taken: readonly number[] = this.times.get(host) ?? [];
+    if (taken.length >= Resources.maximumPageVisits || all >= Resources.maximumPagesVisits)
       return false;
-    this.times.set(site, [...taken, now]);
+    this.times.set(host, [...taken, now]);
     return true;
-  }
-
-  // The last two labels, so a page can't get more by moving through names below its own.
-  private static siteOf(host: string): string {
-    return host.split(Resources.hostLabelSeparator).slice(-2).join(Resources.hostLabelSeparator);
   }
 }

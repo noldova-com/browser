@@ -22,14 +22,19 @@ export class HistoryStore {
     this.database = database;
   }
 
-  // The same page on the same day only gets the new time.
-  public add(visit: Visit): void {
-    this.database.run(Resources.addVisitStatement, visit.day, visit.host, visit.url, visit.url.toLowerCase(), visit.visitedAt);
+  // The same page on the same day only gets the new time. An entry that the person added once is theirs, whatever page adds it again.
+  public add(visit: Visit, isByPage: boolean = false): void {
+    this.database.run(Resources.addVisitStatement, visit.day, visit.host, visit.url, visit.url.toLowerCase(), visit.visitedAt, Number(isByPage));
   }
 
-  // The entry goes on to another address, in place of a new one. Nothing happens when the person removed it.
+  // An entry that a page added goes on to another address, in place of a new one. The person's own stays, and nothing comes back that they removed.
   public move(from: Visit, to: Visit): void {
-    this.database.run(Resources.moveVisitStatement, to.day, to.host, to.url, to.url.toLowerCase(), to.visitedAt, from.day, from.url);
+    this.database.transaction(() => {
+      if (!this.change(Resources.visitAgainStatement, to.visitedAt, to.day, to.url))
+        this.database.run(Resources.moveVisitStatement, to.day, to.host, to.url, to.url.toLowerCase(), to.visitedAt, from.day, from.url);
+      else if (from.day !== to.day || from.url !== to.url)
+        this.database.run(Resources.removePageVisitStatement, from.day, from.url);
+    });
   }
 
   // Returns whether the entry is there and had another title.
@@ -77,6 +82,7 @@ export class HistoryStore {
   public remove(id: number): void {
     this.database.transaction(() => {
       this.database.run(Resources.removeVisitStatement, id);
+      this.database.run(Resources.noteRemovalStatement);
       this.database.run(Resources.removeUnusedIconsStatement);
     });
   }
@@ -85,6 +91,7 @@ export class HistoryStore {
   public removeSite(host: string, isCompleted: boolean): void {
     this.database.transaction(() => {
       this.database.run(Resources.removeSiteStatement, host);
+      this.database.run(Resources.noteRemovalStatement);
       this.database.run(Resources.removeUnusedIconsStatement);
       if (isCompleted)
         this.database.run(Resources.addClearedHostStatement, host);
@@ -95,6 +102,7 @@ export class HistoryStore {
   public clear(hosts: readonly string[]): void {
     this.database.transaction(() => {
       this.database.run(Resources.removeVisitsStatement);
+      this.database.run(Resources.noteRemovalStatement);
       this.database.run(Resources.removeUnusedIconsStatement);
       this.database.run(Resources.removeClearedHostsStatement);
       for (const host of hosts)
@@ -110,6 +118,15 @@ export class HistoryStore {
       this.database.run(Resources.removeUnusedIconsStatement);
       return isOld || isExcess;
     });
+  }
+
+  // Whether the file may still hold something the person removed.
+  public hasRemoval(): boolean {
+    return !Object.isUndefined(this.database.read(Resources.readRemovalStatement));
+  }
+
+  public forgetRemoval(): void {
+    this.database.run(Resources.forgetRemovalStatement);
   }
 
   public readClearedHosts(): readonly string[] {

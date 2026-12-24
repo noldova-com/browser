@@ -64,12 +64,28 @@ describe("HistoryStore", () => {
   });
 
   it("moves an entry on to another address, in the place of one that is there, and none that was removed", () => {
-    store.add(visit("https://example.com/a"));
-    store.add(visit("https://example.com/b", NOON + 1));
+    store.add(visit("https://example.com/a"), true);
+    store.add(visit("https://example.com/b", NOON + 1), true);
     store.move(visit("https://example.com/a"), visit("https://example.com/b", NOON + 2));
     store.move(visit("https://example.com/a"), visit("https://example.com/c", NOON + 3));
+    store.move(visit("https://example.com/b"), visit("https://example.com/b", NOON + 4));
+    const joined: readonly unknown[] = list().visits.map(t => [t.url, t.visitedAt]);
+    store.move(visit("https://example.com/b"), visit("https://example.com/d", NOON + 5));
 
-    expect(list().visits.map(t => [t.url, t.visitedAt])).toEqual([["https://example.com/b", NOON + 2]]);
+    expect([joined, list().visits.map(t => [t.url, t.visitedAt])]).toEqual([[["https://example.com/b", NOON + 4]], [["https://example.com/d", NOON + 5]]]);
+  });
+
+  it("never moves an entry the person added, also when a page added it before or after, or moved another one onto it", () => {
+    store.add(visit("https://example.com/a"));
+    store.add(visit("https://example.com/a", NOON + 1), true);
+    store.add(visit("https://example.com/b", NOON + 2), true);
+    store.add(visit("https://example.com/b", NOON + 3));
+    store.add(visit("https://example.com/c", NOON + 4), true);
+    store.move(visit("https://example.com/c"), visit("https://example.com/b", NOON + 5));
+    for (const name of ["a", "b"])
+      store.move(visit(`https://example.com/${name}`), visit("https://example.com/d", NOON + 6));
+
+    expect(urlsOf(list())).toEqual(["https://example.com/b", "https://example.com/a"]);
   });
 
   it("finds the entries with every word in the title or address, whatever the case, in any script", () => {
@@ -130,7 +146,7 @@ describe("HistoryStore", () => {
     const isOldRemoved: boolean = store.clean(NOON);
     const left: readonly string[] = urlsOf(list());
     database.run("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 50000) "
-      + "INSERT INTO visits (day, host, url, title, words, visited_at) SELECT 'x', 'many.example', 'https://many.example/' || i, '', '', ? FROM n", NOON);
+      + "INSERT INTO visits (day, host, url, title, words, visited_at, by_page) SELECT 'x', 'many.example', 'https://many.example/' || i, '', '', ?, 0 FROM n", NOON);
     const isExcessRemoved: boolean = store.clean(NOON);
 
     expect([isOldRemoved, left, isExcessRemoved, store.clean(NOON)]).toEqual([true, ["https://kept.example/"], true, false]);

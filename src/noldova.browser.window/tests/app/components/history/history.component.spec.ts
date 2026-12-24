@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HistoryComponent } from "../../../../src/app/components/history/history.component.ts";
 import { Pages } from "../../../../src/app/services/pages.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
@@ -121,6 +122,23 @@ describe("HistoryComponent", () => {
     expect([row(1).getBoundingClientRect().height, removeButton(1).getAttribute("aria-label")]).toEqual([24, "Remove Roses from history"]);
   });
 
+  it("shares one left and one right edge between the search and the rows, and another between the day's name and the icons", async () => {
+    await openAsync();
+    const heading: Range = document.createRange();
+    heading.selectNodeContents(find("h2"));
+    const [field, clear, background, icon, name] = [find(".search"), find(".clear"), find(".row"), find("img", row(1)), heading].map(t => t.getBoundingClientRect());
+
+    expect([field?.left, clear?.right]).toEqual([background?.left, background?.right]);
+    expect(name?.left).toBeCloseTo(icon?.left ?? 0, 1);
+  });
+
+  it("cuts a long address in its tooltip", async () => {
+    await openAsync();
+    const address: string = `https://garden.example/${"r".repeat(400)}`;
+
+    expect([address.slice(0, 300), address].map(t => Resources.formatTooltipAddress(t))).toEqual([address.slice(0, 300), `${address.slice(0, 300)}…`]);
+  });
+
   it("opens a page in a new tab of the person's own, and behind for the middle button, Ctrl and Cmd", async () => {
     await openAsync();
 
@@ -205,7 +223,7 @@ describe("HistoryComponent", () => {
 
     expect([before, requestsOf(BrowserMethods.clearHistory)]).toEqual([0, [null]]);
     expect(text).toContain("Clear history?");
-    expect(text).toContain("the address field stops completing their sites");
+    expect(text).toContain("The address field stops suggesting their sites");
   });
 
   it("closes its question with the page", async () => {
@@ -250,7 +268,7 @@ describe("HistoryComponent", () => {
     pressKey(1, "Delete");
     find<HTMLInputElement>("input").dispatchEvent(new Event("input"));
 
-    await vi.waitFor(() => expect([errors, find(".state").textContent?.trim()]).toEqual([[failure], "The history couldn't be read. Close this tab and open it again."]));
+    await vi.waitFor(() => expect([errors, find(".state").textContent?.trim()]).toEqual([[failure], "The history couldn't be read. Start the app again, or clear the history."]));
     expect(shown()).toEqual(["1", "2", "3", "4"]);
   });
 

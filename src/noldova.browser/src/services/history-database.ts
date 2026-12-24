@@ -9,7 +9,7 @@
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { MigratedDatabase, type Migration } from "@noldova/desktop.runtime";
+import { DatabaseBusyException, MigratedDatabase, type Migration } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.ts";
 
@@ -24,6 +24,7 @@ export class HistoryDatabase extends MigratedDatabase {
     const database: HistoryDatabase = new HistoryDatabase(connection, applied);
     try {
       await HistoryDatabase.removeCopiesAsync(folder);
+      database.run(Resources.temporaryInMemoryStatement);
       database.backgroundSaves.start();
       return database;
     }
@@ -45,6 +46,31 @@ export class HistoryDatabase extends MigratedDatabase {
       if (Resources.databaseCodeField in cause && Resources.damageCodes.includes(Number(cause[Resources.databaseCodeField]) % Resources.databaseCodeModulus))
         return true;
     return false;
+  }
+
+  // Writes the file anew, since a deleted row can leave a copy of itself in a page that SQLite had moved rows out of.
+  public rewrite(): void {
+    this.runWithoutWaiting(() => void this.run(Resources.rewriteStatement));
+  }
+
+  // Writes the log back into the file and empties it.
+  public emptyLog(): void {
+    this.runWithoutWaiting(() => {
+      if (this.read(Resources.emptyLogStatement)?.[Resources.busyColumn] !== 0)
+        throw new DatabaseBusyException(Resources.historyFile);
+    });
+  }
+
+  // Another reader or writer of the file would hold up the whole runtime.
+  private runWithoutWaiting(work: () => void): void {
+    const waited: number = Number(this.read(Resources.readBusyTimeoutStatement)?.[Resources.busyTimeoutColumn]);
+    this.read(Resources.formatBusyTimeout(0));
+    try {
+      work();
+    }
+    finally {
+      this.read(Resources.formatBusyTimeout(waited));
+    }
   }
 
   private static async removeCopiesAsync(folder: string): Promise<void> {

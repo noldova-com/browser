@@ -132,7 +132,8 @@ export class VisitWatch implements Disposable {
   private begin(tab: WatchedTab, url: string, type: string): void {
     const isKept: boolean = this.kept.get(tab.instance) === url;
     this.kept.delete(tab.instance);
-    tab.start = new VisitStart(url, this.openHoldCountOf(tab), isKept || Resources.repeatedNavigationTypes.includes(type), tab.asked === url && tab.pressed !== url);
+    tab.start = new VisitStart(url, this.openHoldCountOf(tab), isKept || Resources.repeatedNavigationTypes.includes(type), tab.asked === url && tab.pressed !== url,
+      tab.isNew || this.isCounted(tab));
     tab.asked = null;
     tab.pressed = null;
   }
@@ -185,10 +186,10 @@ export class VisitWatch implements Disposable {
     });
   }
 
-  // An entry the page adds by itself beyond its share takes the place of the tab's last one.
+  // An entry the page adds by itself beyond its share takes the place of the tab's last one, unless that is the person's own.
   private save(visit: Visit, isByPage: boolean, before: Visit | null): void {
     if (!isByPage || this.quota.take(visit.host, visit.visitedAt))
-      this.history.add(visit);
+      this.history.add(visit, isByPage);
     else if (!Object.isNull(before))
       this.history.move(before, visit);
   }

@@ -16,17 +16,23 @@
   height: 100%;
 }
 
-.bar,
+.head > *,
 .content > * {
   box-sizing: border-box;
   width: min(100%, var(--nol-browser-history-column));
   margin-inline: auto;
 }
 
+/* The same room for a scroll bar as the entries have, so both share their edges. */
+.head {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 .bar {
   display: flex;
   gap: var(--nol-space-2);
-  padding: var(--nol-space-3);
+  padding: var(--nol-space-3) var(--nol-space-2);
 }
 
 .search {
@@ -48,7 +54,7 @@
   display: flex;
   align-items: center;
   gap: var(--nol-space-2);
-  padding-inline: var(--nol-space-3);
+  padding-inline: var(--nol-space-3) var(--nol-space-2);
 }
 
 .off p {

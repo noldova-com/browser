@@ -443,9 +443,11 @@ Only `http:` and `https:` pages count, those of the sites in Sites on this compu
   | The title changes later | The entry gets it |
 
 - **How it knows:** the engine says what kind each load is in `Page.frameStartedNavigating`, and that a page asked for one itself in `Page.frameRequestedNavigation`.
-- **A page's own entries:** pages it forwards to by script and its moves within itself add at most 20 entries for one site in 10 minutes; beyond that, the tab's last entry goes on to the new address.
+- **A page's own entries:** pages it forwards to by script and its moves within itself add at most 20 entries for one host and 40 for all together in 10 minutes.
+  Beyond that, the tab's last entry goes on to the new address if a page added it; an entry the person added once stays theirs, and then nothing is added.
 - **Where it is:** in `history.sqlite`, a database file of its own in the module's folder, beside the module's database, so no copy that Noldova Desktop makes of that database holds an entry.
   `History` opens it at its first use through Noldova Desktop's `MigratedDatabase`, and gives each call its turn.
+  It never waits for another reader or writer of the file as it overwrites what was removed, since that would hold up the runtime.
   A damaged file is deleted and the history starts empty; a file that a newer version wrote stays as it is, and the history is off until that version runs again or the person clears it.
 - **How long:** 90 days, and at most 50,000 entries, the oldest going first; the runtime part looks 10 seconds after its start and once a day.
 - **The setting** Save history, `browser.saveHistory`, on the Browser page's History group, is on by default; off, it writes nothing new and keeps what is there.
@@ -456,7 +458,10 @@ Only `http:` and `https:` pages count, those of the sites in Sites on this compu
   The runtime part says in `browser.historyChanged`, which carries nothing, that the history changed, and each open page reads its entries again.
 - **In the address field's list** the pages of the history that fit stand after open tabs that fit as well, with the note History, as [Searches](#searches) says.
   The window part asks `browser.suggestVisits` 0.05 seconds after the person's last key and drops an answer for older text or after the person moved in the list, and Enter never waits for it.
-- **Removing** an entry, a site or all of it ends once neither the file nor its log holds what was removed.
+- **Removing** an entry, a site or all of it ends once no list shows what was removed.
+  A second after the last of the person's removals, the runtime part writes the file anew, once for all of them, with what it needs beside it in memory, and empties its log.
+  When that fails, as while another program reads the file or on a full disk, the log says so without the entry, and the runtime part tries again each minute; the file itself notes that a removal waits, so the next start tries too.
+  Entries that only got too old are deleted without that.
   Clear browsing data in a tab of the person's own clears the history too.
   Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
   For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.

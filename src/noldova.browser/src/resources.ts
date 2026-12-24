@@ -585,21 +585,29 @@ export class Resources {
   public static readonly historyMigrationId: string = "create-history";
   public static readonly historyTables: readonly string[] = [
     "CREATE TABLE visits (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, host TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, words TEXT NOT NULL, "
-      + "visited_at INTEGER NOT NULL, UNIQUE (day, url)) STRICT",
+      + "visited_at INTEGER NOT NULL, by_page INTEGER NOT NULL, UNIQUE (day, url)) STRICT",
     "CREATE INDEX visits_time ON visits (visited_at, id)",
     "CREATE INDEX visits_host ON visits (host)",
     "CREATE TABLE visit_icons (host TEXT NOT NULL PRIMARY KEY, image TEXT NOT NULL) STRICT",
-    "CREATE TABLE cleared_hosts (host TEXT NOT NULL PRIMARY KEY) STRICT"
+    "CREATE TABLE cleared_hosts (host TEXT NOT NULL PRIMARY KEY) STRICT",
+    "CREATE TABLE removals (id INTEGER PRIMARY KEY CHECK (id = 1)) STRICT"
   ];
-  public static readonly addVisitStatement: string = "INSERT INTO visits (day, host, url, title, words, visited_at) VALUES (?, ?, ?, '', ?, ?) "
-    + "ON CONFLICT (day, url) DO UPDATE SET visited_at = excluded.visited_at";
-  public static readonly moveVisitStatement: string = "UPDATE OR REPLACE visits SET day = ?, host = ?, url = ?, title = '', words = ?, visited_at = ? WHERE day = ? AND url = ?";
+  public static readonly addVisitStatement: string = "INSERT INTO visits (day, host, url, title, words, visited_at, by_page) VALUES (?, ?, ?, '', ?, ?, ?) "
+    + "ON CONFLICT (day, url) DO UPDATE SET visited_at = excluded.visited_at, by_page = min(by_page, excluded.by_page)";
+  public static readonly moveVisitStatement: string = "UPDATE visits SET day = ?, host = ?, url = ?, title = '', words = ?, visited_at = ? "
+    + "WHERE day = ? AND url = ? AND by_page = 1";
+  public static readonly visitAgainStatement: string = "UPDATE visits SET visited_at = ? WHERE day = ? AND url = ?";
+  public static readonly removePageVisitStatement: string = "DELETE FROM visits WHERE day = ? AND url = ? AND by_page = 1";
   public static readonly nameVisitStatement: string = "UPDATE visits SET title = ?, words = ? WHERE day = ? AND url = ? AND title <> ?";
   public static readonly removeVisitStatement: string = "DELETE FROM visits WHERE id = ?";
   public static readonly removeSiteStatement: string = "DELETE FROM visits WHERE host = ?";
   public static readonly removeVisitsStatement: string = "DELETE FROM visits";
   public static readonly removeOldVisitsStatement: string = "DELETE FROM visits WHERE visited_at < ?";
   public static readonly removeExcessVisitsStatement: string = "DELETE FROM visits WHERE id IN (SELECT id FROM visits ORDER BY visited_at DESC, id DESC LIMIT -1 OFFSET ?)";
+  // Stands in the file from a removal until the file is written anew, so also after the app ended in between.
+  public static readonly noteRemovalStatement: string = "INSERT OR IGNORE INTO removals (id) VALUES (1)";
+  public static readonly readRemovalStatement: string = "SELECT id FROM removals";
+  public static readonly forgetRemovalStatement: string = "DELETE FROM removals";
   public static readonly removeUnusedIconsStatement: string = "DELETE FROM visit_icons WHERE host NOT IN (SELECT host FROM visits)";
   public static readonly writeIconStatement: string = "INSERT INTO visit_icons (host, image) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM visits WHERE host = ?1) "
     + "ON CONFLICT (host) DO UPDATE SET image = excluded.image WHERE image <> excluded.image";
@@ -614,6 +622,13 @@ export class Resources {
   public static readonly hostColumn: string = "host";
   public static readonly titleColumn: string = "title";
   public static readonly visitedAtColumn: string = "visited_at";
+  // What writing the file anew needs beside it stays in memory, so no other file holds an entry.
+  public static readonly temporaryInMemoryStatement: string = "PRAGMA temp_store = MEMORY";
+  public static readonly rewriteStatement: string = "VACUUM";
+  public static readonly emptyLogStatement: string = "PRAGMA wal_checkpoint(TRUNCATE)";
+  public static readonly busyColumn: string = "busy";
+  public static readonly readBusyTimeoutStatement: string = "PRAGMA busy_timeout";
+  public static readonly busyTimeoutColumn: string = "timeout";
   public static readonly databaseCodeField: "errcode" = "errcode";
   // SQLite's codes for a damaged file and for one that is no database, and what its longer codes add to them.
   public static readonly damageCodes: readonly number[] = [11, 26];
@@ -623,8 +638,8 @@ export class Resources {
   public static readonly maximumVisits: number = 50_000;
   public static readonly firstCleanMilliseconds: number = 10_000;
   public static readonly cleanHistoryMilliseconds: number = 24 * 60 * 60 * 1_000;
-  public static readonly reclaimPauses: readonly number[] = [50, 200, 500, 1_000];
-  public static readonly reclaimAgainMilliseconds: number = 60_000;
+  public static readonly overwriteMilliseconds: number = 1_000;
+  public static readonly overwriteAgainMilliseconds: number = 60_000;
   public static readonly shownVisits: number = 200;
   public static readonly suggestedVisits: number = 4;
   public static readonly consideredVisits: number = 500;
@@ -642,7 +657,7 @@ export class Resources {
   public static readonly webProtocols: readonly string[] = ["http:", "https:"];
   public static readonly moveSettleMilliseconds: number = 2_000;
   public static readonly maximumPageVisits: number = 20;
-  public static readonly hostLabelSeparator: string = ".";
+  public static readonly maximumPagesVisits: number = 40;
   public static readonly pageVisitsMilliseconds: number = 10 * 60 * 1_000;
   // The kinds of load that show again what the tab showed before.
   public static readonly repeatedNavigationTypes: readonly string[] = ["reload", "reloadBypassingCache", "restore", "restoreWithPost", "historyDifferentDocument"];
@@ -889,7 +904,11 @@ export class Resources {
     return `A change of the browsing history wasn't saved: ${error}`;
   }
 
-  public static formatHistoryNotReclaimed(error: string): string {
+  public static formatBusyTimeout(milliseconds: number): string {
+    return `PRAGMA busy_timeout = ${milliseconds}`;
+  }
+
+  public static formatHistoryNotOverwritten(error: string): string {
     return `What was removed from the browsing history isn't overwritten in its file yet, which is tried again in a minute and at the next start: ${error}`;
   }
 

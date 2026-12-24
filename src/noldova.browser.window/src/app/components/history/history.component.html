@@ -6,11 +6,13 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-<div class="bar">
-  <nol-text-field-box class="search" [icon]="resources.findFieldGlyph">
-    <input #field type="text" nol-text-field [placeholder]="resources.searchHistory" [attr.aria-label]="resources.searchHistory" (input)="search()" />
-  </nol-text-field-box>
-  <button nol-button type="button" class="clear" [variant]="secondary" (click)="clear()">{{ resources.clearHistory }}</button>
+<div class="head">
+  <div class="bar">
+    <nol-text-field-box class="search" [icon]="resources.findFieldGlyph">
+      <input #field type="text" nol-text-field [placeholder]="resources.searchHistory" [attr.aria-label]="resources.searchHistory" (input)="search()" />
+    </nol-text-field-box>
+    <button nol-button type="button" class="clear" [variant]="secondary" (click)="clear()">{{ resources.clearHistory }}</button>
+  </div>
 </div>
 <div class="content">
   @if (!list.isSaving()) {
@@ -32,7 +34,7 @@ LICENSE file in the root directory of this source tree.
       <ul role="list">
         @for (entry of day.entries; track entry.id) {
           <li class="row">
-            <button type="button" class="open" [attr.data-visit]="entry.id" [tabIndex]="entry.id === stop() ? 0 : -1" [nolContextMenuTriggerFor]="menu"
+            <button type="button" class="open" [attr.data-visit]="entry.id" [tabIndex]="entry === stop() ? 0 : -1" [nolContextMenuTriggerFor]="menu"
               [nolTooltip]="resources.formatTooltipAddress(entry.url)" (focus)="reach(entry)" (click)="press(entry, $event)" (auxclick)="pressMiddle(entry, $event)"
               (mousedown)="keepStill($event)" (keydown)="pressKey(entry, $event)">
               @if (entry.image; as image) {
@@ -44,7 +46,7 @@ LICENSE file in the root directory of this source tree.
               <bdi class="host" dir="ltr">{{ entry.host }}</bdi>
               <span class="time">{{ times.time(entry.visitedAt) }}</span>
             </button>
-            <button nol-toolbar-button type="button" class="remove" [tabIndex]="entry.id === stop() ? 0 : -1" [icon]="resources.closeGlyph" [label]="resources.formatRemoveVisit(entry.title)"
+            <button nol-toolbar-button type="button" class="remove" [tabIndex]="entry === stop() ? 0 : -1" [icon]="resources.closeGlyph" [label]="resources.formatRemoveVisit(entry.title)"
               [nolTooltip]="resources.removeVisit" [nolTooltipSide]="below" (focus)="reach(entry)" (click)="remove(entry)"></button>
           </li>
           <ng-template #menu>

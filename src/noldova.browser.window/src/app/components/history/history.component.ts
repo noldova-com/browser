@@ -45,7 +45,7 @@ export class HistoryComponent {
   protected readonly times: TimeFormatService = inject(TimeFormatService);
   protected readonly list: HistoryList = new HistoryList(this.context);
   // The rows are one Tab stop, at the row the person was at last, and the arrow keys move between them.
-  protected readonly stop: Signal<number | null> = computed(() => (this.entries().find(t => t.id === this.reached()) ?? this.entries().at(0))?.id ?? null);
+  protected readonly stop: Signal<HistoryEntry | undefined> = computed(() => this.entries().find(t => t.id === this.reached()) ?? this.entries().at(0));
 
   public readonly instance = input.required<string>();
   public readonly title = input<string>("");
@@ -95,7 +95,8 @@ export class HistoryComponent {
     }
     else if (event.key in Resources.rowSteps) {
       event.preventDefault();
-      this.focusRow(this.entries().at(Math.min(Math.max(index + Number(Resources.rowSteps[event.key]), 0), this.entries().length - 1)));
+      const next: number = Math.min(Math.max(index + Number(Resources.rowSteps[event.key]), 0), this.entries().length - 1);
+      this.entries().slice(next, next + 1).forEach(t => this.focusRow(t));
     }
   }
 
@@ -135,9 +136,7 @@ export class HistoryComponent {
     this.run(this.context.runCommandAsync(Resources.openSettingsCommand, { [Resources.settingsPageArgument]: Resources.browserSettingsPage }));
   }
 
-  private focusRow(entry: HistoryEntry | undefined): void {
-    if (Object.isUndefined(entry))
-      return;
+  private focusRow(entry: HistoryEntry): void {
     this.reach(entry);
     this.host.querySelector<HTMLElement>(Resources.formatHistoryRowSelector(entry.id))?.focus();
   }
