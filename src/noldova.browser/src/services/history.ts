@@ -27,6 +27,7 @@ export class History implements Disposable {
   private readonly log: IModuleLog;
   private database: HistoryDatabase | null = null;
   private failure: HistoryNotOpenedException | null = null;
+  private wasOpened: boolean = false;
   private turn: Promise<void> = Promise.resolve();
   private cleaning: NodeJS.Timeout | null = null;
   private overwriting: NodeJS.Timeout | null = null;
@@ -39,7 +40,7 @@ export class History implements Disposable {
     this.log = log;
   }
 
-  // Removes what is too old, soon and once a day. Then also overwrites what the person removed, if an earlier try failed or never came.
+  // Removes what is too old, soon and once a day. Then also overwrites what it removed, and what the person did if an earlier try failed or never came.
   public start(): void {
     this.cleanLater(Resources.firstCleanMilliseconds);
   }
@@ -193,7 +194,9 @@ export class History implements Disposable {
   private async openAsync(): Promise<HistoryDatabase> {
     if (!Object.isNull(this.database))
       return this.database;
-    if (!Object.isNull(this.failure))
+    // A file that opened before may open again, as once a full disk has space. The log says once that it doesn't.
+    const isLogged: boolean = !Object.isNull(this.failure);
+    if (!Object.isNull(this.failure) && !this.wasOpened)
       throw this.failure;
     try {
       return await this.openFileAsync();
@@ -202,7 +205,8 @@ export class History implements Disposable {
       if (this.isClosed || HistoryDatabase.isDamage(error))
         throw error;
       this.failure = new HistoryNotOpenedException(String(error), new ExceptionOptions(error));
-      this.log.write(this.failure.message);
+      if (!isLogged)
+        this.log.write(this.failure.message);
       throw this.failure;
     }
   }
@@ -217,6 +221,8 @@ export class History implements Disposable {
       throw new HistoryClosedException();
     }
     this.database = database;
+    this.failure = null;
+    this.wasOpened = true;
     return database;
   }
 
@@ -232,7 +238,7 @@ export class History implements Disposable {
     return this.openFileAsync();
   }
 
-  // Writes the file anew without what the person removed. The file notes that a removal waits until neither it nor its log holds one any more.
+  // Writes the file anew without what was removed. The file notes that a removal waits until neither it nor its log holds one any more.
   private async overwriteAsync(store: HistoryStore, database: HistoryDatabase): Promise<void> {
     this.cancelOverwrite();
     if (!store.hasRemoval())
@@ -242,20 +248,37 @@ export class History implements Disposable {
     const outcome: EraseOutcome = await database.eraseAsync();
     if (this.isClosed)
       throw new HistoryClosedException();
+    if (outcome === EraseOutcome.Failed)
+      this.closeSound(database);
     if (outcome !== EraseOutcome.Erased) {
       this.log.write(Resources.formatHistoryNotOverwritten(outcome));
       return;
     }
+    // Until the background saves have begun the emptied log, a change would hold up the runtime for a write to the disk.
+    await database.backgroundSaves.readyAsync();
+    if (this.isClosed)
+      throw new HistoryClosedException();
     store.forgetRemoval();
     this.cancelOverwrite();
   }
 
+  // Noldova Desktop's background saves may have ended, as on a full disk, and only a newly opened file has them again. So the next call opens it anew.
+  private closeSound(database: HistoryDatabase): void {
+    database.check();
+    this.database = null;
+    database.close();
+  }
+
   private overwriteLater(milliseconds: number): void {
     this.cancelOverwrite();
-    this.overwriting = setTimeout(() => this.save(async (store, database) => {
-      await this.overwriteAsync(store, database);
-      return false;
-    }), milliseconds);
+    this.overwriting = setTimeout(() => {
+      // Set first, so the next try comes also when the file can't be opened for this one.
+      this.overwriteLater(Resources.overwriteAgainMilliseconds);
+      this.save(async (store, database) => {
+        await this.overwriteAsync(store, database);
+        return false;
+      });
+    }, milliseconds);
     this.overwriting.unref();
   }
 

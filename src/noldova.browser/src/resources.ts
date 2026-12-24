@@ -916,7 +916,7 @@ export class Resources {
   }
 
   public static formatHistoryNotOpened(error: string): string {
-    return `The browsing history can't be opened, so nothing is saved in it until the app starts again or it is cleared: ${error}`;
+    return `The browsing history can't be opened, so nothing is saved in it until it can be, which the app's next start tries at the latest, or it is cleared: ${error}`;
   }
 
   public static formatHistoryStartedOver(error: string): string {

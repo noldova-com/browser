@@ -462,8 +462,10 @@ Only `http:` and `https:` pages count, those of the sites in Sites on this compu
   A second after the last of the person's removals, the runtime part has the file written anew and its log emptied, once for all of them, with Noldova Desktop's `eraseDeletedAsync`.
   That runs in a process of its own and waits up to a second for whoever else uses the file, Noldova Desktop's own background saves among them, so the runtime isn't held up; the history's next calls wait for it.
   When that fails, as while another program keeps reading the file or on a full disk, the log says so without the entry, and the runtime part tries again each minute.
+  After a failure that nobody else's use of the file explains, it opens the file anew first, since Noldova Desktop's background saves can end and only a newly opened file has them again.
+  While that opening fails, each later call and each minute's try opens it again, and the log says so once.
   The file itself notes that a removal waits until neither it nor its log holds one, so when the app quits before that, the next start tries too, 10 seconds in.
-  Entries that only got too old are deleted without that.
+  A clean-up that deletes entries, as too old or too many, notes a removal too and has the file written anew right then.
   Clear browsing data in a tab of the person's own clears the history too.
   Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
   For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.

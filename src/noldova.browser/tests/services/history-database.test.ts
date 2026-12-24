@@ -9,7 +9,7 @@
 import { mkdir, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import type { Migration } from "@noldova/desktop.runtime";
+import { DatabaseDamagedException, type Migration } from "@noldova/desktop.runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { HistoryDatabase } from "../../src/services/history-database.ts";
@@ -57,6 +57,16 @@ describe("HistoryDatabase", () => {
     await HistoryDatabase.deleteAsync(folder.path);
 
     expect(await readdir(folder.path)).toEqual(["browser.sqlite"]);
+  });
+
+  it("finds a damaged file, and nothing wrong with a sound one", async () => {
+    await using folder: TemporaryFolder = await TemporaryFolder.createAsync();
+    using database: HistoryDatabase = await HistoryDatabase.openAsync(folder.path);
+    database.check();
+    const read = vi.spyOn(database, "read").mockReturnValue({ quick_check: "Page 4: btreeInitPage() returns error code 11" });
+
+    expect(() => database.check()).toThrow(DatabaseDamagedException);
+    expect(read).toHaveBeenCalledExactlyOnceWith("PRAGMA quick_check(1)");
   });
 
   it("tells a damaged file from any other failure, also as the cause of another", () => {

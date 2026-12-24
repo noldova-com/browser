@@ -98,7 +98,7 @@ These unit test files are accepted over 1 second:
 
 | Test file | Time | Why |
 |---|---|---|
-| `src/noldova.browser/tests/services/history.test.ts` | 2.3 to 2.5 s, of which 1.2 s for its test with another reader | What a person removes must be gone from the file, so its tests have Noldova Desktop really write the file anew, which starts a process each time, and one keeps the file busy, for which Noldova Desktop waits a second that nothing outside it can shorten. Awaiting the maintainer's acceptance. |
+| `src/noldova.browser/tests/services/history.test.ts` | 2.4 to 3.0 s, of which 1.2 s for its test with another reader | What a person removes must be gone from the file, so its tests have Noldova Desktop really write the file anew, which starts a process each time, and one keeps the file busy, for which Noldova Desktop waits a second that nothing outside it can shorten. |
 
 These component tests take over 1 second:
 
