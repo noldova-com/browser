@@ -112,6 +112,7 @@ export class Resources {
   public static readonly filterUpdateMilliseconds: number = 86_400_000;
   public static readonly filterRetryMilliseconds: number = 3_600_000;
   public static readonly maximumFilterBytes: number = 16_777_216;
+  public static readonly unpackedPieceBytes: number = 1_048_576;
   public static readonly maximumDownloadRedirects: number = 5;
   public static readonly searchEngineSetting: string = "browser.searchEngine";
   public static readonly searchSuggestionsSetting: string = "browser.searchSuggestions";

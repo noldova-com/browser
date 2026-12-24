@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -15,6 +15,7 @@ import { deflateRawSync, gzipSync } from "node:zlib";
 import { FilterSource } from "../../src/models/filter-source.ts";
 import type { ScriptletIndex } from "../../src/models/scriptlet-index.ts";
 import { ScriptletSource } from "../../src/models/scriptlet-source.ts";
+import { Resources } from "../../src/resources.ts";
 import { FilterDownloads } from "../../src/services/filter-downloads.ts";
 import { KeptFilterTexts } from "../../src/services/kept-filter-texts.ts";
 import { ScriptletArchive } from "../../src/services/scriptlet-archive.ts";
@@ -63,7 +64,8 @@ export class FilterServer implements AsyncDisposable {
     }
     else if (request.url === "/unpacks.txt") {
       request.socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n\r\n");
-      request.socket.end(gzipSync(Buffer.alloc(100_000_000)));
+      // Random bytes hardly pack, so part of the answer is still unread once the zeros alone passed the limit: without that, a download that never ends isn't caught.
+      request.socket.end(gzipSync(Buffer.concat([Buffer.alloc(Resources.maximumFilterBytes + Resources.unpackedPieceBytes), randomBytes(81_000)])));
     }
     else if (request.url === "/upgraded.txt")
       request.socket.write("HTTP/1.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: websocket\r\n\r\n");
