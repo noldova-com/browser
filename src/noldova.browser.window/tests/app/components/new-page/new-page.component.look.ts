@@ -88,6 +88,9 @@ describe("NewPageComponent in the design's look", () => {
           .toEqual([bookmarks.filter(t => t.isFavorite).length, closed.length, bookmarks.length + closed.length === 0 ? 1 : 0]));
         await vi.waitFor(() => expect(document.activeElement?.matches("input.nol-browser-toolbar-field")).toBe(true));
         await fixture.whenStable();
+        // The picture before can leave the pointer over an entry, so it goes to the empty edge first.
+        await userEvent.hover(document.querySelector(".frame") as HTMLElement, { position: { x: 1, y: 100 } });
+        expect(document.querySelectorAll("nol-browser-new-page button:is(:hover, :focus-visible)"), "An entry is marked though nobody points at it.").toHaveLength(0);
 
         await page.screenshot({ element: document.querySelector(".frame") as HTMLElement, path: `${screenshots}/new-page-${name}-${mode}.png` });
         for (const part of name === "full" ? ["tile", "row"] : []) {
