@@ -28,7 +28,8 @@ export class EntrySuggester {
   private readonly searchesBeside: () => boolean;
   private readonly record: TypingRecord = new TypingRecord();
   private readonly own: WritableSignal<readonly EntryRow[]> = signal([]);
-  private readonly tabs: WritableSignal<readonly SuggestedSite[]> = signal([]);
+  // The open tabs and the bookmarks that fit.
+  private readonly known: WritableSignal<readonly SuggestedSite[]> = signal([]);
   private readonly visits: WritableSignal<readonly SuggestedSite[]> = signal([]);
   private readonly phrases: WritableSignal<readonly string[]> = signal([]);
   private readonly current: WritableSignal<number> = signal(-1);
@@ -109,7 +110,7 @@ export class EntrySuggester {
     this.stopAsking();
     this.completed = null;
     this.own.set([]);
-    this.tabs.set([]);
+    this.known.set([]);
     this.visits.set([]);
     this.phrases.set([]);
     this.current.set(-1);
@@ -138,9 +139,9 @@ export class EntrySuggester {
 
   private suggest(canComplete: boolean): void {
     const words: string = this.typed.trim();
-    const tabs: readonly SuggestedSite[] = String.isNullOrEmpty(words) ? [] : EntrySuggester.best(this.sources.flatMap(t => t.find(words)));
-    // Only an open tab completes: a page of the history is found after the letter is typed, and would change the field on its own.
-    const completed: string | null = canComplete ? this.complete(tabs) : null;
+    const known: readonly SuggestedSite[] = String.isNullOrEmpty(words) ? [] : EntrySuggester.order(this.sources.flatMap(t => t.find(words)));
+    // Only an open tab or a bookmark completes: a page of the history is found after the letter is typed, and would change the field on its own.
+    const completed: string | null = canComplete ? this.complete(known) : null;
     const typed: EntryReading = EntryReader.read(this.typed, this.localOrigins);
     const entered: EntryReading = Object.isNull(completed) ? typed : EntryReader.read(completed, this.localOrigins);
     this.completed = completed;
@@ -148,22 +149,24 @@ export class EntrySuggester {
       ...entered.kind === EntryKind.Address ? [EntryRow.address(entered.text)] : [],
       ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : []
     ]);
-    this.tabs.set(tabs);
+    this.known.set(known);
     this.current.set(entered.kind === EntryKind.Refused ? -1 : 0);
     this.askLater();
     this.findVisitsLater(words);
   }
 
-  // For equal ranks the first given come first, and an address stands once.
-  private static best(sites: readonly SuggestedSite[]): readonly SuggestedSite[] {
-    const found: readonly SuggestedSite[] = sites.toSorted((a, b) => a.rank - b.rank);
-    return found.filter((t, index) => found.findIndex(u => u.url.href === t.url.href) === index).slice(0, Resources.maximumSites);
+  // An address stands once, as the first given, and for equal ranks the first given come first.
+  private static order(sites: readonly SuggestedSite[]): readonly SuggestedSite[] {
+    const found: Map<string, SuggestedSite> = new Map<string, SuggestedSite>();
+    for (const site of sites)
+      if (!found.has(site.url.href))
+        found.set(site.url.href, site);
+    return [...found.values()].toSorted((a, b) => a.rank - b.rank);
   }
 
-  // A page that is open and in the history stands as its open tab.
+  // A page that is open and in the history stands as its open tab, and one that is kept as its bookmark.
   private sites(): readonly SuggestedSite[] {
-    const tabs: readonly SuggestedSite[] = this.tabs();
-    return EntrySuggester.best([...tabs, ...this.visits().filter(t => tabs.every(u => u.url.href !== t.url.href))]);
+    return EntrySuggester.order([...this.known(), ...this.visits()]).slice(0, Resources.maximumSites);
   }
 
   // The pages of the history still shown fit the text until the runtime part answers for it.

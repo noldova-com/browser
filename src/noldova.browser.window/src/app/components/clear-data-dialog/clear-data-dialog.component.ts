@@ -11,6 +11,7 @@ import { ButtonComponent, ButtonVariant, DialogComponent, DialogDescriptionDirec
 
 import { Resources } from "../../../resources.ts";
 
+// Asks before something is cleared, removed or opened many times.
 @Component({
   selector: "nol-browser-clear-data-dialog",
   imports: [ButtonComponent, DialogComponent, DialogDescriptionDirective],
@@ -22,5 +23,7 @@ export class ClearDataDialogComponent {
 
   public readonly title = input<string>(Resources.clearDataTitle);
   public readonly detail = input<string>(Resources.clearDataDetail);
+  public readonly action = input<string>(Resources.clearData);
+  public readonly isDanger = input<boolean>(true);
   public readonly answered = output<boolean>();
 }

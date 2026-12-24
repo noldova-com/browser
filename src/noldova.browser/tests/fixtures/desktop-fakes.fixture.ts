@@ -17,6 +17,7 @@ import { type ClientClosure, EventChannel, EventDeclaredException, type IMethodH
 import { FakeModuleDatabase, type FakeModuleLog, FakeRuntimePartContext, type FakeRuntimeWebViews, type FakeToolsContext } from "@noldova/desktop.runtime/testing";
 import { inject } from "vitest";
 
+import { BookmarkStore } from "../../src/services/bookmark-store.ts";
 import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { DatabasePageStore } from "../../src/services/database-page-store.ts";
@@ -75,6 +76,7 @@ export class SqliteModuleDatabase extends FakeModuleDatabase implements Disposab
     for (const migration of migrations)
       for (const statement of migration.statements)
         this.connection.exec(statement);
+    this.answer("restoredFrom", null);
     this.answer("read", (statement, ...values) => {
       this.throwIfFailing("read");
       return this.connection.prepare(statement).get(...values);
@@ -130,11 +132,12 @@ export class BrowserContext extends FakeRuntimePartContext {
   public readonly events: Map<string, JsonValue[]> = new Map<string, JsonValue[]>();
 
   public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
-    DatabasePageStore.imageMigration, DatabaseHoldStore.migration])) {
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration])) {
     super();
     this.answer("publishService", () => undefined);
     this.answer("moduleFolder", mkdtempSync(path.join(inject("moduleFolders"), "context-")));
     this.permissions.answer("supportsPersonOnly", true);
+    this.dailyBackup.answer("turn", () => undefined);
     this.views = views;
     this.webViews = views.webViews;
     this.database = database;

@@ -38,4 +38,9 @@ describe("BrowserMethods", () => {
 
   it("names the request that draws or takes away a teammate's mark in a page itself under the module's id", () => {
   });
+
+  it("names the bookmarks' requests under the module's id", () => {
+    expect([BrowserMethods.readBookmarks, BrowserMethods.addBookmark, BrowserMethods.addBookmarkFolder, BrowserMethods.editBookmark, BrowserMethods.moveBookmark, BrowserMethods.removeBookmark])
+      .toEqual(["browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark"]);
+  });
 });

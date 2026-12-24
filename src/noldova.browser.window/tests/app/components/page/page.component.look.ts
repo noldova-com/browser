@@ -194,7 +194,7 @@ describe("PageComponent in the design's look", () => {
       loaded(view, "https://docs.example.com/pricing", true);
       await fixture?.whenStable();
       await chooseAsync("More");
-      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(6));
+      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(7));
     }, Shot.Whole],
     ["find-empty", view => findAsync(view, "", FakeWebView.found(0, 0), null), Shot.Focused],
     ["find", view => findAsync(view, "pricing", FakeWebView.found(2, 5), "2 of 5"), Shot.Focused],

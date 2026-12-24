@@ -1,0 +1,17 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<strong class="title">{{ resources.bookmarkNote }}</strong>
+<label [for]="nameId">{{ resources.bookmarkName }}</label>
+<input #field nol-text-field type="text" [id]="nameId" [value]="bookmark().name" (keydown.enter)="pressEnter($event)" />
+<span aria-hidden="true">{{ resources.bookmarkFolder }}</span>
+<nol-select [options]="folders()" [value]="folder()" [label]="resources.bookmarkFolder" (valueChange)="move($event)" />
+<div class="actions">
+  <button nol-button type="button" class="remove" [variant]="secondary" (click)="remove()">{{ resources.remove }}</button>
+  <button nol-button type="button" class="done" (click)="closed.emit()">{{ resources.done }}</button>
+</div>

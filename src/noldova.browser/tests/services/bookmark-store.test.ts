@@ -1,0 +1,190 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type Bookmark, type BookmarkListing, SiteIcon } from "@noldova/browser.protocol";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { BookmarkStore } from "../../src/services/bookmark-store.ts";
+import { SqliteModuleDatabase } from "../fixtures/desktop-fakes.fixture.ts";
+import { MissingPartError } from "../fixtures/missing-part.error.ts";
+
+const ICON: string = "data:image/png;base64,iVBORw0KGgo=";
+const OTHER_ICON: string = "data:image/png;base64,iVBORw0KGgoAAAA=";
+
+describe("BookmarkStore", () => {
+  let database: SqliteModuleDatabase;
+  let store: BookmarkStore;
+
+  beforeEach(() => {
+    database = new SqliteModuleDatabase([BookmarkStore.migration]);
+    store = new BookmarkStore(database);
+  });
+
+  afterEach(() => database[Symbol.dispose]());
+
+  function idOf(bookmark: Bookmark | null): number {
+    if (Object.isNull(bookmark))
+      throw new MissingPartError("bookmark");
+    return bookmark.id;
+  }
+
+  function addPage(name: string): number {
+    return idOf(store.addPage(`https://example.com/${name}`, name, null));
+  }
+
+  function addFolder(name: string, folder: number | null = null): number {
+    return idOf(store.addFolder(folder, name));
+  }
+
+  function namesIn(folder: number | null = null): string {
+    return store.read().childrenOf(folder).map(t => t.name).join(" ");
+  }
+
+  it("keeps an address once, without a user name or a password, and only one of the web", () => {
+    const first: Bookmark | null = store.addPage("https://person:secret@example.com/a#part", " A\u202epage ", ICON);
+    const again: Bookmark | null = store.addPage("https://example.com/a#part", "Other", null);
+    const refused: readonly unknown[] = ["about:blank", "file:///a", "javascript:0", "no address", `https://example.com/${"a".repeat(2_048)}`].map(t => store.addPage(t, "A", null));
+
+    expect(again).toEqual(first);
+    expect(first).toMatchObject({ folder: null, name: "A page", url: "https://example.com/a#part" });
+    expect(store.readListing().icons).toEqual([new SiteIcon("example.com", ICON)]);
+    expect(new BookmarkStore(database).read().bookmarks).toEqual([first]);
+    expect(refused).toEqual([null, null, null, null, null]);
+  });
+
+  it("moves a bookmark within its folder and to another, and keeps both in their order", () => {
+    const [, b, c]: readonly number[] = ["a", "b", "c"].map(t => addPage(t));
+    const folder: number = addFolder("folder");
+    const moves: readonly boolean[] = [store.move(Number(c), null, 0), store.move(Number(b), folder, 0), store.move(folder, null, 1), store.move(addPage("d"), folder, 9)];
+
+    expect(moves).toEqual([true, true, true, true]);
+    expect([namesIn(), namesIn(folder)]).toEqual(["c folder a", "b d"]);
+  });
+
+  it("adds at the end, also after earlier ones were removed", () => {
+    const [a, b]: readonly number[] = ["a", "b", "c", "d"].map(t => addPage(t));
+    store.remove(Number(a));
+    store.remove(Number(b));
+    addPage("e");
+
+    expect(namesIn()).toBe("c d e");
+  });
+
+  it("moves no folder into itself or what lies in it, and nothing into a page or a folder that is gone", () => {
+    const page: number = addPage("a");
+    const outer: number = addFolder("outer");
+    const inner: number = addFolder("inner", outer);
+
+    expect([store.move(outer, outer, 0), store.move(outer, inner, 0), store.move(outer, page, 0), store.move(outer, 99, 0), store.move(99, null, 0)])
+      .toEqual([false, false, false, false, false]);
+    expect([store.addFolder(page, "b"), store.addFolder(99, "b")]).toEqual([null, null]);
+    expect([namesIn(), namesIn(outer)]).toEqual(["a outer", "inner"]);
+  });
+
+  it("lets folders lie eight deep, also those that move with another", () => {
+    let deepest: number = addFolder("1");
+    for (let depth: number = 2; depth <= 8; depth += 1)
+      deepest = addFolder(String(depth), deepest);
+    const single: number = addFolder("single");
+    const seventh: number | null = store.read().find(deepest)?.folder ?? null;
+    const pair: number = addFolder("pair");
+    addFolder("inner", pair);
+
+    expect(store.addFolder(deepest, "9")).toBeNull();
+    expect([store.move(single, deepest, 0), store.move(pair, seventh, 0), store.move(single, seventh, 0), store.move(addPage("a"), deepest, 0)]).toEqual([false, false, true, true]);
+  });
+
+  it("changes a name and an address, and refuses an address another one has", () => {
+    const page: number = addPage("a");
+    addPage("b");
+    const folder: number = addFolder("folder");
+
+    expect(store.edit(page, "A", "https://example.com/a", null)).toBe(true);
+    expect([store.edit(page, "A", "https://example.com/b", null), store.edit(page, "A", "no address", null), store.edit(page, "A", null, null), store.edit(folder, "F", "https://example.com/f", null),
+      store.edit(99, "G", null, null)]).toEqual([false, false, false, false, false]);
+    expect([store.edit(page, "C", "https://example.com/c", null), store.edit(folder, "F", null, null)]).toEqual([true, true]);
+    expect(store.read().bookmarks.map(t => [t.name, t.url])).toEqual([["C", "https://example.com/c"], ["b", "https://example.com/b"], ["F", null]]);
+  });
+
+  it("puts an edited bookmark last in another folder, and changes nothing when it can't lie there", () => {
+    const page: number = addPage("a");
+    const folder: number = addFolder("folder");
+    addPage("c");
+    store.move(addPage("b"), folder, 0);
+    const refused: readonly boolean[] = [store.edit(page, "A", "https://example.com/new", 99), store.edit(folder, "F", null, folder)];
+    const names: readonly string[] = [namesIn(), namesIn(folder)];
+
+    expect([refused, names]).toEqual([[false, false], ["a folder c", "b"]]);
+    expect([store.edit(page, "A", "https://example.com/new", folder), namesIn(), namesIn(folder)]).toEqual([true, "folder c", "b A"]);
+  });
+
+  it("removes a folder with all that lies in it, and gives its number to no other", () => {
+    const outer: number = addFolder("outer");
+    const inner: number = addFolder("inner", outer);
+    store.move(addPage("a"), inner, 0);
+    addPage("b");
+
+    expect([store.remove(outer), store.remove(outer), namesIn(), store.read().bookmarks.length]).toEqual([true, false, "b", 1]);
+    expect(addPage("a")).toBeGreaterThan(inner + 1);
+  });
+
+  it("keeps one icon for each site with a page, the last one written, until its last page goes or moves to another site", () => {
+    const pages: readonly number[] = ["https://one.example/a", "https://one.example/b", "https://two.example/"].map(t => idOf(store.addPage(t, "a", null)));
+    const written: readonly boolean[] = [store.writeIcon("one.example", ICON), store.writeIcon("one.example", ICON), store.writeIcon("one.example", OTHER_ICON), store.writeIcon("none.example", ICON)];
+    store.addPage("https://two.example/", "again", ICON);
+    const both: readonly SiteIcon[] = store.readListing().icons;
+    store.remove(Number(pages[0]));
+    const afterFirst: readonly string[] = store.readListing().icons.map(t => t.host);
+    store.remove(Number(pages[1]));
+    const afterLast: readonly string[] = store.readListing().icons.map(t => t.host);
+    store.edit(Number(pages[2]), "a", "https://three.example/", null);
+
+    expect(written).toEqual([true, false, true, false]);
+    expect(both).toEqual([new SiteIcon("one.example", OTHER_ICON), new SiteIcon("two.example", ICON)]);
+    expect([afterFirst, afterLast, store.readListing().icons]).toEqual([["one.example", "two.example"], ["two.example"], []]);
+  });
+
+  it("gives only as many icons as one answer holds", () => {
+    for (const host of ["a.example", "b.example", "c.example"])
+      store.addPage(`https://${host}/`, "a", host === "b.example" ? "a".repeat(5_000_000) : ICON);
+
+    expect(store.readListing().icons.map(t => t.host)).toEqual(["a.example"]);
+  });
+
+  it("gives the icons only the room the bookmarks leave in the answer", () => {
+    store.addPage("https://a.example/", "a", "a".repeat(3_500_000));
+    const before: number = store.readListing().icons.length;
+    database.transaction(() => {
+      for (let index: number = 0; index < 4_900; index += 1)
+        database.run("INSERT INTO bookmarks (position, name, url) VALUES (?, ?, ?)", index + 1, "a".repeat(500), `https://example.com/${"a".repeat(2_000)}${index}`);
+    });
+    const listing: BookmarkListing = store.readListing();
+
+    expect([before, listing.bookmarks.length, listing.icons.length]).toEqual([1, 4_901, 0]);
+  });
+
+  it("holds 5,000 bookmarks, folders among them", () => {
+    database.transaction(() => {
+      for (let index: number = 0; index < 4_999; index += 1)
+        database.run("INSERT INTO bookmarks (position, name, url) VALUES (?, 'a', ?)", index, `https://example.com/${index}`);
+    });
+    addFolder("last");
+
+    expect([store.addFolder(null, "more"), store.addPage("https://example.com/more", "more", null)]).toEqual([null, null]);
+    expect(store.addPage("https://example.com/7", "seven", null)?.name).toBe("a");
+  });
+
+  it("changes nothing when the database fails in the middle", () => {
+    const folder: number = addFolder("folder");
+    store.move(addPage("a"), folder, 0);
+    database.failNext("run", new Error("disk full"));
+
+    expect(() => store.remove(folder)).toThrow("disk full");
+    expect([namesIn(), namesIn(folder)]).toEqual(["folder", "a"]);
+  });
+});

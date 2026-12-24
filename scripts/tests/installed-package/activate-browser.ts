@@ -64,6 +64,8 @@ context.database.answer("transaction", <T>(action: () => T): T => {
     throw error;
   }
 });
+context.database.answer("restoredFrom", null);
+context.dailyBackup.answer("turn", () => undefined);
 const declared: JsonReader = JsonReader.parse(readFileSync(path.join(process.cwd(), Resources.modulesFolder, ...Resources.modulePackageName.split("/"), Resources.settingsFile), "utf8"));
 const defaults: ReadonlyMap<string, JsonValue> = new Map(declared.readObjectArray(Resources.settingsField).map(t => [t.readString(Resources.nameField), t.readValue(Resources.defaultField)]));
 // Blocking stays off here, as turned on it would download its filter lists.

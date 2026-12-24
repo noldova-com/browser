@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, SearchOpening,
-  type SearchRequest, type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
+import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
+  BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, SearchOpening, type SearchRequest,
+  type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -23,6 +24,7 @@ import { ToolKit } from "./models/tool-kit.ts";
 import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
 import { AddressSearches } from "./services/address-searches.ts";
+import { BookmarkStore } from "./services/bookmark-store.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
@@ -47,16 +49,21 @@ export class RuntimePart implements IRuntimePart {
   private stopEvents: (() => void) | null = null;
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
-    DatabasePageStore.imageMigration, DatabaseHoldStore.migration];
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration];
+  // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
+  public readonly settlesRestore: boolean = true;
 
   public activateAsync(context: IRuntimePartContext): Promise<void> {
     const sessions: SessionStates = new SessionStates();
     const host: ToolHost = new ToolHost(context.tools, sessions, context.settings);
-    const origins: WorkspaceOrigins = new WorkspaceOrigins(context.webViews, new DatabaseOriginStore(context.database), new DatabaseHoldStore(context.database),
-      RuntimePart.readLocalSites(context));
+    const pages: DatabasePageStore = new DatabasePageStore(context.database);
+    const holds: DatabaseHoldStore = new DatabaseHoldStore(context.database);
+    const isRestored: boolean = RuntimePart.markRestored(context, pages, holds);
+    let isUnsettled: boolean = isRestored;
+    const origins: WorkspaceOrigins = new WorkspaceOrigins(context.webViews, new DatabaseOriginStore(context.database), holds, RuntimePart.readLocalSites(context), isRestored);
+    context.dailyBackup.turn(true);
     context.settings.onChanged(Resources.localSitesSetting, () => void origins.changeSettingsAsync(RuntimePart.readLocalSites(context))
       .catch((error: unknown) => context.log.write(Resources.formatLocalSitesNotApplied(String(RuntimePart.unapplied(error))))));
-    const pages: DatabasePageStore = new DatabasePageStore(context.database);
     const holders: PageHolders = new PageHolders();
     const registrations: Disposable[] = [host.start()];
     try {
@@ -128,6 +135,14 @@ export class RuntimePart implements IRuntimePart {
       history.start();
       for (const tool of BrowserTools.create(kit))
         registrations.push(host.register(tool));
+      const bookmarksChanged: EventChannel = context.declareEvent(BrowserEvents.bookmarksChanged);
+      registrations.push(bookmarksChanged);
+      const bookmarks: BookmarkStore = new BookmarkStore(context.database);
+      const tellBookmarks = (isChanged: boolean): boolean => {
+        if (isChanged)
+          bookmarksChanged.publish(null);
+        return isChanged;
+      };
       context.registerMethod(BrowserMethods.allowTypedAddress, {
         handleAsync: async t => {
           const request: TypedAddressRequest = PageRequests.readTypedAddress(RuntimePart.fromWindow(t).payload);
@@ -195,8 +210,10 @@ export class RuntimePart implements IRuntimePart {
           const record: PageRecord = PageRequests.readRecord(RuntimePart.fromWindow(t).payload);
           if (holders.claim(record.instance, t).isClaimed) {
             pages.write(record);
-            if (Object.isString(record.image))
+            if (Object.isString(record.image)) {
               visits.noteIcon(record.instance, record.url, record.image);
+              tellBookmarks(bookmarks.writeIcon(RuntimePart.hostOf(record.url), record.image));
+            }
           }
           return null;
         })
@@ -235,6 +252,13 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const instances: readonly string[] = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload).instances;
           const held: readonly string[] = instances.filter(u => holders.claim(u, t).isClaimed);
+          for (const view of origins.meetTabs(held))
+            RuntimePart.apply(origins, view.id, view.profileKey, context.log);
+          // Only a window knows the tabs the backup doesn't, so a start before one named them marks the tabs again.
+          if (isUnsettled && held.length > 0) {
+            context.database.settleRestored?.();
+            isUnsettled = false;
+          }
           const agents: readonly PageAgent[] = held.flatMap(u => {
             const agentName: string | null = pages.readAgent(u);
             return Object.isNull(agentName) ? [] : [new PageAgent(u, agentName)];
@@ -295,6 +319,43 @@ export class RuntimePart implements IRuntimePart {
           await clearHistoryAsync();
           return null;
         }
+      });
+      context.registerMethod(BrowserMethods.readBookmarks, {
+        handleAsync: t => RuntimePart.answer(() => {
+          RuntimePart.fromWindow(t);
+          return bookmarks.readListing().toJson();
+        })
+      });
+      context.registerMethod(BrowserMethods.addBookmark, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const { url, name, image }: BookmarkPageRequest = PageRequests.readBookmarkPage(RuntimePart.fromWindow(t).payload);
+          const bookmark: Bookmark | null = bookmarks.addPage(url, name, image);
+          tellBookmarks(!Object.isNull(bookmark));
+          return bookmark?.toJson() ?? null;
+        })
+      });
+      context.registerMethod(BrowserMethods.addBookmarkFolder, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const { folder, name }: BookmarkFolderRequest = PageRequests.readBookmarkFolder(RuntimePart.fromWindow(t).payload);
+          const bookmark: Bookmark | null = bookmarks.addFolder(folder, name);
+          tellBookmarks(!Object.isNull(bookmark));
+          return bookmark?.toJson() ?? null;
+        })
+      });
+      context.registerMethod(BrowserMethods.editBookmark, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const { id, name, url, folder }: BookmarkEditRequest = PageRequests.readBookmarkEdit(RuntimePart.fromWindow(t).payload);
+          return tellBookmarks(bookmarks.edit(id, name, url, folder));
+        })
+      });
+      context.registerMethod(BrowserMethods.moveBookmark, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const { id, folder, place }: BookmarkMoveRequest = PageRequests.readBookmarkMove(RuntimePart.fromWindow(t).payload);
+          return tellBookmarks(bookmarks.move(id, folder, place));
+        })
+      });
+      context.registerMethod(BrowserMethods.removeBookmark, {
+        handleAsync: t => RuntimePart.answer(() => tellBookmarks(bookmarks.remove(PageRequests.readBookmark(RuntimePart.fromWindow(t).payload).id)))
       });
       context.registerMethod(BrowserMethods.stopPage, {
         handleAsync: t => RuntimePart.answer(() => {
@@ -420,6 +481,17 @@ export class RuntimePart implements IRuntimePart {
     RuntimePart.dispose(this.registrations);
     this.registrations = [];
     return Promise.resolve();
+  }
+
+  // Marks every tab of the person's that the restored database knows. Returns whether there was a restore that isn't settled yet.
+  private static markRestored(context: IRuntimePartContext, pages: DatabasePageStore, holds: DatabaseHoldStore): boolean {
+    if (Object.isNull(context.database.restoredFrom ?? null))
+      return false;
+    context.database.transaction(() => {
+      for (const instance of pages.readInstancesOf(Resources.linkProfile))
+        holds.add(instance);
+    });
+    return true;
   }
 
   private static watchVisits(view: WebViewInfo | undefined, visits: VisitWatch, isNew: boolean): void {

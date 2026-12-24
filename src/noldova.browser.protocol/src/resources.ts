@@ -56,6 +56,9 @@ export class Resources {
   public static readonly agentNameField: string = "agentName";
   public static readonly agentsField: string = "agents";
   public static readonly beforeField: string = "before";
+  public static readonly bookmarksField: string = "bookmarks";
+  public static readonly maximumBookmarks: number = 5_000;
+  public static readonly maximumFolderDepth: number = 8;
   public static readonly boxField: string = "box";
   public static readonly countField: string = "count";
   public static readonly hasMoreField: string = "hasMore";
@@ -66,6 +69,8 @@ export class Resources {
   public static readonly hostsField: string = "hosts";
   public static readonly iconsField: string = "icons";
   public static readonly idField: string = "id";
+  public static readonly folderField: string = "folder";
+  public static readonly nameField: string = "name";
   public static readonly instanceField: string = "instance";
   public static readonly instancesField: string = "instances";
   public static readonly isClaimedField: string = "isClaimed";
@@ -81,6 +86,7 @@ export class Resources {
   public static readonly openerField: string = "opener";
   public static readonly originField: string = "origin";
   public static readonly phrasesField: string = "phrases";
+  public static readonly placeField: string = "place";
   public static readonly pointField: string = "point";
   public static readonly profileKeyField: string = "profileKey";
   public static readonly reasonField: string = "reason";

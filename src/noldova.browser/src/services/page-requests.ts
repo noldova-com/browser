@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowsingDataRequest, HistoryRequest, OpenPagesRequest, PageOpeningRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, SearchRequest, SiteRequest, SuggestionRequest,
-  type TypedAddressRequest, TypedRedirectRequest, VisitRequest } from "@noldova/browser.protocol";
+import { BookmarkEditRequest, BookmarkFolderRequest, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BrowsingDataRequest, HistoryRequest, OpenPagesRequest,
+  PageOpeningRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, SearchRequest, SiteRequest, SuggestionRequest, type TypedAddressRequest, TypedRedirectRequest,
+  VisitRequest } from "@noldova/browser.protocol";
 
 import { PageInstanceInvalidException } from "../exceptions/page-instance-invalid.exception.ts";
 import { PageUrlInvalidException } from "../exceptions/page-url-invalid.exception.ts";
@@ -58,6 +59,26 @@ export class PageRequests {
 
   public static readSite(params: JsonValue): SiteRequest {
     return WindowRequests.read(() => SiteRequest.fromJson(params));
+  }
+
+  public static readBookmark(params: JsonValue): BookmarkRequest {
+    return WindowRequests.read(() => BookmarkRequest.fromJson(params));
+  }
+
+  public static readBookmarkPage(params: JsonValue): BookmarkPageRequest {
+    return WindowRequests.read(() => BookmarkPageRequest.fromJson(params));
+  }
+
+  public static readBookmarkFolder(params: JsonValue): BookmarkFolderRequest {
+    return WindowRequests.read(() => BookmarkFolderRequest.fromJson(params));
+  }
+
+  public static readBookmarkEdit(params: JsonValue): BookmarkEditRequest {
+    return WindowRequests.read(() => BookmarkEditRequest.fromJson(params));
+  }
+
+  public static readBookmarkMove(params: JsonValue): BookmarkMoveRequest {
+    return WindowRequests.read(() => BookmarkMoveRequest.fromJson(params));
   }
 
   public static readPage(params: JsonValue): PageRequest {

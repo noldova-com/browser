@@ -187,7 +187,7 @@ Its look follows the app's design, whose rules this section writes out.
   The field is a combobox that names its list and its active row to a screen reader.
   Up and Down move through the rows and around, Enter and a press choose one, the first Escape closes the list and leaves what was typed, and the next puts back the page's address; losing the focus closes it too.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
-- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, History, which opens the [History page](#history), and Clear browsing data…, each with its glyph.
+- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, Bookmarks, which opens the [Bookmarks page](#bookmarks), History, which opens the [History page](#history), and Clear browsing data…, each with its glyph.
   Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
   Clear browsing data… asks first, in the kit's dialog over the live page, with the focus on Cancel; Clear has the runtime part clear the workspace's partition with the request `browser.clearBrowsingData`, so every page of that workspace forgets its sites. The runtime clears saved images for that workspace and sends its profile key in `browser.iconsCleared` so every window removes the icons, including those on unloaded tabs.
@@ -330,10 +330,10 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The window part marks such a request `isPressed`, and the runtime part, which knows the engines' hosts, keeps the address off the list.
   In an app's page, which opens only the sites on its list, a link that opens a new tab joins as any other does.
   A search in a tab the person shares, while no agent acts there, first takes the engine's sites out of what the share allows.
-- **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window or in the [history](#history), and up to four of the engine's phrases.
-  A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the history opens as its typed address would, and an address stands once, as its open page; the row starts with the host, since a page chooses its own title.
+- **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window, among the [bookmarks](#bookmarks) or in the [history](#history), and up to four of the engine's phrases.
+  A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the bookmarks or the history opens as its typed address would, and an address stands once, as its open page first and then as its bookmark; the row starts with the host, since a page chooses its own title.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
-- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before, and only from an open page, never from the history.
+- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before, and only from an open page or a bookmark, never from the history.
 - **Suggestions from the engine,** `browser.searchSuggestions`, are off until the person turns them on; the setting's default is the one place that says so.
   While it is on, the window part asks `browser.suggest` 0.2 seconds after the person's last key, and drops an answer for older text.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#searches) says what is sent.
@@ -457,7 +457,7 @@ Only `http:` and `https:` pages count, those of the sites in Sites on this compu
   A press opens an entry in a new tab of the person's own, and a middle, Ctrl or Cmd click opens it behind.
   The rows are one Tab stop, at which the arrow keys, Home and End move and Delete removes; the menu of a row opens it, copies its address, or removes everything from its site.
   The runtime part says in `browser.historyChanged`, which carries nothing, that the history changed, and each open page reads its entries again.
-- **In the address field's list** the pages of the history that fit stand after open tabs that fit as well, with the note History, as [Searches](#searches) says.
+- **In the address field's list** the pages of the history that fit stand after open tabs and bookmarks that fit as well, with the note History, as [Searches](#searches) says.
   The window part asks `browser.suggestVisits` 0.05 seconds after the person's last key and drops an answer for older text or after the person moved in the list, and Enter never waits for it.
 - **Removing** an entry, a site or all of it ends once no list shows what was removed.
   A second after the last of the person's removals, the runtime part writes the file anew, once for all of them, with what it needs beside it in memory, and empties its log.
@@ -466,6 +466,35 @@ Only `http:` and `https:` pages count, those of the sites in Sites on this compu
   Clear browsing data in a tab of the person's own clears the history too.
   Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
   For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.
+
+### Bookmarks
+
+A bookmark is a page the person keeps, by their own press on the star, in a tab of their own or a chat's page alike.
+Only `http:` and `https:` pages have a star, and no agent can add, read or change a bookmark.
+
+- **The star** stands at the end of the address field, before the shield, and is filled when the page is kept.
+  A press on an empty one keeps the page under Bookmarks, with its title as the name, and opens a small box with its name, folder, Remove and Done.
+  A press on a filled one opens the same box.
+  The box saves the name as it closes and the folder at once, and stays with its bookmark when the tab goes to another page.
+  Where the toolbar is too narrow for the star, More has Add to bookmarks or Remove from bookmarks instead.
+- **What is one bookmark:** one address, the part after `#` included, so the star always speaks of one.
+  A user name and a password in the address are never kept.
+- **The Bookmarks page** is a document of its own, `browser.bookmarks`, one for the window, which More's Bookmarks and the command `browser.showBookmarks` open.
+  It shows the folders as a tree, closed at first, and searches names and addresses in all of them, with each page's folder beside it.
+  A press opens a page in a new tab of the person's own, and a middle, Ctrl or Cmd click opens it behind; a press on a folder opens or closes it.
+  Open all in new tabs opens the pages that lie in the folder itself, and asks first above 10.
+  The rows are one Tab stop with a tree's keys; F2 edits, Delete removes, and Alt with the up or down arrow moves a bookmark within its folder.
+  A drag puts a bookmark before, after or into another row, and a search has no drag, since it doesn't show the order.
+  Removing a folder that isn't empty asks first and says how much goes with it.
+- **Where they are:** in the module's own database, which `BookmarkStore` reads and writes, with the icons of the kept pages' sites in a table of their own.
+  Every change reads the tree in its own transaction, so one that no longer fits, as when another window removed the bookmark, changes nothing, and the window says so.
+  Edit saves the name, the address and the folder in one such step.
+  The runtime part says in `browser.bookmarksChanged`, which carries nothing, that they changed, and each window reads them again.
+- **The daily backup** of Noldova Desktop is on for the module's database, since bookmarks can't be found again.
+  The history has its own file and is in no backup.
+  After a restore the runtime part counts each of the person's tabs as one an agent acted in, as [SECURITY-MODEL.md](SECURITY-MODEL.md#bookmarks) says.
+- **In the address field's list** the bookmarks that fit stand after open tabs and before pages of the history that fit as well, with the note Bookmark.
+- Clear browsing data keeps the bookmarks and their icons.
 
 ### Ad blocking
 
@@ -872,7 +901,7 @@ One place in the runtime part maps a call's progress onto its reason, so the cod
 
 ## 8. Buffers and limits
 
-All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists and the [history](#history) are the things kept in files.
+All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists, the [history](#history) and the [bookmarks](#bookmarks) are the things kept on disk.
 
 | What | Limit |
 |---|---|
@@ -884,6 +913,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | A filter list | At most 16 MB, within 60 seconds, with no redirect followed |
 | An engine's suggestions | At most 64 KB, within 3 seconds, with no redirect followed, and of them at most 4 phrases of at most 120 characters |
 | An entry of the history | An address of at most 2,048 characters and the first 512 of its title; at most 50,000 entries, for 90 days |
+| A bookmark | An address of at most 2,048 characters and a name of at most 512; at most 5,000 bookmarks and folders together, with folders at most 8 deep |
 | The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |

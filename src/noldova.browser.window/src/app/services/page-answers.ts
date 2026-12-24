@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, SearchOpening, SuggestedPhrases,
+import { Bookmark, BookmarkListing, FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, SearchOpening, SuggestedPhrases,
   type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
 import { Resources } from "../../resources.ts";
 import { AppNameAnswerMalformedException } from "../exceptions/app-name-answer-malformed.exception.ts";
+import { BookmarksMalformedException } from "../exceptions/bookmarks-malformed.exception.ts";
 import { FilterListsMalformedException } from "../exceptions/filter-lists-malformed.exception.ts";
 import { HeldPagesAnswerMalformedException } from "../exceptions/held-pages-answer-malformed.exception.ts";
 import { HistoryListingMalformedException } from "../exceptions/history-listing-malformed.exception.ts";
@@ -87,6 +88,14 @@ export class PageAnswers {
 
   public static readHistoryListing(value: JsonValue): HistoryListing {
     return PageAnswers.read(() => HistoryListing.fromJson(value), (path, options) => new HistoryListingMalformedException(path, options));
+  }
+
+  public static readBookmarkListing(value: JsonValue): BookmarkListing {
+    return PageAnswers.read(() => BookmarkListing.fromJson(value), (path, options) => new BookmarksMalformedException(path, options));
+  }
+
+  public static readBookmark(value: JsonValue): Bookmark | null {
+    return Object.isNull(value) ? null : PageAnswers.read(() => Bookmark.fromJson(value), (path, options) => new BookmarksMalformedException(path, options));
   }
 
   public static readAppName(answer: JsonValue): string {

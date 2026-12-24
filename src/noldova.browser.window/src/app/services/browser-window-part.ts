@@ -91,6 +91,12 @@ export class BrowserWindowPart implements IWindowPart {
       pages.showHistory();
       return Promise.resolve(null);
     }));
+    context.registerDocument(new DocumentContribution(Resources.bookmarksDocument,
+      () => import("../components/bookmarks/bookmarks.component.ts").then(t => t.BookmarksComponent), ContentPadding.None));
+    context.registerCommand(new CommandContribution(Resources.showBookmarksCommand, Resources.showBookmarksTitle, Resources.bookmarksGlyph, null, () => {
+      pages.showBookmarks();
+      return Promise.resolve(null);
+    }));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
@@ -117,8 +123,9 @@ export class BrowserWindowPart implements IWindowPart {
     const isRead: boolean = await pages.readActivitiesAsync();
     const isShareRead: boolean = await pages.readSharesAsync();
     const isListingRead: boolean = await pages.listings.readAsync();
+    const areBookmarksRead: boolean = await pages.bookmarks.readAsync();
     const targetsRead = await pages.targets.refreshAsync();
-    return isReported && isRead && isShareRead && isListingRead && targetsRead && this.pages === pages;
+    return isReported && isRead && isShareRead && isListingRead && areBookmarksRead && targetsRead && this.pages === pages;
   }
 
   private static captureStop(pages: Pages, stops: WeakMap<object, () => Promise<void>>, value: JsonValue): boolean {

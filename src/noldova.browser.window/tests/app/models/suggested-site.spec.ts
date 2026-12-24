@@ -26,6 +26,10 @@ describe("SuggestedSite", () => {
     expect(ranks).toEqual([0, 0, 0, 0, 1, 2, 3, 3, null, null]);
   });
 
+  it("knows a bookmark from an open tab", () => {
+    expect([SuggestedSite.match("git", "https://github.com/", "", "tab-1")?.isBookmark, SuggestedSite.match("git", "https://github.com/", "", null, true)?.isBookmark]).toEqual([false, true]);
+  });
+
   it("takes only pages on the web", () => {
     expect([SuggestedSite.match("a", "", "About", "tab-1"), SuggestedSite.match("a", "about:blank", "About", "tab-1")]).toEqual([null, null]);
   });

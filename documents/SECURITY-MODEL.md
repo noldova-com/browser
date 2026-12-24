@@ -283,7 +283,25 @@ The history holds the pages the person visits in their own tabs, on their comput
 
 - An agent that may read the app's data folder with other tools can read the history's file, as it can the open tabs' records.
 - A query stays in an entry's address, since many pages can't be found again without it, so words searched for on a site, or a token a site puts there, are kept.
-- The addresses of the tabs that are open stand in the module's own database, whose copies hold them.
+- The addresses of the tabs that are open and of the bookmarks stand in the module's own database, whose copies hold them.
+
+### Bookmarks
+
+- Only the person's own press adds, changes, moves or removes a bookmark.
+  The runtime part takes `browser.readBookmarks`, `browser.addBookmark`, `browser.addBookmarkFolder`, `browser.editBookmark`, `browser.moveBookmark` and `browser.removeBookmark` only from the app's main process, for one of its windows; no tool or command answers with a bookmark, and `browser.bookmarksChanged` carries nothing.
+- An address is kept only when it is `http:` or `https:`, without its user name and password.
+  The part after `#` stays, since the person keeps the page as they see it.
+- A name starts as the page's own title: it is cut at 512 characters, loses control and direction characters, is shown only as text, and stands beside its host.
+- An icon passes the same check as a [page record](#page-records)'s, belongs to a site with a bookmark, and goes with the last one.
+- A press on a bookmark is the person's own step: its site joins those an agent may open, as a typed address's does.
+  The address field never completes a host from a bookmark alone.
+- **After a restore** of the module's database from its backup, a mark that an agent acted in a tab since then would be missing.
+  So each of the person's tabs keeps to the allowed origins, until the person's own next step opens it again; one the window reports that the restored database doesn't know counts the same.
+  The restore is settled only once a window has named its tabs, so a start before that marks them again.
+- No log holds a bookmark's address or name.
+
+**What this doesn't prevent:** a removed bookmark can stay in the database's backups until newer ones replace them, and in the file's free parts.
+After a restore, an app that stops between the reports of two windows leaves a tab of the second one unmarked when the backup doesn't know that tab.
 
 ### Clearing browsing data
 
@@ -648,6 +666,7 @@ A change to any of these is risky in review:
 - file paths, downloads or uploads;
 - what logs keep;
 - which pages the history keeps, who can read it, and what its removals leave behind;
+- who can read or change a bookmark, and what a restored database allows;
 - the filter lists' addresses, the scriptlets' addresses, SHA-256 or index, the engine's version, or what a list's rule may put in a page;
 - a new tool;
 - a dependency on a DevTools-protocol or browser-automation library, since the module's own code drives the view through the base.

@@ -15,4 +15,5 @@ export class BrowserEvents {
   public static readonly pageBlocking: string = "browser.pageBlocking";
   public static readonly filterListsChanged: string = "browser.filterListsChanged";
   public static readonly historyChanged: string = "browser.historyChanged";
+  public static readonly bookmarksChanged: string = "browser.bookmarksChanged";
 }

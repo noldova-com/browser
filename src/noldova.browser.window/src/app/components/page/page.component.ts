@@ -10,7 +10,7 @@ import {
   Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input, linkedSignal,
   signal, untracked, viewChild
 } from "@angular/core";
-import { PageAction, type PageActivity, PageActivityState, type PageBlocking, type PageShare } from "@noldova/browser.protocol";
+import { type Bookmark, PageAction, type PageActivity, PageActivityState, type PageBlocking, type PageShare } from "@noldova/browser.protocol";
 import { type IWebViewHandle, type IWindowPartContext, LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
 import { Announcer, DialogService } from "@noldova/ui.components.angular";
 
@@ -21,6 +21,7 @@ import type { OpenedPage } from "../../models/opened-page.ts";
 import type { PaneTab } from "../../models/pane-tab.ts";
 import type { RefusedPage } from "../../models/refused-page.ts";
 import { TargetRecipient } from "../../models/target-recipient.ts";
+import type { Bookmarks } from "../../services/bookmarks.ts";
 import type { EntrySuggester } from "../../services/entry-suggester.ts";
 import type { Downloads } from "../../services/downloads.ts";
 import { MarkLayer } from "../../services/mark-layer.ts";
@@ -69,6 +70,7 @@ export class PageComponent {
 
   protected readonly pageId: string = `${Resources.pageId}${PageComponent.count++}`;
   protected readonly downloads: Downloads = this.pages.downloads;
+  protected readonly bookmarks: Bookmarks = this.pages.bookmarks;
   protected readonly appName: Signal<string | null> = this.pages.appName;
   protected readonly noticeId: string = `${this.pageId}${Resources.noticeId}`;
   protected readonly stateHeadingId: string = `${this.pageId}${Resources.stateHeadingId}`;
@@ -90,6 +92,7 @@ export class PageComponent {
     return tab?.controller.status.state === PaneState.Loading;
   });
   protected readonly openLink: (url: string) => Promise<void> = url => this.context.openLinkAsync(url, { place: LinkPlace.System });
+  protected readonly addBookmark: () => Promise<Bookmark | null> = () => this.pages.bookmarkAsync(this.instance());
   protected readonly activity: Signal<PageActivity | null> = computed(() => {
     const tab = this.tab();
     this.version();
@@ -368,6 +371,10 @@ export class PageComponent {
     this.failedStop.set(false);
     if (!await this.pages.stopSharingAsync(this.instance(), shown) && subject === this.stopSubject())
       this.failedStop.set(true);
+  }
+
+  protected showBookmarks(): void {
+    this.pages.showBookmarks();
   }
 
   protected showHistory(): void {

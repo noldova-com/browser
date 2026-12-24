@@ -41,4 +41,10 @@ export class BrowserMethods {
   public static readonly removeVisit: string = "browser.removeVisit";
   public static readonly removeSiteVisits: string = "browser.removeSiteVisits";
   public static readonly clearHistory: string = "browser.clearHistory";
+  public static readonly readBookmarks: string = "browser.readBookmarks";
+  public static readonly addBookmark: string = "browser.addBookmark";
+  public static readonly addBookmarkFolder: string = "browser.addBookmarkFolder";
+  public static readonly editBookmark: string = "browser.editBookmark";
+  public static readonly moveBookmark: string = "browser.moveBookmark";
+  public static readonly removeBookmark: string = "browser.removeBookmark";
 }

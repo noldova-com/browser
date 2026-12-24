@@ -74,6 +74,60 @@ export class Resources {
   public static readonly historyOff: string = "Saving is off, so pages you visit now aren't added.";
   public static readonly historyNotRead: string = "The history couldn't be read. Start the app again, or clear the history.";
   public static readonly noHistory: string = "Pages you visit in tabs of your own appear here. Pages a teammate opens don't.";
+  public static readonly bookmarksDocument: string = "browser.bookmarks";
+  public static readonly bookmarksInstance: string = "bookmarks";
+  public static readonly bookmarksTitle: string = "Bookmarks";
+  public static readonly bookmarksGlyph: IconName = "bookmarks";
+  public static readonly bookmarkNote: string = "Bookmark";
+  public static readonly bookmarkGlyph: IconName = "star";
+  public static readonly malformedBookmarks: string = "The runtime part's bookmarks aren't in the expected form.";
+  public static readonly showBookmarksCommand: string = "browser.showBookmarks";
+  public static readonly showBookmarksTitle: string = "Show bookmarks";
+  public static readonly bookmarkChangeDelayMilliseconds: number = 50;
+  public static readonly topFolder: string = "";
+  public static readonly folderSeparator: string = " / ";
+  public static readonly dropMiddle: number = 0.5;
+  public static readonly dropEdge: number = 0.25;
+  public static readonly shownBookmarks: number = 500;
+  public static readonly bookmarkBoxId: string = "nol-browser-bookmark-box-";
+  public static readonly bookmarkDialogId: string = "nol-browser-bookmark-dialog-";
+  public static readonly bookmarkUrlId: string = "-url";
+  public static readonly bookmarkProblemId: string = "-problem";
+  public static readonly bookmarkInitialFocus: string = ".nol-browser-bookmark-name";
+  public static readonly touchPointer: string = "touch";
+  public static readonly unaskedBookmarks: number = 10;
+  public static readonly folderGlyph: IconName = "folder";
+  public static readonly openFolderGlyph: IconName = "folder_open";
+  public static readonly newFolderGlyph: IconName = "create_new_folder";
+  public static readonly closedFolderGlyph: IconName = "keyboard_arrow_right";
+  public static readonly expandedFolderGlyph: IconName = "keyboard_arrow_down";
+  public static readonly removeGlyph: IconName = "delete";
+  public static readonly addBookmark: string = "Add to bookmarks";
+  public static readonly editBookmark: string = "Edit bookmark";
+  public static readonly removeBookmark: string = "Remove from bookmarks";
+  public static readonly bookmarkAdded: string = "Added to bookmarks.";
+  public static readonly bookmarkRemoved: string = "Removed from bookmarks.";
+  public static readonly bookmarkNotAdded: string = "This page couldn't be added to bookmarks. Its address may be too long, or the bookmarks are full.";
+  public static readonly bookmarkNotMoved: string = "The bookmark wasn't moved.";
+  public static readonly bookmarkName: string = "Name";
+  public static readonly bookmarkFolder: string = "Folder";
+  public static readonly done: string = "Done";
+  public static readonly save: string = "Save";
+  public static readonly remove: string = "Remove";
+  public static readonly newFolder: string = "New folder";
+  public static readonly newFolderInside: string = "New folder inside…";
+  public static readonly newFolderButton: string = "New folder…";
+  public static readonly editFolder: string = "Edit folder";
+  public static readonly editKept: string = "Edit…";
+  public static readonly openAll: string = "Open all";
+  public static readonly openAllMenu: string = "Open all in new tabs";
+  public static readonly searchBookmarks: string = "Search bookmarks";
+  public static readonly bookmarksNotRead: string = "The bookmarks couldn't be read. Start the app again.";
+  public static readonly noBookmarks: string = "Press the star in the address field to keep a page here.";
+  public static readonly removeFolderTitle: string = "Remove folder?";
+  public static readonly bookmarkAddressNotWeb: string = "Enter the whole address, starting with https:// or http://.";
+  public static readonly bookmarkAddressTaken: string = "Another bookmark has this address.";
+  public static readonly bookmarkNotSaved: string = "This wasn't saved. The bookmark may be gone, its address may be too long, or the bookmarks are full.";
   public static readonly today: string = "Today";
   public static readonly yesterday: string = "Yesterday";
   public static readonly openVisit: string = "Open in a new tab";
@@ -178,6 +232,7 @@ export class Resources {
   public static readonly notSecure: string = "Not secure";
   public static readonly insecureScheme: string = "http:";
   public static readonly secureScheme: string = "https:";
+  public static readonly webSchemes: readonly string[] = ["http:", "https:"];
   public static readonly more: string = "More";
   public static readonly moreGlyph: IconName = "more_horiz";
   public static readonly idListSeparator: string = " ";
@@ -305,6 +360,9 @@ export class Resources {
   public static readonly enterKey: string = "Enter";
   public static readonly escapeKey: string = "Escape";
   public static readonly downKey: string = "ArrowDown";
+  public static readonly leftKey: string = "ArrowLeft";
+  public static readonly spaceKey: string = " ";
+  public static readonly renameKey: string = "F2";
   public static readonly upKey: string = "ArrowUp";
   public static readonly rightKey: string = "ArrowRight";
   public static readonly tabKey: string = "Tab";
@@ -622,6 +680,40 @@ export class Resources {
 
   public static formatNothingFound(words: string): string {
     return `No page in the history holds “${words}”.`;
+  }
+
+  public static formatBookmarksNotRead(error: unknown): string {
+    return `The bookmarks weren't read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatNoBookmarkFound(words: string): string {
+    return `No bookmark holds “${words}”.`;
+  }
+
+  public static formatBookmarkRowSelector(id: number): string {
+    return `[data-bookmark="${id}"]`;
+  }
+
+  public static formatBookmarkActions(name: string): string {
+    return `Actions for ${name}`;
+  }
+
+  public static formatBookmarkMoved(folder: string): string {
+    return `Moved to ${folder}.`;
+  }
+
+  public static formatOpenAllTitle(count: number): string {
+    return `Open ${count} tabs?`;
+  }
+
+  public static formatOpenAllDetail(name: string): string {
+    return `Every page in “${name}” opens in a tab of its own.`;
+  }
+
+  // For a folder with something in it: how many bookmarks and how many folders lie in it, at any depth.
+  public static formatRemoveFolderDetail(name: string, pages: number, folders: number): string {
+    const inside: readonly string[] = [...Resources.formatCounted(pages, "bookmark"), ...Resources.formatCounted(folders, "folder")];
+    return `“${name}” and ${inside.join(" and ")} in it are removed.`;
   }
 
   public static formatRemoveSite(host: string): string {
@@ -955,6 +1047,12 @@ export class Resources {
 
   public static formatLoaded(page: string): string {
     return `${page} loaded.`;
+  }
+
+  private static formatCounted(count: number, name: string): readonly string[] {
+    if (count === 0)
+      return [];
+    return [count === 1 ? `the ${name}` : `the ${count} ${name}s`];
   }
 
   // A public site's origin over http or https: the only kind the workspace's site list can be missing, since typing its address adds

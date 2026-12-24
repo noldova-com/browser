@@ -1,0 +1,158 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { ErrorHandler } from "@angular/core";
+import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { Bookmark } from "@noldova/browser.protocol";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BookmarkBoxComponent } from "../../../../src/app/components/bookmark-box/bookmark-box.component.ts";
+import { Bookmarks } from "../../../../src/app/services/bookmarks.ts";
+import { BookmarkAnswers } from "../../../fixtures/bookmark-answers.fixture.ts";
+import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
+import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
+
+describe("BookmarkBoxComponent", () => {
+  let runtime: BookmarkAnswers;
+  let bookmarks: Bookmarks;
+  let fixture: ComponentFixture<BookmarkBoxComponent>;
+  let errors: unknown[];
+  let closed: number;
+
+  function find<T extends HTMLElement = HTMLElement>(selector: string): T {
+    const found: T | null = (fixture.nativeElement as HTMLElement).querySelector<T>(selector);
+    if (Object.isNull(found))
+      throw new MissingPartError(selector);
+    return found;
+  }
+
+  function pressEnter(isComposing: boolean): void {
+    find("input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing }));
+  }
+
+  beforeEach(async () => {
+    errors = [];
+    closed = 0;
+    runtime = new BookmarkAnswers(new WindowContext(), [new Bookmark(1, null, "News", null), new Bookmark(2, 1, "Local", null), new Bookmark(3, null, "Page", "https://example.com/a")]);
+    bookmarks = new Bookmarks(runtime.context);
+    await vi.waitFor(() => expect(bookmarks.isRead()).toBe(true));
+    TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (t: unknown) => errors.push(t) } }] });
+    fixture = TestBed.createComponent(BookmarkBoxComponent);
+    fixture.componentRef.setInput("label", "Bookmark");
+    fixture.componentRef.setInput("bookmarks", bookmarks);
+    fixture.componentRef.setInput("bookmark", bookmarks.tree().find(3));
+    fixture.componentInstance.closed.subscribe(() => closed++);
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+  });
+
+  it("shows the name, chosen, and the folder, and gives the name the focus the box gets", () => {
+    const first: Element | null = document.activeElement;
+    find<HTMLInputElement>("input").setSelectionRange(0, 0);
+    find("input").blur();
+    (fixture.nativeElement as HTMLElement).focus();
+    const { value, selectionStart, selectionEnd } = find<HTMLInputElement>("input");
+
+    expect([first, document.activeElement, value, selectionStart, selectionEnd, find(".nol-select-value").textContent?.trim()]).toEqual([find("input"), find("input"), "Page", 0, 4, "Bookmarks"]);
+  });
+
+  it("saves a changed name as it closes, and nothing for the same one", async () => {
+    find<HTMLInputElement>("input").value = " My page ";
+    pressEnter(true);
+    const composing: number = closed;
+    pressEnter(false);
+    find(".done").click();
+    fixture.destroy();
+    await vi.waitFor(() => expect(runtime.names).toContain("My page"));
+
+    expect([composing, closed, runtime.changes()]).toEqual([0, 2, [{ id: 3, name: "My page", url: "https://example.com/a", folder: null }]]);
+  });
+
+  it("keeps the folder chosen just before it closes with a changed name", async () => {
+    find<HTMLInputElement>("input").value = "My page";
+    find(".nol-select-button").click();
+    await fixture.whenStable();
+    document.querySelectorAll<HTMLElement>(".nol-select-option")[1]?.click();
+    fixture.destroy();
+    await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "News/My page"]));
+
+    expect(runtime.changes()).toEqual([{ id: 3, folder: 1, place: 1 }, { id: 3, name: "My page", url: "https://example.com/a", folder: 1 }]);
+  });
+
+  it("saves no name for a bookmark another window removed", async () => {
+    find<HTMLInputElement>("input").value = "My page";
+    runtime.bookmarks = [];
+    await bookmarks.readAsync();
+    fixture.destroy();
+    await bookmarks.readAsync();
+
+    expect(runtime.changes()).toEqual([]);
+  });
+
+  it("saves nothing for the same name", () => {
+    fixture.destroy();
+
+    expect(runtime.changes()).toEqual([]);
+  });
+
+  it("moves the bookmark to the chosen folder at once, and back to the top", async () => {
+    find(".nol-select-button").click();
+    await fixture.whenStable();
+    const options: readonly HTMLElement[] = [...document.querySelectorAll<HTMLElement>(".nol-select-option")];
+    const titles: readonly (string | undefined)[] = options.map(t => t.querySelector(".nol-select-option-title")?.textContent?.trim());
+    options[2]?.click();
+    await vi.waitFor(() => expect(bookmarks.tree().find(3)?.folder).toBe(2));
+    fixture.componentRef.setInput("bookmark", bookmarks.tree().find(3));
+    await fixture.whenStable();
+    const shown: string | undefined = find(".nol-select-value").textContent?.trim();
+    await vi.waitFor(() => expect(document.querySelector(".nol-select-option")).toBeNull());
+    find(".nol-select-button").click();
+    await vi.waitFor(() => expect(document.querySelector(".nol-select-option")).not.toBeNull());
+    document.querySelector<HTMLElement>(".nol-select-option")?.click();
+    await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "Page"]));
+
+    expect([titles, shown]).toEqual([["Bookmarks", "News", "News / Local"], "News / Local"]);
+  });
+
+  it("removes the bookmark, without saving its name afterwards", async () => {
+    find<HTMLInputElement>("input").value = "Changed";
+    find(".remove").click();
+    fixture.destroy();
+    await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local"]));
+
+    expect(runtime.changes()).toEqual([{ id: 3 }]);
+  });
+
+  it("hands on a failure", async () => {
+    runtime.failure = new Error("gone");
+    find(".remove").click();
+
+    await vi.waitFor(() => expect(errors).toEqual([runtime.failure]));
+  });
+
+  it("hands on the failure of a move once, and still saves the name", async () => {
+    const failure: Error = new Error("gone");
+    find<HTMLInputElement>("input").value = "My page";
+    find(".nol-select-button").click();
+    await fixture.whenStable();
+    runtime.failure = failure;
+    document.querySelectorAll<HTMLElement>(".nol-select-option")[1]?.click();
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    runtime.failure = null;
+    fixture.destroy();
+    await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "My page"]));
+
+    expect(errors).toEqual([failure]);
+  });
+
+  it("draws its field as wide as the folder below", () => {
+    const width: number = find(".nol-select-button").getBoundingClientRect().width;
+
+    expect(find("input").getBoundingClientRect().width).toBeCloseTo(width, 0);
+  });
+});

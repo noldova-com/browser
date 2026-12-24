@@ -560,6 +560,7 @@ export class Resources {
   public static readonly writePageStatement: string = "INSERT INTO pages (instance, profile_key, url, agent_name, image) VALUES (?, ?, ?, ?, ?) ON CONFLICT (instance) DO UPDATE SET "
     + "profile_key = excluded.profile_key, url = excluded.url, image = excluded.image, agent_name = COALESCE(excluded.agent_name, pages.agent_name)";
   public static readonly clearImagesStatement: string = "UPDATE pages SET image = NULL WHERE profile_key = ? AND image IS NOT NULL";
+  public static readonly readPagesOfStatement: string = "SELECT instance FROM pages WHERE profile_key = ? ORDER BY rowid";
   public static readonly deletePageStatement: string = "DELETE FROM pages WHERE instance = ?";
   public static readonly pageImageMigrationId: string = "add-page-image";
   public static readonly addPageImageColumn: string = "ALTER TABLE pages ADD COLUMN image TEXT";
@@ -575,6 +576,29 @@ export class Resources {
   public static readonly insertHeldPageStatement: string = "INSERT OR IGNORE INTO held_pages (instance) VALUES (?)";
   public static readonly deleteHeldPageStatement: string = "DELETE FROM held_pages WHERE instance = ?";
   public static readonly instanceColumn: string = "instance";
+  public static readonly bookmarksMigrationId: string = "create-bookmarks";
+  public static readonly bookmarksTables: readonly string[] = [
+    "CREATE TABLE bookmarks (id INTEGER PRIMARY KEY AUTOINCREMENT, folder INTEGER, position INTEGER NOT NULL, name TEXT NOT NULL, url TEXT UNIQUE, host TEXT) STRICT",
+    "CREATE INDEX bookmarks_place ON bookmarks (folder, position)",
+    "CREATE INDEX bookmarks_host ON bookmarks (host)",
+    "CREATE TABLE bookmark_icons (host TEXT NOT NULL PRIMARY KEY, image TEXT NOT NULL) STRICT"
+  ];
+  public static readonly readBookmarksStatement: string = "SELECT id, folder, name, url FROM bookmarks ORDER BY position, id";
+  public static readonly addBookmarkStatement: string = "INSERT INTO bookmarks (folder, position, name, url, host) "
+    + "VALUES (?, (SELECT coalesce(max(position) + 1, 0) FROM bookmarks WHERE folder IS ?), ?, ?, ?)";
+  public static readonly editBookmarkStatement: string = "UPDATE bookmarks SET name = ?, url = ?, host = ? WHERE id = ?";
+  public static readonly placeBookmarkStatement: string = "UPDATE bookmarks SET folder = ?, position = ? WHERE id = ?";
+  public static readonly removeBookmarkStatement: string = "DELETE FROM bookmarks WHERE id = ?";
+  public static readonly readBookmarkIconsStatement: string = "SELECT host, image FROM bookmark_icons ORDER BY host";
+  public static readonly writeBookmarkIconStatement: string = "INSERT INTO bookmark_icons (host, image) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM bookmarks WHERE host = ?1) "
+    + "ON CONFLICT (host) DO UPDATE SET image = excluded.image WHERE image <> excluded.image";
+  public static readonly removeUnusedBookmarkIconsStatement: string = "DELETE FROM bookmark_icons WHERE host NOT IN (SELECT host FROM bookmarks WHERE host IS NOT NULL)";
+  // All the icons of one answer together, in characters, far below what one answer can hold.
+  public static readonly maximumBookmarkIconsLength: number = 4 * 1024 * 1024;
+  // The bookmarks and the icons' pictures of one answer, in characters. One answer holds 16 MB, and the rest is for the icons' hosts.
+  public static readonly maximumBookmarkListingLength: number = 15 * 1024 * 1024;
+  public static readonly folderColumn: string = "folder";
+  public static readonly nameColumn: string = "name";
   // The history's own database, beside the module's, so no copy that Noldova Desktop makes of the module's holds it.
   public static readonly historyFile: string = "history.sqlite";
   public static readonly historyFileSuffixes: readonly string[] = ["", "-wal", "-shm", "-journal"];

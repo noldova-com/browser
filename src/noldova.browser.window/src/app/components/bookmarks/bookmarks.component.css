@@ -1,0 +1,181 @@
+/*
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-browser-bookmarks-column: 46rem;
+  --nol-browser-bookmarks-row: 1.5rem;
+  --nol-browser-bookmarks-gap: 0.125rem;
+
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.head > *,
+.content > * {
+  box-sizing: border-box;
+  width: min(100%, var(--nol-browser-bookmarks-column));
+  margin-inline: auto;
+}
+
+/* The same room for a scroll bar as the rows have, so both share their edges. */
+.head {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+.bar {
+  display: flex;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-3) var(--nol-space-2);
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+}
+
+.add {
+  flex: none;
+}
+
+.content {
+  overflow: auto;
+  padding-block-end: var(--nol-space-3);
+  scrollbar-gutter: stable;
+}
+
+.state {
+  margin-block: 0;
+  padding: var(--nol-space-3);
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.state:empty {
+  padding: 0;
+}
+
+.rows {
+  display: grid;
+  gap: var(--nol-browser-bookmarks-gap);
+  padding-inline: var(--nol-space-2);
+}
+
+.row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-1);
+  box-sizing: border-box;
+  height: var(--nol-browser-bookmarks-row);
+  padding-inline: calc(var(--nol-browser-bookmark-level) * var(--nol-space-4)) 0;
+  border-radius: 0.25rem;
+  color: var(--nol-text);
+  cursor: default;
+  user-select: none;
+}
+
+.row:hover,
+.row:focus-within,
+.row.into {
+  background: var(--nol-hover);
+
+  @media (forced-colors: active) {
+    outline: var(--nol-border-width) dashed Highlight;
+    outline-offset: calc(var(--nol-border-width) * -1);
+  }
+}
+
+.row:focus-visible,
+.row.into {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+}
+
+.row.moved {
+  opacity: 0.5;
+}
+
+/* Where the dragged bookmark would go. */
+.row.before::before,
+.row.after::before {
+  position: absolute;
+  inset-inline: calc(var(--nol-browser-bookmark-level) * var(--nol-space-4)) 0;
+  height: 0.125rem;
+  background: var(--nol-accent);
+  content: "";
+  pointer-events: none;
+
+  @media (forced-colors: active) {
+    background: Highlight;
+  }
+}
+
+.row.before::before {
+  top: -0.125rem;
+}
+
+.row.after::before {
+  bottom: -0.125rem;
+}
+
+.arrow,
+.image {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--nol-text-muted);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.name,
+.host,
+.path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-inline: var(--nol-space-1);
+}
+
+.host {
+  flex: 1 1 0;
+  min-width: 6rem;
+}
+
+.host,
+.path {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+}
+
+.path {
+  flex: 0 1 auto;
+  max-width: 40%;
+}
+
+.more {
+  flex: none;
+  opacity: 0;
+}
+
+.row:hover .more,
+.row:focus-within .more {
+  opacity: 1;
+}
+
+.further {
+  display: block;
+  width: auto;
+}

@@ -45,15 +45,20 @@ export class WorkspaceOrigins {
   private readonly holdCounts: Map<string, number> = new Map<string, number>();
   private readonly resumedCounts: Map<string, number> = new Map<string, number>();
 
+  // After the module's database was restored from a backup, what an agent did in a tab since then isn't known. So only the tabs here open any
+  // website: those opened since, and those the person went on in. Null without a restore.
+  private readonly known: Set<string> | null;
+
   private publish: (listed: ListedPages) => void = () => undefined;
 
-  public constructor(views: IRuntimeWebViews, store: DatabaseOriginStore, holds: DatabaseHoldStore, settingsOrigins: readonly string[]) {
+  public constructor(views: IRuntimeWebViews, store: DatabaseOriginStore, holds: DatabaseHoldStore, settingsOrigins: readonly string[], isRestored: boolean = false) {
     this.views = views;
     this.store = store;
     this.holds = holds;
     this.downloads = new DownloadPermits(views);
     this.acting = new Set<string>(holds.read());
     this.settingsOrigins = settingsOrigins;
+    this.known = isRestored ? new Set<string>() : null;
   }
 
   // The person's tabs that may open only the workspace's sites because of an agent.
@@ -142,6 +147,7 @@ export class WorkspaceOrigins {
   // The person has the tab back, so it and the pages opened from it open any website again, but for a page that also came
   // from another tab still held.
   public async releaseAsync(instance: string): Promise<void> {
+    this.known?.add(instance);
     if (!this.acting.delete(instance))
       return;
     const freed: string[] = [];
@@ -154,6 +160,22 @@ export class WorkspaceOrigins {
     await this.openAsync(new ListedPages([instance], freed));
   }
 
+  // The window names the tabs it has open. After a restore, one that isn't known counts as one an agent acted in, as those with a record do.
+  // Returns the views of those, which need their origins again.
+  public meetTabs(instances: readonly string[]): readonly WebViewInfo[] {
+    if (Object.isNull(this.known))
+      return [];
+    const unknown: readonly string[] = instances.filter(t => !this.known?.has(t) && !this.acting.has(t) && this.viewsOf(t).every(u => u.profileKey === Resources.linkProfile));
+    if (unknown.length === 0)
+      return [];
+    for (const instance of unknown) {
+      this.holds.add(instance);
+      this.acting.add(instance);
+    }
+    this.publish(this.listed);
+    return unknown.flatMap(t => this.viewsOf(t));
+  }
+
   // The held tabs that keep a page to the list: itself, or those it came from.
   public holdersOf(instance: string): readonly string[] {
     return [...this.acting.has(instance) ? [instance] : [], ...this.openedFrom.get(instance) ?? []];
@@ -162,6 +184,7 @@ export class WorkspaceOrigins {
   // The person goes on in a page themself, so it opens any website again, whichever tab it came from. The other pages from there stay as they are.
   // A page that is already opening settles once it is open.
   public async resumeAsync(instance: string): Promise<void> {
+    this.known?.add(instance);
     this.resumedCounts.set(instance, this.holdCountOf(instance));
     const wasOpened: boolean = this.openedFrom.delete(instance);
     if (this.acting.has(instance))
@@ -176,6 +199,7 @@ export class WorkspaceOrigins {
   public forgetPage(instance: string): void {
     this.holdCounts.delete(instance);
     this.resumedCounts.delete(instance);
+    this.known?.delete(instance);
     const wasActing: boolean = this.acting.delete(instance);
     if (!this.openedFrom.delete(instance) && !wasActing)
       return;
@@ -192,6 +216,7 @@ export class WorkspaceOrigins {
     if (holders.size === 0)
       return false;
     this.countHold(instance);
+    this.known?.add(instance);
     this.holds.add(instance);
     this.openedFrom.set(instance, holders);
     this.publish(this.listed);
@@ -264,7 +289,9 @@ export class WorkspaceOrigins {
     await Promise.all([...workspaces].map(t => this.inTurnAsync(t, async () => this.applyToWorkspaceAsync(t))));
   }
 
+  // The window asks for this before a tab's first address, so the tab is one it opens now.
   public async readyAsync(instance: string): Promise<boolean> {
+    this.known?.add(instance);
     const views: readonly WebViewInfo[] = this.viewsOf(instance);
     await Promise.all(views.map(t => this.applyAsync(t.id, t.profileKey)));
     return views.length > 0;
@@ -317,7 +344,7 @@ export class WorkspaceOrigins {
     if (profileKey !== Resources.linkProfile)
       return false;
     const instance: string | null = this.views.list().find(t => t.id === viewId)?.pane.instance ?? null;
-    return !Object.isNull(instance) && !this.acting.has(instance) && !this.openedFrom.has(instance);
+    return !Object.isNull(instance) && !this.acting.has(instance) && !this.openedFrom.has(instance) && (Object.isNull(this.known) || this.known.has(instance));
   }
 
   private async originsOfAsync(profileKey: string): Promise<readonly string[]> {

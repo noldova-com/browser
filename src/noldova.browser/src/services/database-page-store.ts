@@ -34,6 +34,11 @@ export class DatabasePageStore {
     return new PageRecord(instance, String(row[Resources.profileKeyColumn]), String(row[Resources.urlColumn]), Object.isString(image) ? image : undefined);
   }
 
+  // The instances of the workspace's pages.
+  public readInstancesOf(profileKey: string): readonly string[] {
+    return this.database.readAll(Resources.readPagesOfStatement, profileKey).map(t => String(t[Resources.instanceColumn]));
+  }
+
   public write(record: PageRecord): void {
     this.database.run(Resources.writePageStatement, record.instance, record.profileKey, record.url, this.pendingAgents.get(record.instance) ?? null,
       record.image ?? null);
