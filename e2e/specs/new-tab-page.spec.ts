@@ -66,7 +66,7 @@ test.describe("the person's new tab page", () => {
     await expect.poll(() => titlesAsync(app), { message: "The tab didn't come back after the restart." }).toEqual(["Garden"]);
     await pressInFieldAsync(app, NEW_TAB_KEY);
     const favorite = app.window.locator(NEW_TAB_PAGE).getByRole("region", { name: "Favorites" }).getByRole("button");
-    await expect(favorite).toHaveText(["Garden"]);
+    await expect(favorite).toHaveAccessibleName("Garden");
     await expect(app.window.locator(`${ADDRESS_FIELD}:focus`), "The new tab's address field doesn't have the focus.").toHaveValue("");
     const tabs = await app.window.getByRole("tab").count();
     await favorite.click();
