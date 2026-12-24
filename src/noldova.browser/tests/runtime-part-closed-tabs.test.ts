@@ -66,6 +66,13 @@ describe("RuntimePart's closed tabs", () => {
     expect(context.events.get(BrowserEvents.closedPagesChanged)).toEqual([null, null]);
   });
 
+  it("keeps a tab whose page has no icon, without one", async () => {
+    await requestAsync(BrowserMethods.rememberPage, { instance: FIRST, profileKey: "links", url: "https://example.com/a" });
+    await requestAsync(BrowserMethods.forgetPage, { instance: FIRST, title: "Example" });
+
+    expect(await listAsync()).toEqual(new ClosedPageListing([new ClosedPage(FIRST, "https://example.com/a", "Example", null)]));
+  });
+
   it("keeps no chat's page, no tab without an address, none it doesn't know and none the app closed", async () => {
     await closeAsync(FIRST, "https://example.com/a", "workspace-1");
     await closeAsync(SECOND, "");

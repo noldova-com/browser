@@ -8,7 +8,7 @@
 
 import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { BrowserEvents, BrowserMethods, ClosedPage, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
 import type { WebViewNavigation } from "@noldova/desktop.protocol";
 import { DocumentTone, type StatusBarItemState } from "@noldova/desktop.window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -177,6 +177,18 @@ describe("Pages", () => {
     await pages.reopenAsync(null, empty);
 
     expect([whileGone, context.closed]).toEqual([1, []]);
+  });
+
+  it("reads the closed tabs again when the one asked for is gone, so the window shows it no more", async () => {
+    let kept: readonly ClosedPage[] = [REOPENED];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readClosedPages ? Promise.resolve(new ClosedPageListing(kept).toJson()) : declared(method, parameters);
+    await pages.closedPages.readAsync();
+    const before: readonly ClosedPage[] = pages.closedPages.pages();
+    kept = [];
+
+    await pages.reopenAsync(REOPENED.instance);
+
+    expect([before, pages.closedPages.pages(), context.opened]).toEqual([[REOPENED], [], []]);
   });
 
   it("gives a closed tab back to the runtime part, title and all, when Noldova Desktop doesn't open it, and keeps the empty one", async () => {

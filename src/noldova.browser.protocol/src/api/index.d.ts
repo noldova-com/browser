@@ -755,7 +755,7 @@ export declare class BrowserMethods {
   public static readonly readClosedPages: string;
 
   /**
-   * Takes a closed tab out of the list so the window opens it again. It carries a {@link ClosedPageRequest} and is answered with the {@link ClosedPage}, or null when it isn't there.
+   * Takes a closed tab out of the list so the window opens it again. It carries a {@link ClosedPageRequest} and is answered with the {@link ClosedPage} under a new instance, or null when it isn't there.
    *
    * @example
    * ```ts
@@ -3568,7 +3568,7 @@ export declare class Bookmark {
  */
 export declare class ClosedPage {
   /**
-   * The tab's document instance, which it has again once it's open.
+   * The instance that names the closed tab in the list. In the answer to {@link BrowserMethods.reopenClosedPage} it's the new instance the tab opens under.
    */
   public readonly instance: string;
 
@@ -3590,7 +3590,7 @@ export declare class ClosedPage {
   /**
    * Creates the message.
    *
-   * @param instance The tab's document instance, which it has again once it's open.
+   * @param instance The instance that names the closed tab in the list, or the new one it opens under.
    * @param url The page's address.
    * @param title The page's title, or an empty text without one.
    * @param image The page's icon as a data address, or null without one.

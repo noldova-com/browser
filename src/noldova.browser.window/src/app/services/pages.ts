@@ -582,8 +582,9 @@ export class Pages {
   // Opens a closed tab again, or the one closed last for null, under a new instance. It takes the place of the given tab when that still has no page.
   public async reopenAsync(instance: string | null, empty: PaneTab | null = null): Promise<void> {
     const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenClosedPage, new ClosedPageRequest(instance).toJson()));
+    // The runtime part has it no more, so what this window shows of it is out of date.
     if (Object.isNull(page))
-      return;
+      return await this.closedPages.readAsync();
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.appName());

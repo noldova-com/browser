@@ -515,6 +515,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
 - **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart.
   The window part sends the tab's title with `browser.forgetPage` only when the person closed the tab, so one that an app closes isn't on the list, nor is a tab without an address.
   `browser.closedPagesChanged`, which carries nothing, has each window ask `browser.readClosedPages` again.
+  A window asks again too when the runtime starts again, and when a tab it wants to open is gone from the list.
 - **Opening again:** `browser.reopenClosedPage` answers the tab once, to the first window that asks, with a new instance, so nothing of the closed tab, such as a share, is taken for it.
   The tab goes to its last address; its Back and Forward, scroll position and typed text don't come back yet ([desktop#1226](https://github.com/noldova-com/desktop/issues/1226)).
   A tab that kept to the allowed origins because of an agent still does, as [SECURITY-MODEL.md](SECURITY-MODEL.md#closed-tabs) says.

@@ -93,6 +93,22 @@ describe("BrowserWindowPart", () => {
     expect([...Pages.of(context).activities().keys()]).toEqual(["page-2"]);
   });
 
+  it("shows no closed tab of the run that ended once the runtime starts again", async () => {
+    const part: BrowserWindowPart = new BrowserWindowPart();
+    const context: WindowContext = new WindowContext();
+    const answer: Answer = context.answerRequest;
+    let kept: readonly JsonObject[] = [{ instance: "closed-1", url: "https://shop.example/", title: "Shop", image: null }];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readClosedPages ? Promise.resolve({ pages: kept }) : answer(method, parameters);
+    await part.activateAsync(context);
+    const { closedPages }: Pages = Pages.of(context);
+    await vi.waitFor(() => expect(closedPages.pages().map(t => t.title)).toEqual(["Shop"]));
+    kept = [];
+
+    expect(await part.reconnectAsync()).toBe(true);
+
+    expect(closedPages.pages()).toEqual([]);
+  });
+
   it("asks to be rebuilt when the runtime starts again but the window can't tell it its open pages or read the pages' calls again", async () => {
     const part: BrowserWindowPart = new BrowserWindowPart();
     const context: WindowContext = new WindowContext();

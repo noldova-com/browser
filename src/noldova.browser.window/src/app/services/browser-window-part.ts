@@ -128,6 +128,7 @@ export class BrowserWindowPart implements IWindowPart {
     const isShareRead: boolean = await pages.readSharesAsync();
     const isListingRead: boolean = await pages.listings.readAsync();
     const areBookmarksRead: boolean = await pages.bookmarks.readAsync();
+    await pages.closedPages.readAsync();
     const targetsRead = await pages.targets.refreshAsync();
     return isReported && isRead && isShareRead && isListingRead && areBookmarksRead && targetsRead && this.pages === pages;
   }

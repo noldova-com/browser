@@ -699,10 +699,6 @@ export class Resources {
     return `No page in the history holds “${words}”.`;
   }
 
-  public static formatNotReopened(error: unknown): string {
-    return `The closed tab wasn't opened again: ${Resources.kindOf(error)}.`;
-  }
-
   public static formatClosedPagesNotRead(error: unknown): string {
     return `The closed tabs weren't read: ${Resources.kindOf(error)}.`;
   }
