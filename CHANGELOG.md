@@ -4,6 +4,10 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.19
+
+- The blue loading line below the address bar is gone, and with it the 2 px strip it lay in. A loading page still shows in its tab's ring and in the Stop button, and a download keeps its own bar (#411, #409).
+
 ## 0.0.18
 
 - The address field shows the page's address again after the person types or pastes exactly that address. Since 0.0.17, it could stay empty once the page opened (#406, #405).
