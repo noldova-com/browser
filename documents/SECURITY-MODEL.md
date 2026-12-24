@@ -323,6 +323,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 
 - Clear browsing data… asks the person in a dialog first, and only Clear has the runtime part clear the workspace's partition through the base, which removes its cookies, storage and cache and ends every pending request.
 - The runtime removes that workspace's saved tab icons from the database. Each window drops those icons, including ones on tabs that have yet to load.
+  The kept titles of open tabs stay, as their addresses do.
 - In a tab of the person's own it removes the whole [history](#history) too, as its dialog says, and the [closed tabs](#closed-tabs).
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
 

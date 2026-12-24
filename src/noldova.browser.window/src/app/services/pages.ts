@@ -1232,11 +1232,15 @@ export class Pages {
         title = settled;
         this.context.updateDocument(Resources.pageDocument, tab.id, { title });
       }
-      const isRenamed: boolean = !Object.isNull(settled) && place.profileKey === Resources.linkProfile && place.title !== status.title;
+      const isMoved: boolean = status.url !== url && !String.isNullOrEmpty(status.url);
+      // A page that couldn't load has no title of its own, so the kept one stays, as the icon does. That of the page before isn't the new address's.
+      const named: string | null = Object.isNull(settled) || status.state === PaneState.Failed ? null : status.title;
+      const kept: string = named ?? (isMoved ? "" : place.title);
+      const isRenamed: boolean = place.profileKey === Resources.linkProfile && place.title !== kept;
       if (isRenamed)
-        place.title = status.title;
+        place.title = kept;
       showStatus(status);
-      if (status.url !== url && !String.isNullOrEmpty(status.url)) {
+      if (isMoved) {
         if (!Object.isNull(place.image) && URL.parse(status.url)?.origin !== URL.parse(url)?.origin) {
           place.image = null;
           showImage();
