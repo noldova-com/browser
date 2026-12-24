@@ -158,16 +158,19 @@ describe("Pages", () => {
     loading(viewOf(own), "https://docs.example.com/", true, "Docs");
     loading(viewOf(own), "https://docs.example.com/", false, "Docs");
     loading(viewOf(own), "https://docs.example.com/pricing", false, "Pricing");
+    loading(viewOf(own), "https://docs.example.com/slow", true);
+    loading(viewOf(own), "https://docs.example.com/slow", false, "Slow");
     loading(viewOf(own), "https://docs.example.com/untitled", false);
     const chats: PaneTab = await openAsync("https://news.example/");
     loading(viewOf(chats), "https://news.example/", false, "News");
 
     const record = { instance: own.id, profileKey: "links", url: "https://docs.example.com/" };
     expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, { ...record, title: "Docs" }, { ...record, url: "https://docs.example.com/pricing", title: "Pricing" },
+      { ...record, url: "https://docs.example.com/slow" }, { ...record, url: "https://docs.example.com/slow", title: "Slow" },
       { ...record, url: "https://docs.example.com/untitled" }, { instance: chats.id, profileKey: "workspace-1", url: "https://news.example/" }]);
   });
 
-  it("keeps a restored tab's title until its page shows another", async () => {
+  it("keeps a restored tab's title, offline too, until its page shows another", async () => {
     const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
     const record = { instance, profileKey: "links", url: "https://docs.example.com/", title: "Docs" };
     context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
@@ -175,10 +178,13 @@ describe("Pages", () => {
     const tab: PaneTab = shownOf(await pages.showAsync(instance));
     place(tab);
     loading(viewOf(tab), record.url, true);
-    const whileLoading: readonly JsonValue[] = requestsOf(BrowserMethods.rememberPage);
+    viewOf(tab).emit(new ViewLoadFailureEvent(record.url, -106, "ERR_INTERNET_DISCONNECTED"));
+    loading(viewOf(tab), record.url, false);
+    const whileOffline: readonly JsonValue[] = requestsOf(BrowserMethods.rememberPage);
+    loading(viewOf(tab), record.url, true);
     loading(viewOf(tab), record.url, false, "New docs");
 
-    expect([whileLoading, requestsOf(BrowserMethods.rememberPage).at(-1)]).toEqual([[record], { ...record, title: "New docs" }]);
+    expect([whileOffline, requestsOf(BrowserMethods.rememberPage).at(-1)]).toEqual([[record], { ...record, title: "New docs" }]);
   });
 
   it("opens a closed tab again as the person's own, with its icon, in the place of the empty tab it was chosen in", async () => {
