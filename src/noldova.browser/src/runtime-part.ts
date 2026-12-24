@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, BookmarkListing, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
+import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
   BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, SearchOpening, type SearchRequest,
   type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
@@ -58,7 +58,8 @@ export class RuntimePart implements IRuntimePart {
     const host: ToolHost = new ToolHost(context.tools, sessions, context.settings);
     const pages: DatabasePageStore = new DatabasePageStore(context.database);
     const holds: DatabaseHoldStore = new DatabaseHoldStore(context.database);
-    const isRestored: boolean = RuntimePart.settleRestore(context, pages, holds);
+    const isRestored: boolean = RuntimePart.markRestored(context, pages, holds);
+    let isUnsettled: boolean = isRestored;
     const origins: WorkspaceOrigins = new WorkspaceOrigins(context.webViews, new DatabaseOriginStore(context.database), holds, RuntimePart.readLocalSites(context), isRestored);
     context.dailyBackup.turn(true);
     context.settings.onChanged(Resources.localSitesSetting, () => void origins.changeSettingsAsync(RuntimePart.readLocalSites(context))
@@ -253,6 +254,11 @@ export class RuntimePart implements IRuntimePart {
           const held: readonly string[] = instances.filter(u => holders.claim(u, t).isClaimed);
           for (const view of origins.meetTabs(held))
             RuntimePart.apply(origins, view.id, view.profileKey, context.log);
+          // Only a window knows the tabs the backup doesn't, so a start before one named them marks the tabs again.
+          if (isUnsettled && held.length > 0) {
+            context.database.settleRestored?.();
+            isUnsettled = false;
+          }
           const agents: readonly PageAgent[] = held.flatMap(u => {
             const agentName: string | null = pages.readAgent(u);
             return Object.isNull(agentName) ? [] : [new PageAgent(u, agentName)];
@@ -317,7 +323,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.readBookmarks, {
         handleAsync: t => RuntimePart.answer(() => {
           RuntimePart.fromWindow(t);
-          return new BookmarkListing(bookmarks.read().bookmarks, bookmarks.readIcons()).toJson();
+          return bookmarks.readListing().toJson();
         })
       });
       context.registerMethod(BrowserMethods.addBookmark, {
@@ -338,8 +344,8 @@ export class RuntimePart implements IRuntimePart {
       });
       context.registerMethod(BrowserMethods.editBookmark, {
         handleAsync: t => RuntimePart.answer(() => {
-          const { id, name, url }: BookmarkEditRequest = PageRequests.readBookmarkEdit(RuntimePart.fromWindow(t).payload);
-          return tellBookmarks(bookmarks.edit(id, name, url));
+          const { id, name, url, folder }: BookmarkEditRequest = PageRequests.readBookmarkEdit(RuntimePart.fromWindow(t).payload);
+          return tellBookmarks(bookmarks.edit(id, name, url, folder));
         })
       });
       context.registerMethod(BrowserMethods.moveBookmark, {
@@ -477,14 +483,13 @@ export class RuntimePart implements IRuntimePart {
     return Promise.resolve();
   }
 
-  // Marks every tab of the person's that the restored database knows, in the same step that settles the restore. Returns whether there was one.
-  private static settleRestore(context: IRuntimePartContext, pages: DatabasePageStore, holds: DatabaseHoldStore): boolean {
+  // Marks every tab of the person's that the restored database knows. Returns whether there was a restore that isn't settled yet.
+  private static markRestored(context: IRuntimePartContext, pages: DatabasePageStore, holds: DatabaseHoldStore): boolean {
     if (Object.isNull(context.database.restoredFrom ?? null))
       return false;
     context.database.transaction(() => {
       for (const instance of pages.readInstancesOf(Resources.linkProfile))
         holds.add(instance);
-      context.database.settleRestored?.();
     });
     return true;
   }

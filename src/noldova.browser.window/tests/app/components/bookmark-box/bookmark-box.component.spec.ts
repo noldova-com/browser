@@ -70,7 +70,18 @@ describe("BookmarkBoxComponent", () => {
     fixture.destroy();
     await vi.waitFor(() => expect(runtime.names).toContain("My page"));
 
-    expect([composing, closed, runtime.changes()]).toEqual([0, 2, [{ id: 3, name: "My page", url: "https://example.com/a" }]]);
+    expect([composing, closed, runtime.changes()]).toEqual([0, 2, [{ id: 3, name: "My page", url: "https://example.com/a", folder: null }]]);
+  });
+
+  it("keeps the folder chosen just before it closes with a changed name", async () => {
+    find<HTMLInputElement>("input").value = "My page";
+    find(".nol-select-button").click();
+    await fixture.whenStable();
+    document.querySelectorAll<HTMLElement>(".nol-select-option")[1]?.click();
+    fixture.destroy();
+    await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "News/My page"]));
+
+    expect(runtime.changes()).toEqual([{ id: 3, folder: 1, place: 1 }, { id: 3, name: "My page", url: "https://example.com/a", folder: 1 }]);
   });
 
   it("saves nothing for the same name", () => {

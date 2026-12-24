@@ -695,7 +695,7 @@ export declare class BrowserMethods {
   public static readonly addBookmarkFolder: string;
 
   /**
-   * Gives a bookmark another name or address. It carries a {@link BookmarkEditRequest} and is answered with whether it could, which it can't when the bookmark is gone, another one has the address or it isn't one of the web.
+   * Gives a bookmark another name, address or folder. It carries a {@link BookmarkEditRequest} and is answered with whether it could, which it can't when the bookmark or the folder is gone, another one has the address or it isn't one of the web. Then nothing changes.
    *
    * @example
    * ```ts
@@ -3708,7 +3708,7 @@ export declare class BookmarkFolderRequest {
 }
 
 /**
- * Gives a bookmark another name or address.
+ * Gives a bookmark another name, address or folder, all of it or nothing.
  */
 export declare class BookmarkEditRequest {
   /**
@@ -3727,23 +3727,29 @@ export declare class BookmarkEditRequest {
   public readonly url: string | null;
 
   /**
+   * The folder it lies in from then on, at the end when it is another one, or null for the top.
+   */
+  public readonly folder: number | null;
+
+  /**
    * Creates the message.
    *
    * @param id The bookmark's number.
    * @param name The name the person sees.
    * @param url The page's address, or null for a folder.
+   * @param folder The folder it lies in from then on, or null for the top.
    *
    * @example
    * ```ts
    * import { BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkEditRequest = new BookmarkEditRequest(7, "Example", "https://example.com/a");
+   * const message: BookmarkEditRequest = new BookmarkEditRequest(7, "Example", "https://example.com/a", null);
    * ```
    */
-  public constructor(id: number, name: string, url: string | null);
+  public constructor(id: number, name: string, url: string | null, folder: number | null);
 
   /**
-   * Reads the message from its wire form, `{ id, name, url }`.
+   * Reads the message from its wire form, `{ id, name, url, folder }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -3754,7 +3760,7 @@ export declare class BookmarkEditRequest {
    * ```ts
    * import { BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkEditRequest = BookmarkEditRequest.fromJson({ id: 7, name: "Example", url: "https://example.com/a" });
+   * const message: BookmarkEditRequest = BookmarkEditRequest.fromJson({ id: 7, name: "Example", url: "https://example.com/a", folder: null });
    * ```
    */
   public static fromJson(value: unknown, path?: string): BookmarkEditRequest;
@@ -3769,7 +3775,7 @@ export declare class BookmarkEditRequest {
    * import type { JsonObject } from "@noldova/context.json";
    * import { BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new BookmarkEditRequest(7, "Example", "https://example.com/a").toJson();
+   * const json: JsonObject = new BookmarkEditRequest(7, "Example", "https://example.com/a", null).toJson();
    * ```
    */
   public toJson(): JsonObject;

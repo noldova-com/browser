@@ -75,8 +75,10 @@ export class BookmarkAnswers {
     return bookmark.toJson();
   }
 
-  private edit({ id, name, url }: BookmarkEditRequest): void {
-    this.bookmarks = this.bookmarks.map(t => t.id === id ? new Bookmark(id, t.folder, name, url) : t);
+  private edit({ id, name, url, folder }: BookmarkEditRequest): void {
+    const edited: Bookmark = new Bookmark(id, folder, name, url);
+    const isStaying: boolean = this.bookmarks.some(t => t.id === id && t.folder === folder);
+    this.bookmarks = isStaying ? this.bookmarks.map(t => t.id === id ? edited : t) : [...this.bookmarks.filter(t => t.id !== id), edited];
   }
 
   private move({ id, folder, place }: BookmarkMoveRequest): void {

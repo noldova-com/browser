@@ -333,7 +333,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window, among the [bookmarks](#bookmarks) or in the [history](#history), and up to four of the engine's phrases.
   A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the bookmarks or the history opens as its typed address would, and an address stands once, as its open page first and then as its bookmark; the row starts with the host, since a page chooses its own title.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
-- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before, and only from an open page, never from a bookmark or the history.
+- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before, and only from an open page or a bookmark, never from the history.
 - **Suggestions from the engine,** `browser.searchSuggestions`, are off until the person turns them on; the setting's default is the one place that says so.
   While it is on, the window part asks `browser.suggest` 0.2 seconds after the person's last key, and drops an answer for older text.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#searches) says what is sent.
@@ -488,6 +488,7 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
   Removing a folder that isn't empty asks first and says how much goes with it.
 - **Where they are:** in the module's own database, which `BookmarkStore` reads and writes, with the icons of the kept pages' sites in a table of their own.
   Every change reads the tree in its own transaction, so one that no longer fits, as when another window removed the bookmark, changes nothing, and the window says so.
+  Edit saves the name, the address and the folder in one such step.
   The runtime part says in `browser.bookmarksChanged`, which carries nothing, that they changed, and each window reads them again.
 - **The daily backup** of Noldova Desktop is on for the module's database, since bookmarks can't be found again.
   The history has its own file and is in no backup.

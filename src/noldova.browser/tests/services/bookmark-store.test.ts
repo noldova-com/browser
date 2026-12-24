@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Bookmark, SiteIcon } from "@noldova/browser.protocol";
+import { type Bookmark, type BookmarkListing, SiteIcon } from "@noldova/browser.protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { BookmarkStore } from "../../src/services/bookmark-store.ts";
@@ -52,7 +52,7 @@ describe("BookmarkStore", () => {
 
     expect(again).toEqual(first);
     expect(first).toMatchObject({ folder: null, name: "A page", url: "https://example.com/a#part" });
-    expect(store.readIcons()).toEqual([new SiteIcon("example.com", ICON)]);
+    expect(store.readListing().icons).toEqual([new SiteIcon("example.com", ICON)]);
     expect(new BookmarkStore(database).read().bookmarks).toEqual([first]);
     expect(refused).toEqual([null, null, null, null, null]);
   });
@@ -104,11 +104,23 @@ describe("BookmarkStore", () => {
     addPage("b");
     const folder: number = addFolder("folder");
 
-    expect(store.edit(page, "A", "https://example.com/a")).toBe(true);
-    expect([store.edit(page, "A", "https://example.com/b"), store.edit(page, "A", "no address"), store.edit(page, "A", null), store.edit(folder, "F", "https://example.com/f"),
-      store.edit(99, "G", null)]).toEqual([false, false, false, false, false]);
-    expect([store.edit(page, "C", "https://example.com/c"), store.edit(folder, "F", null)]).toEqual([true, true]);
+    expect(store.edit(page, "A", "https://example.com/a", null)).toBe(true);
+    expect([store.edit(page, "A", "https://example.com/b", null), store.edit(page, "A", "no address", null), store.edit(page, "A", null, null), store.edit(folder, "F", "https://example.com/f", null),
+      store.edit(99, "G", null, null)]).toEqual([false, false, false, false, false]);
+    expect([store.edit(page, "C", "https://example.com/c", null), store.edit(folder, "F", null, null)]).toEqual([true, true]);
     expect(store.read().bookmarks.map(t => [t.name, t.url])).toEqual([["C", "https://example.com/c"], ["b", "https://example.com/b"], ["F", null]]);
+  });
+
+  it("puts an edited bookmark last in another folder, and changes nothing when it can't lie there", () => {
+    const page: number = addPage("a");
+    const folder: number = addFolder("folder");
+    addPage("c");
+    store.move(addPage("b"), folder, 0);
+    const refused: readonly boolean[] = [store.edit(page, "A", "https://example.com/new", 99), store.edit(folder, "F", null, folder)];
+    const names: readonly string[] = [namesIn(), namesIn(folder)];
+
+    expect([refused, names]).toEqual([[false, false], ["a folder c", "b"]]);
+    expect([store.edit(page, "A", "https://example.com/new", folder), namesIn(), namesIn(folder)]).toEqual([true, "folder c", "b A"]);
   });
 
   it("removes a folder with all that lies in it, and gives its number to no other", () => {
@@ -125,23 +137,35 @@ describe("BookmarkStore", () => {
     const pages: readonly number[] = ["https://one.example/a", "https://one.example/b", "https://two.example/"].map(t => idOf(store.addPage(t, "a", null)));
     const written: readonly boolean[] = [store.writeIcon("one.example", ICON), store.writeIcon("one.example", ICON), store.writeIcon("one.example", OTHER_ICON), store.writeIcon("none.example", ICON)];
     store.addPage("https://two.example/", "again", ICON);
-    const both: readonly SiteIcon[] = store.readIcons();
+    const both: readonly SiteIcon[] = store.readListing().icons;
     store.remove(Number(pages[0]));
-    const afterFirst: readonly string[] = store.readIcons().map(t => t.host);
+    const afterFirst: readonly string[] = store.readListing().icons.map(t => t.host);
     store.remove(Number(pages[1]));
-    const afterLast: readonly string[] = store.readIcons().map(t => t.host);
-    store.edit(Number(pages[2]), "a", "https://three.example/");
+    const afterLast: readonly string[] = store.readListing().icons.map(t => t.host);
+    store.edit(Number(pages[2]), "a", "https://three.example/", null);
 
     expect(written).toEqual([true, false, true, false]);
     expect(both).toEqual([new SiteIcon("one.example", OTHER_ICON), new SiteIcon("two.example", ICON)]);
-    expect([afterFirst, afterLast, store.readIcons()]).toEqual([["one.example", "two.example"], ["two.example"], []]);
+    expect([afterFirst, afterLast, store.readListing().icons]).toEqual([["one.example", "two.example"], ["two.example"], []]);
   });
 
   it("gives only as many icons as one answer holds", () => {
     for (const host of ["a.example", "b.example", "c.example"])
       store.addPage(`https://${host}/`, "a", host === "b.example" ? "a".repeat(5_000_000) : ICON);
 
-    expect(store.readIcons().map(t => t.host)).toEqual(["a.example"]);
+    expect(store.readListing().icons.map(t => t.host)).toEqual(["a.example"]);
+  });
+
+  it("gives the icons only the room the bookmarks leave in the answer", () => {
+    store.addPage("https://a.example/", "a", "a".repeat(3_500_000));
+    const before: number = store.readListing().icons.length;
+    database.transaction(() => {
+      for (let index: number = 0; index < 4_900; index += 1)
+        database.run("INSERT INTO bookmarks (position, name, url) VALUES (?, ?, ?)", index + 1, "a".repeat(500), `https://example.com/${"a".repeat(2_000)}${index}`);
+    });
+    const listing: BookmarkListing = store.readListing();
+
+    expect([before, listing.bookmarks.length, listing.icons.length]).toEqual([1, 4_901, 0]);
   });
 
   it("holds 5,000 bookmarks, folders among them", () => {

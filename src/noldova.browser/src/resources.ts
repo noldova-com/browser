@@ -595,6 +595,8 @@ export class Resources {
   public static readonly removeUnusedBookmarkIconsStatement: string = "DELETE FROM bookmark_icons WHERE host NOT IN (SELECT host FROM bookmarks WHERE host IS NOT NULL)";
   // All the icons of one answer together, in characters, far below what one answer can hold.
   public static readonly maximumBookmarkIconsLength: number = 4 * 1024 * 1024;
+  // The bookmarks and the icons' pictures of one answer, in characters. One answer holds 16 MB, and the rest is for the icons' hosts.
+  public static readonly maximumBookmarkListingLength: number = 15 * 1024 * 1024;
   public static readonly folderColumn: string = "folder";
   public static readonly nameColumn: string = "name";
   // The history's own database, beside the module's, so no copy that Noldova Desktop makes of the module's holds it.

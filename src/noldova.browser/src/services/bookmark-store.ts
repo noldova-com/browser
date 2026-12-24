@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Bookmark, BookmarkTree, SiteIcon } from "@noldova/browser.protocol";
+import { Bookmark, BookmarkListing, BookmarkTree, SiteIcon } from "@noldova/browser.protocol";
 import type { IModuleDatabase, Migration } from "@noldova/desktop.runtime";
 
 import { Visit } from "../models/visit.ts";
@@ -27,6 +27,13 @@ export class BookmarkStore {
 
   public read(): BookmarkTree {
     return new BookmarkTree(this.database.readAll(Resources.readBookmarksStatement).map(t => BookmarkStore.bookmarkOf(t)));
+  }
+
+  // The icons take only the room the bookmarks leave in one answer.
+  public readListing(): BookmarkListing {
+    const { bookmarks }: BookmarkTree = this.read();
+    const { length }: string = JSON.stringify(new BookmarkListing(bookmarks, []).toJson());
+    return new BookmarkListing(bookmarks, this.readIcons(Resources.maximumBookmarkListingLength - length));
   }
 
   // The one that is there already stays as it is. Null when there is no room, or the address isn't one of the web.
@@ -51,8 +58,8 @@ export class BookmarkStore {
     });
   }
 
-  // The address is null for a folder.
-  public edit(id: number, name: string, address: string | null): boolean {
+  // The address is null for a folder. In another folder than its own it comes last.
+  public edit(id: number, name: string, address: string | null, folder: number | null): boolean {
     const url: URL | null = Object.isNull(address) ? null : BookmarkStore.urlOf(address);
     return this.database.transaction(() => {
       const tree: BookmarkTree = this.read();
@@ -61,6 +68,11 @@ export class BookmarkStore {
         return false;
       if (!Object.isNull(url) && (tree.findPage(url.href) ?? bookmark).id !== id)
         return false;
+      if (folder !== bookmark.folder) {
+        if (!tree.canHold(folder, bookmark, bookmark.isFolder))
+          return false;
+        this.place(tree, bookmark, folder, tree.childrenOf(folder).length);
+      }
       this.database.run(Resources.editBookmarkStatement, Visit.titleOf(name), url?.href ?? null, url?.host ?? null, id);
       this.database.run(Resources.removeUnusedBookmarkIconsStatement);
       return true;
@@ -74,9 +86,7 @@ export class BookmarkStore {
       const bookmark: Bookmark | null = tree.find(id);
       if (Object.isNull(bookmark) || !tree.canHold(folder, bookmark, bookmark.isFolder))
         return false;
-      const children: readonly Bookmark[] = tree.childrenOf(folder).filter(t => t.id !== id);
-      for (const [position, child] of children.toSpliced(place, 0, bookmark).entries())
-        this.database.run(Resources.placeBookmarkStatement, folder, position, child.id);
+      this.place(tree, bookmark, folder, place);
       return true;
     });
   }
@@ -95,16 +105,22 @@ export class BookmarkStore {
     });
   }
 
-  // The icons of the pages' sites, as many as one answer holds. The other pages show without one.
-  public readIcons(): readonly SiteIcon[] {
-    let left: number = Resources.maximumBookmarkIconsLength;
+  // Returns whether a page of the site is kept and the site had another icon.
+  public writeIcon(host: string, image: string): boolean {
+    return Number(this.database.run(Resources.writeBookmarkIconStatement, host, image).changes) > 0;
+  }
+
+  // The icons of the pages' sites, as many as fit in the room, in characters. The other pages show without one.
+  private readIcons(room: number): readonly SiteIcon[] {
+    let left: number = Math.min(room, Resources.maximumBookmarkIconsLength);
     return this.database.readAll(Resources.readBookmarkIconsStatement).map(t => new SiteIcon(String(t[Resources.hostColumn]), String(t[Resources.imageColumn])))
       .filter(t => (left -= t.image.length) >= 0);
   }
 
-  // Returns whether a page of the site is kept and the site had another icon.
-  public writeIcon(host: string, image: string): boolean {
-    return Number(this.database.run(Resources.writeBookmarkIconStatement, host, image).changes) > 0;
+  private place(tree: BookmarkTree, bookmark: Bookmark, folder: number | null, place: number): void {
+    const others: readonly Bookmark[] = tree.childrenOf(folder).filter(t => t.id !== bookmark.id);
+    for (const [position, child] of others.toSpliced(place, 0, bookmark).entries())
+      this.database.run(Resources.placeBookmarkStatement, folder, position, child.id);
   }
 
   private add(folder: number | null, name: string, url: URL | null): Bookmark {

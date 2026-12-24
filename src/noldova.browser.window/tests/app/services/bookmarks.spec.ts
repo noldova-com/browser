@@ -57,18 +57,18 @@ describe("Bookmarks", () => {
   it("asks for each change, and ends it once this window has read the bookmarks", async () => {
     const added: Bookmark | null = await bookmarks.addPageAsync("https://new.example/", "New", "data:image/png;base64,iVBORw0KGgo=");
     const isKept: boolean = !Object.isNull(bookmarks.findPage("https://new.example/"));
-    const done: readonly boolean[] = [await bookmarks.editAsync(3, "Renamed", "https://example.com/a"), await bookmarks.moveAsync(3, null), await bookmarks.moveAsync(4, 1, 0), await bookmarks.removeAsync(2)];
+    const done: readonly boolean[] = [await bookmarks.editAsync(3, "Renamed", "https://example.com/a", 2), await bookmarks.moveAsync(3, null), await bookmarks.moveAsync(4, 1, 0), await bookmarks.removeAsync(2)];
     const folder: Bookmark | null = await bookmarks.addFolderAsync(1, "Added");
 
     expect([added?.name, isKept, done, folder?.folder, runtime.names]).toEqual(["New", true, [true, true, true, true], 1, ["News", "News/", "News/Added", "New", "Renamed"]]);
-    expect(runtime.changes()).toEqual([{ url: "https://new.example/", name: "New", image: "data:image/png;base64,iVBORw0KGgo=" }, { id: 3, name: "Renamed", url: "https://example.com/a" }, { id: 3, folder: null, place: 3 },
+    expect(runtime.changes()).toEqual([{ url: "https://new.example/", name: "New", image: "data:image/png;base64,iVBORw0KGgo=" }, { id: 3, name: "Renamed", url: "https://example.com/a", folder: 2 }, { id: 3, folder: null, place: 3 },
       { id: 4, folder: 1, place: 0 }, { id: 2 }, { folder: 1, name: "Added" }]);
   });
 
   it("says when a change couldn't be made", async () => {
     runtime.isRefusing = true;
 
-    expect([await bookmarks.addPageAsync("https://new.example/", "New", null), await bookmarks.addFolderAsync(null, "New"), await bookmarks.editAsync(3, "a", null), await bookmarks.moveAsync(3, 9), await bookmarks.removeAsync(9)])
+    expect([await bookmarks.addPageAsync("https://new.example/", "New", null), await bookmarks.addFolderAsync(null, "New"), await bookmarks.editAsync(3, "a", null, 2), await bookmarks.moveAsync(3, 9), await bookmarks.removeAsync(9)])
       .toEqual([null, null, false, false, false]);
   });
 
@@ -92,7 +92,7 @@ describe("Bookmarks", () => {
     expect([failed, await bookmarks.readAsync(), bookmarks.hasFailed(), context.logs]).toEqual([[false, true, 4], true, false, ["The bookmarks weren't read: RangeError."]]);
   });
 
-  it("takes only the latest of two answers, and no failure of the earlier", async () => {
+  it("takes only the latest answer, no failure of an earlier one, and says of each what the latest read", async () => {
     const first: PromiseWithResolvers<never> = Promise.withResolvers<never>();
     const answer: WindowContext["answerRequest"] = context.answerRequest;
     context.answerRequest = () => first.promise;
@@ -105,6 +105,19 @@ describe("Bookmarks", () => {
     first.reject(new Error("late"));
     late.resolve({ bookmarks: [], icons: [] });
 
-    expect([await failing, await passed, bookmarks.hasFailed(), bookmarks.tree().bookmarks.length]).toEqual([false, true, false, 4]);
+    expect([await failing, await passed, bookmarks.hasFailed(), bookmarks.tree().bookmarks.length]).toEqual([true, true, false, 4]);
+  });
+
+  it("says of an earlier read that the latest failed", async () => {
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    const late: PromiseWithResolvers<Awaited<ReturnType<WindowContext["answerRequest"]>>> = Promise.withResolvers();
+    context.answerRequest = () => late.promise;
+    const earlier: Promise<boolean> = bookmarks.readAsync();
+    context.answerRequest = answer;
+    runtime.failure = new Error("gone");
+    const latest: Promise<boolean> = bookmarks.readAsync();
+    late.resolve({ bookmarks: [], icons: [] });
+
+    expect([await earlier, await latest, bookmarks.hasFailed(), bookmarks.tree().bookmarks.length]).toEqual([false, false, true, 4]);
   });
 });

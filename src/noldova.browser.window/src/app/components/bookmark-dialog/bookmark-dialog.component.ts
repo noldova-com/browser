@@ -93,8 +93,6 @@ export class BookmarkDialogComponent {
     const folder: number | null = this.place() === Resources.topFolder ? null : Number(this.place());
     if (Object.isNull(bookmark))
       return (await bookmarks.addFolderAsync(folder, name))?.id ?? null;
-    if (!await bookmarks.editAsync(bookmark.id, name, bookmark.isFolder ? null : this.url().trim()))
-      return null;
-    return folder === bookmark.folder || await bookmarks.moveAsync(bookmark.id, folder) ? bookmark.id : null;
+    return await bookmarks.editAsync(bookmark.id, name, bookmark.isFolder ? null : this.url().trim(), folder) ? bookmark.id : null;
   }
 }

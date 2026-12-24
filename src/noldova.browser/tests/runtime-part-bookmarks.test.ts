@@ -63,7 +63,7 @@ describe("RuntimePart's bookmarks", () => {
     const page: Bookmark = Bookmark.fromJson(await requestAsync(BrowserMethods.addBookmark, { url: "https://example.com/a", name: "Garden", image: ICON }));
     const folder: Bookmark = Bookmark.fromJson(await requestAsync(BrowserMethods.addBookmarkFolder, { folder: null, name: "News" }));
     const changes: readonly JsonValue[] = [
-      await requestAsync(BrowserMethods.editBookmark, { id: page.id, name: "Beds", url: "https://example.com/b" }),
+      await requestAsync(BrowserMethods.editBookmark, { id: page.id, name: "Beds", url: "https://example.com/b", folder: null }),
       await requestAsync(BrowserMethods.moveBookmark, { id: page.id, folder: folder.id, place: 0 })
     ];
     const listed: BookmarkListing = await listAsync();
@@ -83,7 +83,7 @@ describe("RuntimePart's bookmarks", () => {
     expect([
       await requestAsync(BrowserMethods.addBookmark, { url: "about:blank", name: "a", image: null }),
       await requestAsync(BrowserMethods.addBookmarkFolder, { folder: 9, name: "a" }),
-      await requestAsync(BrowserMethods.editBookmark, { id: 9, name: "a", url: null }),
+      await requestAsync(BrowserMethods.editBookmark, { id: 9, name: "a", url: null, folder: null }),
       await requestAsync(BrowserMethods.moveBookmark, { id: 9, folder: null, place: 0 }),
       await requestAsync(BrowserMethods.removeBookmark, { id: 9 })
     ]).toEqual([null, null, false, false, false]);
@@ -104,7 +104,7 @@ describe("RuntimePart's bookmarks", () => {
     await part.activateAsync(context);
     for (const [method, payload] of [
       [BrowserMethods.readBookmarks, null], [BrowserMethods.addBookmark, { url: "https://example.com/", name: "a", image: null }],
-      [BrowserMethods.addBookmarkFolder, { folder: null, name: "a" }], [BrowserMethods.editBookmark, { id: 1, name: "a", url: null }], [BrowserMethods.moveBookmark, { id: 1, folder: null, place: 0 }],
+      [BrowserMethods.addBookmarkFolder, { folder: null, name: "a" }], [BrowserMethods.editBookmark, { id: 1, name: "a", url: null, folder: null }], [BrowserMethods.moveBookmark, { id: 1, folder: null, place: 0 }],
       [BrowserMethods.removeBookmark, { id: 1 }]
     ] as const) {
       await expect(requestAsync(method, payload, "command-line"), method).rejects.toThrow("Only the app's main process");
@@ -147,14 +147,24 @@ describe("RuntimePart's bookmarks", () => {
     expect([...surface.publicViews].sort()).toEqual(["view-1", "view-2", "view-4"]);
   });
 
-  it("settles a restore again at the next start when it couldn't mark every tab", async () => {
+  it("settles a restore only once a window named its tabs, so a start before that marks them again", async () => {
     context.database.answer("restoredFrom", new Date());
     context.database.answer("settleRestored", () => {
       throw new Error("disk full");
     });
     context.database.run("INSERT INTO pages (instance, profile_key, url) VALUES (?, 'links', 'https://example.com/')", KEPT);
+    const settled: number[] = [];
+    await part.activateAsync(context);
+    settled.push(context.database.callsOf("settleRestored").length);
+    await requestAsync(BrowserMethods.holdPages, { instances: [] });
+    settled.push(context.database.callsOf("settleRestored").length);
+    await expect(requestAsync(BrowserMethods.holdPages, { instances: [LATER] })).rejects.toThrow();
+    context.database.answer("settleRestored", () => undefined);
+    for (const instances of [[LATER], [LATER, NEW]])
+      await requestAsync(BrowserMethods.holdPages, { instances });
+    settled.push(context.database.callsOf("settleRestored").length);
 
-    expect(() => part.activateAsync(context)).toThrow("disk full");
-    expect(context.database.readAll("SELECT instance FROM held_pages")).toEqual([]);
+    expect(settled).toEqual([0, 0, 2]);
+    expect(context.database.readAll("SELECT instance FROM held_pages ORDER BY rowid").map(t => t["instance"])).toEqual([KEPT, LATER, NEW]);
   });
 });

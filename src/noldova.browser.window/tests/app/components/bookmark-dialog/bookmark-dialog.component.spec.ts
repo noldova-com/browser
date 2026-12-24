@@ -102,7 +102,7 @@ describe("BookmarkDialogComponent", () => {
     await vi.waitFor(() => expect(answers).toEqual([2]));
 
     expect(shown).toEqual(["Edit bookmark", "Page", "https://example.com/a", "News"]);
-    expect([runtime.names, runtime.changes()]).toEqual([["News", "Other", "Better"], [{ id: 2, name: "Better", url: "https://example.com/b" }, { id: 2, folder: null, place: 2 }]]);
+    expect([runtime.names, runtime.changes()]).toEqual([["News", "Other", "Better"], [{ id: 2, name: "Better", url: "https://example.com/b", folder: null }]]);
   });
 
   it("says why an address can't be saved, at its field, and sends nothing", async () => {
@@ -130,7 +130,7 @@ describe("BookmarkDialogComponent", () => {
     await saveAsync();
     await vi.waitFor(() => expect(answers).toEqual([1]));
 
-    expect([parts, isDisabled, runtime.changes()]).toEqual([["Edit folder", null], true, [{ id: 1, name: "Reading", url: null }]]);
+    expect([parts, isDisabled, runtime.changes()]).toEqual([["Edit folder", null], true, [{ id: 1, name: "Reading", url: null, folder: null }]]);
   });
 
   it("adds a new folder in the one it opened for", async () => {
@@ -163,14 +163,15 @@ describe("BookmarkDialogComponent", () => {
     expect([answers, errors]).toEqual([[], [runtime.failure]]);
   });
 
-  it("stays open when the folder it should go to went meanwhile", async () => {
-    vi.spyOn(bookmarks, "moveAsync").mockResolvedValue(false);
+  it("stays open when the folder it should go to went meanwhile, and saves no name either", async () => {
     await openAsync(3, null);
+    type(".nol-browser-bookmark-name", "Renamed");
     await chooseFolderAsync("News");
+    runtime.isRefusing = true;
     await saveAsync();
 
     await vi.waitFor(() => expect(find(".problem").textContent?.trim()).toBe("This wasn't saved. The bookmark may be gone, its address may be too long, or the bookmarks are full."));
-    expect(answers).toEqual([]);
+    expect([answers, runtime.changes(), bookmarks.tree().find(3)?.name]).toEqual([[], [{ id: 3, name: "Renamed", url: "https://other.example/", folder: 1 }], "Other"]);
   });
 
   it("leaves on Cancel and at its close button", async () => {

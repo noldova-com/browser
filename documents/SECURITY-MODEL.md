@@ -297,6 +297,7 @@ The history holds the pages the person visits in their own tabs, on their comput
   The address field never completes a host from a bookmark alone.
 - **After a restore** of the module's database from its backup, a mark that an agent acted in a tab since then would be missing.
   So each of the person's tabs keeps to the allowed origins, until the person's own next step opens it again; one the window reports that the restored database doesn't know counts the same.
+  The restore is settled only once a window has named its tabs, so a start before that marks them again.
 - No log holds a bookmark's address or name.
 
 **What this doesn't prevent:** a removed bookmark can stay in the database's backups until newer ones replace them, and in the file's free parts.

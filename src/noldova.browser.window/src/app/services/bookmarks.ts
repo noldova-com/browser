@@ -29,6 +29,8 @@ export class Bookmarks implements ISiteSource {
   private readonly failed: WritableSignal<boolean> = signal(false);
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private serial: number = 0;
+  // The newest read, which answers for the ones before it.
+  private current: Promise<boolean> = Promise.resolve(true);
 
   public readonly tree: Signal<BookmarkTree> = this.kept.asReadonly();
   // The sites' icons by their hosts.
@@ -44,29 +46,16 @@ export class Bookmarks implements ISiteSource {
 
   public close(): void {
     this.serial++;
+    this.current = Promise.resolve(true);
     clearTimeout(this.timer);
     this.stop();
   }
 
-  public async readAsync(): Promise<boolean> {
+  // Whether this window has the bookmarks as they stand, once no newer read is under way.
+  public readAsync(): Promise<boolean> {
     clearTimeout(this.timer);
-    const serial: number = ++this.serial;
-    try {
-      const listing: BookmarkListing = PageAnswers.readBookmarkListing(await this.context.requestAsync(BrowserMethods.readBookmarks, null));
-      if (serial !== this.serial)
-        return true;
-      this.icons.set(new Map<string, string>(listing.icons.filter(t => Resources.pageImagePattern.test(t.image)).map(t => [t.host, t.image])));
-      this.kept.set(new BookmarkTree(listing.bookmarks));
-      this.failed.set(false);
-      this.read.set(true);
-      return true;
-    }
-    catch (error) {
-      this.context.log(Resources.formatBookmarksNotRead(error));
-      if (serial === this.serial)
-        this.failed.set(true);
-      return false;
-    }
+    this.current = this.readOnceAsync(++this.serial);
+    return this.current;
   }
 
   // The bookmark of the page an address shows. None holds a user name or a password.
@@ -100,9 +89,9 @@ export class Bookmarks implements ISiteSource {
     return PageAnswers.readBookmark(await this.changeAsync(BrowserMethods.addBookmarkFolder, new BookmarkFolderRequest(folder, name).toJson()));
   }
 
-  // The address is null for a folder.
-  public async editAsync(id: number, name: string, url: string | null): Promise<boolean> {
-    return await this.changeAsync(BrowserMethods.editBookmark, new BookmarkEditRequest(id, name, url).toJson()) === true;
+  // The address is null for a folder. In another folder than its own it comes last.
+  public async editAsync(id: number, name: string, url: string | null, folder: number | null): Promise<boolean> {
+    return await this.changeAsync(BrowserMethods.editBookmark, new BookmarkEditRequest(id, name, url, folder).toJson()) === true;
   }
 
   // The place counts the folder's others; at its end by default.
@@ -118,6 +107,26 @@ export class Bookmarks implements ISiteSource {
     const answer: JsonValue = await this.context.requestAsync(method, parameters);
     await this.readAsync();
     return answer;
+  }
+
+  private async readOnceAsync(serial: number): Promise<boolean> {
+    try {
+      const listing: BookmarkListing = PageAnswers.readBookmarkListing(await this.context.requestAsync(BrowserMethods.readBookmarks, null));
+      if (serial !== this.serial)
+        return await this.current;
+      this.icons.set(new Map<string, string>(listing.icons.filter(t => Resources.pageImagePattern.test(t.image)).map(t => [t.host, t.image])));
+      this.kept.set(new BookmarkTree(listing.bookmarks));
+      this.failed.set(false);
+      this.read.set(true);
+      return true;
+    }
+    catch (error) {
+      this.context.log(Resources.formatBookmarksNotRead(error));
+      if (serial !== this.serial)
+        return this.current;
+      this.failed.set(true);
+      return false;
+    }
   }
 
   // The event of this window's own change comes before its answer, which reads the bookmarks at once.
