@@ -73,6 +73,22 @@ describe("RuntimePart's closed tabs", () => {
     expect(await listAsync()).toEqual(new ClosedPageListing([new ClosedPage(FIRST, "https://example.com/a", "Example", null)]));
   });
 
+  it("names a tab by the title it last showed when the window that closes it has none", async () => {
+    await requestAsync(BrowserMethods.rememberPage, { instance: FIRST, profileKey: "links", url: "https://example.com/a", title: "Kept", image: ICON });
+    await requestAsync(BrowserMethods.forgetPage, { instance: FIRST, title: "" });
+    await requestAsync(BrowserMethods.rememberPage, { instance: SECOND, profileKey: "links", url: "https://example.com/b", title: "Before" });
+    await requestAsync(BrowserMethods.forgetPage, { instance: SECOND, title: "Now" });
+
+    expect(await listAsync()).toEqual(new ClosedPageListing([new ClosedPage(SECOND, "https://example.com/b", "Now", null), new ClosedPage(FIRST, "https://example.com/a", "Kept", ICON)]));
+  });
+
+  it("keeps a tab that never had a title, without one", async () => {
+    await requestAsync(BrowserMethods.rememberPage, { instance: FIRST, profileKey: "links", url: "https://example.com/a" });
+    await requestAsync(BrowserMethods.forgetPage, { instance: FIRST, title: "" });
+
+    expect(await listAsync()).toEqual(new ClosedPageListing([new ClosedPage(FIRST, "https://example.com/a", "", null)]));
+  });
+
   it("keeps no chat's page, no tab without an address, none it doesn't know and none the app closed", async () => {
     await closeAsync(FIRST, "https://example.com/a", "workspace-1");
     await closeAsync(SECOND, "");

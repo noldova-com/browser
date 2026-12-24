@@ -588,7 +588,7 @@ export class Pages {
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.appName());
-      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image), page.instance, null, false);
+      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title), page.instance, null, false);
     }
     catch (error) {
       // The runtime part has the tab as open by now, so it closes again, which puts it back into the list and drops its mark.
@@ -1178,7 +1178,7 @@ export class Pages {
   }
 
   private static placeOf(record: PageRecord | null, showing: PageShowing): PagePlace | null {
-    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image);
+    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title);
   }
 
   private follow(tab: PaneTab, place: PagePlace): () => void {
@@ -1187,7 +1187,8 @@ export class Pages {
     let clearWorking: (() => void) | null = null;
     let shownStatus: IDocumentStatus | null = null;
     place.image = tab.controller.favicon ?? place.image;
-    const remember = (): void => this.request(BrowserMethods.rememberPage, new PageRecord(tab.id, place.profileKey, url, place.image ?? undefined).toJson(), Resources.formatNotKept);
+    const remember = (): void => this.request(BrowserMethods.rememberPage, new PageRecord(tab.id, place.profileKey, url, place.image ?? undefined, place.title).toJson(),
+      Resources.formatNotKept);
     const showImage = (): void => {
       this.trackImage(tab.id, place);
       this.context.updateDocument(Resources.pageDocument, tab.id, { image: place.image });
@@ -1231,6 +1232,9 @@ export class Pages {
         title = settled;
         this.context.updateDocument(Resources.pageDocument, tab.id, { title });
       }
+      const isRenamed: boolean = !Object.isNull(settled) && place.profileKey === Resources.linkProfile && place.title !== status.title;
+      if (isRenamed)
+        place.title = status.title;
       showStatus(status);
       if (status.url !== url && !String.isNullOrEmpty(status.url)) {
         if (!Object.isNull(place.image) && URL.parse(status.url)?.origin !== URL.parse(url)?.origin) {
@@ -1240,6 +1244,8 @@ export class Pages {
         url = status.url;
         remember();
       }
+      else if (isRenamed)
+        remember();
     });
     const stopWindows: () => void = tab.controller.onNewWindow((event: ViewNewWindowEvent) => {
       if (event.isFromLink)

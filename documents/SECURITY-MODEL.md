@@ -32,7 +32,7 @@ The base's web views, as its `WEB-VIEWS.md` sets them, guarantee:
 - Each view's WebRTC IP handling policy is `disable_non_proxied_udp`, so a page can neither learn local addresses nor send direct UDP.
 - The teammate's mark the window draws lies in the view's layer, an element of the window's page that the page in the view can't read or reach and that takes no pointer.
 
-Besides the partition, the module writes only its database: each workspace's allowed origins, and each open page's workspace, last address and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document; and the ad blocker's filter lists, in its work folder.
+Besides the partition, the module writes only its database: each workspace's allowed origins, and each open page's workspace, last address, icon and, for a tab of the person's own, last title, and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document; and the ad blocker's filter lists, in its work folder.
 Page content, page text, console messages and screenshots never go to a file.
 
 ## Denied by default
@@ -215,6 +215,8 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - The runtime part takes `browser.rememberPage`, `browser.readPage`, `browser.forgetPage`, `browser.claimPage`, `browser.holdPages`, `browser.letGoPage`, `browser.clearBrowsingData`, `browser.stopPage`, `browser.readActivities`, `browser.sharePage`, `browser.stopSharing`, `browser.readShares`, `browser.readListedPages`, `browser.resumePage`, `browser.readTargetShares`, `browser.sharePageWithTarget` and `browser.stopTargetShare` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, as it does `browser.allowTypedAddress`.
 - A record holds a page's instance, its workspace's profile key, checked as a profile key, and its last address, at most 32,768 characters; a malformed request is refused and keeps nothing.
 - The optional tab image must have a PNG data URL prefix, a PNG signature in base64 and at most 21,870 characters. Restoring a tab never fetches an icon URL. The image belongs to one page record and is discarded on an origin change, when a successfully loaded page reports no icon, when the tab closes or when the person clears the workspace's browsing data.
+- The title the tab last showed is kept for the person's own tabs only, cut and cleaned as in the [history](#history), so a tab closed before its content came back stands under its title among the [closed tabs](#closed-tabs).
+  It goes with the record when the tab closes.
 - The runtime part adds the name of the agent whose call last acted on the page, as the app binds it to the agent's session; no window writes it, and it allows nothing: the window shows it only in the status bar's count of each agent's open pages.
 - The marks of the person's tabs that keep to the allowed origins because of an agent hold only the pages' instances. Only an agent's call or a page opened from such a tab adds one, and it goes with the person's own step that opens the tab, or with the page.
 - A record allows nothing: a restored page goes to its address through the bridge, and the origin check of [Where the checks run](#where-the-checks-run) applies as to any navigation.
@@ -285,7 +287,7 @@ The history holds the pages the person visits in their own tabs, on their comput
 
 - An agent that may read the app's data folder with other tools can read the history's file, as it can the open tabs' records.
 - A query stays in an entry's address, since many pages can't be found again without it, so words searched for on a site, or a token a site puts there, are kept.
-- The addresses of the tabs that are open and of the bookmarks stand in the module's own database, whose copies hold them.
+- The addresses and titles of the tabs that are open and of the bookmarks stand in the module's own database, whose copies hold them.
 
 ### Bookmarks
 
