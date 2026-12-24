@@ -130,6 +130,24 @@ describe("Pages", () => {
     pages = new Pages(context);
   });
 
+  it("opens the Bookmarks page as one document of its own", () => {
+    pages.showBookmarks();
+
+    expect([context.opened.at(-1)?.name, context.opened.at(-1)?.title]).toEqual(["browser.bookmarks", "Bookmarks"]);
+  });
+
+  it("keeps the page a tab shows, with its icon once it has one", async () => {
+    const image: string = "data:image/png;base64,iVBORw0KGgo=";
+    const tab: PaneTab = await openAsync("https://one.example/");
+    const { url, title } = tab.controller.status;
+    await pages.bookmarkAsync(tab.id);
+    viewOf(tab).emit(new ViewFaviconEvent(image));
+    await pages.bookmarkAsync(tab.id);
+
+    expect(await pages.bookmarkAsync("closed")).toBeNull();
+    expect(context.requests.filter(t => t.method === BrowserMethods.addBookmark).map(t => t.parameters)).toEqual([{ url, name: title, image: null }, { url, name: title, image }]);
+  });
+
   it("is the pages of its context until the part deactivates, and no other context has any", () => {
     expect(Pages.of(context)).toBe(pages);
     expect(() => Pages.of(new WindowContext())).toThrow(PagesInactiveException);

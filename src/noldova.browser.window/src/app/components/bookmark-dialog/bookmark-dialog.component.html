@@ -1,0 +1,26 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="title()" (dismissed)="answered.emit(null)">
+  <div class="fields">
+    <label [for]="nameId">{{ resources.bookmarkName }}</label>
+    <input #nameField nol-text-field type="text" class="nol-browser-bookmark-name" [id]="nameId" [value]="name()" (input)="readFields()" (keydown.enter)="pressEnter($event)" />
+    @if (isPage()) {
+      <label [for]="urlId">{{ resources.address }}</label>
+      <input #urlField nol-text-field type="text" class="nol-browser-bookmark-url" spellcheck="false" [id]="urlId" [value]="url()" [attr.aria-invalid]="problem() === null ? null : 'true'"
+        [attr.aria-describedby]="problem() === null ? null : problemId" (input)="readFields()" (keydown.enter)="pressEnter($event)" />
+    }
+    <span aria-hidden="true">{{ resources.bookmarkFolder }}</span>
+    <nol-select [options]="folders()" [value]="place()" [label]="resources.bookmarkFolder" (valueChange)="place.set($event)" />
+  </div>
+  @if (problem(); as text) {
+    <p class="problem" role="alert" [id]="problemId">{{ text }}</p>
+  }
+  <button nol-button nolDialogAction type="button" class="nol-browser-bookmark-cancel" [variant]="secondary" (click)="answered.emit(null)">{{ resources.cancel }}</button>
+  <button nol-button nolDialogAction type="button" class="nol-browser-bookmark-save" [disabled]="!canSave()" (click)="save()">{{ resources.save }}</button>
+</nol-dialog>

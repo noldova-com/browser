@@ -8,7 +8,7 @@
 
 import { Component, ErrorHandler, type Signal, type WritableSignal, signal, viewChild } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { BlockedHost, BlockingState, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
+import { BlockedHost, BlockingState, Bookmark, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { WebViewNavigation } from "@noldova/desktop.protocol";
 import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
@@ -21,15 +21,18 @@ import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failu
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";
 import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
 import { ViewZoomEvent } from "../../../../src/app/models/view-zoom-event.ts";
+import { Bookmarks } from "../../../../src/app/services/bookmarks.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
+import { BookmarkAnswers } from "../../../fixtures/bookmark-answers.fixture.ts";
 import { FakeWebView, FakeWebViews, WebViewValues } from "../../../fixtures/fake-web-views.fixture.ts";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
+import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
 @Component({
   imports: [PaneToolbarComponent],
   template: `<div class="frame" style="margin-top: 20rem" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [openLink]="openLink()" noticeId="notice-1" refusalId="refusal-1" [shownAddress]="shownAddress()" (addressEntered)="entered.push($event)"
-    (entryLeft)="left = left + 1" (historyRequested)="histories = histories + 1" (clearBrowsingData)="cleared = cleared + 1" (findRequested)="findings = findings + 1" (popupOpened)="opened.push($event)"
+    (entryLeft)="left = left + 1" (historyRequested)="histories = histories + 1" [bookmarks]="bookmarks()" [addBookmark]="addBookmark()" (bookmarksRequested)="shownBookmarks = shownBookmarks + 1" (clearBrowsingData)="cleared = cleared + 1" (findRequested)="findings = findings + 1" (popupOpened)="opened.push($event)"
     (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" (trackingTurned)="trackingTurned.push($event)" /></div>
     <div class="probe" style="background: var(--nol-input); border: 1px solid var(--nol-input-border); color: var(--nol-text-strong); outline: 1px solid var(--nol-accent)"></div>
     <div class="muted" style="color: var(--nol-text-muted); border-radius: var(--nol-radius-small); height: var(--nol-field-height)"></div>
@@ -46,6 +49,9 @@ class HostComponent {
   public readonly entered: string[] = [];
   public readonly opened: string[] = [];
   public readonly allowed: string[] = [];
+  public readonly bookmarks: WritableSignal<Bookmarks | null> = signal(null);
+  public readonly addBookmark: WritableSignal<(() => Promise<Bookmark | null>) | null> = signal(null);
+  public shownBookmarks: number = 0;
   public histories: number = 0;
   public cleared: number = 0;
   public left: number = 0;
@@ -492,7 +498,7 @@ describe("PaneToolbarComponent", () => {
     expect([tip.textContent?.trim(), tip.getBoundingClientRect().top >= button("More").getBoundingClientRect().bottom - 0.5, button("More").textContent?.trim()]).toEqual(["More", true, "more_horiz"]);
   });
 
-  it("opens Copy address, Open in external browser, Zoom, Find on page, History and Clear browsing data under More, each with its glyph", async () => {
+  it("opens Copy address, Open in external browser, Zoom, Find on page, Bookmarks, History and Clear browsing data under More, each with its glyph", async () => {
     fixture.componentInstance.openLink.set(() => Promise.resolve());
     await loadAsync("https://one.example/");
 
@@ -503,6 +509,7 @@ describe("PaneToolbarComponent", () => {
       ["open_in_new", "Open in external browser", null],
       ["zoom_in", "Zoom", null],
       ["find_in_page", "Find on page", null],
+      ["bookmarks", "Bookmarks", null],
       ["history", "History", null],
       ["delete_sweep", "Clear browsing data…", null]
     ]);
@@ -523,7 +530,7 @@ describe("PaneToolbarComponent", () => {
       await userEvent.keyboard(key);
       await fixture.whenStable();
 
-      await vi.waitFor(() => expect([key, items().length, document.activeElement]).toEqual([key, 6, items()[0]]));
+      await vi.waitFor(() => expect([key, items().length, document.activeElement]).toEqual([key, 7, items()[0]]));
       await userEvent.keyboard("{Escape}");
       await fixture.whenStable();
       expect([key, items(), document.activeElement]).toEqual([key, [], button("More")]);
@@ -538,7 +545,7 @@ describe("PaneToolbarComponent", () => {
 
     await userEvent.keyboard("{ArrowDown}");
 
-    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", null, "true", null, null]]);
+    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", null, "true", null, null, null]]);
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard("{ArrowUp}{Enter}");
     await fixture.whenStable();
@@ -593,7 +600,7 @@ describe("PaneToolbarComponent", () => {
     await loadAsync("https://one.example/");
     button("More").focus();
     await userEvent.keyboard("{ArrowUp}");
-    await vi.waitFor(() => expect(document.activeElement).toBe(items()[5]));
+    await vi.waitFor(() => expect(document.activeElement).toBe(items()[6]));
 
     await userEvent.keyboard("{Enter}");
     await fixture.whenStable();
@@ -601,8 +608,109 @@ describe("PaneToolbarComponent", () => {
     expect([fixture.componentInstance.cleared, items(), document.activeElement, errors]).toEqual([1, [], button("More"), []]);
   });
 
-  it("asks for the History page, also without a page", async () => {
+  it("asks for the Bookmarks page, also without a page", async () => {
     (await openMenuAsync())[4]?.click();
+    await fixture.whenStable();
+
+    expect([fixture.componentInstance.shownBookmarks, items(), errors]).toEqual([1, [], []]);
+  });
+
+  async function keepAsync(kept: readonly Bookmark[] = []): Promise<BookmarkAnswers> {
+    const runtime: BookmarkAnswers = new BookmarkAnswers(new WindowContext(), kept);
+    const bookmarks: Bookmarks = new Bookmarks(runtime.context);
+    fixture.componentInstance.bookmarks.set(bookmarks);
+    fixture.componentInstance.addBookmark.set(() => bookmarks.addPageAsync(controller.status.url, controller.status.title, null));
+    await vi.waitFor(() => expect(bookmarks.isRead()).toBe(true));
+    await fixture.whenStable();
+    return runtime;
+  }
+
+  function box(): HTMLElement | null {
+    return document.querySelector<HTMLElement>("nol-browser-bookmark-box");
+  }
+
+  function star(): readonly unknown[] {
+    const shown: HTMLElement = find(".nol-browser-toolbar-star");
+    const glyph: HTMLElement = find(".nol-browser-toolbar-star .nol-icon-button-glyph");
+    return [shown.getAttribute("aria-label"), glyph.textContent?.trim(), getComputedStyle(glyph).fontVariationSettings.includes("\"FILL\" 1")];
+  }
+
+  it("keeps the page at a press on the star, which fills, and opens its box with the name chosen, and the same box again later", async () => {
+    await loadAsync("https://news.example/a");
+    const runtime: BookmarkAnswers = await keepAsync();
+    const before: readonly unknown[] = star();
+
+    find(".nol-browser-toolbar-star").click();
+    await vi.waitFor(() => expect(box()?.querySelector("input")).toBe(document.activeElement));
+    const opened: readonly unknown[] = [star(), box()?.querySelector("input")?.value, runtime.names, said.at(-1)];
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() => expect(box()).toBeNull());
+    find(".nol-browser-toolbar-star").click();
+    await vi.waitFor(() => expect(box()?.querySelector("input")).toBe(document.activeElement));
+
+    expect(before).toEqual(["Add to bookmarks", "star", false]);
+    expect(opened).toEqual([["Edit bookmark", "star", true], "Page", ["Page"], ["Added to bookmarks.", AnnouncementPoliteness.Polite]]);
+    expect([runtime.changes().length, runtime.names]).toEqual([1, ["Page"]]);
+  });
+
+  it("keeps the box on its bookmark while the tab goes to another page, and closes it once the bookmark is gone", async () => {
+    await loadAsync("https://news.example/a");
+    const runtime: BookmarkAnswers = await keepAsync([new Bookmark(1, null, "News", "https://news.example/a")]);
+    find(".nol-browser-toolbar-star").click();
+    await vi.waitFor(() => expect(box()).not.toBeNull());
+
+    await loadAsync("https://news.example/b");
+    const moved: readonly unknown[] = [star()[0], box()?.querySelector("input")?.value];
+    runtime.bookmarks = [];
+    await fixture.componentInstance.bookmarks()?.readAsync();
+    await vi.waitFor(() => expect(box()).toBeNull());
+
+    expect([moved, runtime.changes()]).toEqual([["Add to bookmarks", "News"], []]);
+  });
+
+  it("says when a page can't be kept, and closes the star's empty box", async () => {
+    await loadAsync("https://news.example/a");
+    const runtime: BookmarkAnswers = await keepAsync();
+    runtime.isRefusing = true;
+
+    find(".nol-browser-toolbar-star").click();
+    await vi.waitFor(() => expect(said.at(-1)?.[0]).toBe("This page couldn't be added to bookmarks. Its address may be too long, or the bookmarks are full."));
+
+    expect([box(), star()[0], find(".nol-browser-toolbar-star").getAttribute("aria-expanded")]).toEqual([null, "Add to bookmarks", "false"]);
+  });
+
+  it("shows the star only for a page on the web", async () => {
+    await keepAsync();
+    const shown = (): boolean => element.querySelector(".nol-browser-toolbar-star") !== null;
+    const seen: boolean[] = [shown()];
+    for (const url of ["about:srcdoc", "http://news.example/"]) {
+      await loadAsync(url);
+      seen.push(shown());
+    }
+
+    expect(seen).toEqual([false, false, true]);
+  });
+
+  it("moves the star into More on the narrow row, where one press adds the page or removes it, and says so", async () => {
+    await loadAsync("https://news.example/a");
+    const runtime: BookmarkAnswers = await keepAsync();
+    await sizeAsync(10);
+    const pressAsync = async (name: string): Promise<void> => {
+      (await openMenuAsync()).find(t => t.textContent?.includes(name))?.click();
+      await fixture.whenStable();
+    };
+
+    await pressAsync("Add to bookmarks");
+    await vi.waitFor(() => expect(said.at(-1)?.[0]).toBe("Added to bookmarks."));
+    const added: readonly string[] = runtime.names;
+    await pressAsync("Remove from bookmarks");
+    await vi.waitFor(() => expect(said.at(-1)?.[0]).toBe("Removed from bookmarks."));
+
+    expect([element.querySelector(".nol-browser-toolbar-star"), added, runtime.names, box()]).toEqual([null, ["Page"], [], null]);
+  });
+
+  it("asks for the History page, also without a page", async () => {
+    (await openMenuAsync())[5]?.click();
     await fixture.whenStable();
 
     expect([fixture.componentInstance.histories, items(), errors]).toEqual([1, [], []]);
@@ -622,7 +730,7 @@ describe("PaneToolbarComponent", () => {
     expect([shown, fixture.componentInstance.findings, items(), document.activeElement]).toEqual([0, 1, [], button("More")]);
   });
 
-  it("makes Copy address and Find on page unavailable without a page, Open in external browser for an address that isn't a web page's or without a link call, Zoom and Clear browsing data without a view, and History never", async () => {
+  it("makes Copy address and Find on page unavailable without a page, Open in external browser for an address that isn't a web page's or without a link call, Zoom and Clear browsing data without a view, and Bookmarks and History never", async () => {
     const states: (string | null)[][] = [];
     const readAsync = async (): Promise<void> => {
       states.push((await openMenuAsync()).map(t => t.getAttribute("aria-disabled")));
@@ -641,8 +749,8 @@ describe("PaneToolbarComponent", () => {
     await fixture.whenStable();
     await readAsync();
 
-    expect(states).toEqual([["true", "true", null, "true", null, null], [null, "true", null, null, null, null], [null, "true", null, null, null, null], [null, null, null, null, null, null],
-      ["true", "true", "true", "true", null, "true"]]);
+    expect(states).toEqual([["true", "true", null, "true", null, null, null], [null, "true", null, null, null, null, null], [null, "true", null, null, null, null, null], [null, null, null, null, null, null, null],
+      ["true", "true", "true", "true", null, null, "true"]]);
   });
 
   it("shows the page's zoom at More's Zoom, which opens Zoom in, Zoom out and Reset to 100%, each with its glyph and Noldova Desktop's key", async () => {

@@ -1,0 +1,68 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="head">
+  <div class="bar">
+    <nol-text-field-box class="search" [icon]="resources.findFieldGlyph">
+      <input #field type="text" nol-text-field [placeholder]="resources.searchBookmarks" [attr.aria-label]="resources.searchBookmarks" (input)="search()" />
+    </nol-text-field-box>
+    <button nol-button type="button" class="add" [variant]="secondary" (click)="addFolder(null)">{{ resources.newFolderButton }}</button>
+  </div>
+</div>
+<div class="content">
+  <p class="state" role="status">
+    @if (bookmarks.hasFailed()) {
+      {{ resources.bookmarksNotRead }}
+    } @else if (bookmarks.isRead() && rows().length === 0) {
+      {{ words() === "" ? resources.noBookmarks : resources.formatNoBookmarkFound(words()) }}
+    }
+  </p>
+  @if (rows().length > 0) {
+    <div #list class="rows" role="tree" [attr.aria-label]="resources.bookmarksTitle">
+      @for (row of rows(); track row.bookmark.id) {
+        <div class="row" role="treeitem" [attr.data-bookmark]="row.bookmark.id" [attr.aria-level]="row.level" [attr.aria-posinset]="row.position" [attr.aria-setsize]="row.count"
+          [attr.aria-expanded]="row.isExpanded" [attr.aria-label]="row.name" [style.--nol-browser-bookmark-level]="row.level - 1" [tabIndex]="row === stop() ? 0 : -1"
+          [class.moved]="moved()?.id === row.bookmark.id" [class.before]="drop()?.row === row.bookmark.id && drop()?.side === sides.Before"
+          [class.into]="drop()?.row === row.bookmark.id && drop()?.side === sides.Into" [class.after]="drop()?.row === row.bookmark.id && drop()?.side === sides.After"
+          [nolContextMenuTriggerFor]="menu" [nolTooltip]="resources.formatTooltipAddress(row.bookmark.url ?? '')" [nolTooltipDisabled]="row.bookmark.isFolder || moved() !== null"
+          (focus)="reach(row)" (pointerdown)="startDrag(row, $event)" (mousedown)="keepStill($event)" (click)="press(row, $event)" (auxclick)="pressMiddle(row, $event)" (keydown)="pressKey(row, $event)">
+          <span class="arrow material-symbols-rounded" aria-hidden="true">{{ row.isExpanded === null ? "" : row.isExpanded ? resources.expandedFolderGlyph : resources.closedFolderGlyph }}</span>
+          @if (row.image; as image) {
+            <img class="image" draggable="false" [src]="image" alt="" />
+          } @else {
+            <span class="image material-symbols-rounded" aria-hidden="true">{{ row.isExpanded === null ? resources.pageImageGlyph : row.isExpanded ? resources.openFolderGlyph : resources.folderGlyph }}</span>
+          }
+          <bdi class="name">{{ row.name }}</bdi>
+          <bdi class="host" dir="ltr">{{ row.host }}</bdi>
+          @if (row.path; as path) {
+            <bdi class="path">{{ path }}</bdi>
+          }
+          <button nol-toolbar-button type="button" class="more" [tabIndex]="row === stop() ? 0 : -1" [icon]="resources.moreGlyph" [label]="resources.formatBookmarkActions(row.name)"
+            [nolMenuTriggerFor]="menu" [nolMenuAlignment]="end" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()" (focus)="reach(row)"></button>
+        </div>
+        <ng-template #menu>
+          <nol-menu>
+            @if (row.bookmark.url; as url) {
+              <button nol-menu-item [label]="resources.openVisit" [icon]="resources.externalGlyph" (triggered)="act(row)"></button>
+              <button nol-menu-item [label]="resources.editKept" [icon]="resources.editGlyph" (triggered)="edit(row)"></button>
+              <button nol-menu-item [label]="resources.copyAddress" [icon]="resources.copyGlyph" (triggered)="copy(url)"></button>
+            } @else {
+              <button nol-menu-item [label]="resources.openAllMenu" [icon]="resources.externalGlyph" [disabled]="pagesIn(row).length === 0" (triggered)="openAll(row)"></button>
+              <button nol-menu-item [label]="resources.newFolderInside" [icon]="resources.newFolderGlyph" (triggered)="addFolder(row.bookmark.id)"></button>
+              <button nol-menu-item [label]="resources.editKept" [icon]="resources.editGlyph" (triggered)="edit(row)"></button>
+            }
+            <button nol-menu-item [label]="resources.remove" [icon]="resources.removeGlyph" (triggered)="remove(row)"></button>
+          </nol-menu>
+        </ng-template>
+      }
+    </div>
+  }
+  @if (hasMore()) {
+    <button nol-button type="button" class="further" [variant]="secondary" (click)="showMore()">{{ resources.showMoreHistory }}</button>
+  }
+</div>

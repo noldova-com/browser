@@ -241,6 +241,29 @@ describe("EntrySuggester", () => {
     expect(context.requests.filter(t => t.method === BrowserMethods.suggestVisits).map(t => t.parameters)).toEqual([{ text: "rust", before: null }]);
   });
 
+  it("puts bookmarks after open tabs and before the history for the same fit, and an address that is several of them once, as the first", async () => {
+    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://a.test/", "My rust", "tab-1")].filter(t => !Object.isNull(t)) },
+      { find: typed => [["https://a.test/", "Rust"], ["https://b.test/", "Rust"], ["https://rust-lang.org/", ""]].map(([url = "", title = ""]) => SuggestedSite.match(typed, url, title, null, true)).filter(t => !Object.isNull(t)) }], () => false);
+    visits = () => Promise.resolve(listingOf([["https://b.test/", "Rust"], ["https://c.test/", "Rust"]]));
+
+    type("rust");
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(rows().slice(1)).toEqual([["rust-lang.org", "Bookmark"], ["a.test · My rust", "Open tab"], ["b.test · Rust", "Bookmark"], ["c.test · Rust", "History"]]);
+    expect([suggester.rows()[1]?.kind, suggester.rows()[1]?.value, suggester.rows()[1]?.choice.icon]).toEqual(["Address", "https://rust-lang.org/", "star"]);
+  });
+
+  it("completes a bookmark's site only once the person chose it before", async () => {
+    suggester = new EntrySuggester(context, [{ find: typed => ["https://github.com/", "https://gitlab.test/"].map(t => SuggestedSite.match(typed, t, "", null, true)).filter(t => !Object.isNull(t)) }], () => false);
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(["git", "gitl"].map(t => {
+      type(t);
+      return suggester.completion;
+    })).toEqual(["github.com", null]);
+  });
+
   it("keeps the pages of the history that still fit until the next answer, completes none of them, and takes no answer once the person chose or left", async () => {
     visits = () => Promise.resolve(listingOf([["https://github.com/", "GitHub"], ["https://gitlab.test/", "GitLab"]]));
     suggester.begin();

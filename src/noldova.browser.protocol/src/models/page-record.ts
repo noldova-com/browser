@@ -10,6 +10,7 @@ import { JsonReader, type JsonObject } from "@noldova/context.json";
 
 import { Resources } from "../resources.ts";
 import { WireContract } from "../services/wire-contract.ts";
+import { IconImage } from "./icon-image.ts";
 
 export class PageRecord {
   private static readonly FIELDS: readonly string[] = [Resources.instanceField, Resources.profileKeyField, Resources.urlField, Resources.imageField];
@@ -24,7 +25,7 @@ export class PageRecord {
     this.instance = instance;
     this.profileKey = profileKey;
     this.url = url;
-    if (Object.isString(image) && image.length <= Resources.imageLimit && Resources.imagePattern.test(image))
+    if (Object.isString(image) && IconImage.isOne(image))
       this.image = image;
   }
 

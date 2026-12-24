@@ -162,10 +162,16 @@
   color: transparent;
 }
 
+.nol-browser-toolbar-star,
 .nol-browser-toolbar-blocking,
 .nol-browser-toolbar-popup {
   flex: none;
   margin-inline-end: calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2);
+}
+
+/* The glyph stands inside the kit's button. */
+:host ::ng-deep .nol-browser-toolbar-star-kept .nol-icon-button-glyph {
+  font-variation-settings: "opsz" 24, "wght" 300, "FILL" 1, "GRAD" 0;
 }
 
 .nol-browser-toolbar-downloads {

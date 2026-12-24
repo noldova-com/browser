@@ -36,6 +36,11 @@ LICENSE file in the root directory of this source tree.
           class="nol-browser-toolbar-host">{{ host }}</span><span class="nol-browser-toolbar-path" data-truncates>{{ pathAfter(host) }}</span></span>
       }
     </span>
+    @if (!isNarrow() && canBookmark()) {
+      <button nol-icon-button type="button" class="nol-browser-toolbar-star" [class.nol-browser-toolbar-star-kept]="bookmark() !== null" [label]="bookmark() === null ? resources.addBookmark : resources.editBookmark"
+        [icon]="resources.bookmarkGlyph" [nolTooltip]="bookmark() === null ? resources.addBookmark : resources.editBookmark" [nolTooltipSide]="below" #star="nolPopoverTrigger"
+        [nolPopoverTrigger]="bookmarkBox" [nolPopoverSide]="below" (opened)="fillBox()"></button>
+    }
     @if (!isNarrow() && blockedSite() !== null) {
       <button nol-icon-button type="button" class="nol-browser-toolbar-blocking" [label]="blockingTitle()" [icon]="blockingGlyph()"
         [nolTooltip]="blockingTitle()" [nolTooltipSide]="below" #shield="nolPopoverTrigger" [nolPopoverTrigger]="siteDetails" [nolPopoverSide]="below"></button>
@@ -83,9 +88,20 @@ LICENSE file in the root directory of this source tree.
     <button nol-menu-item [label]="resources.zoom" [icon]="resources.zoomGlyph" [value]="zoomPercent()" [isShowingChevron]="false" [disabled]="!isAvailable()"
       [nolMenuTriggerFor]="zoomMenu"></button>
     <button nol-menu-item [label]="resources.findOnPage" [icon]="resources.findGlyph" [shortcut]="findKey" [disabled]="!isFindable()" (triggered)="requestFind()"></button>
+    @if (isNarrow() && canBookmark()) {
+      <button nol-menu-item [label]="bookmark() === null ? resources.addBookmark : resources.removeBookmark" [icon]="resources.bookmarkGlyph" (triggered)="turnBookmark()"></button>
+    }
+    <button nol-menu-item [label]="resources.bookmarksTitle" [icon]="resources.bookmarksGlyph" (triggered)="bookmarksRequested.emit()"></button>
     <button nol-menu-item [label]="resources.historyTitle" [icon]="resources.historyGlyph" (triggered)="historyRequested.emit()"></button>
     <button nol-menu-item [label]="resources.clearBrowsingData" [icon]="resources.clearGlyph" [disabled]="!isAvailable()" (triggered)="clearBrowsingData.emit()"></button>
   </nol-menu>
+</ng-template>
+<ng-template #bookmarkBox>
+  @if (bookmarks(); as list) {
+    @if (boxed(); as kept) {
+      <nol-browser-bookmark-box [label]="resources.bookmarkNote" [bookmarks]="list" [bookmark]="kept" (closed)="closeBookmark()" />
+    }
+  }
 </ng-template>
 <ng-template #siteDetails>
   <nol-browser-site-details [label]="resources.siteDetails" [url]="status().url" [blocking]="blocking()" (blockingTurned)="blockingTurned.emit($event)"

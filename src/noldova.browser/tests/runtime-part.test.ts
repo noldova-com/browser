@@ -24,6 +24,7 @@ import { ToolDescriptors } from "../src/models/tool-descriptors.ts";
 import type { ToolKit } from "../src/models/tool-kit.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
 import type { ConsoleBuffers } from "../src/services/console-buffers.ts";
+import { BookmarkStore } from "../src/services/bookmark-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../src/services/database-origin-store.ts";
 import { DatabasePageStore } from "../src/services/database-page-store.ts";
@@ -132,7 +133,7 @@ function partOf(): ActivePart {
 }
 
 async function databaseWithAsync(profileKey: string, origins: readonly string[]): Promise<SqliteModuleDatabase> {
-  const database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, DatabaseHoldStore.migration]);
+  const database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration]);
   await new DatabaseOriginStore(database).writeAsync(profileKey, origins);
   return database;
 }
@@ -293,7 +294,7 @@ describe("RuntimePart", () => {
 
   it("declares the allowed origins', the pages' and the held tabs' migrations in the order they shipped, each new one after them", () => {
     expect(new RuntimePart().migrations.map(t => t.id)).toEqual(["create-allowed-origins", "create-pages", "add-page-agent", "drop-starred-allowed-origins", "add-page-image",
-      "create-held-pages"]);
+      "create-held-pages", "create-bookmarks"]);
   });
 
   it("keeps a page's record, which a later run reads, until the window forgets it", async () => {

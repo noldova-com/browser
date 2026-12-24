@@ -282,7 +282,7 @@ export declare class BrowserLimits {
 export declare class RuntimePart implements IRuntimePart {
   /**
    * The migrations of the module's database, in order: the allowed origins of each workspace, the open pages' records, the agent whose call last acted on each page,
-   * the pages' icons, and the person's tabs that open only the allowed sites because of an agent.
+   * the pages' icons, the person's tabs that open only the allowed sites because of an agent, and the bookmarks.
    * Noldova Desktop runs them before it activates the part.
    *
    * @example
@@ -293,6 +293,18 @@ export declare class RuntimePart implements IRuntimePart {
    * ```
    */
   public readonly migrations: readonly Migration[];
+
+  /**
+   * That the part settles a restored database: each tab of the person's then counts as one an agent acted in, until the person goes on in it.
+   *
+   * @example
+   * ```ts
+   * import { RuntimePart } from "@noldova/browser/runtime";
+   *
+   * const canBeRestored: boolean = new RuntimePart().settlesRestore;
+   * ```
+   */
+  public readonly settlesRestore: boolean;
 
   /**
    * Registers the tools and the window part's methods, and starts following the module's web views.

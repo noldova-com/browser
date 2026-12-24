@@ -1,0 +1,33 @@
+/*
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-popover-preferred-width: 20rem;
+
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--nol-space-2) var(--nol-space-3);
+  padding: var(--nol-space-3);
+}
+
+/* As wide as the folder below it. */
+input {
+  width: 100%;
+}
+
+.title,
+.actions {
+  grid-column: 1 / -1;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--nol-space-2);
+}

@@ -1,0 +1,46 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { JsonReader, type JsonObject } from "@noldova/context.json";
+
+import { Resources } from "../resources.ts";
+import { WireContract } from "../services/wire-contract.ts";
+
+// A page the person keeps, or a folder of them, which has no address.
+export class Bookmark {
+  private static readonly FIELDS: readonly string[] = [Resources.idField, Resources.folderField, Resources.nameField, Resources.urlField];
+
+  public readonly id: number;
+  public readonly folder: number | null;
+  public readonly name: string;
+  public readonly url: string | null;
+
+  public constructor(id: number, folder: number | null, name: string, url: string | null) {
+    this.id = id;
+    this.folder = folder;
+    this.name = name;
+    this.url = url;
+  }
+
+  public get isFolder(): boolean {
+    return this.url === null;
+  }
+
+  public static fromJson(value: unknown, path?: string): Bookmark {
+    const reader: JsonReader = JsonReader.fromValue(value, path);
+    WireContract.requireKnownFields(reader, Bookmark.FIELDS);
+    return new Bookmark(reader.readInteger(Resources.idField),
+      reader.readNullableInteger(Resources.folderField),
+      reader.readString(Resources.nameField),
+      reader.readNullableString(Resources.urlField));
+  }
+
+  public toJson(): JsonObject {
+    return { [Resources.idField]: this.id, [Resources.folderField]: this.folder, [Resources.nameField]: this.name, [Resources.urlField]: this.url };
+  }
+}

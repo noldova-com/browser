@@ -11,7 +11,7 @@ import {
   Component, DestroyRef, ElementRef, ErrorHandler, Injector, type OutputEmitterRef, type Signal, type TemplateRef, ViewContainerRef, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input,
   output, signal, untracked, viewChild
 } from "@angular/core";
-import { BlockingState, type PageBlocking, SiteList } from "@noldova/browser.protocol";
+import { BlockingState, type Bookmark, type PageBlocking, SiteList } from "@noldova/browser.protocol";
 import { WebViewDismissal } from "@noldova/desktop.window";
 import {
   AnchoredOverlay, AnnouncementPoliteness, Announcer, ClipboardWriter, type CompletionChoice, CompletionListComponent, DropdownRadius, IconButtonComponent, type IconName, MenuComponent,
@@ -26,18 +26,20 @@ import type { EntryRow } from "../../models/entry-row.ts";
 import { FieldEdit } from "../../models/field-edit.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
 import type { PopupOffer } from "../../models/popup-offer.ts";
+import type { Bookmarks } from "../../services/bookmarks.ts";
 import type { EntrySuggester } from "../../services/entry-suggester.ts";
 import { PageBlockings } from "../../services/page-blockings.ts";
 import type { Downloads } from "../../services/downloads.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
+import { BookmarkBoxComponent } from "../bookmark-box/bookmark-box.component.ts";
 import { DownloadsComponent } from "../downloads/downloads.component.ts";
 import { SiteDetailsComponent } from "../site-details/site-details.component.ts";
 
 @Component({
   selector: "nol-browser-toolbar",
   imports: [
-    CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent,
+    BookmarkBoxComponent, CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent,
     ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
   ],
   templateUrl: "./pane-toolbar.component.html",
@@ -63,8 +65,11 @@ export class PaneToolbarComponent {
   private readonly unit: Signal<ElementRef<HTMLElement>> = viewChild.required("unit", { read: ElementRef<HTMLElement> });
   private readonly place: Signal<ElementRef<HTMLElement>> = viewChild.required("place", { read: ElementRef<HTMLElement> });
   private readonly details: Signal<PopoverTriggerDirective | undefined> = viewChild("shield", { read: PopoverTriggerDirective });
+  private readonly starTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild("star", { read: PopoverTriggerDirective });
   private readonly downloadsTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild("downloadsTrigger", { read: PopoverTriggerDirective });
   private readonly words: Signal<ElementRef<HTMLElement> | undefined> = viewChild("words", { read: ElementRef<HTMLElement> });
+  // The bookmark the star's box opened for, which it keeps while the tab goes to another page.
+  private readonly boxedId: WritableSignal<number | null> = signal(null);
   private readonly draft: WritableSignal<string | null> = signal(null);
   private readonly number: number = PaneToolbarComponent.count++;
   private readonly loadGroup: string = `${Resources.securityId}${this.number}${Resources.loadGroup}`;
@@ -114,6 +119,13 @@ export class PaneToolbarComponent {
     return (blocking?.state === BlockingState.Off ? isTrackingStopped : blocking?.state === BlockingState.On) ? Resources.blockingGlyph : Resources.blockingOffGlyph;
   });
   protected readonly blockingTitle: Signal<string> = computed(() => Resources.formatShield(this.blocking()));
+  // The bookmark of the page the tab shows, or null while it isn't kept.
+  protected readonly bookmark: Signal<Bookmark | null> = computed(() => this.bookmarks()?.findPage(this.status().url) ?? null);
+  protected readonly boxed: Signal<Bookmark | null> = computed(() => {
+    const id: number | null = this.boxedId();
+    return Object.isNull(id) ? null : this.bookmarks()?.tree().find(id) ?? null;
+  });
+  protected readonly canBookmark: Signal<boolean> = computed(() => !Object.isNull(this.addBookmark()) && this.hasPage() && Resources.webSchemes.includes(URL.parse(this.status().url)?.protocol ?? ""));
   protected readonly hasDownloads: Signal<boolean> = computed(() => (this.downloads()?.rows().length ?? 0) > 0);
   // The download this page asks about, for which the list opens by itself.
   private readonly question: Signal<string | null> = computed(() => {
@@ -170,6 +182,10 @@ export class PaneToolbarComponent {
   public readonly searchEntered = output<string>();
   public readonly tabChosen = output<string>();
   public readonly entryLeft = output<void>();
+  public readonly bookmarks = input<Bookmarks | null>(null);
+  // Keeps the page the tab shows, and answers null when it can't be kept.
+  public readonly addBookmark = input<(() => Promise<Bookmark | null>) | null>(null);
+  public readonly bookmarksRequested = output<void>();
   public readonly historyRequested = output<void>();
   public readonly clearBrowsingData = output<void>();
   public readonly findRequested = output<void>();
@@ -234,6 +250,11 @@ export class PaneToolbarComponent {
           this.isAnswerRefused.set(false);
         this.current.set(t);
       }));
+    });
+    // A bookmark removed here or in another window takes its box with it.
+    effect(() => {
+      if (!Object.isNull(this.boxedId()) && Object.isNull(this.boxed()))
+        untracked(() => this.closeBookmark());
     });
     effect(() => {
       const question: string | null = this.question();
@@ -312,6 +333,30 @@ export class PaneToolbarComponent {
       throw error;
     }));
     return true;
+  }
+
+  // The star's box opened, and shows the bookmark once it is there.
+  protected fillBox(): void {
+    const bookmark: Bookmark | null = this.bookmark();
+    this.boxedId.set(bookmark?.id ?? null);
+    if (Object.isNull(bookmark))
+      this.run(this.keepPageAsync().then(t => {
+        if (Object.isNull(t))
+          this.closeBookmark();
+        else
+          this.boxedId.set(t.id);
+      }));
+  }
+
+  protected closeBookmark(): void {
+    this.starTrigger()?.close();
+    this.boxedId.set(null);
+  }
+
+  protected turnBookmark(): void {
+    const bookmark: Bookmark | null = this.bookmark();
+    this.run(Object.isNull(bookmark) ? this.keepPageAsync()
+      : Promise.resolve(this.bookmarks()?.removeAsync(bookmark.id)).then(() => this.announcer.announce(Resources.bookmarkRemoved, AnnouncementPoliteness.Polite)));
   }
 
   protected closeSiteDetails(): void {
@@ -431,6 +476,12 @@ export class PaneToolbarComponent {
 
   protected resetZoom(): void {
     this.run(this.controller().resetZoomAsync().then(t => this.announceZoom(t)));
+  }
+
+  private async keepPageAsync(): Promise<Bookmark | null> {
+    const bookmark: Bookmark | null = await this.addBookmark()?.() ?? null;
+    this.announcer.announce(Object.isNull(bookmark) ? Resources.bookmarkNotAdded : Resources.bookmarkAdded, AnnouncementPoliteness.Polite);
+    return bookmark;
   }
 
   private enter(): void {

@@ -56,7 +56,7 @@ import { TypedAddressAnswerReader } from "../../src/services/typed-address-answe
 describe("@noldova/browser.protocol", () => {
   it("exports exactly its public values", () => {
     expect(Object.keys(api).sort()).toEqual([
-      "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataRequest", "ElementFactsScript", "FilterLists", "HeldPages", "HistoryListing", "HistoryRequest", "HistoryVisit", "ListedPages", "LocalSites", "OpenPagesRequest",
+      "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "Bookmark", "BookmarkEditRequest", "BookmarkFolderRequest", "BookmarkListing", "BookmarkMoveRequest", "BookmarkPageRequest", "BookmarkRequest", "BookmarkTree", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataRequest", "ElementFactsScript", "FilterLists", "HeldPages", "HistoryListing", "HistoryRequest", "HistoryVisit", "ListedPages", "LocalSites", "OpenPagesRequest",
       "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRequest",
       "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "SearchEngine", "SearchOpening", "SearchRequest", "SiteFit", "SiteIcon", "SiteList", "SiteRequest", "SuggestedPhrases", "SuggestibleText", "SuggestionRequest",
       "TrackingSites", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",

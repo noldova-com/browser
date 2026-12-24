@@ -35,6 +35,15 @@ describe("DatabasePageStore", () => {
     expect(store.read(other)).toEqual({ instance: other, profileKey: "workspace-2", url: "https://status.example.com/" });
   });
 
+  it("names the pages of one workspace", () => {
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
+    const store: DatabasePageStore = new DatabasePageStore(database);
+    for (const [page, profileKey] of [["page-1", "links"], ["page-2", "workspace-1"], ["page-3", "links"]] as const)
+      store.write(new PageRecord(page, profileKey, ""));
+
+    expect([store.readInstancesOf("links"), store.readInstancesOf("workspace-2")]).toEqual([["page-1", "page-3"], []]);
+  });
+
   it("restores only the tab's own image and removes it on replacement or deletion", () => {
     using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
     const store: DatabasePageStore = new DatabasePageStore(database);

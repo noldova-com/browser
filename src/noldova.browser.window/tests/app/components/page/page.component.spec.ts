@@ -20,6 +20,7 @@ import { userEvent } from "vitest/browser";
 import { PageComponent } from "../../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
+import { ViewFaviconEvent } from "../../../../src/app/models/view-favicon-event.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../../src/app/models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";
@@ -442,7 +443,7 @@ describe("PageComponent", () => {
     const view: FakeWebView = await stateAsync(PaneState.Failed);
     view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://gone.example"));
     await stableAsync();
-    const stops = [button("Back"), field(), button("More"), find("button.nol-browser-request-notice-action"), find("button.nol-browser-page-state-action")];
+    const stops = [button("Back"), field(), button("Add to bookmarks"), button("More"), find("button.nol-browser-request-notice-action"), find("button.nol-browser-page-state-action")];
     find<HTMLButtonElement>("button.before").focus();
     const forward: (Element | null)[] = [];
     const backward: (Element | null)[] = [];
@@ -1035,6 +1036,23 @@ describe("PageComponent", () => {
     expect(context.opened.at(-1)?.name).toBe("browser.history");
   });
 
+  it("keeps the page the tab shows with its title and icon at a press on the star, and opens the Bookmarks page from More", async () => {
+    const image: string = "data:image/png;base64,iVBORw0KGgo=";
+    const view: FakeWebView = await placeAsync();
+    view.emit(new ViewStateEvent("https://one.example/", "One", false, false, false));
+    view.emit(new ViewFaviconEvent(image));
+    await stableAsync();
+
+    button("Add to bookmarks").click();
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.addBookmark)).toEqual([{ url: "https://one.example/", name: "One", image }]));
+    button("More").click();
+    await stableAsync();
+    menuItem("Bookmarks")?.click();
+    await stableAsync();
+
+    expect(context.opened.at(-1)?.name).toBe("browser.bookmarks");
+  });
+
   it("keeps Cancel before Clear on one row in the Clear browsing data dialog under forced colours", async () => {
     await placeAsync();
     const dialog: HTMLElement = await askToClearAsync();
@@ -1367,6 +1385,7 @@ describe("PageComponent", () => {
       "  button \"Stop\"",
       "StaticText \"Not secure\"",
       "combobox \"http://one.example/\" description=\"Not secure\" expanded=false hasPopup=listbox",
+      "button \"Add to bookmarks\" expanded=false hasPopup=dialog",
       "button \"More\" expanded=false hasPopup=menu",
       "paragraph",
       `  StaticText "This page can't download files here."`,
@@ -2018,7 +2037,7 @@ describe("PageComponent colors", () => {
       await actAsync("Ended");
       button("More").click();
       await fixture?.whenStable();
-      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(6));
+      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(7));
       pairs.push(new ContrastPair("Copy address in the menu", ContrastFixture.ofText(find(".nol-browser-toolbar-menu button[nol-menu-item] .nol-menu-item-label")), 4.5));
       pairs.push(new ContrastPair("Zoom's percent in the menu", ContrastFixture.ofText(within(menuItem("Zoom"), ".nol-menu-item-value")), 4.5));
       await userEvent.keyboard("{Escape}");

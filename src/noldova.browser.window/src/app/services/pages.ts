@@ -7,7 +7,7 @@
  */
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
-import { BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
+import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
@@ -48,6 +48,7 @@ import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import type { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
+import { Bookmarks } from "./bookmarks.ts";
 import { Downloads } from "./downloads.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { EntrySuggester } from "./entry-suggester.ts";
@@ -107,6 +108,7 @@ export class Pages {
   public readonly targets: WindowTargets;
   public readonly blockings: PageBlockings;
   public readonly downloads: Downloads;
+  public readonly bookmarks: Bookmarks;
   public readonly listings: PageListings;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
@@ -123,6 +125,7 @@ export class Pages {
     this.blockings = new PageBlockings(context);
     this.listings = new PageListings(context);
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
+    this.bookmarks = new Bookmarks(context);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -258,6 +261,19 @@ export class Pages {
     this.context.openDocument(Resources.historyDocument, Resources.historyInstance, Resources.historyTitle, { imageGlyph: Resources.historyGlyph });
   }
 
+  public showBookmarks(): void {
+    this.context.openDocument(Resources.bookmarksDocument, Resources.bookmarksInstance, Resources.bookmarksTitle, { imageGlyph: Resources.bookmarksGlyph });
+  }
+
+  // Keeps the page the tab shows, by its instance. Null when it can't be kept.
+  public async bookmarkAsync(instance: string): Promise<Bookmark | null> {
+    const page: ShownPage | undefined = [...this.shown.values()].find(t => t.tab.id === instance);
+    if (Object.isUndefined(page))
+      return null;
+    const { url, title } = page.tab.controller.status;
+    return this.bookmarks.addPageAsync(url, title, page.place.image);
+  }
+
   // Whether the tab is the person's own browsing, whose pages the history keeps.
   public isOwn(tab: PaneTab): boolean {
     return this.shown.get(tab)?.place.profileKey === Resources.linkProfile;
@@ -342,7 +358,7 @@ export class Pages {
   }
 
   public suggesterFor(tab: PaneTab): EntrySuggester {
-    return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab))], () => this.searchesBeside(tab));
+    return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab)), this.bookmarks], () => this.searchesBeside(tab));
   }
 
   public showTab(instance: string): void {
@@ -690,6 +706,7 @@ export class Pages {
     this.blockings.close();
     this.listings.close();
     this.downloads.close();
+    this.bookmarks.close();
     this.fileTabs.clear();
     this.stopDownloadChoice();
     this.stopClosing();

@@ -1,0 +1,79 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, afterNextRender, computed, inject, input, output, viewChild } from "@angular/core";
+import type { Bookmark } from "@noldova/browser.protocol";
+import { ButtonComponent, ButtonVariant, PopoverDirective, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
+
+import { Resources } from "../../../resources.ts";
+import type { Bookmarks } from "../../services/bookmarks.ts";
+
+// What the star opens: the bookmark's name and folder. The name is saved as the box closes, however it does.
+@Component({
+  selector: "nol-browser-bookmark-box",
+  imports: [ButtonComponent, SelectComponent, TextFieldComponent],
+  templateUrl: "./bookmark-box.component.html",
+  styleUrl: "./bookmark-box.component.css",
+  hostDirectives: [{ directive: PopoverDirective, inputs: ["label"] }],
+  host: { "class": "nol-browser-bookmark-box", "(focus)": "focusName()" }
+})
+export class BookmarkBoxComponent {
+  private static count: number = 0;
+  private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly injector: Injector = inject(Injector);
+  private readonly field: Signal<ElementRef<HTMLInputElement>> = viewChild.required("field", { read: ElementRef<HTMLInputElement> });
+  private isRemoved: boolean = false;
+
+  protected readonly resources: typeof Resources = Resources;
+  protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
+  protected readonly nameId: string = `${Resources.bookmarkBoxId}${BookmarkBoxComponent.count++}`;
+  protected readonly folders: Signal<readonly SelectOption[]> = computed(() => this.bookmarks().foldersFor(this.bookmark()));
+  protected readonly folder: Signal<string> = computed(() => String(this.bookmark().folder ?? Resources.topFolder));
+
+  public readonly bookmarks = input.required<Bookmarks>();
+  public readonly bookmark = input.required<Bookmark>();
+  public readonly closed = output<void>();
+
+  public constructor() {
+    afterNextRender(() => this.focusName(), { injector: this.injector });
+    inject(DestroyRef).onDestroy(() => this.saveName());
+  }
+
+  protected focusName(): void {
+    this.field().nativeElement.focus();
+    this.field().nativeElement.select();
+  }
+
+  // The focus goes back to the star as the box closes, where the same press would open it again.
+  protected pressEnter(event: Event): void {
+    if (!(event instanceof KeyboardEvent) || event.isComposing)
+      return;
+    event.preventDefault();
+    this.closed.emit();
+  }
+
+  protected move(folder: string): void {
+    this.run(this.bookmarks().moveAsync(this.bookmark().id, folder === Resources.topFolder ? null : Number(folder)));
+  }
+
+  protected remove(): void {
+    this.isRemoved = true;
+    this.run(this.bookmarks().removeAsync(this.bookmark().id));
+  }
+
+  private saveName(): void {
+    const { id, name, url } = this.bookmark();
+    const typed: string = this.field().nativeElement.value.trim();
+    if (!this.isRemoved && typed !== name.trim())
+      this.run(this.bookmarks().editAsync(id, typed, url));
+  }
+
+  private run(action: Promise<unknown>): void {
+    action.catch((error: unknown) => this.errors.handleError(error));
+  }
+}

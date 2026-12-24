@@ -36,6 +36,9 @@ describe("PageRequests", () => {
     expect(PageRequests.readBrowsingData({ profileKey: "workspace-1" })).toEqual({ profileKey: "workspace-1" });
     expect([PageRequests.readHistory({ text: "a", before: null }), PageRequests.readVisit({ id: 1 }), PageRequests.readSite({ host: "example.com" })])
       .toEqual([{ text: "a", before: null }, { id: 1 }, { host: "example.com" }]);
+    expect([PageRequests.readBookmark({ id: 1 }), PageRequests.readBookmarkPage({ url: "https://example.com/", name: "a", image: null }), PageRequests.readBookmarkFolder({ folder: 2, name: "a" }),
+      PageRequests.readBookmarkEdit({ id: 1, name: "a", url: null }), PageRequests.readBookmarkMove({ id: 1, folder: null, place: 0 })])
+      .toEqual([{ id: 1 }, { url: "https://example.com/", name: "a", image: null }, { folder: 2, name: "a" }, { id: 1, name: "a", url: null }, { id: 1, folder: null, place: 0 }]);
     expect([PageRequests.readStop({ instance, isTakingOver: true }), PageRequests.readStop({ instance, isTakingOver: false })])
       .toEqual([{ instance, isTakingOver: true }, { instance, isTakingOver: false }]);
   });

@@ -615,6 +615,25 @@ describe("WorkspaceOrigins", () => {
       expect(new DatabaseHoldStore(database).read()).toEqual([]);
     });
 
+    it("opens after a restore only the tabs opened since, those the person went on in and those opened from one of them they took back", async () => {
+      openTab("tab-3", "page-3");
+      const again: WorkspaceOrigins = new WorkspaceOrigins(surface.webViews, new DatabaseOriginStore(database), new DatabaseHoldStore(database), SETTINGS, true);
+      const unknown: readonly string[] = again.meetTabs(["page-1", "tab-without-view"]).map(t => t.id);
+      const isOpenAtFirst: readonly boolean[] = ["page-1", "page-2", "page-3"].map(t => again.isOpenPage(t));
+      again.noteOpening("page-2", "page-1");
+      await again.readyAsync("page-3");
+      const isOpenAfterReady: readonly boolean[] = ["page-1", "page-2", "page-3"].map(t => again.isOpenPage(t));
+      const met: readonly unknown[] = again.meetTabs(["page-1", "page-2", "page-3"]);
+      await again.releaseAsync("page-1");
+      const isOpenAfterRelease: readonly boolean[] = ["page-1", "page-2", "page-3"].map(t => again.isOpenPage(t));
+      again.forgetPage("page-3");
+
+      expect([unknown, met]).toEqual([["tab-1"], []]);
+      expect([isOpenAtFirst, isOpenAfterReady, isOpenAfterRelease]).toEqual([[false, false, false], [false, false, true], [true, true, true]]);
+      expect([again.isOpenPage("page-3"), origins.meetTabs(["page-1"])]).toEqual([false, []]);
+      expect(new DatabaseHoldStore(database).read()).toEqual(["tab-without-view"]);
+    });
+
     it("keeps the mark of a page another held tab still keeps to the list, and drops each mark once its page is freed or gone", async () => {
       const marks = (): readonly string[] => new DatabaseHoldStore(database).read();
       await origins.holdAsync("page-1", "tab-1", "links");

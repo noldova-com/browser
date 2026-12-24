@@ -206,6 +206,18 @@ export declare class BrowserEvents {
    * ```
    */
   public static readonly historyChanged: string;
+
+  /**
+   * The event that tells every window that the bookmarks changed. It carries null, so no address leaves the runtime part with it.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserEvents.bookmarksChanged;
+   * ```
+   */
+  public static readonly bookmarksChanged: string;
 }
 
 /**
@@ -645,6 +657,78 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly clearHistory: string;
+
+  /**
+   * Reads the bookmarks. It carries null and is answered with a {@link BookmarkListing}.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.readBookmarks;
+   * ```
+   */
+  public static readonly readBookmarks: string;
+
+  /**
+   * Keeps a page as a bookmark at the top, or finds the one that has its address. It carries a {@link BookmarkPageRequest} and is answered with the {@link Bookmark}, or null when the address isn't one of the web or there is no room.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.addBookmark;
+   * ```
+   */
+  public static readonly addBookmark: string;
+
+  /**
+   * Adds a folder at the end of another one. It carries a {@link BookmarkFolderRequest} and is answered with the new {@link Bookmark}, or null when there is no room, the other folder is gone or the new one would lie too deep.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.addBookmarkFolder;
+   * ```
+   */
+  public static readonly addBookmarkFolder: string;
+
+  /**
+   * Gives a bookmark another name or address. It carries a {@link BookmarkEditRequest} and is answered with whether it could, which it can't when the bookmark is gone, another one has the address or it isn't one of the web.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.editBookmark;
+   * ```
+   */
+  public static readonly editBookmark: string;
+
+  /**
+   * Moves a bookmark within its folder or to another one. It carries a {@link BookmarkMoveRequest} and is answered with whether it could, which it can't when one of them is gone or a folder would lie in itself or too deep.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.moveBookmark;
+   * ```
+   */
+  public static readonly moveBookmark: string;
+
+  /**
+   * Removes a bookmark, a folder with all that lies in it. It carries a {@link BookmarkRequest} and is answered with whether it was there.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.removeBookmark;
+   * ```
+   */
+  public static readonly removeBookmark: string;
 
   /**
    * Assign an open tab to a registered target at the observed generation.
@@ -3356,6 +3440,596 @@ export declare class TypedSites {
    * ```
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * A page the person keeps, or a folder of them.
+ */
+export declare class Bookmark {
+  /**
+   * The bookmark's number, which no other one ever gets.
+   */
+  public readonly id: number;
+
+  /**
+   * The number of the folder it's in, or null at the top.
+   */
+  public readonly folder: number | null;
+
+  /**
+   * The name the person sees.
+   */
+  public readonly name: string;
+
+  /**
+   * The page's address, or null for a folder.
+   */
+  public readonly url: string | null;
+
+  /**
+   * Creates the message.
+   *
+   * @param id The bookmark's number, which no other one ever gets.
+   * @param folder The number of the folder it's in, or null at the top.
+   * @param name The name the person sees.
+   * @param url The page's address, or null for a folder.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark } from "@noldova/browser.protocol";
+   *
+   * const message: Bookmark = new Bookmark(7, null, "Example", "https://example.com/a");
+   * ```
+   */
+  public constructor(id: number, folder: number | null, name: string, url: string | null);
+
+  /**
+   * Whether it's a folder, so without an address.
+   */
+  public get isFolder(): boolean;
+
+  /**
+   * Reads the message from its wire form, `{ id, folder, name, url }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark } from "@noldova/browser.protocol";
+   *
+   * const message: Bookmark = Bookmark.fromJson({ id: 7, folder: null, name: "Example", url: "https://example.com/a" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): Bookmark;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { Bookmark } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new Bookmark(7, null, "Example", "https://example.com/a").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names a bookmark.
+ */
+export declare class BookmarkRequest {
+  /**
+   * The bookmark's number.
+   */
+  public readonly id: number;
+
+  /**
+   * Creates the message.
+   *
+   * @param id The bookmark's number.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkRequest = new BookmarkRequest(7);
+   * ```
+   */
+  public constructor(id: number);
+
+  /**
+   * Reads the message from its wire form, `{ id }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkRequest = BookmarkRequest.fromJson({ id: 7 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): BookmarkRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BookmarkRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new BookmarkRequest(7).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Asks to keep a page as a bookmark.
+ */
+export declare class BookmarkPageRequest {
+  /**
+   * The page's address.
+   */
+  public readonly url: string;
+
+  /**
+   * The name the person sees.
+   */
+  public readonly name: string;
+
+  /**
+   * The icon of the page's site as a data address, or null without one.
+   */
+  public readonly image: string | null;
+
+  /**
+   * Creates the message.
+   *
+   * @param url The page's address.
+   * @param name The name the person sees.
+   * @param image The icon of the page's site as a data address, or null without one; anything but a small PNG picture counts as none.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkPageRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkPageRequest = new BookmarkPageRequest("https://example.com/a", "Example", null);
+   * ```
+   */
+  public constructor(url: string, name: string, image: string | null);
+
+  /**
+   * Reads the message from its wire form, `{ url, name, image }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkPageRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkPageRequest = BookmarkPageRequest.fromJson({ url: "https://example.com/a", name: "Example", image: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): BookmarkPageRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BookmarkPageRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new BookmarkPageRequest("https://example.com/a", "Example", null).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Asks for a new folder among the bookmarks.
+ */
+export declare class BookmarkFolderRequest {
+  /**
+   * The number of the folder it goes into, or null at the top.
+   */
+  public readonly folder: number | null;
+
+  /**
+   * The name the person sees.
+   */
+  public readonly name: string;
+
+  /**
+   * Creates the message.
+   *
+   * @param folder The number of the folder it goes into, or null at the top.
+   * @param name The name the person sees.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkFolderRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkFolderRequest = new BookmarkFolderRequest(null, "News");
+   * ```
+   */
+  public constructor(folder: number | null, name: string);
+
+  /**
+   * Reads the message from its wire form, `{ folder, name }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkFolderRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkFolderRequest = BookmarkFolderRequest.fromJson({ folder: null, name: "News" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): BookmarkFolderRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BookmarkFolderRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new BookmarkFolderRequest(null, "News").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Gives a bookmark another name or address.
+ */
+export declare class BookmarkEditRequest {
+  /**
+   * The bookmark's number.
+   */
+  public readonly id: number;
+
+  /**
+   * The name the person sees.
+   */
+  public readonly name: string;
+
+  /**
+   * The page's address, or null for a folder.
+   */
+  public readonly url: string | null;
+
+  /**
+   * Creates the message.
+   *
+   * @param id The bookmark's number.
+   * @param name The name the person sees.
+   * @param url The page's address, or null for a folder.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkEditRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkEditRequest = new BookmarkEditRequest(7, "Example", "https://example.com/a");
+   * ```
+   */
+  public constructor(id: number, name: string, url: string | null);
+
+  /**
+   * Reads the message from its wire form, `{ id, name, url }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkEditRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkEditRequest = BookmarkEditRequest.fromJson({ id: 7, name: "Example", url: "https://example.com/a" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): BookmarkEditRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BookmarkEditRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new BookmarkEditRequest(7, "Example", "https://example.com/a").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Moves a bookmark to a place in a folder.
+ */
+export declare class BookmarkMoveRequest {
+  /**
+   * The bookmark's number.
+   */
+  public readonly id: number;
+
+  /**
+   * The number of the folder it goes into, or null at the top.
+   */
+  public readonly folder: number | null;
+
+  /**
+   * How many of the folder's other bookmarks stand before it.
+   */
+  public readonly place: number;
+
+  /**
+   * Creates the message.
+   *
+   * @param id The bookmark's number.
+   * @param folder The number of the folder it goes into, or null at the top.
+   * @param place How many of the folder's other bookmarks stand before it.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkMoveRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkMoveRequest = new BookmarkMoveRequest(7, null, 0);
+   * ```
+   */
+  public constructor(id: number, folder: number | null, place: number);
+
+  /**
+   * Reads the message from its wire form, `{ id, folder, place }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkMoveRequest } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkMoveRequest = BookmarkMoveRequest.fromJson({ id: 7, folder: null, place: 0 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): BookmarkMoveRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BookmarkMoveRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new BookmarkMoveRequest(7, null, 0).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The bookmarks, each folder's in their order, and the icons of their sites.
+ */
+export declare class BookmarkListing {
+  /**
+   * The bookmarks, folders among them.
+   */
+  public readonly bookmarks: readonly Bookmark[];
+
+  /**
+   * The icons of the pages' sites, one for each site that has one.
+   */
+  public readonly icons: readonly SiteIcon[];
+
+  /**
+   * Creates the message.
+   *
+   * @param bookmarks The bookmarks, folders among them.
+   * @param icons The icons of the pages' sites, one for each site that has one.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkListing, Bookmark, SiteIcon } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkListing = new BookmarkListing([new Bookmark(7, null, "Example", "https://example.com/a")], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")]);
+   * ```
+   */
+  public constructor(bookmarks: readonly Bookmark[], icons: readonly SiteIcon[]);
+
+  /**
+   * Reads the message from its wire form, `{ bookmarks, icons }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BookmarkListing } from "@noldova/browser.protocol";
+   *
+   * const message: BookmarkListing = BookmarkListing.fromJson({ bookmarks: [{ id: 7, folder: null, name: "Example", url: "https://example.com/a" }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): BookmarkListing;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BookmarkListing, Bookmark, SiteIcon } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new BookmarkListing([new Bookmark(7, null, "Example", "https://example.com/a")], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")]).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The bookmarks as they lie in their folders, each folder's in their order. The runtime part and the windows use the same rules for what can lie where.
+ */
+export declare class BookmarkTree {
+  /**
+   * The bookmarks, folders among them.
+   */
+  public readonly bookmarks: readonly Bookmark[];
+
+  /**
+   * Creates the tree.
+   *
+   * @param bookmarks The bookmarks, each folder's in their order.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
+   *
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * ```
+   */
+  public constructor(bookmarks: readonly Bookmark[]);
+
+  /**
+   * Whether there is no room for another bookmark.
+   */
+  public get isFull(): boolean;
+
+  /**
+   * Finds a bookmark by its number.
+   *
+   * @param id The bookmark's number.
+   * @returns The bookmark, or null when it isn't there.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
+   *
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const folder: Bookmark | null = tree.find(7);
+   * ```
+   */
+  public find(id: number): Bookmark | null;
+
+  /**
+   * Finds the bookmark of a page.
+   *
+   * @param url The page's address.
+   * @returns The bookmark, or null when the page has none.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
+   *
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const page: Bookmark | null = tree.findPage("https://example.com/a");
+   * ```
+   */
+  public findPage(url: string): Bookmark | null;
+
+  /**
+   * Lists what lies in a folder itself.
+   *
+   * @param folder The folder's number, or null for the top.
+   * @returns Its bookmarks in their order.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
+   *
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const pages: readonly Bookmark[] = tree.childrenOf(7);
+   * ```
+   */
+  public childrenOf(folder: number | null): readonly Bookmark[];
+
+  /**
+   * Lists a bookmark and all that lies in it.
+   *
+   * @param bookmark The bookmark.
+   * @returns The bookmark itself first.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
+   *
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const all: readonly Bookmark[] = tree.branchOf(new Bookmark(7, null, "News", null));
+   * ```
+   */
+  public branchOf(bookmark: Bookmark): readonly Bookmark[];
+
+  /**
+   * Lists a folder and those it lies in, the outermost first.
+   *
+   * @param folder The folder's number, or null for the top.
+   * @returns The folders, none for the top, or null when it isn't a folder that is there.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
+   *
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const path: readonly Bookmark[] | null = tree.pathOf(7);
+   * ```
+   */
+  public pathOf(folder: number | null): readonly Bookmark[] | null;
+
+  /**
+   * Says whether a bookmark can lie in a folder: the folder is there and doesn't lie in the bookmark itself, and no folder gets too deep.
+   *
+   * @param folder The folder's number, or null for the top.
+   * @param bookmark The bookmark, or null for a new one.
+   * @param isFolder Whether a new one is a folder.
+   * @returns Whether it can.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
+   *
+   * const tree: BookmarkTree = new BookmarkTree([new Bookmark(7, null, "News", null), new Bookmark(8, 7, "Example", "https://example.com/a")]);
+   * const canHold: boolean = tree.canHold(7, null, true);
+   * ```
+   */
+  public canHold(folder: number | null, bookmark: Bookmark | null, isFolder: boolean): boolean;
 }
 
 /**
