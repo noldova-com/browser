@@ -67,7 +67,7 @@ class FilesSite {
     await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
     await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The person's tab didn't open the site." }).toEqual(["Files"]);
     await expect.poll(() => app.viewPages.runAsync("String(performance.getEntriesByName(\"first-contentful-paint\").length > 0)"), { message: "The page never painted." }).toBe("true");
-    return new FilesSite(server, await app.viewPages.downloadsFolderAsync());
+    return new FilesSite(server, app.downloadsFolder);
   }
 
   public async readAsync(name: string): Promise<string | null> {

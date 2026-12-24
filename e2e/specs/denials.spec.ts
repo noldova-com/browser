@@ -129,13 +129,13 @@ async function treeAsync(folder: string): Promise<readonly string[]> {
 }
 
 async function beforeAsync(app: TestApp): Promise<Before> {
-  return new Before(await app.viewPages.surfacesAsync(), await filesAsync(await app.viewPages.downloadsFolderAsync()));
+  return new Before(await app.viewPages.surfacesAsync(), await filesAsync(app.downloadsFolder));
 }
 
 async function expectNothingOpenedAsync(app: TestApp, before: Before, title: string): Promise<void> {
   expect(await app.viewPages.takeChoosersAsync(), `The view's session offered a device chooser for ${title}.`).toEqual([]);
   expect(await app.viewPages.surfacesAsync(), `The app's windows or contents changed after ${title}, so something may have prompted.`).toEqual(before.surfaces);
-  const folder: string = await app.viewPages.downloadsFolderAsync();
+  const folder: string = app.downloadsFolder;
   await expect.poll(async () => FolderChanges.between(before.downloads, await filesAsync(folder)), { message: `The downloads folder still differs after ${title}.`, timeout: DOWNLOADS_SETTLE_MS })
     .toEqual([]);
 }
@@ -187,7 +187,7 @@ test.describe("denied by default", () => {
     await expect(app.window.locator(NOTICE_MESSAGE), "The pane never said it refused the linked download.").toHaveText(DOWNLOAD_NOTICE);
 
     await expectNothingOpenedAsync(app, before, "the downloads");
-    expect((await filesAsync(await app.viewPages.downloadsFolderAsync())).filter(t => t.includes(name)), `A refused download wrote ${name} to the downloads folder.`).toEqual([]);
+    expect((await filesAsync(app.downloadsFolder)).filter(t => t.includes(name)), `A refused download wrote ${name} to the downloads folder.`).toEqual([]);
     for (const folder of [app.dataDirectory, app.deviceDirectory])
       expect((await treeAsync(folder)).filter(t => t.includes(name)), `A refused download wrote ${name} under ${folder}.`).toEqual([]);
   });
