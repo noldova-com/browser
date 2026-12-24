@@ -20,7 +20,7 @@ import type { Bookmarks } from "../../services/bookmarks.ts";
   templateUrl: "./bookmark-box.component.html",
   styleUrl: "./bookmark-box.component.css",
   hostDirectives: [{ directive: PopoverDirective, inputs: ["label"] }],
-  host: { "class": "nol-browser-bookmark-box", "(focus)": "focusName()" }
+  host: { "class": "nol-browser-bookmark-box", "(mousedown)": "notePress()", "(focus)": "takeFocus()" }
 })
 export class BookmarkBoxComponent {
   private static count: number = 0;
@@ -28,6 +28,7 @@ export class BookmarkBoxComponent {
   private readonly injector: Injector = inject(Injector);
   private readonly field: Signal<ElementRef<HTMLInputElement>> = viewChild.required("field", { read: ElementRef<HTMLInputElement> });
   private isRemoved: boolean = false;
+  private isPressed: boolean = false;
   private moving: Promise<unknown> = Promise.resolve();
 
   protected readonly resources: typeof Resources = Resources;
@@ -45,9 +46,14 @@ export class BookmarkBoxComponent {
     inject(DestroyRef).onDestroy(() => this.saveName());
   }
 
-  protected focusName(): void {
-    this.field().nativeElement.focus();
-    this.field().nativeElement.select();
+  protected notePress(): void {
+    this.isPressed = true;
+  }
+
+  // The popover gives the box the focus as it opens. A press on its words does so too, and there the engine drops the click on a checkbox's words while a name is selected.
+  protected takeFocus(): void {
+    if (!this.isPressed)
+      this.focusName();
   }
 
   // The focus goes back to the star as the box closes, where the same press would open it again.
@@ -70,6 +76,11 @@ export class BookmarkBoxComponent {
   protected remove(): void {
     this.isRemoved = true;
     this.run(this.bookmarks().removeAsync(this.bookmark().id));
+  }
+
+  private focusName(): void {
+    this.field().nativeElement.focus();
+    this.field().nativeElement.select();
   }
 
   private saveName(): void {

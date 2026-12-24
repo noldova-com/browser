@@ -61,6 +61,14 @@ describe("BookmarkBoxComponent", () => {
     expect([first, document.activeElement, value, selectionStart, selectionEnd, find(".nol-select-value").textContent?.trim()]).toEqual([find("input"), find("input"), "Page", 0, 4, "Bookmarks"]);
   });
 
+  it("leaves the focus where a press in the box puts it, so the choice's words can be clicked", () => {
+    const box: HTMLElement = fixture.nativeElement as HTMLElement;
+    find(".favorite").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    box.focus();
+
+    expect(document.activeElement).toBe(box);
+  });
+
   it("saves a changed name as it closes, and nothing for the same one", async () => {
     find<HTMLInputElement>("input").value = " My page ";
     pressEnter(true);
