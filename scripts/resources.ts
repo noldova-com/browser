@@ -330,6 +330,7 @@ export class Resources {
   public static readonly installedWindowPackage: string = `${Resources.modulePackageName}/window`;
   public static readonly installedDeclarations: readonly string[] = [Resources.moduleFile, Resources.settingsFile, "menus.json", "webViews.json"];
   public static readonly installedModuleId: string = "browser";
+  public static readonly installedModuleFolder: string = "module-folder-";
   public static readonly installedView: string = "view-1";
   public static readonly installedProfileKey: string = "workspace-1";
   public static readonly installedPaneName: string = "page";

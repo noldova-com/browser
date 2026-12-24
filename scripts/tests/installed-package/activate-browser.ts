@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -43,6 +43,7 @@ for (const migration of part.migrations ?? [])
   for (const statement of migration.statements)
     connection.exec(statement);
 
+const moduleFolder: string = mkdtempSync(path.join(process.cwd(), Resources.installedModuleFolder));
 const context: FakeRuntimePartContext = new FakeRuntimePartContext();
 const views: WebViewInfo[] = [];
 const methods: Map<string, IMethodHandler> = new Map<string, IMethodHandler>();
@@ -67,6 +68,7 @@ const declared: JsonReader = JsonReader.parse(readFileSync(path.join(process.cwd
 const defaults: ReadonlyMap<string, JsonValue> = new Map(declared.readObjectArray(Resources.settingsField).map(t => [t.readString(Resources.nameField), t.readValue(Resources.defaultField)]));
 // Blocking stays off here, as turned on it would download its filter lists.
 context.settings.answer("read", name => name === Resources.blockAdsSetting ? false : defaults.get(name) ?? null);
+context.answer("moduleFolder", moduleFolder);
 context.answer("publishService", () => undefined);
 context.answer("registerMethod", (name, handler) => void methods.set(name, handler));
 context.answer("declareEvent", () => new EventChannel(() => undefined, () => undefined));
@@ -115,6 +117,7 @@ try {
 finally {
   await part.deactivateAsync();
   connection.close();
+  rmSync(moduleFolder, { recursive: true, force: true });
 }
 
 const logged: readonly string[] = context.log.callsOf("write").map(([message]) => String(message));
