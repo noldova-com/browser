@@ -11,6 +11,7 @@ import { test as base, expect } from "playwright/test";
 import { FixtureServers } from "./fixture-servers.ts";
 import { LaunchSettings } from "./launch-settings.ts";
 import { LoopbackGuard } from "./loopback-guard.ts";
+import { MachineState } from "./machine-state.ts";
 import { RecordingProxy } from "./recording-proxy.ts";
 import { TestApp } from "./test-app.ts";
 
@@ -65,7 +66,10 @@ export const test = base.extend<IAppFixtures>({
     }
   },
   app: async ({ dataFiles, waitsForStart, deviceScale, loopbackProxy }, use, testInfo) => {
-    const app = await TestApp.launchAsync(testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale));
+    const app = await TestApp.launchAsync(testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale)).catch(async (error: unknown) => {
+      await MachineState.attachAsync(testInfo);
+      throw error;
+    });
     // The test's status is still "passed" when the start throws, as Playwright records the error after this teardown.
     let isStarted = false;
     try {
@@ -76,8 +80,10 @@ export const test = base.extend<IAppFixtures>({
     }
     finally {
       try {
-        if (!isStarted || testInfo.status !== testInfo.expectedStatus)
+        if (!isStarted || testInfo.status !== testInfo.expectedStatus) {
+          await MachineState.attachAsync(testInfo);
           await app.attachViewLogAsync();
+        }
       }
       finally {
         await app.quitAsync();
