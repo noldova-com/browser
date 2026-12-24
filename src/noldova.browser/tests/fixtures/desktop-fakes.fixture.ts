@@ -132,7 +132,7 @@ export class BrowserContext extends FakeRuntimePartContext {
   public readonly events: Map<string, JsonValue[]> = new Map<string, JsonValue[]>();
 
   public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
-    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration])) {
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration])) {
     super();
     this.answer("publishService", () => undefined);
     this.answer("moduleFolder", mkdtempSync(path.join(inject("moduleFolders"), "context-")));

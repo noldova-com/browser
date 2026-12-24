@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ClosedPageListing } from "@noldova/browser.protocol";
+import { ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -14,6 +14,7 @@ import type { TestApp } from "../fixtures/test-app.ts";
 
 const AGENT = "Scout";
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
+const ICON = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\" fill=\"green\"/></svg>";
 const NEW_TAB_PAGE = "nol-browser-new-page";
 const NEW_TAB_KEY = "ControlOrMeta+KeyT";
 const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
@@ -79,6 +80,38 @@ test.describe("the person's new tab page", () => {
     await expect.poll(() => titlesAsync(app), { message: "The favorite didn't open." }).toEqual(["Garden", "Garden"]);
     await expect(app.window.getByRole("tab")).toHaveCount(tabs);
     await expect(app.window.locator(NEW_TAB_PAGE)).toHaveCount(0);
+  });
+
+  test("lists tabs closed behind another one by their titles", async ({ app, servers }) => {
+    for (const title of ["Garden", "Shop", "Bank"]) {
+      const server = await servers.startAsync(`${title.toLowerCase()}.open.test`, { "/": pageOf(title) });
+      await openAsync(app, server.url("/"), title);
+    }
+    await tabOf(app, "Bank").click();
+
+    await closeTabAsync(app, "Garden");
+    await closeTabAsync(app, "Shop");
+
+    await expect.poll(() => closedAsync(app), { message: "The closed tabs aren't on the list with their titles." }).toEqual(["Shop", "Garden"]);
+  });
+
+  test("lists a tab closed after a restart, before it came to the front, by its title and icon", async ({ app, servers }) => {
+    // The app looks up a site's address itself before it reads the icon, which only a name on this computer has here.
+    const garden = await servers.startAsync("garden.localhost", { "/": `<!doctype html><title>Garden</title><link rel="icon" href="/icon.svg"><h1>Garden</h1>` });
+    garden.serve("/icon.svg", ICON, { "content-type": "image/svg+xml" });
+    const shop = await servers.startAsync("shop.open.test", { "/": pageOf("Shop") });
+    await app.allowLocalSitesAsync([garden.origin]);
+    await openAsync(app, garden.url("/"), "Garden");
+    await expect.poll(async () => HistoryListing.fromJson(await app.requestAsync("browser.readHistory", { text: "", before: null })).icons.length, { message: "The site's icon wasn't kept." }).toBe(1);
+    await openAsync(app, shop.url("/"), "Shop");
+
+    await app.restartAsync();
+    await expect.poll(() => titlesAsync(app), { message: "The tab in front didn't come back after the restart." }).toEqual(["Shop"]);
+    await closeTabAsync(app, "Garden");
+
+    await expect.poll(() => closedAsync(app), { message: "The closed tab isn't on the list with its title." }).toEqual(["Garden"]);
+    const [kept] = ClosedPageListing.fromJson(await app.requestAsync("browser.readClosedPages", null)).pages;
+    expect(kept?.image, "The closed tab isn't on the list with its icon.").toMatch(/^data:image\/png;base64,/u);
   });
 
   test("lists a tab the person closed, by its title, which comes back from its key and in place of the new tab, and not after a restart", async ({ app, servers }) => {

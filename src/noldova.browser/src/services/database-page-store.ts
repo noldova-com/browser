@@ -9,6 +9,7 @@
 import { PageRecord } from "@noldova/browser.protocol";
 import type { IModuleDatabase, Migration } from "@noldova/desktop.runtime";
 
+import { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
 
 export class DatabasePageStore {
@@ -18,6 +19,8 @@ export class DatabasePageStore {
   ];
 
   public static readonly imageMigration: Migration = { id: Resources.pageImageMigrationId, statements: [Resources.addPageImageColumn] };
+
+  public static readonly titleMigration: Migration = { id: Resources.pageTitleMigrationId, statements: [Resources.addPageTitleColumn] };
 
   private readonly database: IModuleDatabase;
   private readonly pendingAgents: Map<string, string> = new Map<string, string>();
@@ -31,7 +34,9 @@ export class DatabasePageStore {
     if (Object.isUndefined(row))
       return null;
     const image: unknown = row[Resources.imageColumn];
-    return new PageRecord(instance, String(row[Resources.profileKeyColumn]), String(row[Resources.urlColumn]), Object.isString(image) ? image : undefined);
+    const title: unknown = row[Resources.titleColumn];
+    return new PageRecord(instance, String(row[Resources.profileKeyColumn]), String(row[Resources.urlColumn]), Object.isString(image) ? image : undefined,
+      Object.isString(title) ? title : undefined);
   }
 
   // The instances of the workspace's pages.
@@ -41,7 +46,7 @@ export class DatabasePageStore {
 
   public write(record: PageRecord): void {
     this.database.run(Resources.writePageStatement, record.instance, record.profileKey, record.url, this.pendingAgents.get(record.instance) ?? null,
-      record.image ?? null);
+      record.image ?? null, Object.isUndefined(record.title) ? null : Visit.titleOf(record.title));
     this.pendingAgents.delete(record.instance);
   }
 
