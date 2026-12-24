@@ -1,0 +1,141 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { BrowserEvents, BrowserMethods, HistoryListing, SiteIcon } from "@noldova/browser.protocol";
+import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
+import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
+import { RuntimePart } from "../src/runtime-part.ts";
+import type { JsonValue } from "../src/types/json-value.ts";
+import { BrowserContext } from "./fixtures/desktop-fakes.fixture.ts";
+import { MissingPartError } from "./fixtures/missing-part.error.ts";
+import { ScriptedViews } from "./fixtures/scripted-views.fixture.ts";
+
+const CHAT: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const OWN: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+const ICON: string = "data:image/png;base64,iVBORw0KGgo=";
+
+describe("RuntimePart's history", () => {
+  let surface: ScriptedViews;
+  let context: BrowserContext;
+  let part: RuntimePart;
+
+  // A chat's page in view-1 and the person's own tab in view-2, which opens under the part.
+  beforeEach(async () => {
+    surface = new ScriptedViews(["view-1"]);
+    surface.instances.set("view-1", CHAT);
+    surface.instances.set("view-2", OWN);
+    surface.acknowledge(...ScriptedViews.emptyReplies);
+    surface.serveWorlds();
+    surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "L1", url: "about:blank", securityOrigin: "null" } } });
+    context = new BrowserContext(surface);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+    surface.open("view-2", "links");
+  });
+
+  afterEach(() => part.deactivateAsync());
+
+  function requestAsync(method: string, payload: JsonValue): Promise<JsonValue> {
+    const handler: IMethodHandler | undefined = context.methods.get(method);
+    if (Object.isUndefined(handler))
+      throw new MissingPartError(`method ${method} the part registered`);
+    return handler.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 1, 1));
+  }
+
+  async function listAsync(method: string = BrowserMethods.readHistory, text: string = ""): Promise<HistoryListing> {
+    return HistoryListing.fromJson(await requestAsync(method, { text, before: null }));
+  }
+
+  async function urlsAsync(): Promise<readonly string[]> {
+    return (await listAsync()).visits.map(t => t.url);
+  }
+
+  function load(url: string, viewId: string = "view-2"): void {
+    surface.emitProtocolEvent(viewId, "Page.frameStartedNavigating", { frameId: "main", url, loaderId: "loader", navigationType: "differentDocument" });
+    surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: { id: "main", url }, type: "Navigation" });
+  }
+
+  it("keeps the pages of the person's own tab with their titles and icons, none of a chat's page, and tells every window without an address", async () => {
+    load("https://example.com/a");
+    load("https://chat.example/", "view-1");
+    surface.emitViewEvent("view-2", WebViewEventKind.State, { address: "https://example.com/a", title: "Garden", isLoading: false, canGoBack: false, canGoForward: false });
+    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a", image: ICON });
+    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a" });
+
+    expect(await listAsync()).toEqual(new HistoryListing([expect.objectContaining({ url: "https://example.com/a", title: "Garden" })], [new SiteIcon("example.com", ICON)], false));
+    expect((await listAsync(BrowserMethods.suggestVisits, "gar")).visits).toHaveLength(1);
+    expect(context.events.get(BrowserEvents.historyChanged)).toEqual([null, null, null]);
+  });
+
+  it("keeps the next page of a tab that was open before the part started", async () => {
+    await part.deactivateAsync();
+    surface.profileKeys.set("view-1", "links");
+    context = new BrowserContext(surface);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+    const before: readonly string[] = await urlsAsync();
+    load("https://example.com/next", "view-1");
+
+    expect([before, await urlsAsync()]).toEqual([[], ["https://example.com/next"]]);
+  });
+
+  it("adds nothing for a tab that is shown again, one the app closed and forgot, or while the person has it off", async () => {
+    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/kept" });
+    await requestAsync(BrowserMethods.claimPage, { instance: OWN });
+    load("https://example.com/kept");
+    context.changeSetting("browser.saveHistory", false);
+    load("https://example.com/off");
+    context.changeSetting("browser.saveHistory", true);
+    await requestAsync(BrowserMethods.claimPage, { instance: OWN });
+    await requestAsync(BrowserMethods.forgetPage, { instance: OWN });
+    load("https://example.com/kept?again");
+    surface.close("view-2");
+    load("https://example.com/closed");
+
+    expect(await urlsAsync()).toEqual(["https://example.com/kept?again"]);
+  });
+
+  it("removes an entry, a site or everything, and completes a cleared site again once the person types or presses its address", async () => {
+    for (const path of ["one.example/a", "one.example/b", "two.example/"]) {
+      await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: `https://${path}` });
+      load(`https://${path}`);
+    }
+    const { visits }: HistoryListing = await listAsync();
+    expect(await requestAsync(BrowserMethods.removeVisit, { id: visits.find(t => t.url === "https://one.example/b")?.id ?? 0 })).toBeNull();
+    const afterEntry: readonly string[] = await urlsAsync();
+    expect(await requestAsync(BrowserMethods.removeSiteVisits, { host: "one.example" })).toBeNull();
+    const afterSite: JsonValue = await requestAsync(BrowserMethods.readTypedSites, null);
+    expect(await requestAsync(BrowserMethods.clearHistory, null)).toBeNull();
+    const afterAll: JsonValue = await requestAsync(BrowserMethods.readTypedSites, null);
+    await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: "https://one.example/c" });
+    surface.emitViewEvent("view-1", WebViewEventKind.LinkPressed, { address: "https://two.example/" });
+    const again: JsonValue = await requestAsync(BrowserMethods.readTypedSites, null);
+    surface.emitViewEvent("view-2", WebViewEventKind.LinkPressed, { address: "https://two.example/" });
+    surface.emitViewEvent("view-2", WebViewEventKind.LinkPressed, { address: "no address" });
+
+    expect([[...afterEntry].sort(), afterSite, afterAll, again]).toEqual([["https://one.example/a", "https://two.example/"], { hosts: ["two.example"] }, { hosts: [] }, { hosts: ["one.example"] }]);
+    expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["one.example", "two.example"] });
+  });
+
+  it("clears the history with the browsing data of the person's own tabs, and not with a chat's", async () => {
+    load("https://example.com/a");
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" });
+    const afterChat: readonly string[] = await urlsAsync();
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links" });
+
+    expect([afterChat, await urlsAsync()]).toEqual([["https://example.com/a"], []]);
+  });
+
+  it("refuses requests it can't read", async () => {
+    for (const method of [BrowserMethods.readHistory, BrowserMethods.suggestVisits, BrowserMethods.removeVisit, BrowserMethods.removeSiteVisits])
+      await expect(requestAsync(method, { other: 1 }), method).rejects.toThrow(WindowRequestUnreadException);
+  });
+});

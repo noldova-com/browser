@@ -20,6 +20,7 @@ describe("EntrySuggester", () => {
   let open: readonly [string, string][];
   let isBeside: boolean;
   let phrases: () => Promise<JsonValue>;
+  let visits: () => Promise<JsonValue>;
   let suggester: EntrySuggester;
 
   function type(value: string, data: string | null = value, input: string = "insertText", isComposing: boolean = false): void {
@@ -28,6 +29,10 @@ describe("EntrySuggester", () => {
 
   function rows(): [string, string | null][] {
     return suggester.rows().map(t => [t.choice.label, t.choice.note]);
+  }
+
+  function listingOf(pages: readonly [string, string][]): JsonValue {
+    return { visits: pages.map(([url, title], index) => ({ id: index + 1, url, title, visitedAt: 5 })), icons: [], hasMore: false };
   }
 
   function asked(): JsonValue[] {
@@ -40,7 +45,8 @@ describe("EntrySuggester", () => {
     context.settings.set("browser.searchSuggestions", true);
     const declared: WindowContext["answerRequest"] = context.answerRequest;
     phrases = () => Promise.resolve({ phrases: ["rust", "rust lang", "rust book"] });
-    context.answerRequest = (method, parameters) => method === BrowserMethods.suggest ? phrases()
+    visits = () => Promise.resolve(listingOf([]));
+    context.answerRequest = (method, parameters) => method === BrowserMethods.suggest ? phrases() : method === BrowserMethods.suggestVisits ? visits()
       : method === BrowserMethods.readTypedSites ? Promise.resolve({ hosts: ["github.com"] }) : declared(method, parameters);
     open = [];
     isBeside = false;
@@ -220,6 +226,48 @@ describe("EntrySuggester", () => {
     suggester.move(-1);
 
     expect([none, seen, suggester.active()]).toEqual([-1, [1, 0, 1], 0]);
+  });
+
+  it("puts pages of the history after open tabs that fit as well, each address once, and opens one as its address", async () => {
+    open = [["https://rust-lang.org/", "Rust"], ["https://b.test/", "Rust"]];
+    visits = () => Promise.resolve(listingOf([["https://rust-lang.org/", "rust, the rust page"], ["https://rust-lang.org/learn", "Learn"], ["https://c.test/", "Rust"], ["https://d.test/", "Other"]]));
+
+    type("rust");
+    const before: number = suggester.rows().length;
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect([before, rows().slice(1)]).toEqual([3, [["rust-lang.org · Rust", "Open tab"], ["rust-lang.org · Learn", "History"], ["b.test · Rust", "Open tab"], ["c.test · Rust", "History"]]]);
+    expect([suggester.rows()[2]?.kind, suggester.rows()[2]?.value, suggester.active()]).toEqual(["Address", "https://rust-lang.org/learn", 0]);
+    expect(context.requests.filter(t => t.method === BrowserMethods.suggestVisits).map(t => t.parameters)).toEqual([{ text: "rust", before: null }]);
+  });
+
+  it("keeps the pages of the history that still fit until the next answer, completes none of them, and takes no answer once the person chose or left", async () => {
+    visits = () => Promise.resolve(listingOf([["https://github.com/", "GitHub"], ["https://gitlab.test/", "GitLab"]]));
+    suggester.begin();
+    type("git");
+    await vi.advanceTimersByTimeAsync(50);
+    const { promise, resolve } = Promise.withResolvers<JsonValue>();
+    visits = () => promise;
+    type("gith");
+    const kept: readonly unknown[] = [rows().slice(1), suggester.completion];
+    await vi.advanceTimersByTimeAsync(50);
+
+    suggester.move(1);
+    resolve(listingOf([["https://other.test/", "Githat"]]));
+    await vi.advanceTimersByTimeAsync(50);
+    const chosen: string[] = suggester.rows().map(t => t.choice.label);
+    type("");
+
+    expect([kept, chosen[1], suggester.rows()]).toEqual([[[["github.com · GitHub", "History"]], null], "github.com · GitHub", []]);
+  });
+
+  it("logs only the kind of a failure to find pages of the history", async () => {
+    visits = () => Promise.reject(new RangeError("secret words"));
+
+    type("secret words");
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(context.logs).toEqual(["The history's pages for the address field weren't read: RangeError."]);
   });
 
   it("logs only the kind of a failure, never the text", async () => {

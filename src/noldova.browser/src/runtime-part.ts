@@ -7,8 +7,8 @@
  */
 
 import { BrowserEvents, BrowserMethods, HeldPages, LocalSites, PageAgent, PageClaim, type PageOpeningRequest, type PageRecord, type PageShareRequest, SearchOpening,
-  type SearchRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites } from "@noldova/browser.protocol";
-import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent } from "@noldova/desktop.protocol";
+  type SearchRequest, type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
+import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
@@ -30,12 +30,14 @@ import { DownloadWork } from "./services/download-work.ts";
 import { FilterDownloads } from "./services/filter-downloads.ts";
 import { FilterStore } from "./services/filter-store.ts";
 import { FilterUpdates } from "./services/filter-updates.ts";
+import { History } from "./services/history.ts";
 import { KeptFilterTexts } from "./services/kept-filter-texts.ts";
 import { PageRequests } from "./services/page-requests.ts";
 import { ScriptletArchive } from "./services/scriptlet-archive.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
 import { TrackingProtection } from "./services/tracking-protection.ts";
+import { VisitWatch } from "./services/visit-watch.ts";
 import { WorkspaceOrigins } from "./services/workspace-origins.ts";
 import { BrowserTools } from "./tools/browser-tools.ts";
 import type { JsonValue } from "./types/json-value.ts";
@@ -116,6 +118,14 @@ export class RuntimePart implements IRuntimePart {
         shares.endSession(t);
       }));
       registrations.push(kit.navigations);
+      const historyChanged: EventChannel = context.declareEvent(BrowserEvents.historyChanged);
+      registrations.push(historyChanged);
+      const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, () => historyChanged.publish(null), context.log);
+      registrations.push(history);
+      const visits: VisitWatch = new VisitWatch(context.webViews, origins, history, t => kit.navigations.frameOf(t));
+      registrations.unshift(visits);
+      context.settings.onChanged(Resources.saveHistorySetting, () => visits.dropMoves());
+      history.start();
       for (const tool of BrowserTools.create(kit))
         registrations.push(host.register(tool));
       context.registerMethod(BrowserMethods.allowTypedAddress, {
@@ -126,6 +136,8 @@ export class RuntimePart implements IRuntimePart {
           const answer: TypedAddressAnswer = await origins.allowTypedAsync(request, () => movesOn() !== moves, !RuntimePart.isPressedEngine(request, searches));
           if (movesOn() !== moves)
             return new TypedAddressLeft().toJson();
+          if (answer.kind === TypedAddressAnswerKind.Allowed && request.profileKey === Resources.linkProfile)
+            history.completeAgain(RuntimePart.hostOf(request.url));
           if (answer.kind === TypedAddressAnswerKind.Allowed && !Object.isNull(request.instance))
             await kit.resumeAsync(request.instance);
           return answer.toJson();
@@ -151,7 +163,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.readTypedSites, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          return new TypedSites(await origins.readHostsAsync(Resources.linkProfile)).toJson();
+          return new TypedSites(await history.completableAsync(await origins.readHostsAsync(Resources.linkProfile))).toJson();
         }
       });
       context.registerMethod(BrowserMethods.passTypedRedirect, {
@@ -181,8 +193,11 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.rememberPage, {
         handleAsync: t => RuntimePart.answer(() => {
           const record: PageRecord = PageRequests.readRecord(RuntimePart.fromWindow(t).payload);
-          if (holders.claim(record.instance, t).isClaimed)
+          if (holders.claim(record.instance, t).isClaimed) {
             pages.write(record);
+            if (Object.isString(record.image))
+              visits.noteIcon(record.instance, record.url, record.image);
+          }
           return null;
         })
       });
@@ -201,6 +216,7 @@ export class RuntimePart implements IRuntimePart {
             targets.release(instance);
             kit.stops.close(instance);
             origins.forgetPage(instance);
+            visits.forgetPage(instance);
           }
           return null;
         })
@@ -210,6 +226,8 @@ export class RuntimePart implements IRuntimePart {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
           const { isClaimed, isHere } = holders.claim(instance, t);
           const record: PageRecord | null = isClaimed ? pages.read(instance) : null;
+          if (!Object.isNull(record))
+            visits.expectKept(instance, record.url);
           return new PageClaim(isClaimed, isHere, record, isClaimed ? pages.readAgent(instance) : null).toJson();
         })
       });
@@ -234,12 +252,47 @@ export class RuntimePart implements IRuntimePart {
           return null;
         })
       });
+      const clearHistoryAsync = async (): Promise<void> => {
+        visits.dropMoves();
+        await history.clearAsync(await origins.readHostsAsync(Resources.linkProfile));
+      };
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
           const profileKey: string = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload).profileKey;
           await context.webViews.clearProfileAsync(profileKey);
           pages.clearImages(profileKey);
           cleared.publish(profileKey);
+          if (profileKey === Resources.linkProfile)
+            await clearHistoryAsync();
+          return null;
+        }
+      });
+      context.registerMethod(BrowserMethods.readHistory, {
+        handleAsync: async t => (await history.listAsync(PageRequests.readHistory(RuntimePart.fromWindow(t).payload))).toJson()
+      });
+      context.registerMethod(BrowserMethods.suggestVisits, {
+        handleAsync: async t => (await history.suggestAsync(PageRequests.readHistory(RuntimePart.fromWindow(t).payload).text)).toJson()
+      });
+      context.registerMethod(BrowserMethods.removeVisit, {
+        handleAsync: async t => {
+          const { id }: VisitRequest = PageRequests.readVisit(RuntimePart.fromWindow(t).payload);
+          visits.dropMoves();
+          await history.removeAsync(id);
+          return null;
+        }
+      });
+      context.registerMethod(BrowserMethods.removeSiteVisits, {
+        handleAsync: async t => {
+          const { host }: SiteRequest = PageRequests.readSite(RuntimePart.fromWindow(t).payload);
+          visits.dropMoves();
+          await history.removeSiteAsync(host, (await origins.readHostsAsync(Resources.linkProfile)).includes(host));
+          return null;
+        }
+      });
+      context.registerMethod(BrowserMethods.clearHistory, {
+        handleAsync: async t => {
+          RuntimePart.fromWindow(t);
+          await clearHistoryAsync();
           return null;
         }
       });
@@ -334,6 +387,7 @@ export class RuntimePart implements IRuntimePart {
         targets.follow(t);
         if (t.kind === WebViewEventKind.DownloadsRunning)
           downloadWork.follow(t.view, Number(t.details[Resources.runningField]));
+        RuntimePart.followVisits(t, context, visits, history, searches);
         if (t.kind === WebViewEventKind.Closed)
           blocker.forget(t.view);
         if (t.kind === WebViewEventKind.Opened) {
@@ -345,6 +399,7 @@ export class RuntimePart implements IRuntimePart {
       for (const view of context.webViews.list()) {
         kit.letGoUnheld(view.id);
         blocker.follow(view.id);
+        RuntimePart.watchVisits(view, visits, false);
         void tracking.applyAsync(view.profileKey);
         void RuntimePart.meetAsync(kit, blocker, view.id);
       }
@@ -365,6 +420,39 @@ export class RuntimePart implements IRuntimePart {
     RuntimePart.dispose(this.registrations);
     this.registrations = [];
     return Promise.resolve();
+  }
+
+  private static watchVisits(view: WebViewInfo | undefined, visits: VisitWatch, isNew: boolean): void {
+    if (view?.profileKey === Resources.linkProfile && view.pane.name.text === Resources.pageDocument && !Object.isNull(view.pane.instance))
+      visits.follow(view.id, view.pane.instance, isNew);
+  }
+
+  private static followVisits(event: WebViewEvent, context: IRuntimePartContext, visits: VisitWatch, history: History, searches: AddressSearches): void {
+    switch (event.kind) {
+      case WebViewEventKind.Opened:
+        RuntimePart.watchVisits(context.webViews.list().find(t => t.id === event.view), visits, true);
+        break;
+      case WebViewEventKind.Closed:
+        visits.forget(event.view);
+        break;
+      case WebViewEventKind.State:
+        visits.noteTitle(event.view, String(event.details[Resources.addressField]), String(event.details[Resources.titleField]));
+        break;
+      case WebViewEventKind.LinkPressed: {
+        const address: string = String(event.details[Resources.addressField]);
+        visits.notePress(event.view, address);
+        if (!searches.isEngine(address) && context.webViews.list().some(t => t.id === event.view && t.profileKey === Resources.linkProfile))
+          history.completeAgain(RuntimePart.hostOf(address));
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  // The host as the list of the sites a workspace opens gives it.
+  private static hostOf(address: string): string {
+    return URL.parse(address)?.host ?? "";
   }
 
   private static async meetAsync(kit: ToolKit, blocker: AdBlocker, viewId: string): Promise<void> {

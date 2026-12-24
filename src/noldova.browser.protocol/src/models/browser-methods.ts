@@ -36,4 +36,9 @@ export class BrowserMethods {
   public static readonly suggest: string = "browser.suggest";
   public static readonly openSearch: string = "browser.openSearch";
   public static readonly readTypedSites: string = "browser.readTypedSites";
+  public static readonly readHistory: string = "browser.readHistory";
+  public static readonly suggestVisits: string = "browser.suggestVisits";
+  public static readonly removeVisit: string = "browser.removeVisit";
+  public static readonly removeSiteVisits: string = "browser.removeSiteVisits";
+  public static readonly clearHistory: string = "browser.clearHistory";
 }

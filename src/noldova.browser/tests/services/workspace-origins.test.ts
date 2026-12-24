@@ -416,6 +416,21 @@ describe("WorkspaceOrigins", () => {
       expect(surface.allowedOrigins.get("tab-1")).toEqual(["https://example.com"]);
     });
 
+    it("counts what agents begin in a page and in one opened from there, tells whether the person went on after it, and forgets both with the page", async () => {
+      const start: readonly unknown[] = [origins.holdCountOf("page-1"), origins.isResumed("page-1")];
+      await origins.holdAsync("page-1", "tab-1", "links");
+      await origins.holdAsync("page-1", "tab-1", "links");
+      origins.noteOpening("page-2", "page-1");
+      const held: readonly unknown[] = [origins.holdCountOf("page-1"), origins.holdCountOf("page-2"), origins.isResumed("page-1")];
+      await origins.resumeAsync("page-1");
+      const resumed: readonly unknown[] = [origins.holdCountOf("page-1"), origins.isResumed("page-1"), origins.isResumed("page-2")];
+      await origins.holdAsync("page-1", "tab-1", "links");
+      const again: boolean = origins.isResumed("page-1");
+      origins.forgetPage("page-1");
+
+      expect([start, held, resumed, again, origins.holdCountOf("page-1")]).toEqual([[0, false], [2, 1, false], [2, true, false], false, 0]);
+    });
+
     it("closes a tab whose opening still waits for its turn when the agent's action comes", async () => {
       const held: HeldApplies = new HeldApplies(surface);
       const first: Promise<unknown> = origins.readyAsync("page-2");

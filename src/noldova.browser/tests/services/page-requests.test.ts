@@ -34,6 +34,8 @@ describe("PageRequests", () => {
       .toEqual([{ profileKey: "workspace-1", url: "https://example.com/", instance, isPressed: true }, { profileKey: "workspace-1", url: "", instance: null, isPressed: false }]);
     expect([PageRequests.readOpenPages({ instances: [instance] }), PageRequests.readOpenPages({ instances: [] })]).toEqual([{ instances: [instance] }, { instances: [] }]);
     expect(PageRequests.readBrowsingData({ profileKey: "workspace-1" })).toEqual({ profileKey: "workspace-1" });
+    expect([PageRequests.readHistory({ text: "a", before: null }), PageRequests.readVisit({ id: 1 }), PageRequests.readSite({ host: "example.com" })])
+      .toEqual([{ text: "a", before: null }, { id: 1 }, { host: "example.com" }]);
     expect([PageRequests.readStop({ instance, isTakingOver: true }), PageRequests.readStop({ instance, isTakingOver: false })])
       .toEqual([{ instance, isTakingOver: true }, { instance, isTakingOver: false }]);
   });

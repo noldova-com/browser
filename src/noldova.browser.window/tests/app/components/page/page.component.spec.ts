@@ -1019,6 +1019,22 @@ describe("PageComponent", () => {
     expect([document.querySelector("nol-browser-clear-data-dialog"), view.isShown, errors]).toEqual([null, true, []]);
   });
 
+  it("says that Clear browsing data also removes the history in a tab of the person's own, and opens the History page from More", async () => {
+    await showAsync(pages.open("links", "https://one.example/"));
+
+    const dialog: HTMLElement = await askToClearAsync();
+    const detail: string | undefined = dialog.querySelector("[nolDialogDescription]")?.textContent?.trim();
+    dialogButton(dialog, "cancel").click();
+    await stableAsync();
+    button("More").click();
+    await stableAsync();
+    menuItem("History")?.click();
+    await stableAsync();
+
+    expect(detail).toBe("Sites you opened in tabs of your own forget you: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your whole history is removed too.");
+    expect(context.opened.at(-1)?.name).toBe("browser.history");
+  });
+
   it("keeps Clear before Cancel on one row in the Clear browsing data dialog under forced colours", async () => {
     await placeAsync();
     const dialog: HTMLElement = await askToClearAsync();
@@ -2002,7 +2018,7 @@ describe("PageComponent colors", () => {
       await actAsync("Ended");
       button("More").click();
       await fixture?.whenStable();
-      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(5));
+      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(6));
       pairs.push(new ContrastPair("Copy address in the menu", ContrastFixture.ofText(find(".nol-browser-toolbar-menu button[nol-menu-item] .nol-menu-item-label")), 4.5));
       pairs.push(new ContrastPair("Zoom's percent in the menu", ContrastFixture.ofText(within(menuItem("Zoom"), ".nol-menu-item-value")), 4.5));
       await userEvent.keyboard("{Escape}");

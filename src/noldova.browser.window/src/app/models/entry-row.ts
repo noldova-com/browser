@@ -38,7 +38,10 @@ export class EntryRow {
       Resources.formatPhraseNote(engine, opensTab)));
   }
 
-  public static tab(site: SuggestedSite): EntryRow {
-    return new EntryRow(EntryRowKind.Tab, site.instance, new CompletionChoice(Resources.formatSite(site.url, site.title), Resources.openTabNote, Resources.pageImageGlyph));
+  // An open tab comes forward, and a page of the history opens as its typed address would.
+  public static site(site: SuggestedSite): EntryRow {
+    const label: string = Resources.formatSite(site.url, site.title);
+    return Object.isNull(site.instance) ? new EntryRow(EntryRowKind.Address, site.url.href, new CompletionChoice(label, Resources.historyNote, Resources.historyGlyph))
+      : new EntryRow(EntryRowKind.Tab, site.instance, new CompletionChoice(label, Resources.openTabNote, Resources.pageImageGlyph));
   }
 }

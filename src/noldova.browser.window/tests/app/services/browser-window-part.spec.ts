@@ -15,6 +15,7 @@ import { LinkGesture } from "@noldova/ui.components.angular";
 import { describe, expect, it, vi } from "vitest";
 
 import { FilterListsComponent } from "../../../src/app/components/filter-lists/filter-lists.component.ts";
+import { HistoryComponent } from "../../../src/app/components/history/history.component.ts";
 import { PageComponent } from "../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { ClosePageArgumentsInvalidException } from "../../../src/app/exceptions/close-page-arguments-invalid.exception.ts";
@@ -58,8 +59,9 @@ describe("BrowserWindowPart", () => {
 
     await part.activateAsync(context);
 
-    expect(context.documents.map(t => [t.name, t.padding, t.tabRowPlace])).toEqual([["browser.page", ContentPadding.None, "browser.pageTabRow"]]);
+    expect(context.documents.map(t => [t.name, t.padding, t.tabRowPlace])).toEqual([["browser.page", ContentPadding.None, "browser.pageTabRow"], ["browser.history", ContentPadding.None, null]]);
     expect(await present(context.documents[0], "page document").loadComponent()).toBe(PageComponent);
+    expect(await present(context.documents[1], "history document").loadComponent()).toBe(HistoryComponent);
     expect(Pages.of(context)).toBeInstanceOf(Pages);
     expect(await part.reconnectAsync()).toBe(true);
   });
@@ -181,7 +183,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([6, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([7, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -262,6 +264,16 @@ describe("BrowserWindowPart", () => {
     await expect(command.runAsync({ text: " " })).rejects.toThrow(SearchArgumentsInvalidException);
 
     expect(context.opened.map(t => t.title)).toEqual(["https://duckduckgo.com/?q=words"]);
+  });
+
+  it("registers browser.showHistory, Show history, which opens the one History tab", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+    const command: CommandContribution = commandAt(context, 6);
+
+    expect([command.name, command.title, command.icon, command.defaultKey, command.isEnabled(null)]).toEqual(["browser.showHistory", "Show history", "history", null, true]);
+    expect([await command.runAsync(null), await command.runAsync(null)]).toEqual([null, null]);
+    expect(context.opened.map(t => [t.name, t.instance, t.title, t.imageGlyph])).toEqual([["browser.history", "history", "History", "history"], ["browser.history", "history", "History", "history"]]);
   });
 
   it("registers browser.newPage, New page with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {

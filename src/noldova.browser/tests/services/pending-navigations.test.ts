@@ -45,6 +45,17 @@ describe("PendingNavigations", () => {
       .toEqual([false, true, false, 0]);
   });
 
+  it("names a followed view's main frame once a commit or a read did", () => {
+    const surface: ScriptedViews = new ScriptedViews(["view-1"]);
+    surface.hang("Page.getFrameTree");
+    const navigations: PendingNavigations = new PendingNavigations(surface.webViews);
+    void navigations.followAsync("view-1");
+    const before: string | null = navigations.frameOf("view-1");
+    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://shop.test/help" } });
+
+    expect([before, navigations.frameOf("view-1"), navigations.frameOf("view-9")]).toEqual([null, "main", null]);
+  });
+
   it("is pending from the main frame's start of a navigation to another document until its commit", async () => {
     const surface: ScriptedViews = new ScriptedViews(["view-1"]);
     const navigations: PendingNavigations = new PendingNavigations(surface.webViews);

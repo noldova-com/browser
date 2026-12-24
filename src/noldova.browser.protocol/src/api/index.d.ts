@@ -194,6 +194,18 @@ export declare class BrowserEvents {
    * ```
    */
   public static readonly filterListsChanged: string;
+
+  /**
+   * The event that tells every window that the history changed. It carries null, so no address leaves the runtime part with it.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserEvents.historyChanged;
+   * ```
+   */
+  public static readonly historyChanged: string;
 }
 
 /**
@@ -573,6 +585,66 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly readTypedSites: string;
+
+  /**
+   * Reads entries of the history of the person's own tabs. It carries a {@link HistoryRequest} and is answered with a {@link HistoryListing}.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.readHistory;
+   * ```
+   */
+  public static readonly readHistory: string;
+
+  /**
+   * Finds the pages of the history that fit what the person types in the address field best, at most four and each address once. It carries a {@link HistoryRequest} and is answered with a {@link HistoryListing} without icons.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.suggestVisits;
+   * ```
+   */
+  public static readonly suggestVisits: string;
+
+  /**
+   * Removes an entry from the history. It carries a {@link VisitRequest} and is answered with null once the entry is gone from the file.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.removeVisit;
+   * ```
+   */
+  public static readonly removeVisit: string;
+
+  /**
+   * Removes every entry of a site from the history, which the address field then completes no more until the person types or presses its address again. It carries a {@link SiteRequest} and is answered with null once the entries are gone from the file.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.removeSiteVisits;
+   * ```
+   */
+  public static readonly removeSiteVisits: string;
+
+  /**
+   * Removes the whole history, and lets the address field complete none of the sites the person went to before. It takes no parameters and is answered with null once the entries are gone from the file.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.clearHistory;
+   * ```
+   */
+  public static readonly clearHistory: string;
 
   /**
    * Assign an open tab to a registered target at the observed generation.
@@ -3284,4 +3356,419 @@ export declare class TypedSites {
    * ```
    */
   public toJson(): JsonObject;
+}
+
+/**
+ * A page the person visited in a tab of their own, as the history keeps it: one for each address and day.
+ */
+export declare class HistoryVisit {
+  /**
+   * The entry's number, which no other entry ever gets.
+   */
+  public readonly id: number;
+
+  /**
+   * The page's address, without a user name, a password or the part after `#`, unless the site uses that part as its path.
+   */
+  public readonly url: string;
+
+  /**
+   * The page's title, or an empty text when it had none.
+   */
+  public readonly title: string;
+
+  /**
+   * When the person was there last on that day, in milliseconds since 1970.
+   */
+  public readonly visitedAt: number;
+
+  /**
+   * Creates the message.
+   *
+   * @param id The entry's number, which no other entry ever gets.
+   * @param url The page's address, without a user name, a password or the part after `#`, unless the site uses that part as its path.
+   * @param title The page's title, or an empty text when it had none.
+   * @param visitedAt When the person was there last on that day, in milliseconds since 1970.
+   *
+   * @example
+   * ```ts
+   * import { HistoryVisit } from "@noldova/browser.protocol";
+   *
+   * const message: HistoryVisit = new HistoryVisit(7, "https://example.com/a", "Example", 1_700_000_000_000);
+   * ```
+   */
+  public constructor(id: number, url: string, title: string, visitedAt: number);
+
+  /**
+   * Reads the message from its wire form, `{ id, url, title, visitedAt }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { HistoryVisit } from "@noldova/browser.protocol";
+   *
+   * const message: HistoryVisit = HistoryVisit.fromJson({ id: 7, url: "https://example.com/a", title: "Example", visitedAt: 1_700_000_000_000 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HistoryVisit;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { HistoryVisit } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new HistoryVisit(7, "https://example.com/a", "Example", 1_700_000_000_000).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The icon of a site in the history.
+ */
+export declare class SiteIcon {
+  /**
+   * The site's host, with its port when it isn't the scheme's own.
+   */
+  public readonly host: string;
+
+  /**
+   * The icon, as a `data:` address of a PNG picture.
+   */
+  public readonly image: string;
+
+  /**
+   * Creates the message.
+   *
+   * @param host The site's host, with its port when it isn't the scheme's own.
+   * @param image The icon, as a `data:` address of a PNG picture.
+   *
+   * @example
+   * ```ts
+   * import { SiteIcon } from "@noldova/browser.protocol";
+   *
+   * const message: SiteIcon = new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=");
+   * ```
+   */
+  public constructor(host: string, image: string);
+
+  /**
+   * Reads the message from its wire form, `{ host, image }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { SiteIcon } from "@noldova/browser.protocol";
+   *
+   * const message: SiteIcon = SiteIcon.fromJson({ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SiteIcon;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SiteIcon } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Asks for entries of the history, the latest first.
+ */
+export declare class HistoryRequest {
+  /**
+   * The words an entry has in its title or address, or an empty text for every entry.
+   */
+  public readonly text: string;
+
+  /**
+   * The last entry the window has, so the answer goes on after it, or null for the latest.
+   */
+  public readonly before: HistoryVisit | null;
+
+  /**
+   * Creates the message.
+   *
+   * @param text The words an entry has in its title or address, or an empty text for every entry.
+   * @param before The last entry the window has, so the answer goes on after it, or null for the latest.
+   *
+   * @example
+   * ```ts
+   * import { HistoryRequest } from "@noldova/browser.protocol";
+   *
+   * const message: HistoryRequest = new HistoryRequest("garden", null);
+   * ```
+   */
+  public constructor(text: string, before: HistoryVisit | null);
+
+  /**
+   * Reads the message from its wire form, `{ text, before }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { HistoryRequest } from "@noldova/browser.protocol";
+   *
+   * const message: HistoryRequest = HistoryRequest.fromJson({ text: "garden", before: null });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HistoryRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { HistoryRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new HistoryRequest("garden", null).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Entries of the history, the latest first.
+ */
+export declare class HistoryListing {
+  /**
+   * The entries.
+   */
+  public readonly visits: readonly HistoryVisit[];
+
+  /**
+   * The icons of the entries' sites, one for each site that has one.
+   */
+  public readonly icons: readonly SiteIcon[];
+
+  /**
+   * Whether older entries fit the request too.
+   */
+  public readonly hasMore: boolean;
+
+  /**
+   * Creates the message.
+   *
+   * @param visits The entries.
+   * @param icons The icons of the entries' sites, one for each site that has one.
+   * @param hasMore Whether older entries fit the request too.
+   *
+   * @example
+   * ```ts
+   * import { HistoryListing, HistoryVisit, SiteIcon } from "@noldova/browser.protocol";
+   *
+   * const message: HistoryListing = new HistoryListing([new HistoryVisit(7, "https://example.com/a", "Example", 5)], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")], true);
+   * ```
+   */
+  public constructor(visits: readonly HistoryVisit[], icons: readonly SiteIcon[], hasMore: boolean);
+
+  /**
+   * Reads the message from its wire form, `{ visits, icons, hasMore }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { HistoryListing } from "@noldova/browser.protocol";
+   *
+   * const message: HistoryListing = HistoryListing.fromJson({ visits: [{ id: 7, url: "https://example.com/a", title: "Example", visitedAt: 5 }], icons: [{ host: "example.com", image: "data:image/png;base64,iVBORw0KGgo=" }], hasMore: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): HistoryListing;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { HistoryListing, HistoryVisit, SiteIcon } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new HistoryListing([new HistoryVisit(7, "https://example.com/a", "Example", 5)], [new SiteIcon("example.com", "data:image/png;base64,iVBORw0KGgo=")], true).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names an entry of the history.
+ */
+export declare class VisitRequest {
+  /**
+   * The entry's number.
+   */
+  public readonly id: number;
+
+  /**
+   * Creates the message.
+   *
+   * @param id The entry's number.
+   *
+   * @example
+   * ```ts
+   * import { VisitRequest } from "@noldova/browser.protocol";
+   *
+   * const message: VisitRequest = new VisitRequest(7);
+   * ```
+   */
+  public constructor(id: number);
+
+  /**
+   * Reads the message from its wire form, `{ id }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { VisitRequest } from "@noldova/browser.protocol";
+   *
+   * const message: VisitRequest = VisitRequest.fromJson({ id: 7 });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): VisitRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { VisitRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new VisitRequest(7).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names a site whose entries leave the history.
+ */
+export declare class SiteRequest {
+  /**
+   * The site's host, with its port when it isn't the scheme's own.
+   */
+  public readonly host: string;
+
+  /**
+   * Creates the message.
+   *
+   * @param host The site's host, with its port when it isn't the scheme's own.
+   *
+   * @example
+   * ```ts
+   * import { SiteRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SiteRequest = new SiteRequest("example.com");
+   * ```
+   */
+  public constructor(host: string);
+
+  /**
+   * Reads the message from its wire form, `{ host }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when a field is missing, wrong or unknown, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { SiteRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SiteRequest = SiteRequest.fromJson({ host: "example.com" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SiteRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SiteRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SiteRequest("example.com").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * How well a page fits what the person types in the address field.
+ */
+export declare class SiteFit {
+  /**
+   * Ranks a page: 0 when its address starts with the text, 1 when a part of its host does, 2 when a word of its title does, and 3 when the text stands anywhere else in them.
+   *
+   * @param typed What the person typed.
+   * @param address The page's address.
+   * @param title The page's title.
+   * @returns The rank, the lower the better, or null for a page that isn't on the web or doesn't fit.
+   *
+   * @example
+   * ```ts
+   * import { SiteFit } from "@noldova/browser.protocol";
+   *
+   * const rank: number | null = SiteFit.rankOf("exa", "https://www.example.com/", "Example");
+   * ```
+   */
+  public static rankOf(typed: string, address: string, title: string): number | null;
+
+  /**
+   * Takes the `www.` a person leaves out off a host.
+   *
+   * @param host The host.
+   * @returns The host without it.
+   *
+   * @example
+   * ```ts
+   * import { SiteFit } from "@noldova/browser.protocol";
+   *
+   * const host: string = SiteFit.withoutPrefix("www.example.com");
+   * ```
+   */
+  public static withoutPrefix(host: string): string;
 }

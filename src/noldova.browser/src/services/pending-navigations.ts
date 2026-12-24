@@ -68,6 +68,12 @@ export class PendingNavigations implements Disposable {
       stop();
   }
 
+  // The view's main frame, or null while no commit or read named it.
+  public frameOf(viewId: string): string | null {
+    const frameId: string | undefined = this.views.get(viewId)?.frameId;
+    return Object.isUndefined(frameId) || frameId === PendingNavigations.UNNAMED ? null : frameId;
+  }
+
   public isPending(viewId: string): boolean {
     return this.views.get(viewId)?.isPending === true;
   }

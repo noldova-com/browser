@@ -85,6 +85,12 @@ export class BrowserWindowPart implements IWindowPart {
     context.registerCommand(new CommandContribution(Resources.searchCommand, Resources.searchTitle, null, null,
       async (commandArguments: JsonValue) => pages.searchInNewTabAsync(SearchArguments.read(commandArguments)),
       () => true, null, t => SearchArguments.isValid(t)));
+    context.registerDocument(new DocumentContribution(Resources.historyDocument,
+      () => import("../components/history/history.component.ts").then(t => t.HistoryComponent), ContentPadding.None));
+    context.registerCommand(new CommandContribution(Resources.showHistoryCommand, Resources.showHistoryTitle, Resources.historyGlyph, null, () => {
+      pages.showHistory();
+      return Promise.resolve(null);
+    }));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));

@@ -370,8 +370,14 @@ export class PageComponent {
       this.failedStop.set(true);
   }
 
+  protected showHistory(): void {
+    this.pages.showHistory();
+  }
+
   protected clearBrowsingData(tab: PaneTab): void {
     const dialog = this.dialogs.open(ClearDataDialogComponent, Resources.clearDataInitialFocus);
+    if (this.pages.isOwn(tab))
+      dialog.componentRef?.setInput("detail", Resources.clearOwnDataDetail);
     const stop: () => void = this.destroyRef.onDestroy(() => dialog.close());
     dialog.closed.subscribe(() => stop());
     dialog.componentInstance?.answered.subscribe(isCleared => {

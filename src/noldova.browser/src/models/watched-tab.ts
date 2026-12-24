@@ -1,0 +1,48 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { Visit } from "./visit.ts";
+import type { VisitStart } from "./visit-start.ts";
+
+// What the history knows of one tab of the person's own while its view is open.
+export class WatchedTab {
+  public readonly instance: string;
+  // Whether the view opened under the watch and has shown no page yet, so no load of it can have gone unseen but by coming too early.
+  public isNew: boolean;
+  public frameId: string | null = null;
+  public start: VisitStart | null = null;
+  // The address the page asked to go to, and the one whose link the person pressed, until the load begins.
+  public asked: string | null = null;
+  public pressed: string | null = null;
+  // The hold count under which the shown document was loaded as the person's, or null for a document that doesn't count.
+  public holdCount: number | null = null;
+  public shownUrl: string | null = null;
+  // The entry the tab's page stands for, which a title or a move of the page changes.
+  public entry: Visit | null = null;
+  public isSteppingInDocument: boolean = false;
+  public title: string = "";
+  public titledUrl: string | null = null;
+  private waiting: NodeJS.Timeout | null = null;
+
+  public constructor(instance: string, isNew: boolean) {
+    this.instance = instance;
+    this.isNew = isNew;
+  }
+
+  public waitFor(milliseconds: number, act: () => void): void {
+    this.stopWaiting();
+    this.waiting = setTimeout(act, milliseconds);
+    this.waiting.unref();
+  }
+
+  public stopWaiting(): void {
+    if (!Object.isNull(this.waiting))
+      clearTimeout(this.waiting);
+    this.waiting = null;
+  }
+}

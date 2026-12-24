@@ -1,0 +1,178 @@
+/*
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-browser-history-column: 46rem;
+  --nol-browser-history-row: 1.5rem;
+  --nol-browser-history-gap: 0.125rem;
+
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+}
+
+.bar,
+.content > * {
+  box-sizing: border-box;
+  width: min(100%, var(--nol-browser-history-column));
+  margin-inline: auto;
+}
+
+.bar {
+  display: flex;
+  gap: var(--nol-space-2);
+  padding: var(--nol-space-3);
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+}
+
+.clear {
+  flex: none;
+}
+
+.content {
+  overflow: auto;
+  padding-block-end: var(--nol-space-3);
+  scrollbar-gutter: stable;
+}
+
+.off {
+  display: flex;
+  align-items: center;
+  gap: var(--nol-space-2);
+  padding-inline: var(--nol-space-3);
+}
+
+.off p {
+  flex: 1;
+  margin: 0;
+  color: var(--nol-text-muted);
+}
+
+.state {
+  margin-block: 0;
+  padding: var(--nol-space-3);
+  color: var(--nol-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.state:empty {
+  padding: 0;
+}
+
+.day {
+  padding: 0 var(--nol-space-2) var(--nol-space-3);
+}
+
+h2 {
+  margin: 0;
+  padding: 0 var(--nol-space-1) var(--nol-space-1);
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+  font-weight: 600;
+}
+
+ul {
+  display: grid;
+  gap: var(--nol-browser-history-gap);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  height: var(--nol-browser-history-row);
+  border-radius: 0.25rem;
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--nol-hover);
+
+  @media (forced-colors: active) {
+    outline: var(--nol-border-width) dashed Highlight;
+    outline-offset: calc(var(--nol-border-width) * -1);
+  }
+}
+
+.open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--nol-space-2);
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--nol-space-1);
+  border: 0;
+  border-radius: 0.25rem;
+  background: none;
+  color: var(--nol-text);
+  font: inherit;
+  text-align: start;
+}
+
+.open:focus-visible {
+  outline: var(--nol-border-width) solid var(--nol-accent);
+  outline-offset: calc(var(--nol-border-width) * -1);
+}
+
+.image {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--nol-text-muted);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.title,
+.host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.host {
+  flex: 1 1 0;
+  min-width: 6rem;
+}
+
+.host,
+.time {
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+}
+
+.time {
+  flex: none;
+}
+
+.remove {
+  flex: none;
+  opacity: 0;
+}
+
+.row:hover .remove,
+.row:focus-within .remove {
+  opacity: 1;
+}
+
+.more {
+  display: block;
+  width: auto;
+}

@@ -170,6 +170,7 @@ export class PaneToolbarComponent {
   public readonly searchEntered = output<string>();
   public readonly tabChosen = output<string>();
   public readonly entryLeft = output<void>();
+  public readonly historyRequested = output<void>();
   public readonly clearBrowsingData = output<void>();
   public readonly findRequested = output<void>();
   public readonly blocking = input<PageBlocking | null>(null);

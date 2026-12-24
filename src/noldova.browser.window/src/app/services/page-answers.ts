@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { FilterLists, HeldPages, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, SearchOpening, SuggestedPhrases,
+import { FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, SearchOpening, SuggestedPhrases,
   type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
@@ -15,6 +15,7 @@ import { Resources } from "../../resources.ts";
 import { AppNameAnswerMalformedException } from "../exceptions/app-name-answer-malformed.exception.ts";
 import { FilterListsMalformedException } from "../exceptions/filter-lists-malformed.exception.ts";
 import { HeldPagesAnswerMalformedException } from "../exceptions/held-pages-answer-malformed.exception.ts";
+import { HistoryListingMalformedException } from "../exceptions/history-listing-malformed.exception.ts";
 import { ListedPagesMalformedException } from "../exceptions/listed-pages-malformed.exception.ts";
 import { PageActivitiesAnswerMalformedException } from "../exceptions/page-activities-answer-malformed.exception.ts";
 import { PageActivityEventMalformedException } from "../exceptions/page-activity-event-malformed.exception.ts";
@@ -82,6 +83,10 @@ export class PageAnswers {
 
   public static readTypedSites(value: JsonValue): TypedSites {
     return PageAnswers.read(() => TypedSites.fromJson(value), (path, options) => new TypedSitesMalformedException(path, options));
+  }
+
+  public static readHistoryListing(value: JsonValue): HistoryListing {
+    return PageAnswers.read(() => HistoryListing.fromJson(value), (path, options) => new HistoryListingMalformedException(path, options));
   }
 
   public static readAppName(answer: JsonValue): string {

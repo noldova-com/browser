@@ -575,6 +575,79 @@ export class Resources {
   public static readonly insertHeldPageStatement: string = "INSERT OR IGNORE INTO held_pages (instance) VALUES (?)";
   public static readonly deleteHeldPageStatement: string = "DELETE FROM held_pages WHERE instance = ?";
   public static readonly instanceColumn: string = "instance";
+  // The history's own database, beside the module's, so no copy that Noldova Desktop makes of the module's holds it.
+  public static readonly historyFile: string = "history.sqlite";
+  public static readonly historyFileSuffixes: readonly string[] = ["", "-wal", "-shm", "-journal"];
+  public static readonly historyUnreadablePrefix: string = "history.sqlite-unreadable-";
+  public static readonly historyCopiesFolder: string = "history-copies";
+  public static readonly historyName: string = "browser history";
+  public static readonly historyOwner: string = "browser-history";
+  public static readonly historyMigrationId: string = "create-history";
+  public static readonly historyTables: readonly string[] = [
+    "CREATE TABLE visits (id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL, host TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL, words TEXT NOT NULL, "
+      + "visited_at INTEGER NOT NULL, UNIQUE (day, url)) STRICT",
+    "CREATE INDEX visits_time ON visits (visited_at, id)",
+    "CREATE INDEX visits_host ON visits (host)",
+    "CREATE TABLE visit_icons (host TEXT NOT NULL PRIMARY KEY, image TEXT NOT NULL) STRICT",
+    "CREATE TABLE cleared_hosts (host TEXT NOT NULL PRIMARY KEY) STRICT"
+  ];
+  public static readonly addVisitStatement: string = "INSERT INTO visits (day, host, url, title, words, visited_at) VALUES (?, ?, ?, '', ?, ?) "
+    + "ON CONFLICT (day, url) DO UPDATE SET visited_at = excluded.visited_at";
+  public static readonly moveVisitStatement: string = "UPDATE OR REPLACE visits SET day = ?, host = ?, url = ?, title = '', words = ?, visited_at = ? WHERE day = ? AND url = ?";
+  public static readonly nameVisitStatement: string = "UPDATE visits SET title = ?, words = ? WHERE day = ? AND url = ? AND title <> ?";
+  public static readonly removeVisitStatement: string = "DELETE FROM visits WHERE id = ?";
+  public static readonly removeSiteStatement: string = "DELETE FROM visits WHERE host = ?";
+  public static readonly removeVisitsStatement: string = "DELETE FROM visits";
+  public static readonly removeOldVisitsStatement: string = "DELETE FROM visits WHERE visited_at < ?";
+  public static readonly removeExcessVisitsStatement: string = "DELETE FROM visits WHERE id IN (SELECT id FROM visits ORDER BY visited_at DESC, id DESC LIMIT -1 OFFSET ?)";
+  public static readonly removeUnusedIconsStatement: string = "DELETE FROM visit_icons WHERE host NOT IN (SELECT host FROM visits)";
+  public static readonly writeIconStatement: string = "INSERT INTO visit_icons (host, image) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM visits WHERE host = ?1) "
+    + "ON CONFLICT (host) DO UPDATE SET image = excluded.image WHERE image <> excluded.image";
+  public static readonly readIconStatement: string = "SELECT image FROM visit_icons WHERE host = ?";
+  public static readonly readClearedHostsStatement: string = "SELECT host FROM cleared_hosts";
+  public static readonly addClearedHostStatement: string = "INSERT OR IGNORE INTO cleared_hosts (host) VALUES (?)";
+  public static readonly removeClearedHostsStatement: string = "DELETE FROM cleared_hosts";
+  public static readonly removeClearedHostStatement: string = "DELETE FROM cleared_hosts WHERE host = ?";
+  public static readonly visitPlaceCondition: string = "(visited_at, id) < (?, ?)";
+  public static readonly visitWordCondition: string = "instr(words, ?) > 0";
+  public static readonly idColumn: string = "id";
+  public static readonly hostColumn: string = "host";
+  public static readonly titleColumn: string = "title";
+  public static readonly visitedAtColumn: string = "visited_at";
+  public static readonly databaseCodeField: "errcode" = "errcode";
+  // SQLite's codes for a damaged file and for one that is no database, and what its longer codes add to them.
+  public static readonly damageCodes: readonly number[] = [11, 26];
+  public static readonly databaseCodeModulus: number = 256;
+  public static readonly saveHistorySetting: string = "browser.saveHistory";
+  public static readonly keptHistoryMilliseconds: number = 90 * 24 * 60 * 60 * 1_000;
+  public static readonly maximumVisits: number = 50_000;
+  public static readonly firstCleanMilliseconds: number = 10_000;
+  public static readonly cleanHistoryMilliseconds: number = 24 * 60 * 60 * 1_000;
+  public static readonly reclaimPauses: readonly number[] = [50, 200, 500, 1_000];
+  public static readonly reclaimAgainMilliseconds: number = 60_000;
+  public static readonly shownVisits: number = 200;
+  public static readonly suggestedVisits: number = 4;
+  public static readonly consideredVisits: number = 500;
+  public static readonly maximumSearchWords: number = 8;
+  public static readonly maximumVisitUrlLength: number = 2_048;
+  public static readonly maximumVisitTitleLength: number = 512;
+  // Control characters, line and paragraph separators, and the characters that turn the direction of the text after them.
+  // The first half of a two-part character, such as an emoji, that a cut left at the end.
+  public static readonly cutCharacterPattern: RegExp = /[\uD800-\uDBFF]$/u;
+  public static readonly titleControlPattern: RegExp = /[\p{Cc}\u061C\u200E\u200F\u2028-\u202E\u2066-\u2069]+/gu;
+  public static readonly wordGapPattern: RegExp = /\s+/u;
+  public static readonly routePrefixes: readonly string[] = ["#/", "#!"];
+  public static readonly routeQueryStart: string = "?";
+  public static readonly routeValueSign: string = "=";
+  public static readonly webProtocols: readonly string[] = ["http:", "https:"];
+  public static readonly moveSettleMilliseconds: number = 2_000;
+  public static readonly maximumPageVisits: number = 20;
+  public static readonly hostLabelSeparator: string = ".";
+  public static readonly pageVisitsMilliseconds: number = 10 * 60 * 1_000;
+  // The kinds of load that show again what the tab showed before.
+  public static readonly repeatedNavigationTypes: readonly string[] = ["reload", "reloadBypassingCache", "restore", "restoreWithPost", "historyDifferentDocument"];
+  public static readonly historySameDocumentType: string = "historySameDocument";
+  public static readonly historyClosed: string = "The browsing history is closed.";
   public static readonly frameTreeField: string = "frameTree";
   public static readonly securityOriginField: string = "securityOrigin";
   public static readonly loaderIdField: string = "loaderId";
@@ -802,6 +875,26 @@ export class Resources {
 
   public static formatShareHostFailure(error: unknown): string {
     return `The shared tab's site could not be confirmed. The Stop control will omit the site name. ${error instanceof Error ? error.name : "Unknown error"}.`;
+  }
+
+  public static formatHistoryNotOpened(error: string): string {
+    return `The browsing history can't be opened, so nothing is saved in it until the app starts again or it is cleared: ${error}`;
+  }
+
+  public static formatHistoryStartedOver(error: string): string {
+    return `The browsing history's file was damaged, so it was deleted and the history starts empty: ${error}`;
+  }
+
+  public static formatHistoryNotSaved(error: string): string {
+    return `A change of the browsing history wasn't saved: ${error}`;
+  }
+
+  public static formatHistoryNotReclaimed(error: string): string {
+    return `What was removed from the browsing history isn't overwritten in its file yet, which is tried again in a minute and at the next start: ${error}`;
+  }
+
+  public static formatVisitsQuery(conditions: readonly string[]): string {
+    return `SELECT id, host, url, title, visited_at FROM visits${conditions.length === 0 ? "" : ` WHERE ${conditions.join(" AND ")}`} ORDER BY visited_at DESC, id DESC LIMIT ?`;
   }
 
   public static formatAgentNotRecorded(error: string): string {

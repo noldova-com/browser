@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { BrowserToolNames } from "@noldova/browser.protocol";
@@ -14,6 +15,7 @@ import { QualifiedName, SettingChange, SettingDefinition, SettingKey } from "@no
 import { type ClientClosure, EventChannel, EventDeclaredException, type IMethodHandler, type IModuleLog, type Migration, MethodRegisteredException, PermissionCenter,
   SettingUnknownException, ToolDescriptor, ToolRegistry } from "@noldova/desktop.runtime";
 import { FakeModuleDatabase, type FakeModuleLog, FakeRuntimePartContext, type FakeRuntimeWebViews, type FakeToolsContext } from "@noldova/desktop.runtime/testing";
+import { inject } from "vitest";
 
 import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
@@ -131,6 +133,7 @@ export class BrowserContext extends FakeRuntimePartContext {
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration])) {
     super();
     this.answer("publishService", () => undefined);
+    this.answer("moduleFolder", mkdtempSync(path.join(inject("moduleFolders"), "context-")));
     this.permissions.answer("supportsPersonOnly", true);
     this.views = views;
     this.webViews = views.webViews;

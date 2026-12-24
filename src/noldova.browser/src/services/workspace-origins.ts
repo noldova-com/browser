@@ -41,6 +41,10 @@ export class WorkspaceOrigins {
   // that such a page opens any website nor goes there too early.
   private readonly opening: Set<ListedPages> = new Set<ListedPages>();
 
+  // How often an agent began an action in a page, or a page opened from one an agent acts in, and that count at the person's last own step there.
+  private readonly holdCounts: Map<string, number> = new Map<string, number>();
+  private readonly resumedCounts: Map<string, number> = new Map<string, number>();
+
   private publish: (listed: ListedPages) => void = () => undefined;
 
   public constructor(views: IRuntimeWebViews, store: DatabaseOriginStore, holds: DatabaseHoldStore, settingsOrigins: readonly string[]) {
@@ -126,6 +130,7 @@ export class WorkspaceOrigins {
   // A failure there leaves it closed as far as this part knows, so a later change can't open it before its release. The mark that outlives a
   // restart comes first, so an agent never acts in a tab that a restart would open.
   public async holdAsync(instance: string, viewId: string, profileKey: string): Promise<void> {
+    this.countHold(instance);
     if (!this.acting.has(instance)) {
       this.holds.add(instance);
       this.acting.add(instance);
@@ -157,6 +162,7 @@ export class WorkspaceOrigins {
   // The person goes on in a page themself, so it opens any website again, whichever tab it came from. The other pages from there stay as they are.
   // A page that is already opening settles once it is open.
   public async resumeAsync(instance: string): Promise<void> {
+    this.resumedCounts.set(instance, this.holdCountOf(instance));
     const wasOpened: boolean = this.openedFrom.delete(instance);
     if (this.acting.has(instance))
       return this.releaseAsync(instance);
@@ -168,6 +174,8 @@ export class WorkspaceOrigins {
 
   // The page is gone for good. Those opened from it stay on the list until the person goes on in them.
   public forgetPage(instance: string): void {
+    this.holdCounts.delete(instance);
+    this.resumedCounts.delete(instance);
     const wasActing: boolean = this.acting.delete(instance);
     if (!this.openedFrom.delete(instance) && !wasActing)
       return;
@@ -183,6 +191,7 @@ export class WorkspaceOrigins {
       holders.add(opener);
     if (holders.size === 0)
       return false;
+    this.countHold(instance);
     this.holds.add(instance);
     this.openedFrom.set(instance, holders);
     this.publish(this.listed);
@@ -192,6 +201,16 @@ export class WorkspaceOrigins {
   // Whether the page is a tab of the person's own that opens any website, which no agent acts in.
   public isOpenPage(instance: string): boolean {
     return this.viewsOf(instance).some(t => this.isOpen(t.id, t.profileKey));
+  }
+
+  // Rises each time an agent begins an action in the page, so two moments with the same count have none between them.
+  public holdCountOf(instance: string): number {
+    return this.holdCounts.get(instance) ?? 0;
+  }
+
+  // Whether the person's own step in the page came after everything an agent did there.
+  public isResumed(instance: string): boolean {
+    return this.resumedCounts.get(instance) === this.holdCountOf(instance);
   }
 
   public async readHostsAsync(profileKey: string): Promise<readonly string[]> {
@@ -273,6 +292,10 @@ export class WorkspaceOrigins {
     const failed: PromiseRejectedResult | undefined = (await applying).find((t): t is PromiseRejectedResult => t.status === "rejected");
     if (!Object.isUndefined(failed))
       throw failed.reason;
+  }
+
+  private countHold(instance: string): void {
+    this.holdCounts.set(instance, this.holdCountOf(instance) + 1);
   }
 
   private async applyToWorkspaceAsync(profileKey: string): Promise<void> {

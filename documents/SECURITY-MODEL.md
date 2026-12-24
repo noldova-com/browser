@@ -258,10 +258,35 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   - what that page itself learns from the pop-up and then shows or logs;
   - what a pop-up of that page's own site, such as the return page a sign-in ends on, writes into it or its console, as pages of one site can.
 
+### History
+
+The history holds the pages the person visits in their own tabs, on their computer alone, and no agent's.
+
+- A page counts only when its tab was open to any website, so no agent acted there, as its load began and as it came, and no agent began an action in between.
+  So a load that an agent started never counts, also when the person presses Take over before it ends; after Take over, the person's own next step counts.
+  A later title, an icon and a move within the page pass the same check.
+- The runtime part takes `browser.readHistory`, `browser.suggestVisits`, `browser.removeVisit`, `browser.removeSiteVisits` and `browser.clearHistory` only from the app's main process, for one of its windows, as it does the [page records](#page-records)' requests; no tool or command answers with an entry, and `browser.historyChanged` carries nothing.
+- An address is kept without its user name, its password and the part after `#`, which can hold a sign-in token; a part that starts with `#/` or `#!` stays, up to its own `?`, unless it holds a `=`.
+- A title is the page's own text: it is cut at 512 characters, loses control and direction characters, is shown only as text, and always stands beside its host.
+- A page can't push the person's entries out: beyond 20 entries for one site in 10 minutes, those it adds by itself take the place of its last one.
+- **What the person removes is gone:** the database overwrites a deleted row, and each removal ends only once the file's log is written back and shortened, or, while another reader holds the file, is tried again until it is.
+  The history has a file of its own, so no copy of the module's database holds an entry, and a damaged file is deleted, never put aside.
+- A press on an entry, on the History page or in the address field's list, is the person's own step: its site joins those an agent may open, as a typed address's does.
+  Chosen in a chat's page, it opens there, so the agent of that chat can read the whole address, its query included.
+- Removing a site or the whole history doesn't change which sites an agent may open; that list is a permission, with its own place to change it.
+- No log holds an entry's address or title.
+
+**What this doesn't prevent:**
+
+- An agent that may read the app's data folder with other tools can read the history's file, as it can the open tabs' records.
+- A query stays in an entry's address, since many pages can't be found again without it, so words searched for on a site, or a token a site puts there, are kept.
+- The addresses of the tabs that are open stand in the module's own database, whose copies hold them.
+
 ### Clearing browsing data
 
 - Clear browsing data… asks the person in a dialog first, and only Clear has the runtime part clear the workspace's partition through the base, which removes its cookies, storage and cache and ends every pending request.
 - The runtime removes that workspace's saved tab icons from the database. Each window drops those icons, including ones on tabs that have yet to load.
+- In a tab of the person's own it removes the whole [history](#history) too, as its dialog says.
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
 
 ### Ad blocking
@@ -619,6 +644,7 @@ A change to any of these is risky in review:
 - what a tool result returns to the agent, such as new page data, cookies, storage, headers or field values;
 - file paths, downloads or uploads;
 - what logs keep;
+- which pages the history keeps, who can read it, and what its removals leave behind;
 - the filter lists' addresses, the scriptlets' addresses, SHA-256 or index, the engine's version, or what a list's rule may put in a page;
 - a new tool;
 - a dependency on a DevTools-protocol or browser-automation library, since the module's own code drives the view through the base.

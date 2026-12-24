@@ -187,10 +187,11 @@ Its look follows the app's design, whose rules this section writes out.
   The field is a combobox that names its list and its active row to a screen reader.
   Up and Down move through the rows and around, Enter and a press choose one, the first Escape closes the list and leaves what was typed, and the next puts back the page's address; losing the focus closes it too.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
-- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, and Clear browsing data…, each with its glyph.
+- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, History, which opens the [History page](#history), and Clear browsing data…, each with its glyph.
   Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
   Clear browsing data… asks first, in the kit's dialog over the live page, with the focus on Cancel; Clear has the runtime part clear the workspace's partition with the request `browser.clearBrowsingData`, so every page of that workspace forgets its sites. The runtime clears saved images for that workspace and sends its profile key in `browser.iconsCleared` so every window removes the icons, including those on unloaded tabs.
+  In a tab of the person's own the dialog also says that the whole [history](#history) goes.
 - **Find bar:** a 2.5rem row under the toolbar, 0.375rem in from the document's sides, with the kit's text field, 20rem wide with a search glyph, then the count, then Previous match, Next match and Close find, the kit's toolbar buttons 0.125rem apart, each part 0.25rem after the last; it is a search region named Find on page, and it opens with the focus in its field.
   In a narrow pane the count gives way first, ending in an ellipsis, then the field shrinks, while the buttons stay whole inside the bar and nothing scrolls sideways, down to the pane's smallest width, 10rem, and at 200% zoom; the count keeps its whole text, which describes the field and is said.
   Each edit searches the page through the view's `findAsync`, and the count after the field shows the active match and the matches, such as "2 of 5", or "No matches", which describes the field and is said politely, a later count replacing an earlier one; an emptied field ends the search with `endFind`, and only the latest search's answer shows.
@@ -329,10 +330,10 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The window part marks such a request `isPressed`, and the runtime part, which knows the engines' hosts, keeps the address off the list.
   In an app's page, which opens only the sites on its list, a link that opens a new tab joins as any other does.
   A search in a tab the person shares, while no agent acts there, first takes the engine's sites out of what the share allows.
-- **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window, and up to four of the engine's phrases.
-  An open page fits by its address, a part of its host, or a word of its title, in this order, and its row brings it forward; the row starts with the host, since a page chooses its own title.
+- **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window or in the [history](#history), and up to four of the engine's phrases.
+  A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the history opens as its typed address would, and an address stands once, as its open page; the row starts with the host, since a page chooses its own title.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
-- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before.
+- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before, and only from an open page, never from the history.
 - **Suggestions from the engine,** `browser.searchSuggestions`, are off until the person turns them on; the setting's default is the one place that says so.
   While it is on, the window part asks `browser.suggest` 0.2 seconds after the person's last key, and drops an answer for older text.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#searches) says what is sent.
@@ -422,6 +423,43 @@ A page of the person's own browsing, on the workspace `links`, downloads files; 
 - **Closing:** a download goes on after its tab closes, and stops with its window.
   The runtime part reports running downloads as work, so quitting the app asks first; closing one window of several doesn't, since Noldova Desktop's close check can't tell a window's close from a tab's.
 - **Screen readers** hear once that a download asks, starts, ends or fails, from whichever tab shows.
+
+### History
+
+A tab of the person's own browsing, on the workspace `links`, adds the pages the person visits to the history; a page of an app's workspace adds none.
+Only `http:` and `https:` pages count, those of the sites in Sites on this computer or network, `browser.localSites`, among them.
+
+- **Whose pages count:** `VisitWatch` in the runtime part decides twice, as a load begins and as its page comes: the tab must be open to any website both times, and no agent may have begun an action in it in between, as [SECURITY-MODEL.md](SECURITY-MODEL.md#history) says.
+- **What is one entry:** one address on one day; the same page again on that day gets the new time.
+
+  | What happens | The history |
+  |---|---|
+  | A page loads, whatever led there | An entry |
+  | A server redirects | An entry for the address it ends at |
+  | The page moves to another address within itself, as sites do that change their pages by script | An entry, once the address has stood for 2 seconds |
+  | A reload, Back, Forward or a restored tab | Nothing |
+  | Only the part after `#` changes | Nothing, unless it starts with `#/` or `#!`, which some sites use as their path |
+  | A load that fails or is refused, a download or an empty tab | Nothing |
+  | The title changes later | The entry gets it |
+
+- **How it knows:** the engine says what kind each load is in `Page.frameStartedNavigating`, and that a page asked for one itself in `Page.frameRequestedNavigation`.
+- **A page's own entries:** pages it forwards to by script and its moves within itself add at most 20 entries for one site in 10 minutes; beyond that, the tab's last entry goes on to the new address.
+- **Where it is:** in `history.sqlite`, a database file of its own in the module's folder, beside the module's database, so no copy that Noldova Desktop makes of that database holds an entry.
+  `History` opens it at its first use through Noldova Desktop's `MigratedDatabase`, and gives each call its turn.
+  A damaged file is deleted and the history starts empty; a file that a newer version wrote stays as it is, and the history is off until that version runs again or the person clears it.
+- **How long:** 90 days, and at most 50,000 entries, the oldest going first; the runtime part looks 10 seconds after its start and once a day.
+- **The setting** Save history, `browser.saveHistory`, on the Browser page's History group, is on by default; off, it writes nothing new and keeps what is there.
+- **The History page** is a document of its own, `browser.history`, one for the window, which More's History and the command `browser.showHistory` open.
+  It groups the entries by day, reads them 200 at a time, and searches titles and addresses among all of them.
+  A press opens an entry in a new tab of the person's own, and a middle, Ctrl or Cmd click opens it behind.
+  The rows are one Tab stop, at which the arrow keys, Home and End move and Delete removes; the menu of a row opens it, copies its address, or removes everything from its site.
+  The runtime part says in `browser.historyChanged`, which carries nothing, that the history changed, and each open page reads its entries again.
+- **In the address field's list** the pages of the history that fit stand after open tabs that fit as well, with the note History, as [Searches](#searches) says.
+  The window part asks `browser.suggestVisits` 0.05 seconds after the person's last key and drops an answer for older text or after the person moved in the list, and Enter never waits for it.
+- **Removing** an entry, a site or all of it ends once neither the file nor its log holds what was removed.
+  Clear browsing data in a tab of the person's own clears the history too.
+  Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
+  For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.
 
 ### Ad blocking
 
@@ -825,7 +863,7 @@ One place in the runtime part maps a call's progress onto its reason, so the cod
 
 ## 8. Buffers and limits
 
-All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists are the one thing kept in a file.
+All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists and the [history](#history) are the things kept in files.
 
 | What | Limit |
 |---|---|
@@ -836,6 +874,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | Console messages and page errors | A ring of the last 500 entries or 256 KB per pane, each entry's text, address and source cut to 2 KB with the cut marked, so any entry fits a read; read with a cursor, at most 32 KB a read, with each navigation marked; dropped when the pane closes |
 | A filter list | At most 16 MB, within 60 seconds, with no redirect followed |
 | An engine's suggestions | At most 64 KB, within 3 seconds, with no redirect followed, and of them at most 4 phrases of at most 120 characters |
+| An entry of the history | An address of at most 2,048 characters and the first 512 of its title; at most 50,000 entries, for 90 days |
 | The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |

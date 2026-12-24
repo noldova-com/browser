@@ -6,16 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { SiteFit } from "@noldova/browser.protocol";
+
 import { Resources } from "../../resources.ts";
 
 // A site the person knows that fits what they type: the lower its rank, the better it fits.
 export class SuggestedSite {
   public readonly url: URL;
   public readonly title: string;
-  public readonly instance: string;
+  // The open tab that shows it, or null for a page of the history.
+  public readonly instance: string | null;
   public readonly rank: number;
 
-  private constructor(url: URL, title: string, instance: string, rank: number) {
+  private constructor(url: URL, title: string, instance: string | null, rank: number) {
     this.url = url;
     this.title = title;
     this.instance = instance;
@@ -23,21 +26,9 @@ export class SuggestedSite {
   }
 
   // Null for a page that isn't on the web, or one that doesn't fit.
-  public static match(typed: string, address: string, title: string, instance: string): SuggestedSite | null {
-    const url: URL | null = URL.parse(address);
-    if (Object.isNull(url) || !Resources.webSchemeNames.includes(url.protocol.slice(0, -Resources.schemeEnd.length)))
-      return null;
-    const words: string = typed.trim().toLowerCase();
-    const place: string = `${url.host}${url.pathname}`.toLowerCase();
-    const short: string = SuggestedSite.withoutPrefix(place);
-    const tests: readonly boolean[] = [
-      place.startsWith(words) || short.startsWith(words),
-      short.split(Resources.hostLabelSeparator).some(t => t.startsWith(words)),
-      title.toLowerCase().split(Resources.spacePattern).some(t => t.startsWith(words)),
-      words.length > 1 && (place.includes(words) || title.toLowerCase().includes(words))
-    ];
-    const rank: number = tests.indexOf(true);
-    return rank < 0 ? null : new SuggestedSite(url, title, instance, rank);
+  public static match(typed: string, address: string, title: string, instance: string | null): SuggestedSite | null {
+    const rank: number | null = SiteFit.rankOf(typed, address, title);
+    return Object.isNull(rank) ? null : new SuggestedSite(new URL(address), title, instance, rank);
   }
 
   // The host the typed beginning names, as the person writes it, so without a `www.` they left out.
@@ -45,10 +36,6 @@ export class SuggestedSite {
     if (this.url.protocol !== Resources.secureScheme || !String.isNullOrEmpty(this.url.port))
       return null;
     const start: string = typed.toLowerCase();
-    return [this.url.host, SuggestedSite.withoutPrefix(this.url.host)].find(t => t.length > start.length && t.startsWith(start)) ?? null;
-  }
-
-  private static withoutPrefix(host: string): string {
-    return host.startsWith(Resources.wwwPrefix) ? host.slice(Resources.wwwPrefix.length) : host;
+    return [this.url.host, SiteFit.withoutPrefix(this.url.host)].find(t => t.length > start.length && t.startsWith(start)) ?? null;
   }
 }

@@ -36,19 +36,19 @@ describe("module.json", () => {
       "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName",
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
-      "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites"] } });
+      "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory"] } });
   });
 
-  it("declares the page activity, shared tabs, ad blocker and cleared icon events the runtime part publishes, and no other", async () => {
+  it("declares the page activity, shared tabs, ad blocker, cleared icon and history events the runtime part publishes, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged",
-      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared"] } });
+      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged"] } });
   });
 });
 
 describe("settings.json", () => {
-  it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, the search engine and its suggestions on its Search group, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, whether it asks where to save a file, off by default, on its Downloads group, and the ad blocker's switch, on by default, its sites, the switch that stops cross-site tracking, on by default, and the sites it leaves out on the group Ads and trackers", async () => {
+  it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, the search engine and its suggestions on its Search group, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, whether it asks where to save a file, off by default, on its Downloads group, and the ad blocker's switch, on by default, its sites, the switch that stops cross-site tracking, on by default, and the sites it leaves out on the group Ads and trackers, and whether it saves the history, on by default, on its History group", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
-      "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites"], settingsPages: ["browser.filterLists"] } });
+      "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory"], settingsPages: ["browser.filterLists"] } });
     expect(await readDeclarationAsync("../settings.json")).toMatchObject({ settings: [
       expect.objectContaining({ name: "browser.linkClick", default: "InApp", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "InApp", title: "In the app's browser" }, { value: "System", title: "In your browser" }] } }),
@@ -67,15 +67,17 @@ describe("settings.json", () => {
       expect.objectContaining({ name: "browser.runScriptlets", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Ads and trackers" }),
       expect.objectContaining({ name: "browser.unblockedSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" }),
       expect.objectContaining({ name: "browser.stopTracking", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Ads and trackers" }),
-      expect.objectContaining({ name: "browser.trackingSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" })
+      expect.objectContaining({ name: "browser.trackingSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Ads and trackers" }),
+      expect.objectContaining({ name: "browser.saveHistory", type: { kind: "Boolean" }, default: true, page: "Browser", group: "History" })
     ], pages: [{ name: "browser.filterLists", title: "Filter lists" }] });
   });
 });
 
 describe("module.json's window contributions", () => {
-  it("declares the page document and the commands that open and close one, which the window part registers", async () => {
+  it("declares the page and history documents and their commands, which the window part registers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({
-      contributes: { documents: ["browser.page"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search"] }
+      contributes: { documents: ["browser.page", "browser.history"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search",
+        "browser.showHistory"] }
     });
   });
 

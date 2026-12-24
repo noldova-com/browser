@@ -7,7 +7,7 @@
  */
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
-import { BrowserMethods, LocalSites, SearchEngine, SuggestibleText, SuggestionRequest } from "@noldova/browser.protocol";
+import { BrowserMethods, HistoryRequest, LocalSites, SearchEngine, SuggestibleText, SuggestionRequest } from "@noldova/browser.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
@@ -16,7 +16,7 @@ import type { ISiteSource } from "../interfaces/i-site-source.ts";
 import type { EntryReading } from "../models/entry-reading.ts";
 import { EntryRow } from "../models/entry-row.ts";
 import type { FieldEdit } from "../models/field-edit.ts";
-import type { SuggestedSite } from "../models/suggested-site.ts";
+import { SuggestedSite } from "../models/suggested-site.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { PageAnswers } from "./page-answers.ts";
 import { TypingRecord } from "./typing-record.ts";
@@ -28,15 +28,21 @@ export class EntrySuggester {
   private readonly searchesBeside: () => boolean;
   private readonly record: TypingRecord = new TypingRecord();
   private readonly own: WritableSignal<readonly EntryRow[]> = signal([]);
+  private readonly tabs: WritableSignal<readonly SuggestedSite[]> = signal([]);
+  private readonly visits: WritableSignal<readonly SuggestedSite[]> = signal([]);
   private readonly phrases: WritableSignal<readonly string[]> = signal([]);
   private readonly current: WritableSignal<number> = signal(-1);
   private hosts: ReadonlySet<string> = new Set<string>();
   private typed: string = "";
   private completed: string | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
+  private visitTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private serial: number = 0;
 
-  public readonly rows: Signal<readonly EntryRow[]> = computed(() => this.own().length === 0 ? [] : [...this.own(), ...this.phraseRows()]);
+  public readonly rows: Signal<readonly EntryRow[]> = computed(() => {
+    const own: readonly EntryRow[] = [...this.own(), ...this.sites().map(t => EntryRow.site(t))];
+    return own.length === 0 ? [] : [...own, ...this.phraseRows()];
+  });
   public readonly active: Signal<number> = this.current.asReadonly();
 
   public constructor(context: IWindowPartContext, sources: readonly ISiteSource[], searchesBeside: () => boolean) {
@@ -103,6 +109,8 @@ export class EntrySuggester {
     this.stopAsking();
     this.completed = null;
     this.own.set([]);
+    this.tabs.set([]);
+    this.visits.set([]);
     this.phrases.set([]);
     this.current.set(-1);
   }
@@ -110,6 +118,7 @@ export class EntrySuggester {
   private stopAsking(): void {
     this.serial++;
     clearTimeout(this.timer);
+    clearTimeout(this.visitTimer);
   }
 
   private get localOrigins(): readonly string[] {
@@ -129,23 +138,51 @@ export class EntrySuggester {
 
   private suggest(canComplete: boolean): void {
     const words: string = this.typed.trim();
-    const sites: readonly SuggestedSite[] = String.isNullOrEmpty(words) ? [] : this.findSites(words);
-    const completed: string | null = canComplete ? this.complete(sites) : null;
+    const tabs: readonly SuggestedSite[] = String.isNullOrEmpty(words) ? [] : EntrySuggester.best(this.sources.flatMap(t => t.find(words)));
+    // Only an open tab completes: a page of the history is found after the letter is typed, and would change the field on its own.
+    const completed: string | null = canComplete ? this.complete(tabs) : null;
     const typed: EntryReading = EntryReader.read(this.typed, this.localOrigins);
     const entered: EntryReading = Object.isNull(completed) ? typed : EntryReader.read(completed, this.localOrigins);
     this.completed = completed;
     this.own.set([
       ...entered.kind === EntryKind.Address ? [EntryRow.address(entered.text)] : [],
-      ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : [],
-      ...sites.map(t => EntryRow.tab(t))
+      ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : []
     ]);
+    this.tabs.set(tabs);
     this.current.set(entered.kind === EntryKind.Refused ? -1 : 0);
     this.askLater();
+    this.findVisitsLater(words);
   }
 
-  private findSites(words: string): readonly SuggestedSite[] {
-    const found: readonly SuggestedSite[] = this.sources.flatMap(t => t.find(words)).sort((a, b) => a.rank - b.rank);
+  // For equal ranks the first given come first, and an address stands once.
+  private static best(sites: readonly SuggestedSite[]): readonly SuggestedSite[] {
+    const found: readonly SuggestedSite[] = sites.toSorted((a, b) => a.rank - b.rank);
     return found.filter((t, index) => found.findIndex(u => u.url.href === t.url.href) === index).slice(0, Resources.maximumSites);
+  }
+
+  // A page that is open and in the history stands as its open tab.
+  private sites(): readonly SuggestedSite[] {
+    const tabs: readonly SuggestedSite[] = this.tabs();
+    return EntrySuggester.best([...tabs, ...this.visits().filter(t => tabs.every(u => u.url.href !== t.url.href))]);
+  }
+
+  // The pages of the history still shown fit the text until the runtime part answers for it.
+  private findVisitsLater(words: string): void {
+    const serial: number = this.serial;
+    this.visits.update(t => String.isNullOrEmpty(words) ? [] : t.map(u => SuggestedSite.match(words, u.url.href, u.title, null)).filter(u => !Object.isNull(u)));
+    if (!String.isNullOrEmpty(words))
+      this.visitTimer = setTimeout(() => void this.findVisitsAsync(words, serial), Resources.visitDelayMilliseconds);
+  }
+
+  private async findVisitsAsync(words: string, serial: number): Promise<void> {
+    try {
+      const { visits } = PageAnswers.readHistoryListing(await this.context.requestAsync(BrowserMethods.suggestVisits, new HistoryRequest(words, null).toJson()));
+      if (serial === this.serial)
+        this.visits.set(visits.map(t => SuggestedSite.match(words, t.url, t.title, null)).filter(t => !Object.isNull(t)));
+    }
+    catch (error) {
+      this.context.log(Resources.formatVisitsNotRead(error));
+    }
   }
 
   // Only a site the person chose themself before completes, so no page, and no agent, puts an address of its own under their Enter.
