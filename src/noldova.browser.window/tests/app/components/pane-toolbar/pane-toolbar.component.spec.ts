@@ -925,6 +925,40 @@ describe("PaneToolbarComponent", () => {
     expect(field().value).toBe("https://two.example/");
   });
 
+  it("shows the address of a page that opens before the toolbar renders, when the person typed exactly that address", async () => {
+    await userEvent.click(field());
+    await userEvent.keyboard("https://two.example/{Enter}");
+    await fixture.whenStable();
+    fixture.componentInstance.toolbar().followPage(controller);
+    await showAsync(state("https://two.example/"));
+
+    expect(field().value).toBe("https://two.example/");
+  });
+
+  it("shows the address of the tab it's given, also over a text typed since the last render and beside the same address", async () => {
+    await loadAsync("https://one.example/");
+    const next: FakeWebView = new FakeWebViews().open("workspace-2");
+    const other: PaneController = new PaneController(next);
+    next.emit(state("https://one.example/"));
+    field().value = "two.example";
+    field().dispatchEvent(new InputEvent("input", { inputType: "insertText", data: "e", bubbles: true }));
+    fixture.componentInstance.controller.set(other);
+    await fixture.whenStable();
+
+    expect(field().value).toBe("https://one.example/");
+  });
+
+  it("leaves what the person types, and the caret in it, when the page's address changes before the toolbar renders", async () => {
+    await loadAsync("https://one.example/");
+    await userEvent.click(field());
+    field().value = "two.example";
+    field().setSelectionRange(3, 3);
+    field().dispatchEvent(new InputEvent("input", { inputType: "insertText", data: "o", bubbles: true }));
+    await showAsync(state("https://one.example/#next"));
+
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(["two.example", 3, 3]);
+  });
+
   it("keeps an address entered over a loading page, and marks it invalid when it is refused after the old load's events", async () => {
     await showAsync(state("https://one.example/", true));
     await userEvent.click(field());
