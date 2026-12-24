@@ -879,12 +879,18 @@ export declare class PageRecord {
   public readonly image?: string;
 
   /**
+   * The title the tab last showed, absent without one and for a page of a chat's workspace.
+   */
+  public readonly title?: string;
+
+  /**
    * Creates the record.
    *
    * @param instance The page document's instance.
    * @param profileKey The workspace's profile key.
    * @param url The address the page last showed, or empty before its first.
    * @param image The tab's PNG data URL, at most 21,870 characters.
+   * @param title The title the tab last showed; an empty one counts as none.
    *
    * @example
    * ```ts
@@ -893,10 +899,10 @@ export declare class PageRecord {
    * const record: PageRecord = new PageRecord("0f8fad5b-d9cb-469f-a165-70867728950e", "folder-1", "");
    * ```
    */
-  public constructor(instance: string, profileKey: string, url: string, image?: string);
+  public constructor(instance: string, profileKey: string, url: string, image?: string, title?: string);
 
   /**
-   * Reads the record from its wire form, `{ instance, profileKey, url, image? }`.
+   * Reads the record from its wire form, `{ instance, profileKey, url, image?, title? }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -916,7 +922,7 @@ export declare class PageRecord {
   /**
    * Writes the record in its wire form.
    *
-   * @returns A new JSON object with `instance`, `profileKey`, `url` and an optional `image`.
+   * @returns A new JSON object with `instance`, `profileKey`, `url`, an optional `image` and an optional `title`.
    *
    * @example
    * ```ts

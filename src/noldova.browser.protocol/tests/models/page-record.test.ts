@@ -29,6 +29,12 @@ describe("PageRecord", () => {
       expect(PageRecord.fromJson({ ...page, image: invalid }).toJson()).toEqual(page);
   });
 
+  it("round trips the tab's title, and an empty one counts as none", () => {
+    const page = { instance: INSTANCE, profileKey: "folder-1", url: "https://docs.example.com/" };
+
+    expect([PageRecord.fromJson({ ...page, title: "Docs" }).toJson(), PageRecord.fromJson({ ...page, title: "" }).toJson()]).toEqual([{ ...page, title: "Docs" }, page]);
+  });
+
   it.each([
     ["instance", { profileKey: "folder-1", url: "" }],
     ["profileKey", { instance: INSTANCE, url: "" }],
@@ -36,7 +42,8 @@ describe("PageRecord", () => {
     ["instance", { instance: 1, profileKey: "folder-1", url: "" }],
     ["profileKey", { instance: INSTANCE, profileKey: null, url: "" }],
     ["url", { instance: INSTANCE, profileKey: "folder-1", url: false }],
-    ["title", { instance: INSTANCE, profileKey: "folder-1", url: "", title: "Docs" }]
+    ["title", { instance: INSTANCE, profileKey: "folder-1", url: "", title: 1 }],
+    ["name", { instance: INSTANCE, profileKey: "folder-1", url: "", name: "Docs" }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, value) => {
     expect(() => PageRecord.fromJson(value, "$.record")).toThrow(JsonException);
     expect(() => PageRecord.fromJson(value, "$.record")).toThrow(`$.record.${field}: `);

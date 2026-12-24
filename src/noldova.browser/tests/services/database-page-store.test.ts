@@ -9,11 +9,12 @@
 import { PageRecord } from "@noldova/browser.protocol";
 import { describe, expect, it } from "vitest";
 
+import { Visit } from "../../src/models/visit.ts";
 import { DatabasePageStore } from "../../src/services/database-page-store.ts";
 import { SqliteModuleDatabase } from "../fixtures/desktop-fakes.fixture.ts";
 
 describe("DatabasePageStore", () => {
-  const migrations = [...DatabasePageStore.migrations, DatabasePageStore.imageMigration];
+  const migrations = [...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabasePageStore.titleMigration];
   const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
   it("reads no record for an instance it never kept", () => {
@@ -56,6 +57,17 @@ describe("DatabasePageStore", () => {
     restored.write(page);
     restored.delete(instance);
     expect(restored.read(instance)).toBeNull();
+  });
+
+  it("restores the tab's own title, cut and cleaned as in the history, and removes it on replacement", () => {
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
+    const store: DatabasePageStore = new DatabasePageStore(database);
+    store.write(new PageRecord(instance, "links", "https://docs.example.com/", undefined, ` Docs\n${"x".repeat(5_000)}`));
+    const restored: DatabasePageStore = new DatabasePageStore(database);
+    const title: string | undefined = restored.read(instance)?.title;
+    restored.write(new PageRecord(instance, "links", "https://other.example.com/"));
+
+    expect([title, restored.read(instance)?.title]).toEqual([Visit.titleOf(`Docs ${"x".repeat(5_000)}`), undefined]);
   });
 
   it("forgets a deleted instance and keeps the others, and deleting one it doesn't keep does nothing", () => {

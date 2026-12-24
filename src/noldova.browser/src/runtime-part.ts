@@ -54,7 +54,7 @@ export class RuntimePart implements IRuntimePart {
   private stopEvents: (() => void) | null = null;
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
-    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration];
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration];
   // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
   public readonly settlesRestore: boolean = true;
 
@@ -237,8 +237,9 @@ export class RuntimePart implements IRuntimePart {
           const { instance, title }: PageClosingRequest = PageRequests.readClosing(RuntimePart.fromWindow(t).payload);
           if (!holders.isHeldElsewhere(instance, t)) {
             const record: PageRecord | null = pages.read(instance);
+            // The window has no title for a tab whose content is gone or never came back after a restart, so the kept one stands in.
             if (Object.isString(title) && record?.profileKey === Resources.linkProfile && !String.isNullOrEmpty(record.url))
-              closedTabs.add(new ClosedTab(new ClosedPage(instance, record.url, Visit.titleOf(title), record.image ?? null), origins.keepsToList(instance)));
+              closedTabs.add(new ClosedTab(new ClosedPage(instance, record.url, Visit.titleOf(title) || (record.title ?? ""), record.image ?? null), origins.keepsToList(instance)));
             pages.delete(instance);
             holders.letGo(instance);
             targets.release(instance);

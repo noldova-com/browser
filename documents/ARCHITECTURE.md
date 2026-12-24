@@ -114,7 +114,7 @@ Its look follows the app's design, whose rules this section writes out.
   The window reads each restored tab's saved image through `browser.readPage` without loading the site. Attaching the view preserves the image. When a load fails on the same origin, the tab ignores the error page’s null `Favicon` and keeps the saved icon, including at offline startup. A successful load can replace or clear it.
   Changing origin clears the old image immediately.
   A command that brings a restored tab forward keeps its saved image, too. On a change of origin the tab drops the previous image immediately. Desktop reports the first icon of each document even when it matches the previous one, or sends null if there is none.
-- **Records:** the window part has the runtime part keep each open page's workspace, last address and optional PNG icon in the module's database, under its instance, with the request `browser.rememberPage`, when the page opens and each time its address or icon changes; `browser.forgetPage` deletes the record when the person closes the page's document, and a page closed while its tab still awaits its claim or its view opens no view and isn't remembered or counted for its agent again.
+- **Records:** the window part has the runtime part keep each open page's workspace, last address, optional PNG icon and, for a tab of the person's own, last title in the module's database, under its instance, with the request `browser.rememberPage`, when the page opens and each time its address, icon or kept title changes; `browser.forgetPage` deletes the record when the person closes the page's document, and a page closed while its tab still awaits its claim or its view opens no view and isn't remembered or counted for its agent again.
   A failed request is logged and changes nothing on the page.
   The record also keeps the agent whose call last acted on the page, by the session's `agentName`, which the runtime part writes as each of an agent's calls starts acting; `browser.rememberPage` keeps it, an agent that acts before the page's record is written is written with the record, and a failed write is logged and the call goes on.
   `browser.claimPage` answers it with the record, and `browser.holdPages` with each page it holds for the window.
@@ -517,6 +517,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
 - **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart.
   The window part sends the tab's title with `browser.forgetPage` only when the person closed the tab, so one that an app closes isn't on the list, nor is a tab without an address.
+  Where the window has no title, since the tab's content was already gone or never came back after a restart, the title and icon of the page's record stand in.
   `browser.closedPagesChanged`, which carries nothing, has each window ask `browser.readClosedPages` again.
   A window asks again too when the runtime starts again, and when a tab it wants to open is gone from the list.
 - **Opening again:** `browser.reopenClosedPage` answers the tab once, to the first window that asks, with a new instance, so nothing of the closed tab, such as a share, is taken for it.
