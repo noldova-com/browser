@@ -38,7 +38,15 @@ export class Download {
     const response: IncomingMessage = await new Promise<IncomingMessage>((resolve, reject) => {
       const options: https.RequestOptions = { headers: Resources.downloadHeaders, signal };
       // A connection can close with neither an answer nor an error, as after a 101 that nobody asked for.
-      (url.protocol === "https:" ? https : http).get(url, options, resolve).on("error", reject).on("close", () => reject(new FilterDownloadException(url.href, Resources.noAnswer)));
+      // A connection that is reset fails its request, and then ends an answer that names no length as if it were whole, so the failure has to end it first.
+      const read = (answer: IncomingMessage): void => {
+        request.on("error", error => {
+          if (!answer.complete)
+            answer.destroy(error);
+        });
+        resolve(answer);
+      };
+      const request: http.ClientRequest = (url.protocol === "https:" ? https : http).get(url, options, read).on("error", reject).on("close", () => reject(new FilterDownloadException(url.href, Resources.noAnswer)));
     });
     const { location }: http.IncomingHttpHeaders = response.headers;
     if (redirects === 0 || Object.isUndefined(location) || !Resources.redirectStatuses.includes(Number(response.statusCode)))

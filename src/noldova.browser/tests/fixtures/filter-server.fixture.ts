@@ -7,9 +7,10 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
+import { subscribe, unsubscribe } from "node:diagnostics_channel";
 import { once } from "node:events";
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
+import { ClientRequest, createServer, IncomingMessage, type Server } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
 import { deflateRawSync, gzipSync } from "node:zlib";
 
 import { FilterSource } from "../../src/models/filter-source.ts";
@@ -57,6 +58,8 @@ export class FilterServer implements AsyncDisposable {
       request.socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n\r\n");
       request.socket.end(gzipSync(this.list));
     }
+    else if (request.url === "/plain.txt")
+      request.socket.end(`HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n${this.list}`);
     else if (request.url === "/half.txt") {
       const packed: Buffer = gzipSync(this.list);
       request.socket.write("HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-encoding: gzip\r\n\r\n");
@@ -73,6 +76,8 @@ export class FilterServer implements AsyncDisposable {
       response.writeHead(200).write(this.list);
     else if (request.url === "/cut.txt")
       request.socket.end(`HTTP/1.1 200 OK\r\ncontent-length: ${this.list.length + 1}\r\n\r\n${this.list}`);
+    else if (request.url === "/reset.txt")
+      FilterServer.resetOnceRead(request.socket, this.list);
     else if (request.url?.endsWith(".zip") === true && this.holdsArchive)
       this.reportHeld();
     else if (request.url?.endsWith(".zip") === true)
@@ -88,6 +93,17 @@ export class FilterServer implements AsyncDisposable {
     started.server.listen(0, "127.0.0.1");
     await once(started.server, "listening");
     return started;
+  }
+
+  // Fails the next request of this process with the error, once its answer has arrived whole.
+  public static failOnceArrived(error: Error): void {
+    const listen = (message: unknown): void => {
+      unsubscribe("http.client.response.finish", listen);
+      const [request, response]: readonly unknown[] = ["request", "response"].map(t => Reflect.get(Object(message), t));
+      if (request instanceof ClientRequest && response instanceof IncomingMessage)
+        response.once("end", () => request.emit("error", error));
+    };
+    subscribe("http.client.response.finish", listen);
   }
 
   public downloads(folder: string, list: string = "/list.txt", isTrusted: boolean = true, isSupplement: boolean = false): FilterDownloads {
@@ -115,6 +131,16 @@ export class FilterServer implements AsyncDisposable {
     this.server.closeAllConnections();
     this.server.close();
     await once(this.server, "close");
+  }
+
+  // Sends the text with no length, and resets the connection once the client, in this same process, has read the answer's start.
+  private static resetOnceRead(socket: Socket, text: string): void {
+    const reset = (): void => {
+      unsubscribe("http.client.response.finish", reset);
+      socket.resetAndDestroy();
+    };
+    subscribe("http.client.response.finish", reset);
+    socket.write(`HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n${text}`);
   }
 
   // Stands for the archive: some bytes before the one compressed file, whose function starts after other text.
