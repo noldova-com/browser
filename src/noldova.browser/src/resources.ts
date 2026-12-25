@@ -242,6 +242,7 @@ export class Resources {
   public static readonly shortcutRefusedCode: string = "browser.shortcutRefused";
   public static readonly clipboardRefusedCode: string = "browser.clipboardRefused";
   public static readonly devicesInUseCode: string = "browser.devicesInUse";
+  public static readonly unsavedPdfCode: string = "browser.unsavedPdf";
   public static readonly viewsUnavailableCode: string = "browser.viewsUnavailable";
   public static readonly unboundCode: string = "browser.unbound";
   public static readonly notSharedCode: string = "browser.notShared";
@@ -329,7 +330,6 @@ export class Resources {
   public static readonly pageLoadingCode: string = "browser.pageLoading";
   public static readonly pagePdf: string = "This page is a PDF, and you can't read it here or download it from this tab. Ask the person for what you need from it.";
   public static readonly pagePdfCode: string = "browser.pagePdf";
-  public static readonly unsavedPdfCode: string = "browser.unsavedPdf";
   public static readonly pdfType: string = "application/pdf";
   public static readonly mimeTypeField: string = "mimeType";
   public static readonly clicked: string = "Clicked.";

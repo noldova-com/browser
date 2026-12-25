@@ -25,6 +25,7 @@ import { UnsavedPdfException } from "../../src/exceptions/unsaved-pdf.exception.
 import { ActionProgress } from "../../src/models/action-progress.ts";
 import { CallOptions } from "../../src/models/call-options.ts";
 import { ElementReference } from "../../src/models/element-reference.ts";
+import { PageActivity } from "../../src/models/page-activity.ts";
 import { SessionPage } from "../../src/models/session-page.ts";
 import { SnapshotReference } from "../../src/models/snapshot-reference.ts";
 import { ToolDescriptors } from "../../src/models/tool-descriptors.ts";
@@ -134,6 +135,24 @@ describe("ToolKit", () => {
     });
 
     await vi.waitFor(() => expect(steps).toEqual([[ToolBench.VIEW, true], ["work"], [ToolBench.VIEW, false], [ToolBench.VIEW, WebViewAction.Reload]]));
+  });
+
+  it("keeps a PDF hidden when an agent's call runs there again by the time the person has the page back", async () => {
+    using bench: ToolBench = new ToolBench();
+    const page: SessionPage = new SessionPage(ToolBench.VIEW, "page-1", "workspace-1", "Builder");
+    bench.surface.webViews.answer("actAsync", () => Promise.resolve(new WebViewNavigation(WebViewNavigationKind.Started)));
+    bench.kit.pdfs.follow(new WebViewEvent("browser", ToolBench.VIEW, WebViewEventKind.State,
+      { address: "https://docs.example/plan.pdf", title: "", isLoading: false, canGoBack: false, canGoForward: false, isPdfHidden: true }));
+
+    bench.kit.stops.free("page-1");
+    const next: PageActivity = bench.kit.stops.begin(page, ToolBench.SESSION, ToolBench.SESSION, PageAction.Reading, new AbortController().signal);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const during: number = bench.surface.webViews.callsOf("actAsync").length;
+    bench.kit.stops.finish(next);
+    bench.kit.stops.free("page-1");
+    await new Promise<void>(resolve => setImmediate(resolve));
+
+    expect([during, bench.surface.webViews.callsOf("actAsync")]).toEqual([0, [[ToolBench.VIEW, WebViewAction.Reload]]]);
   });
 
   it("lets go of the view a call marked once a later call finds the page in another view, before marking that one, and of that one at the end", async () => {

@@ -230,6 +230,7 @@ Its look follows the app's design, whose rules this section writes out.
   While an agent uses the tab, a notice above the page says "This page is a PDF. You can see it once the agent stops using this tab."
   Take over, Stop teammate and Stop sharing load the PDF again, now with its viewer; an agent's call that already runs on the page again keeps it hidden.
   When the agent stops by itself, the page doesn't change without the person, so the notice says "This page is a PDF." with the button Show it, which loads the PDF.
+  A PDF that a form's `POST` brought stays empty through each of these, since Noldova Desktop reloads no such page ([desktop#1345](https://github.com/noldova-com/desktop/issues/1345)); the person goes back and sends the form themselves.
   A refused request's or address's notice shows in its place until it goes.
   A PDF the person had open goes as the agent's first call comes, with the same notice.
   With changes the person hasn't saved it stays, and the call is refused with `browser.unsavedPdf` and Desktop's reason.
@@ -945,13 +946,13 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.pageClosed` | `Unavailable` | The page's view closed while the call ran or waited; past the point of no return, the call's result is `OutcomeUncertain`, and its message says the page was closed |
 | `browser.pageLoading` | `Unavailable` | The page still waited for its next document 2 seconds before the call's deadline, so nothing was done; wait for it with `browser_wait_for` |
 | `browser.pagePdf` | `Refused` | The page is a PDF, which an agent can't read, capture, click or type in, so nothing was done; `browser_navigate` that lands on one succeeds and says so |
-| `browser.unsavedPdf` | `Refused` | The page is a PDF with changes the person hasn't saved, or one that didn't say in time whether it has any, so Noldova Desktop kept the view from the agent; the message is Desktop's, and nothing was done |
 | `browser.notOpened` | `Unavailable` | The navigation stopped loading without a new page, as for a download or an answer with no content, so the view still shows the page it left; past the point of no return, the call's result is `OutcomeUncertain` with this code and its message in its message |
 | `browser.loadFailed` | `Unavailable` | The navigation landed on the engine's error page, named with the engine's reason when Noldova Desktop gave it; past the point of no return, the call's result is `OutcomeUncertain` with this code and its message in its message |
 | `browser.pageHidden` | `Refused` | The page has no size even when laid out for a screenshot, as when its tab is hidden, so nothing was captured |
 | `browser.shortcutRefused` | `Refused` | An agent's key matched one of the app's shortcuts, as [SECURITY-MODEL.md](SECURITY-MODEL.md#agent-input-and-the-apps-shortcuts) says |
 | `browser.clipboardRefused` | `Refused` | An agent's key or click would paste, copy or cut, which Noldova Desktop refuses; type the text with `browser_type` |
 | `browser.devicesInUse` | `Refused` | The person let the page use the camera or the microphone, so no agent acts there until the person loads it again |
+| `browser.unsavedPdf` | `Refused` | The page is a PDF with changes the person hasn't saved, or one that didn't say in time whether it has any, so Noldova Desktop kept the view from the agent; the message is Desktop's, and nothing was done |
 | `browser.previewRefused` | `Refused` | The action is refused in the preview: a download, an upload, a new window, a site permission, an authentication prompt or a certificate error |
 | `browser.staleReference` | `Refused` | An element reference out of date, of another document or view, or whose element left the page, before any request; take a new snapshot |
 | `browser.unknownReference` | `Refused` | An element reference no snapshot of the session gave, such as one from another session, before any request; take a snapshot and use a reference from it |
