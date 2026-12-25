@@ -441,6 +441,8 @@ A tab of the person's own browsing, on the workspace `links`, adds the pages the
 Only `http:` and `https:` pages count, those of the sites in Sites on this computer or network, `browser.localSites`, among them.
 
 - **Whose pages count:** `VisitWatch` in the runtime part decides twice, as a load begins and as its page comes: the tab must be open to any website both times, and no agent may have begun an action in it in between, as [SECURITY-MODEL.md](SECURITY-MODEL.md#history) says.
+  On a busy computer, a new tab's first page can load before its view tells of its loads, so `VisitWatch` then takes that page from the view's frame tree.
+  Such a page counts only in a tab no agent ever acted in and that opened from no such tab.
 - **What is one entry:** one address on one day; the same page again on that day gets the new time.
 
   | What happens | The history |

@@ -265,6 +265,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 The history holds the pages the person visits in their own tabs, on their computer alone, and no agent's.
 
 - A page counts only when its tab was open to any website, so no agent acted there, as its load began and as it came, and no agent began an action in between.
+  A new tab's first page whose load the module didn't see begin counts only when no agent ever acted in the tab and it opened from no such tab.
   So a load that an agent started never counts, also when the person presses Take over before it ends; after Take over, the person's own next step counts.
   A page that doesn't count itself, as one an agent opened, can't add another by going there on its own; the person's press on a link does.
   A later title, an icon and a move within the page pass the same check.

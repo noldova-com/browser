@@ -11,6 +11,7 @@ import { ModuleDeactivatedException, ToolAbortReason } from "@noldova/desktop.ru
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { CallCancelledException } from "../../src/exceptions/call-cancelled.exception.ts";
+import type { FrameFacts } from "../../src/models/frame-facts.ts";
 import { PendingNavigations } from "../../src/services/pending-navigations.ts";
 import type { JsonValue } from "../../src/types/json-value.ts";
 import { ScriptedViews } from "../fixtures/scripted-views.fixture.ts";
@@ -155,7 +156,7 @@ describe("PendingNavigations", () => {
 
   const TREE: JsonValue = { frameTree: { frame: { id: "main", loaderId: "L1", url: "https://shop.test/", securityOrigin: "https://shop.test" } } };
 
-  it("gives the address a followed view shows when no commit came first, the one that failed rather than the error page's, and nothing otherwise", async () => {
+  it("gives the page a followed view shows when no commit came first, the one that failed rather than the error page's, and nothing otherwise", async () => {
     const shown: ScriptedViews = new ScriptedViews(["view-1"]);
     shown.answer("Page.getFrameTree", TREE);
     const failed: ScriptedViews = new ScriptedViews(["view-1"]);
@@ -163,11 +164,12 @@ describe("PendingNavigations", () => {
     const committed: ScriptedViews = new ScriptedViews(["view-1"]);
     committed.answer("Page.getFrameTree", TREE);
     const navigations: PendingNavigations = new PendingNavigations(committed.webViews);
-    const following: Promise<string | null> = navigations.followAsync("view-1");
+    const following: Promise<FrameFacts | null> = navigations.followAsync("view-1");
     committed.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://shop.test/" } });
 
-    expect([await new PendingNavigations(shown.webViews).followAsync("view-1"), await new PendingNavigations(failed.webViews).followAsync("view-1"), await following, await navigations.followAsync("view-1")])
-      .toEqual(["https://shop.test/", "https://shop.test/a", null, null]);
+    const facts: readonly (FrameFacts | null)[] = [await new PendingNavigations(shown.webViews).followAsync("view-1"),
+      await new PendingNavigations(failed.webViews).followAsync("view-1"), await following, await navigations.followAsync("view-1")];
+    expect(facts.map(t => t?.address ?? null)).toEqual(["https://shop.test/", "https://shop.test/a", null, null]);
   });
 
   it("names a followed view's main frame from its frame tree, read within the longest wait Noldova Desktop takes, so a navigation that starts before any commit is followed", async () => {

@@ -9,6 +9,7 @@
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FrameFacts } from "../../src/models/frame-facts.ts";
 import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { History } from "../../src/services/history.ts";
@@ -70,6 +71,10 @@ describe("VisitWatch", () => {
 
   function commit(url: string, change: JsonObject = {}): void {
     surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url, ...change }, type: "Navigation" });
+  }
+
+  function shownAt(url: string, failedUrl: string | null = null): FrameFacts {
+    return new FrameFacts(url, new URL(url).origin, "loader", "main", failedUrl);
   }
 
   function load(url: string, navigationType?: string): void {
@@ -204,6 +209,73 @@ describe("VisitWatch", () => {
     commit(TWO);
     watch.follow("view-2", "page-2", false);
     surface.emitProtocolEvent("view-2", "Page.frameNavigated", { frame: { id: "main", url: TWO } });
+
+    expect(done).toEqual([`add ${ONE}`]);
+  });
+
+  it("adds the page a new view shows whose load it never told of, named by its title, and goes on with the load that began since", () => {
+    watch.noteTitle("view-1", ONE, "One");
+    begin(TWO);
+    watch.meet("view-1", shownAt(ONE));
+    commit(TWO);
+    load(ONE);
+
+    expect(done).toEqual([`add ${ONE}`, `name ${ONE} One`, `add ${TWO}`, `add ${ONE}`, `name ${ONE} One`]);
+  });
+
+  it("adds no such page for a view that shows none yet, a failed one, one that told of a page, one that was open before or one it doesn't follow", () => {
+    watch.meet("view-1", shownAt("about:blank"));
+    commit(ONE);
+    watch.meet("view-1", shownAt(TWO));
+    watch.follow("view-2", "page-2", true);
+    watch.meet("view-2", shownAt("chrome-error://chromewebdata/", TWO));
+    watch.forget("view-2");
+    watch.follow("view-2", "page-2", false);
+    watch.meet("view-2", shownAt(TWO));
+    watch.meet("view-3", shownAt(TWO));
+
+    expect(done).toEqual([`add ${ONE}`]);
+  });
+
+  it("adds no such page an agent opened, nor one a restored tab shows again, and then the next page of each", async () => {
+    await origins.holdAsync("page-1", "view-1", "links");
+    await origins.releaseAsync("page-1");
+    watch.meet("view-1", shownAt(ONE));
+    watch.expectKept("page-2", `${ONE}#part`);
+    watch.follow("view-2", "page-2", true);
+    watch.meet("view-2", shownAt(ONE));
+    const before: readonly string[] = [...done];
+    load(TWO);
+    surface.emitProtocolEvent("view-2", "Page.frameStartedNavigating", { frameId: "main", url: ONE, navigationType: "differentDocument" });
+    surface.emitProtocolEvent("view-2", "Page.frameNavigated", { frame: { id: "main", url: ONE } });
+
+    expect([before, done]).toEqual([[], [`add ${TWO}`, `add ${ONE}`]]);
+  });
+
+  it("keeps a restored tab's address for the page that came unseen when another load began since, and drops it with whatever page came first but an empty one", () => {
+    watch.expectKept("page-1", ONE);
+    begin(TWO);
+    watch.meet("view-1", shownAt(ONE));
+    commit(TWO);
+    const unseen: readonly string[] = [...done];
+    watch.forget("view-1");
+    watch.follow("view-1", "page-1", true);
+    watch.expectKept("page-1", ONE);
+    load("about:blank");
+    load(ONE);
+    const empty: readonly string[] = [...done];
+    load(ONE);
+    watch.expectKept("page-1", ONE);
+    load(TWO);
+    load(ONE);
+
+    expect([unseen, empty, done]).toEqual([[`add ${TWO}`], [`add ${TWO}`], [`add ${TWO}`, `add ${ONE}`, `add ${TWO}`, `add ${ONE}`]]);
+  });
+
+  it("adds the address of a restored tab's page that failed unseen, once the person opens it again", () => {
+    watch.expectKept("page-1", ONE);
+    watch.meet("view-1", shownAt("chrome-error://chromewebdata/", ONE));
+    load(ONE);
 
     expect(done).toEqual([`add ${ONE}`]);
   });
