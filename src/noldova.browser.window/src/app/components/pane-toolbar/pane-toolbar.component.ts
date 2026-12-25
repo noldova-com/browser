@@ -190,6 +190,7 @@ export class PaneToolbarComponent {
   public readonly bookmarksRequested = output<void>();
   public readonly historyRequested = output<void>();
   public readonly clearBrowsingData = output<void>();
+  public readonly settingsRequested = output<void>();
   public readonly findRequested = output<void>();
   public readonly blocking = input<PageBlocking | null>(null);
   public readonly blockingTurned = output<boolean>();
@@ -215,13 +216,18 @@ export class PaneToolbarComponent {
     });
     // The binding writes only an address that differs from the one it rendered last, so a text that something else wrote into the field since then
     // would stay. The draft is read by itself, since one that came and went between two renders leaves the address as it was. What the person types
-    // is the draft at once, so it's never written over.
+    // is the draft at once, so it's never written over. A new address in a field the person is in, but hasn't typed in, is selected as a whole again,
+    // since the write leaves the caret at its end, where their text would go behind it.
+    let written: string = "";
     afterRenderEffect(() => {
-      this.draft();
+      const isDraft: boolean = !Object.isNull(this.draft());
       const address: string = this.address();
       const field: HTMLInputElement = this.field().nativeElement;
       if (field.value !== address)
         field.value = address;
+      if (address !== written && !isDraft && untracked(this.isEditing))
+        this.selectWhole(field);
+      written = address;
     });
     inject(DestroyRef).onDestroy(() => {
       resizes.disconnect();
@@ -620,6 +626,11 @@ export class PaneToolbarComponent {
   private selectAddress(): void {
     const field: HTMLInputElement = this.field().nativeElement;
     field.focus();
+    this.selectWhole(field);
+  }
+
+  // Backward, so a long address shows its start.
+  private selectWhole(field: HTMLInputElement): void {
     field.setSelectionRange(0, field.value.length, Resources.backwardSelection);
     field.scrollLeft = 0;
   }

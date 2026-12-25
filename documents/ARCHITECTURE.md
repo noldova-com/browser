@@ -169,6 +169,7 @@ Its look follows the app's design, whose rules this section writes out.
   More's Zoom shows the page's zoom in percent at its end, with no submenu chevron, and opens Zoom in, Zoom out and Reset, which names the setting's zoom, such as Reset to 100%, each with its key, which call the view's zoom and say the new zoom politely; Zoom in is unavailable at 500%, Zoom out at 25% and Reset at the setting's zoom.
   The toolbar follows the view's `Zoom` event, so the percent follows the keys and the wheel too, and each tab shows its own page's zoom.
 - **Toolbar:** a 2.5rem row, 0.375rem in from the document's sides, its controls 0.125rem apart: the UI kit's toolbar with Back, Forward and Reload, one tab stop with the arrow keys moving inside it, then the address field, then More.
+  A tab that opens with an address shows it there from the start, without a word on its security, until its page says its own.
   The address field shrinks beside the buttons down to 16rem wide, and below that, as at 200% zoom, it hides behind More, an `http:` page keeping "Not secure"'s glyph beside More.
   The toolbar measures its width before its first paint and again as its width or the panel text size changes; a hidden element 1rem wide, which its `ResizeObserver` watches beside the toolbar, tells it the text size changed.
   Back, Forward and Reload are `max(0.125rem, 24.5px - 1.5rem)` apart, so at a small text size the gap keeps their targets the 24px apart that WCAG 2.5.8 asks.
@@ -193,7 +194,8 @@ Its look follows the app's design, whose rules this section writes out.
   The field is a combobox that names its list and its active row to a screen reader.
   Up and Down move through the rows and around, Enter and a press choose one, the first Escape closes the list and leaves what was typed, and the next puts back the page's address; losing the focus closes it too.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
-- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, Bookmarks, which opens the [Bookmarks page](#bookmarks), History, which opens the [History page](#history), and Clear browsing data…, each with its glyph.
+- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, Bookmarks, which opens the [Bookmarks page](#bookmarks), History, which opens the [History page](#history), Clear browsing data…, and Settings, which opens Settings on the Browser page, each with its glyph.
+  Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
   Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
   Clear browsing data… asks first, in the kit's dialog over the live page, with the focus on Cancel; Clear has the runtime part clear the workspace's partition with the request `browser.clearBrowsingData`, so every page of that workspace forgets its sites. The runtime clears saved images for that workspace and sends its profile key in `browser.iconsCleared` so every window removes the icons, including those on unloaded tabs.
@@ -515,10 +517,11 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
 - **When the app starts**, `browser.startTabs`: the tabs from last time, by default, those and a new tab in front of them, or one tab alone: a new tab, an empty tab, or the page in `browser.startPage`.
   A new tab that never went anywhere comes back with the tabs from last time, and then it goes to the front instead of another one opening.
   It counts at each window's start alone, so another window the person opens begins with a new tab too, and not when the part activates again.
+  The settings page shows the field for `browser.startPage` only while that choice is made, with `shownWhile`.
 - **One tab alone:** `WindowStart` opens it and puts the person's own tabs from last time among the [closed tabs](#new-tab-page), first to last, however many there are.
   The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close with the app's start.
   - `browser.putAwayPages` names the window's open pages to the runtime part, which answers with the ones the window closes.
-    Those are the pages of the person's own that `LastPages` read from the database as the runtime part started and no window has taken up since, so a window that loads again keeps its tabs and opens none.
+    Those are the pages of the person's own that `LastPages` read from the database as the runtime part started and no window has taken up since, so a window that loads again keeps its tabs and opens none, also when only the history or the bookmarks are open in it.
   - A page that came back with the layout waits for that answer before it claims its record, so none loads only to be closed.
     When the answer fails, the tabs from last time stay beside the new one.
   - The tab opens before the others close, so the window always has one, whatever `browser.lastTab` says.
@@ -636,6 +639,19 @@ The module keeps sites from following a person to other sites, on the person's p
   A sign-in in a [pop-up](#5-page-documents) that reports back to its page works too, since the other site is the pop-up's own; a new window that opens as a tab gives the page that opened it no window, with or without this protection.
 - **What it can't stop:** a site the person signs in to knows them, and so does anyone who shares data with it, and the person's IP address stays visible.
 
+### What sites see
+
+Every page, the person's and the teammates', tells sites the same browser in every app that has the module:
+
+`Mozilla/5.0 (<system>) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<major>.0.0.0 Safari/537.36 NoldovaBrowser/<version>`
+
+- **`<version>`** is the module's own, not the app's.
+  `webViews.json` names it under `browser`, and a test fails when it isn't the package's, so each version's pull request moves both.
+- **The rest** is Noldova Desktop's, whose `WEB-VIEWS.md` says what each part holds and what the client hints beside it say.
+  Neither names the app or Electron.
+- **Where:** in the request header and `navigator.userAgent` alike, in frames, workers, downloads and [sign-in pop-ups](#5-page-documents) too.
+- **Not in the module's own requests:** those for [search suggestions](#searches) and [filter lists](#ad-blocking) say `node`, and nothing of the browser.
+
 ## 7. Agent tools
 
 The runtime part registers nine tools by default, which `module.json` declares under `contributes.tools`: `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console`, `browser_wait_for` and `browser_tabs`.
@@ -653,6 +669,7 @@ The app adds a `browser.shareTab` item under `browser.pageShare` with either `{ 
 Desktop supplies the tab instance. The window reads `browser.readTargetShares` and uses the observed epoch and tab generation for `browser.sharePageWithTarget` and `browser.stopTargetShare`.
 Stop checks the observed target share id or direct session id, including when the app runs the command without opening a menu.
 A stale menu cannot replace or stop a newer target share.
+The commands that need arguments, `browser.shareTab` and `browser.stopSharingTab` among them, say so with `needsArguments`, so Settings lists no key for them.
 The window refreshes on `browser.targetSharesChanged`.
 
 Set `shareTargetId` in the new Desktop tool session's bindings to the registered `targetId`.
@@ -671,6 +688,7 @@ Call the function returned by `subscribe` to remove the listener.
 - The app serves the registered tools to its agents; the module runs no server of its own and opens no port.
 - The setting Let agents use the browser, `browser.agentTools`, on the Browser page's Agents group and on by default, turns the tools off for agents: while it's off, each call fails as `Unavailable` with `browser.toolsOff` before its tool sees it, so it asks the person nothing and reaches no page.
   The tools stay registered, so an agent sees why its call failed.
+  The setting shows only in an app that names a permissions module, with `shownWith`: Noldova Desktop denies every agent's request in any other, so no agent can act on a page there and the switch would do nothing.
   The runtime reads the setting as each call starts, so a call already running when it turns off goes on to its end.
   Noldova Desktop's own switch for one tool while its module stays on isn't built yet in Noldova Desktop.
 - Each call reaches its handler with the identity of the agent session that made it, which the module passes on in its permission requests, so the app shows each card in the right place.

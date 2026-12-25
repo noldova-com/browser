@@ -17,7 +17,7 @@ It is licensed under the [MIT License](https://github.com/noldova-com/browser/bl
 - **Service:** `browser.shareTargets` version 1 lets the app register a recipient and bind successive tool sessions to its shared tabs.
 - **Settings:** `browser.linkClick`, `browser.linkMiddleClick` and `browser.systemSites` on the Browser page's Links group, `browser.searchEngine` and `browser.searchSuggestions` on its Search group, `browser.agentTools` on its Agents group, `browser.localSites` on its Sites group, `browser.startTabs`, `browser.startPage` and `browser.lastTab` on its Tabs group and `browser.pageZoom` on its Pages group, as `settings.json` declares them.
 - **Window:** the `browser.page` document, the `browser.openPage`, `browser.closePage`, `browser.newPage`, `browser.shareTab`, `browser.stopSharingTab` and `browser.search` commands, the page's tab row place `browser.pageTabRow`, which `menus.json` declares with `browser.newPage` and the submenu `browser.pageShare` in it, where the app adds a row for each session or registered recipient, and the `browser.agentPages` status-bar item, which says how many pages each agent has open in the window.
-- **Web views:** in `webViews.json`, the pane's keys, the debugging calls and events the tools send and take, with the bounds on their parameters, and its views' new windows.
+- **Web views:** in `webViews.json`, the pane's keys, the debugging calls and events the tools send and take, with the bounds on their parameters, its views' new windows and the browser that sites see.
 
 ## Data
 

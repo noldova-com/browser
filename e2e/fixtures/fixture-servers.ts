@@ -95,6 +95,7 @@ export class FixtureServer {
   private connected: number = 0;
   private readonly received: FixtureRequest[] = [];
   private readonly tracked: string[] = [];
+  private readonly agents: string[] = [];
   private readonly logLines: FixtureLogLine[] = [];
 
   private constructor(name: string, address: string, pages: Readonly<Record<string, string>>, certificate: TestCertificate | null) {
@@ -159,6 +160,11 @@ export class FixtureServer {
     return this.tracked.filter(t => !t.startsWith(FixtureServer.FAVICON));
   }
 
+  // Every request's User-Agent header, in the order the requests arrived, a dash for one without it.
+  public get userAgents(): readonly string[] {
+    return [...this.agents];
+  }
+
   // Each request with its time, the client's port and the headers that say what kind of request it is, for a failed test's attachment.
   public get log(): readonly FixtureLogLine[] {
     return [...this.logLines];
@@ -203,6 +209,7 @@ export class FixtureServer {
 
   private note(request: IncomingMessage, path: string): void {
     this.received.push(new FixtureRequest(request.headers.host ?? "", path));
+    this.agents.push(request.headers["user-agent"] ?? "-");
     this.tracked.push([path, request.headers.cookie ?? "-", request.headers.referer ?? "-", String(request.headers["sec-gpc"] ?? "-")].join(" "));
     const kinds = FixtureServer.FETCH_HEADERS.filter(t => request.headers[t] !== undefined).map(t => `${t}=${String(request.headers[t])}`);
     FixtureServer.logged += 1;

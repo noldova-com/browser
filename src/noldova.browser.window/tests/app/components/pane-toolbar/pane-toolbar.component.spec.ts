@@ -434,6 +434,23 @@ describe("PaneToolbarComponent", () => {
     expect([glyph(), drawn(), field().value, element.querySelector(".nol-browser-toolbar-security")]).toEqual([undefined, [undefined, undefined], "about:srcdoc", null]);
   });
 
+  it("selects the whole address again when the page's own comes into a field the person is in, and leaves a text they already typed", async () => {
+    await showAsync(state("https://one.example/"));
+    await userEvent.click(field());
+    const long: string = `https://two.example/${"page/".repeat(80)}`;
+    await showAsync(state(long));
+
+    expect([field().value, field().selectionStart, field().selectionEnd, field().scrollLeft]).toEqual([long, 0, long.length, 0]);
+    field().scrollLeft = field().scrollWidth;
+    await showAsync(state(`${long}end`));
+
+    expect([field().value, field().selectionStart, field().selectionEnd, field().scrollLeft]).toEqual([`${long}end`, 0, long.length + 3, 0]);
+    await userEvent.keyboard("rust book");
+    await showAsync(state("https://three.example/"));
+
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(["rust book", 9, 9]);
+  });
+
   it("leaves the field empty for a new view's start at about:blank, as when it never heard that start", async () => {
     const unheard: string = field().value;
     await showAsync(new ViewStateEvent("about:blank", "about:blank", false, false, false));
@@ -498,7 +515,7 @@ describe("PaneToolbarComponent", () => {
     expect([tip.textContent?.trim(), tip.getBoundingClientRect().top >= button("More").getBoundingClientRect().bottom - 0.5, button("More").textContent?.trim()]).toEqual(["More", true, "more_horiz"]);
   });
 
-  it("opens Copy address, Open in external browser, Zoom, Find on page, Bookmarks, History and Clear browsing data under More, each with its glyph", async () => {
+  it("opens Copy address, Open in external browser, Zoom, Find on page, Bookmarks, History, Clear browsing data and Settings under More, each with its glyph", async () => {
     fixture.componentInstance.openLink.set(() => Promise.resolve());
     await loadAsync("https://one.example/");
 
@@ -511,7 +528,8 @@ describe("PaneToolbarComponent", () => {
       ["find_in_page", "Find on page", null],
       ["bookmarks", "Bookmarks", null],
       ["history", "History", null],
-      ["delete_sweep", "Clear browsing data…", null]
+      ["delete_sweep", "Clear browsing data…", null],
+      ["settings", "Settings", null]
     ]);
     const panel = find(".nol-browser-toolbar-menu").getBoundingClientRect();
     expect(panel.top).toBeGreaterThanOrEqual(button("More").getBoundingClientRect().bottom - 0.5);
@@ -530,7 +548,7 @@ describe("PaneToolbarComponent", () => {
       await userEvent.keyboard(key);
       await fixture.whenStable();
 
-      await vi.waitFor(() => expect([key, items().length, document.activeElement]).toEqual([key, 7, items()[0]]));
+      await vi.waitFor(() => expect([key, items().length, document.activeElement]).toEqual([key, 8, items()[0]]));
       await userEvent.keyboard("{Escape}");
       await fixture.whenStable();
       expect([key, items(), document.activeElement]).toEqual([key, [], button("More")]);
@@ -545,7 +563,7 @@ describe("PaneToolbarComponent", () => {
 
     await userEvent.keyboard("{ArrowDown}");
 
-    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", null, "true", null, null, null]]);
+    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", null, "true", null, null, null, null]]);
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard("{ArrowUp}{Enter}");
     await fixture.whenStable();
@@ -600,7 +618,9 @@ describe("PaneToolbarComponent", () => {
     await loadAsync("https://one.example/");
     button("More").focus();
     await userEvent.keyboard("{ArrowUp}");
-    await vi.waitFor(() => expect(document.activeElement).toBe(items()[6]));
+    await vi.waitFor(() => expect(document.activeElement).toBe(items()[7]));
+    await userEvent.keyboard("{ArrowUp}");
+    expect(document.activeElement).toBe(items()[6]);
 
     await userEvent.keyboard("{Enter}");
     await fixture.whenStable();
@@ -730,7 +750,7 @@ describe("PaneToolbarComponent", () => {
     expect([shown, fixture.componentInstance.findings, items(), document.activeElement]).toEqual([0, 1, [], button("More")]);
   });
 
-  it("makes Copy address and Find on page unavailable without a page, Open in external browser for an address that isn't a web page's or without a link call, Zoom and Clear browsing data without a view, and Bookmarks and History never", async () => {
+  it("makes Copy address and Find on page unavailable without a page, Open in external browser for an address that isn't a web page's or without a link call, Zoom and Clear browsing data without a view, and Bookmarks, History and Settings never", async () => {
     const states: (string | null)[][] = [];
     const readAsync = async (): Promise<void> => {
       states.push((await openMenuAsync()).map(t => t.getAttribute("aria-disabled")));
@@ -749,8 +769,8 @@ describe("PaneToolbarComponent", () => {
     await fixture.whenStable();
     await readAsync();
 
-    expect(states).toEqual([["true", "true", null, "true", null, null, null], [null, "true", null, null, null, null, null], [null, "true", null, null, null, null, null], [null, null, null, null, null, null, null],
-      ["true", "true", "true", "true", null, null, "true"]]);
+    expect(states).toEqual([["true", "true", null, "true", null, null, null, null], [null, "true", null, null, null, null, null, null], [null, "true", null, null, null, null, null, null],
+      [null, null, null, null, null, null, null, null], ["true", "true", "true", "true", null, null, "true", null]]);
   });
 
   it("shows the page's zoom at More's Zoom, which opens Zoom in, Zoom out and Reset to 100%, each with its glyph and Noldova Desktop's key", async () => {

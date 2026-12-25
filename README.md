@@ -137,6 +137,7 @@ It publishes through npm's trusted publishing, with provenance, so no token is s
 - **It starts by hand only,** with two inputs: the version, `major.minor.patch` with no prerelease suffix, and the full hash of the commit on `main` to release.
 - **The version is the root `version.json`'s** at that commit, which the build stamps on every package.
   The build refuses to run when the root `package.json` holds another version, so a version pull request changes both.
+  It also moves `browser.version` in `src/noldova.browser/webViews.json`, the version sites see, and a test fails while the two differ.
 - **It calls the organization's shared npm release workflow,** `release-npm.yml` in `noldova-com/.github`, pinned to v2.63.3's commit, whose README says what each job does and with which permissions, in the `release` environment, which holds the publish approval.
 - **After the release, its dependents job** calls the organization's shared `update-dependents.yml`, v2.63.3, with the version and the commit, which proposes the version to the repositories that pin the module, as the shared workflow's README says.
 

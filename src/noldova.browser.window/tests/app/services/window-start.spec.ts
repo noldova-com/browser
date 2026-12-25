@@ -105,6 +105,15 @@ describe("WindowStart", () => {
     expect([again, context.opened.length, context.closed]).toEqual([0, 1, []]);
   });
 
+  it.each(["browser.history", "browser.bookmarks"])("opens nothing beside %s in a window that loads again with that alone", async name => {
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openLists.set(name, ["only"]);
+    answerPutAway([], false);
+    await pages.start.startAsync();
+
+    expect([context.opened, context.closed]).toEqual([[], []]);
+  });
+
   it("opens the tab beside the ones from last time when they can't be put away, and logs a tab that doesn't open", async () => {
     context.settings.set("browser.startTabs", "NewTab");
     context.openDocuments = ["own"];

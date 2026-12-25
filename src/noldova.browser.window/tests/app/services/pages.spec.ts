@@ -1286,15 +1286,48 @@ describe("Pages", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise : declared(method, parameters);
+    surface().script("https://docs.example.com/pricing", { kind: "awaited" });
     const tab = await openAsync("https://docs.example.com/pricing");
     await vi.advanceTimersByTimeAsync(0);
     expect(requestsOf(BrowserMethods.readyPage)).toEqual([{ instance: tab.id }]);
-    const before: string[] = [...viewOf(tab).calls];
+    const before: readonly unknown[] = [[...viewOf(tab).calls], tab.startAddress()];
 
     ready.resolve(null);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect([before, viewOf(tab).calls, context.logs]).toEqual([[], ["navigate https://docs.example.com/pricing"], []]);
+    expect([before, viewOf(tab).calls, tab.startAddress(), context.logs])
+      .toEqual([[[], "https://docs.example.com/pricing"], ["navigate https://docs.example.com/pricing"], "https://docs.example.com/pricing", []]);
+  });
+
+  it.each([
+    ["its page has an address", new ViewStateEvent("https://docs.example.com/plans", "Plans", true, false, false)],
+    ["its load ends without one, as a stopped one or a file's does", new ViewStateEvent("about:blank", "about:blank", false, false, false)],
+    ["its load fails", new ViewLoadFailureEvent("https://docs.example.com/pricing", -102, "ERR_CONNECTION_REFUSED")]
+  ])("keeps a tab's start address while its site is awaited, until %s", async (_when, event) => {
+    surface().script("https://docs.example.com/pricing", { kind: "awaited" });
+    pages.open("workspace-1", "https://docs.example.com/pricing");
+    const tab: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+    await vi.waitFor(() => expect(viewOf(tab).calls).toContain("navigate https://docs.example.com/pricing"));
+    viewOf(tab).emit(new ViewStateEvent("about:blank", "about:blank", false, false, false));
+    const started: string | null = tab.startAddress();
+    place(tab);
+    await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loading));
+    const awaited: string | null = tab.startAddress();
+
+    viewOf(tab).emit(event);
+
+    expect([started, awaited, tab.startAddress()]).toEqual(["https://docs.example.com/pricing", "https://docs.example.com/pricing", null]);
+  });
+
+  it("lets a tab's start address go once another navigation takes the place of the one whose site is awaited", async () => {
+    surface().script("https://docs.example.com/pricing", { kind: "awaited" });
+    const tab = await openAsync("https://docs.example.com/pricing");
+    await vi.waitFor(() => expect(viewOf(tab).calls).toContain("navigate https://docs.example.com/pricing"));
+    const awaited: string | null = tab.startAddress();
+
+    void tab.controller.navigateAsync("https://docs.example.com/plans");
+
+    expect([awaited, tab.startAddress()]).toEqual(["https://docs.example.com/pricing", null]);
   });
 
   it("logs a failed answer to a new view's origins by the failure's kind alone and sends the view to its first address anyway", async () => {
@@ -1336,6 +1369,7 @@ describe("Pages", () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect([entered, viewOf(tab).calls, viewOf(other).calls]).toEqual([EntryAnswer.Gone, ["navigate https://example.com/docs"], ["navigate https://status.example.com/"]]);
+    expect([tab.startAddress(), other.startAddress()]).toEqual([null, null]);
   });
 
   it("goes nowhere and logs nothing for a tab released, or a part deactivated, before the runtime part fails to ready its view", async () => {

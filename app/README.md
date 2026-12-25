@@ -17,6 +17,11 @@ Its official build runs in another repository, which signs it, from a commit on 
 It looks for updates only at the address that `updateFeed` names, since `noldova-com/downloads`, where it releases, also holds other apps' releases.
 `desktop.supportedTargets` is left out until a target's build has been tried on that system, so a build makes every target and names none as supported.
 
+The window has no status bar, no button for a left dock, and no Back, Forward and Settings in its title bar, which `statusBar`, `titleBarLeftDock` and `titleBarNavigation` leave out: each tab has its own Back and Forward.
+Settings is in the app menu on macOS and in each tab's More menu everywhere.
+What the bell and an update have to say shows at the title bar's end while there is something, and Notifications in the View menu opens the list at any time.
+About's releases link leads to the releases of `noldova-com/downloads` whose tag has `browser-`, since that repository's latest release can be another app's.
+
 The icon comes from `@noldova/brand`.
 `assets/dictionaries` holds the spelling dictionary: the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` and `HUNSPELL-DICTIONARIES-COPYING.txt` beside it.
 

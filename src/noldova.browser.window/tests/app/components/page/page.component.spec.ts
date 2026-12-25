@@ -1142,6 +1142,39 @@ describe("PageComponent", () => {
     expect(context.opened.at(-1)?.name).toBe("browser.history");
   });
 
+  it("shows the address a tab opens with until its page says its own, and marks it neither secure nor insecure", async () => {
+    const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise : answer(method, parameters);
+    surface().script("http://one.example/pricing", { kind: "awaited" });
+    const view: FakeWebView = await openAsync("http://one.example/pricing");
+    const waiting: readonly unknown[] = [field().value, element.querySelector(".nol-browser-toolbar")?.textContent?.includes("Not secure") ?? false];
+    ready.resolve(null);
+    await vi.waitFor(() => expect(view.calls).toContain("navigate http://one.example/pricing"));
+    await stableAsync();
+    const loading: string = field().value;
+    view.emit(new ViewStateEvent("https://one.example/plans", "Plans", false, false, false));
+    await stableAsync();
+
+    expect([waiting, loading, field().value]).toEqual([["http://one.example/pricing", false], "http://one.example/pricing", "https://one.example/plans"]);
+  });
+
+  it("opens Settings on the Browser page from More, and tells of a failure", async () => {
+    const run = vi.spyOn(context, "runCommandAsync");
+    const failure: Error = new Error("gone");
+    await showAsync(pages.open("links", "https://one.example/"));
+    run.mockResolvedValueOnce(null).mockRejectedValueOnce(failure);
+    for (let press = 0; press < 2; press++) {
+      button("More").click();
+      await stableAsync();
+      menuItem("Settings")?.click();
+      await stableAsync();
+    }
+
+    expect(run.mock.calls).toEqual([["desktop.openSettings", { page: "Browser" }], ["desktop.openSettings", { page: "Browser" }]]);
+    expectErrors([failure]);
+  });
+
   it("keeps the page the tab shows with its title and icon at a press on the star, and opens the Bookmarks page from More", async () => {
     const image: string = "data:image/png;base64,iVBORw0KGgo=";
     const view: FakeWebView = await placeAsync();
@@ -2160,7 +2193,7 @@ describe("PageComponent colors", () => {
       await actAsync("Ended");
       button("More").click();
       await fixture?.whenStable();
-      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(7));
+      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(8));
       pairs.push(new ContrastPair("Copy address in the menu", ContrastFixture.ofText(find(".nol-browser-toolbar-menu button[nol-menu-item] .nol-menu-item-label")), 4.5));
       pairs.push(new ContrastPair("Zoom's percent in the menu", ContrastFixture.ofText(within(menuItem("Zoom"), ".nol-menu-item-value")), 4.5));
       await userEvent.keyboard("{Escape}");
