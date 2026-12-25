@@ -14,4 +14,6 @@ export class HangLimits {
   // the answer to come back through the agent double and the window, so a request the app answers in its own time always fits, and one it
   // never answers fails well within the test's timeout.
   public static readonly APP_ANSWERS_A_REQUEST_WITHIN_MS: number = 65_000;
+  // A view that closes loses its page's frame first, about a millisecond before it says it is destroyed; one that doesn't say so within this keeps its page.
+  public static readonly VIEW_CLOSES_AFTER_ITS_FRAME_MS: number = 5_000;
 }
