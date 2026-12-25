@@ -813,7 +813,7 @@ export class Resources {
   }
 
   public static formatTestPathsUnmatched(unmatched: readonly string[]): string {
-    return `No test ran, since no test file matches ${unmatched.join(", ")}. Name a window test by its whole path from the root, ending in .spec.ts or .look.ts, or by its folder.`;
+    return `No test ran, since no test file matches ${unmatched.join(", ")}. Name a window test by its whole path from the root, ending in .spec.ts or .look.ts, or by its folder, which runs only its .spec.ts files.`;
   }
 
   public static formatTestTimesChecked(files: number, over: number, accepted: number): string {
