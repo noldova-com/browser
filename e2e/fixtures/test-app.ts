@@ -20,6 +20,7 @@ import { WindowsElevation } from "@noldova/desktop.runtime";
 import { type ElectronApplication, type Page, type TestInfo, _electron, expect } from "playwright/test";
 
 import { AnswerLimit } from "./answer-limit.ts";
+import type { AppLayout } from "./app-layout.ts";
 import { HangLimits } from "./hang-limits.ts";
 import { HangingStart } from "./hanging-start.ts";
 import { type LaunchSetting, LaunchSettings } from "./launch-settings.ts";
@@ -77,10 +78,10 @@ export class TestApp {
   private static readonly OUTPUT_NAME: string = "main-process-output.txt";
   private static readonly VIEW_LOG_NAME: string = "views.log";
   private static readonly WINDOW: string = "nol-window";
-  private static readonly SETTINGS_BUTTON: string = ".nol-window-row-settings";
 
   public readonly dataDirectory: string;
   public readonly deviceDirectory: string;
+  private readonly layout: AppLayout;
   private readonly launchDirectory: string;
   private readonly settings: readonly LaunchSetting[];
   private testInfo: TestInfo;
@@ -88,7 +89,8 @@ export class TestApp {
   private readonly viewLog: string[] = [];
   private run: AppRun;
 
-  private constructor(run: AppRun, launchDirectory: string, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], testInfo: TestInfo) {
+  private constructor(layout: AppLayout, run: AppRun, launchDirectory: string, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], testInfo: TestInfo) {
+    this.layout = layout;
     this.run = run;
     this.testInfo = testInfo;
     this.settings = settings;
@@ -119,7 +121,7 @@ export class TestApp {
     return this.run.viewPages;
   }
 
-  public static async launchAsync(testInfo: TestInfo, dataFiles: Readonly<Record<string, string>>, settings: readonly LaunchSetting[]): Promise<TestApp> {
+  public static async launchAsync(layout: AppLayout, testInfo: TestInfo, dataFiles: Readonly<Record<string, string>>, settings: readonly LaunchSetting[]): Promise<TestApp> {
     const root = await mkdtemp(path.join(tmpdir(), TestApp.FOLDER_PREFIX));
     const launchDirectory = path.join(root, "data");
     const dataDirectory = (WindowsElevation.create()?.isElevated() ?? false) ? `${launchDirectory}${TestApp.ELEVATED_SUFFIX}` : launchDirectory;
@@ -130,7 +132,7 @@ export class TestApp {
     for (const [name, text] of Object.entries(dataFiles))
       await writeFile(path.join(dataDirectory, name), text);
     TestApp.annotate(testInfo, root, settings);
-    return new TestApp(await TestApp.startAsync(launchDirectory, deviceDirectory, settings, []), launchDirectory, dataDirectory, deviceDirectory, settings, testInfo);
+    return new TestApp(layout, await TestApp.startAsync(layout, launchDirectory, deviceDirectory, settings, []), launchDirectory, dataDirectory, deviceDirectory, settings, testInfo);
   }
 
   private static annotate(testInfo: TestInfo, root: string, settings: readonly LaunchSetting[]): void {
@@ -144,11 +146,11 @@ export class TestApp {
     return path.join(path.dirname(launchDirectory), TestApp.DOWNLOADS_FOLDER);
   }
 
-  private static async startAsync(dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], carried: readonly ViewRequest[]): Promise<AppRun> {
+  private static async startAsync(layout: AppLayout, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], carried: readonly ViewRequest[]): Promise<AppRun> {
     const application = await new HangingStart().watchAsync(_electron.launch({
-      executablePath: (await readFile(TestAppLayout.EXECUTABLE_RECORD, "utf8")).trim(),
-      args: [TestAppLayout.DEVELOPMENT_PACKAGE, `--data-dir=${dataDirectory}`, `--device-dir=${deviceDirectory}`, ...settings.flatMap(t => t.arguments)],
-      cwd: TestAppLayout.APP_FOLDER
+      executablePath: (await readFile(layout.executableRecord, "utf8")).trim(),
+      args: [layout.developmentPackage, `--data-dir=${dataDirectory}`, `--device-dir=${deviceDirectory}`, ...settings.flatMap(t => t.arguments)],
+      cwd: layout.folder
     }));
     // Electron gives a session its downloads folder when the session is made, and a restart may restore a page, and make its session,
     // before this runs, even before its web contents exist; so every session there is gets the folder, every one made after, and the
@@ -177,7 +179,7 @@ export class TestApp {
     const carried = await this.viewRequests.takeAsync();
     this.viewLog.push(...await this.viewPages.takeLogAsync());
     await this.quitAsync();
-    this.run = await TestApp.startAsync(this.launchDirectory, this.deviceDirectory, this.settings, carried);
+    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, this.settings, carried);
     this.listen(this.run);
     await this.waitForStartAsync();
   }
@@ -196,7 +198,7 @@ export class TestApp {
 
   public async waitForStartAsync(): Promise<void> {
     await expect(this.window.locator(TestApp.WINDOW)).toBeVisible();
-    await expect(this.window.locator(TestApp.SETTINGS_BUTTON), "The app's window never ended its start: its Settings button stayed disabled.").toBeEnabled();
+    await expect(this.window.locator(this.layout.startedControl).filter({ visible: true }), `The app's window never ended its start: it has no enabled ${this.layout.startedControl}.`).toBeEnabled();
   }
 
   public async allowLocalSitesAsync(origins: readonly string[]): Promise<void> {
@@ -295,8 +297,8 @@ export class TestApp {
 
   // Quits the app through the build's command line and waits until its process has ended, attaching nothing.
   public async endAsync(): Promise<void> {
-    const quit = spawn(process.execPath, [TestAppLayout.BUILD_COMMAND_LINE, "desktop-tools", "quit", "--json", "--timeout", String(HangLimits.APP_QUITS_WITHIN_S), "--data-dir", this.dataDirectory, "--device-dir", this.deviceDirectory], {
-      cwd: TestAppLayout.APP_FOLDER
+    const quit = spawn(process.execPath, [this.layout.buildCommandLine, "desktop-tools", "quit", "--json", "--timeout", String(HangLimits.APP_QUITS_WITHIN_S), "--data-dir", this.dataDirectory, "--device-dir", this.deviceDirectory], {
+      cwd: this.layout.folder
     });
     let output = "";
     quit.stdout.setEncoding("utf8").on("data", (chunk: string) => {
