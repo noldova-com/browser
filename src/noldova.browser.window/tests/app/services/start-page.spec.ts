@@ -16,7 +16,7 @@ describe("StartPage", () => {
   it.each([
     ["example.com", "https://example.com/"], [" https://example.com/a?b#c ", "https://example.com/a?b#c"], ["http://example.com", "http://example.com/"], ["localhost:4173", "http://localhost:4173/"]
   ])("reads %j as the address field does", (text, address) => {
-    expect([StartPage.read(text, LOCAL), StartPage.check(text, LOCAL, "TeamRun")]).toEqual([address, null]);
+    expect([StartPage.read(text, LOCAL), StartPage.check(text, LOCAL, "TeamRun's browser")]).toEqual([address, null]);
   });
 
   it.each(["", "  "])("takes no page, %j, and reads none", text => {
@@ -33,6 +33,6 @@ describe("StartPage", () => {
     ["http://0.0.0.0", "TeamRun's browser never opens this address."],
     ["localhost:5000", "TeamRun's browser opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network."]
   ])("refuses %j with the address field's words, and doesn't read it", (text, reason) => {
-    expect([StartPage.read(text, LOCAL), StartPage.check(text, LOCAL, "TeamRun")]).toEqual([null, reason]);
+    expect([StartPage.read(text, LOCAL), StartPage.check(text, LOCAL, "TeamRun's browser")]).toEqual([null, reason]);
   });
 });
