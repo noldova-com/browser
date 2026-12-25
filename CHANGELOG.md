@@ -4,6 +4,12 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.22
+
+- A key or click of an agent that Noldova Desktop refuses, because it would paste, copy or cut, fails as `Refused` with a message that says what to do: type the text, or click with the left button. `browser_press_key` says so in its description (#469, #468).
+- A tab keeps its title when its page fails to load, and drops it when the address changes (#459).
+- Browser requires Noldova Desktop 0.0.77 or later in the range `>=0.0.77 <0.1.0`. The window package pins Desktop's protocol and window packages to 0.0.77 and the UI kit, `@noldova/ui.components.angular`, to 0.0.119 (#469, #446).
+
 ## 0.0.21
 
 - A new tab of the person's own shows their favorites and the tabs they closed last. A bookmark is a favorite once the person chooses "Show on the new tab page" for it, and the first 12 show. A press on a closed tab opens it again, and Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last. The list of closed tabs is only in memory, so a restart empties it, and clearing the browsing data or the history empties it too. The titles of the person's own open tabs are kept beside their addresses until the tabs close, so a tab that was never in front after a restart still shows its title there. The new setting "Show favorites on a new tab" is on at first. No agent can read the page (#438, #453, #365).

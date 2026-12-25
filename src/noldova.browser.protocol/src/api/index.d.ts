@@ -439,6 +439,21 @@ export declare class BrowserMethods {
   public static readonly holdPages: string;
 
   /**
+   * The request a window sends at a start that opens without the person's own tabs from last time. It carries an {@link OpenPagesRequest} with
+   * the page documents the window has open, shown or not, and is answered with a {@link PutAwayPages}, which names the ones the window closes:
+   * those from before the runtime part started that no window has taken up since. Each with an address is now among the closed tabs.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods, OpenPagesRequest } from "@noldova/browser.protocol";
+   *
+   * const request: OpenPagesRequest = new OpenPagesRequest(["0f8fad5b-d9cb-469f-a165-70867728950e"]);
+   * const method: string = BrowserMethods.putAwayPages;
+   * ```
+   */
+  public static readonly putAwayPages: string;
+
+  /**
    * The request that lets go of a page document the asking window has, keeping its record, as when Noldova Desktop refuses to open a page the
    * window claimed; a page another window has stays that window's. It carries an {@link PageRequest} and is answered with null.
    *
@@ -3361,6 +3376,70 @@ export declare class SearchRequest {
    * import { SearchRequest } from "@noldova/browser.protocol";
    *
    * const json: JsonObject = new SearchRequest("rust borrow checker", "0f8fad5b-d9cb-469f-a165-70867728950e").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The answer to a window that starts without the person's own tabs from last time.
+ */
+export declare class PutAwayPages {
+  /**
+   * The instances the runtime part put away, whose tabs the window closes; every other tab stays.
+   */
+  public readonly instances: readonly string[];
+
+  /**
+   * Whether no window had taken up a page or asked for this since the runtime part started, so this is the app's start and not a window
+   * that opened or loaded again later.
+   */
+  public readonly isStart: boolean;
+
+  /**
+   * Creates the answer.
+   *
+   * @param instances The instances whose tabs the window closes; the answer keeps the array it is given.
+   * @param isStart Whether this is the app's start.
+   *
+   * @example
+   * ```ts
+   * import { PutAwayPages } from "@noldova/browser.protocol";
+   *
+   * const pages: PutAwayPages = new PutAwayPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], true);
+   * ```
+   */
+  public constructor(instances: readonly string[], isStart: boolean);
+
+  /**
+   * Reads the answer from its wire form, `{ instances, isStart }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The answer.
+   * @throws JsonException synchronously when the value isn't an object, `instances` is missing or isn't an array of strings, `isStart` is
+   * missing or isn't a boolean, or it holds another field, with the path of the field or the item, such as `$.instances.0`.
+   *
+   * @example
+   * ```ts
+   * import { PutAwayPages } from "@noldova/browser.protocol";
+   *
+   * const pages: PutAwayPages = PutAwayPages.fromJson({ instances: [], isStart: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): PutAwayPages;
+
+  /**
+   * Writes the answer in its wire form.
+   *
+   * @returns A new JSON object with `instances` and `isStart`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { PutAwayPages } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new PutAwayPages([], true).toJson();
    * ```
    */
   public toJson(): JsonObject;

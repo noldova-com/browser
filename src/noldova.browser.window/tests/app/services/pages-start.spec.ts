@@ -57,7 +57,7 @@ describe("Pages' first tab and zoom", () => {
     const declared: WindowContext["answerRequest"] = context.answerRequest;
     context.answerRequest = (method, parameters) => method === "browser.readPage"
       ? Promise.resolve(records.get(PageRequest.fromJson(parameters).instance) ?? null) : declared(method, parameters);
-    context.settings.set("browser.startTabs", "NewTab");
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
 
     context.openDocuments = ["used", "chat", "lost", "unused"];
     await pages.startTabs.startAsync();
@@ -75,7 +75,7 @@ describe("Pages' first tab and zoom", () => {
         return Promise.resolve({ instance: PageRequest.fromJson(parameters).instance, profileKey: "links", url: "" });
       return method === "browser.claimPage" ? Promise.resolve({ agentName: null, isClaimed: false, isHere: false, record: null }) : declared(method, parameters);
     };
-    context.settings.set("browser.startTabs", "NewTab");
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
     context.openDocuments = ["unused"];
 
     const shown: PaneTab | null = await pages.showAsync("unused");

@@ -60,6 +60,7 @@ import { PageBlockings } from "./page-blockings.ts";
 import { PageListings } from "./page-listings.ts";
 import { PopupSites } from "./popup-sites.ts";
 import { StartTabs } from "./start-tabs.ts";
+import { WindowStart } from "./window-start.ts";
 
 export class Pages {
   private static readonly registry: WeakMap<IWindowPartContext, Pages> = new WeakMap<IWindowPartContext, Pages>();
@@ -87,6 +88,8 @@ export class Pages {
   private readonly listed: Set<string> = new Set<string>();
   // The pages that opened for a search, whose view takes the focus once it shows.
   private readonly searched: Set<string> = new Set<string>();
+  // The empty tabs a start opened, which show no favorites.
+  private readonly blank: Set<string> = new Set<string>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
   // The tabs that opened for the person's press on a link and haven't shown a page yet, by the page the press was on: one whose link is a file
@@ -115,6 +118,7 @@ export class Pages {
   public readonly closedPages: ClosedPages;
   public readonly listings: PageListings;
   public readonly startTabs: StartTabs;
+  public readonly start: WindowStart;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
@@ -133,6 +137,7 @@ export class Pages {
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
     this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t));
+    this.start = new WindowStart(context, this);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -320,6 +325,21 @@ export class Pages {
     return instance;
   }
 
+  // A new tab of the person's own that stays empty, without the favorites and the closed tabs.
+  public openBlank(): void {
+    this.blank.add(this.open(Resources.linkProfile, null));
+  }
+
+  public isBlank(instance: string): boolean {
+    return this.blank.has(instance);
+  }
+
+  // Closes a tab from last time that the runtime part put among the closed ones.
+  public closeLast(instance: string): void {
+    this.context.closeDocument(Resources.pageDocument, instance);
+    this.forget(instance);
+  }
+
   public async showAsync(instance: string): Promise<PaneTab | null> {
     const showing: PageShowing = new PageShowing(instance);
     this.showing.add(showing);
@@ -336,6 +356,9 @@ export class Pages {
     this.pending.delete(instance);
     if (!Object.isUndefined(opened))
       return await this.openViewAsync(instance, opened, showing);
+    await this.start.arranged;
+    if (showing.isClosedMeanwhile)
+      return null;
     const claim: PageClaim = PageAnswers.readClaim(await this.context.requestAsync(BrowserMethods.claimPage, new PageRequest(instance).toJson()));
     if (showing.isClosedMeanwhile)
       return null;
@@ -470,7 +493,7 @@ export class Pages {
     return this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.entries.get(tab) === entry;
   }
 
-  private get localOrigins(): readonly string[] {
+  public get localOrigins(): readonly string[] {
     return LocalSites.read(String(this.context.readSetting(Resources.localSitesSetting))).origins;
   }
 
@@ -755,6 +778,7 @@ export class Pages {
     this.bookmarks.close();
     this.closedPages.close();
     this.startTabs.close();
+    this.start.close();
     this.fileTabs.clear();
     this.stopDownloadChoice();
     this.stopZoom();
@@ -946,6 +970,7 @@ export class Pages {
     this.dismissRefusal(instance);
     this.listed.delete(instance);
     this.searched.delete(instance);
+    this.blank.delete(instance);
     this.asked.delete(instance);
     this.fileTabs.delete(instance);
     if (this.current().has(instance))

@@ -22,6 +22,7 @@ import { PageBlockings } from "./page-blockings.ts";
 import { Pages } from "./pages.ts";
 import { SearchArguments } from "./search-arguments.ts";
 import { ShareTabArguments } from "./share-tab-arguments.ts";
+import { StartPage } from "./start-page.ts";
 
 export class BrowserWindowPart implements IWindowPart {
   private pages: Pages | null = null;
@@ -107,6 +108,7 @@ export class BrowserWindowPart implements IWindowPart {
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.popupSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.localSitesSetting, t => LocalSiteCheck.check(t));
+    context.provideSettingCheck(Resources.startPageSetting, t => StartPage.check(t, pages.localOrigins, pages.appName()));
     context.provideSettingCheck(Resources.unblockedSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.trackingSitesSetting, t => LinkPlaces.checkSites(t) ?? PageBlockings.checkTrackingSites(t));
     this.updates = new FilterListUpdates(context);
@@ -114,9 +116,8 @@ export class BrowserWindowPart implements IWindowPart {
       () => import("../components/filter-lists/filter-lists.component.ts").then(t => t.FilterListsComponent)));
     context.setSettingsRows(Resources.filterListsPage, [new SettingsRow(Resources.updateListsRow, Resources.filterListsTitle, Resources.filterListsDescription)]);
     this.pages = pages;
-    void pages.reportOpenAsync();
     // Desktop activates the same part again after a failure or a switch in Settings, which isn't the window's start.
-    void (this.hasStarted ? pages.startTabs.keepAsync() : pages.startTabs.startAsync());
+    void (this.hasStarted ? Promise.all([pages.reportOpenAsync(), pages.startTabs.keepAsync()]) : pages.start.startAsync());
     this.hasStarted = true;
     return Promise.resolve();
   }

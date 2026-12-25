@@ -93,6 +93,7 @@ export class Resources {
   public static readonly newPageButtonSelector: string = "button";
   public static readonly newTabPageSetting: string = "browser.newTabPage";
   public static readonly startTabsSetting: string = "browser.startTabs";
+  public static readonly startPageSetting: string = "browser.startPage";
   public static readonly lastTabSetting: string = "browser.lastTab";
   public static readonly newTabChoice: string = "NewTab";
   public static readonly pageZoomSetting: string = "browser.pageZoom";
@@ -211,6 +212,7 @@ export class Resources {
   public static readonly pageRecordAnswer: string = "The runtime part's page record isn't one.";
   public static readonly pageClaimAnswer: string = "The runtime part's answer to a page's claim isn't one.";
   public static readonly heldPagesAnswer: string = "The runtime part's answer to the window's open pages isn't one.";
+  public static readonly putAwayPagesAnswer: string = "The runtime part's answer to a start without the tabs from last time isn't one.";
   public static readonly appNameAnswer: string = "The runtime part's app name isn't one.";
   public static readonly pageActivitiesAnswer: string = "The runtime part's answer to the pages' activities isn't one.";
   public static readonly pageShares: string = "The runtime part's shared tabs aren't in the expected form.";
@@ -937,6 +939,14 @@ export class Resources {
 
   public static formatUnusedTabNotShown(error: unknown): string {
     return `Whether an unused new tab came back wasn't read, so another one opens: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatPagesNotPutAway(error: unknown): string {
+    return `The tabs from last time weren't put among the closed tabs, so they stay: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatStartPageNotOpened(error: unknown): string {
+    return `The page chosen for the start didn't open, so a new tab opens: ${Resources.kindOf(error)}.`;
   }
 
   public static formatOpenTabsNotCounted(error: unknown): string {

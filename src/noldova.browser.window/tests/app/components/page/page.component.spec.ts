@@ -409,6 +409,17 @@ describe("PageComponent", () => {
     expect([shown, off, tiles()]).toEqual([[["Docs"], ["Pricing"], undefined, "Search or type an address"], [[], "Search or type an address", ""], ["Docs"]]);
   });
 
+  it("shows neither on the empty tab a start opened, whose address field has the focus", async () => {
+    keepNewPage();
+    await pages.bookmarks.readAsync();
+    await pages.closedPages.readAsync();
+    pages.openBlank();
+    await showAsync(context.opened.at(-1)?.instance ?? "");
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+    expect([tiles(), closedRows(), heading()]).toEqual([[], [], "Search or type an address"]);
+  });
+
   it("shows neither on a workspace's new tab, nor on the person's own with nothing to show", async () => {
     keepNewPage();
     await pages.bookmarks.readAsync();

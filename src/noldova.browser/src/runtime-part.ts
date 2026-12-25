@@ -9,7 +9,8 @@
 import { randomUUID } from "node:crypto";
 
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
-  BrowserMethods, ClosedPage, HeldPages, LocalSites, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest, SearchOpening, type SearchRequest,
+  BrowserMethods, ClosedPage, HeldPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
+  PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
@@ -39,6 +40,7 @@ import { FilterStore } from "./services/filter-store.ts";
 import { FilterUpdates } from "./services/filter-updates.ts";
 import { History } from "./services/history.ts";
 import { KeptFilterTexts } from "./services/kept-filter-texts.ts";
+import { LastPages } from "./services/last-pages.ts";
 import { PageRequests } from "./services/page-requests.ts";
 import { ScriptletArchive } from "./services/scriptlet-archive.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
@@ -62,6 +64,7 @@ export class RuntimePart implements IRuntimePart {
     const sessions: SessionStates = new SessionStates();
     const host: ToolHost = new ToolHost(context.tools, sessions, context.settings);
     const pages: DatabasePageStore = new DatabasePageStore(context.database);
+    const lastPages: LastPages = new LastPages(pages);
     const holds: DatabaseHoldStore = new DatabaseHoldStore(context.database);
     const isRestored: boolean = RuntimePart.markRestored(context, pages, holds);
     let isUnsettled: boolean = isRestored;
@@ -232,20 +235,25 @@ export class RuntimePart implements IRuntimePart {
           return Object.isNull(record) ? null : record.toJson();
         })
       });
+      // The window has no title for a tab whose content is gone or never came back after a restart, so the kept one stands in.
+      const closedTabOf = ({ instance, url, title, image }: PageRecord, shownTitle: string): ClosedTab =>
+        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null), origins.keepsToList(instance));
+      const forget = (instance: string): void => {
+        pages.delete(instance);
+        holders.letGo(instance);
+        targets.release(instance);
+        kit.stops.close(instance);
+        origins.forgetPage(instance);
+        visits.forgetPage(instance);
+      };
       context.registerMethod(BrowserMethods.forgetPage, {
         handleAsync: t => RuntimePart.answer(() => {
           const { instance, title }: PageClosingRequest = PageRequests.readClosing(RuntimePart.fromWindow(t).payload);
           if (!holders.isHeldElsewhere(instance, t)) {
             const record: PageRecord | null = pages.read(instance);
-            // The window has no title for a tab whose content is gone or never came back after a restart, so the kept one stands in.
-            if (Object.isString(title) && record?.profileKey === Resources.linkProfile && !String.isNullOrEmpty(record.url))
-              closedTabs.add(new ClosedTab(new ClosedPage(instance, record.url, Visit.titleOf(title) || (record.title ?? ""), record.image ?? null), origins.keepsToList(instance)));
-            pages.delete(instance);
-            holders.letGo(instance);
-            targets.release(instance);
-            kit.stops.close(instance);
-            origins.forgetPage(instance);
-            visits.forgetPage(instance);
+            if (Object.isString(title) && !Object.isNull(record) && RuntimePart.isListable(record))
+              closedTabs.add(closedTabOf(record, title));
+            forget(instance);
           }
           return null;
         })
@@ -254,23 +262,44 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
           const { isClaimed, isHere } = holders.claim(instance, t);
+          lastPages.take([instance]);
           const record: PageRecord | null = isClaimed ? pages.read(instance) : null;
           if (!Object.isNull(record))
             visits.expectKept(instance, record.url);
           return new PageClaim(isClaimed, isHere, record, isClaimed ? pages.readAgent(instance) : null).toJson();
         })
       });
+      // Only a window knows the tabs the backup doesn't, so a start before one named them marks the tabs again.
+      const settle = (): void => {
+        if (isUnsettled)
+          context.database.settleRestored?.();
+        isUnsettled = false;
+      };
+      // The list keeps each tab's mark before the tab's record goes. The window names the tabs that stay with `browser.holdPages`.
+      context.registerMethod(BrowserMethods.putAwayPages, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const { instances }: OpenPagesRequest = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload);
+          const isStart: boolean = lastPages.begin();
+          const records: readonly PageRecord[] = instances.filter(u => lastPages.isWaiting(u)).map(u => pages.read(u)).filter(u => !Object.isNull(u));
+          const away: readonly string[] = records.map(u => u.instance);
+          closedTabs.putAway(records.filter(u => RuntimePart.isListable(u)).map(u => closedTabOf(u, "")));
+          for (const instance of away)
+            forget(instance);
+          lastPages.take(away);
+          if (away.length > 0 && away.length === instances.length)
+            settle();
+          return new PutAwayPages(away, isStart).toJson();
+        })
+      });
       context.registerMethod(BrowserMethods.holdPages, {
         handleAsync: t => RuntimePart.answer(() => {
           const instances: readonly string[] = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload).instances;
           const held: readonly string[] = instances.filter(u => holders.claim(u, t).isClaimed);
+          lastPages.take(instances);
           for (const view of origins.meetTabs(held))
             RuntimePart.apply(origins, view.id, view.profileKey, context.log);
-          // Only a window knows the tabs the backup doesn't, so a start before one named them marks the tabs again.
-          if (isUnsettled && held.length > 0) {
-            context.database.settleRestored?.();
-            isUnsettled = false;
-          }
+          if (held.length > 0)
+            settle();
           const agents: readonly PageAgent[] = held.flatMap(u => {
             const agentName: string | null = pages.readAgent(u);
             return Object.isNull(agentName) ? [] : [new PageAgent(u, agentName)];
@@ -515,6 +544,11 @@ export class RuntimePart implements IRuntimePart {
     for (const view of context.webViews.list())
       RuntimePart.apply(origins, view.id, view.profileKey, context.log);
     return Promise.resolve();
+  }
+
+  // Only a tab of the person's own with an address can come back from the list.
+  private static isListable(record: PageRecord): boolean {
+    return record.profileKey === Resources.linkProfile && !String.isNullOrEmpty(record.url);
   }
 
   public deactivateAsync(): Promise<void> {

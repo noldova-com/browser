@@ -40,6 +40,7 @@ import { PageShare } from "../../src/models/page-share.ts";
 import { PageShareRequest } from "../../src/models/page-share-request.ts";
 import { PageShares } from "../../src/models/page-shares.ts";
 import { PageStopRequest } from "../../src/models/page-stop-request.ts";
+import { PutAwayPages } from "../../src/models/put-away-pages.ts";
 import { SearchOpening } from "../../src/models/search-opening.ts";
 import { SearchRequest } from "../../src/models/search-request.ts";
 import { SuggestedPhrases } from "../../src/models/suggested-phrases.ts";
@@ -58,7 +59,7 @@ describe("@noldova/browser.protocol", () => {
     expect(Object.keys(api).sort()).toEqual([
       "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "Bookmark", "BookmarkEditRequest", "BookmarkFolderRequest", "BookmarkListing", "BookmarkMoveRequest", "BookmarkPageRequest", "BookmarkRequest", "BookmarkTree", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataRequest", "ClosedPage", "ClosedPageListing", "ClosedPageRequest", "ElementFactsScript", "FilterLists", "HeldPages", "HistoryListing", "HistoryRequest", "HistoryVisit", "ListedPages", "LocalSites", "OpenPagesRequest",
       "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageClosingRequest", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRequest",
-      "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "SearchEngine", "SearchOpening", "SearchRequest", "SiteFit", "SiteIcon", "SiteList", "SiteRequest", "SuggestedPhrases", "SuggestibleText", "SuggestionRequest",
+      "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "PutAwayPages", "SearchEngine", "SearchOpening", "SearchRequest", "SiteFit", "SiteIcon", "SiteList", "SiteRequest", "SuggestedPhrases", "SuggestibleText", "SuggestionRequest",
       "TrackingSites", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
       "TypedAddressLeft", "TypedAddressRefusal", "TypedAddressRefused",
       "TypedAddressRequest", "TypedRedirectRequest", "TypedSites", "VisitRequest"
@@ -69,13 +70,13 @@ describe("@noldova/browser.protocol", () => {
       api.AddressKinds, api.AddressLimits, api.BrowserEvents, api.BrowserMethods, api.BrowserToolNames, api.BrowsingDataRequest, api.ElementFactsScript, api.HeldPages, api.ListedPages, api.LocalSites, api.OpenPagesRequest,
       api.PageActivity, api.PageAgent, api.PageBox, api.PageChangeScript, api.PageClaim, api.PagePoint, api.PageRecord, api.PageRefusal, api.PageRequest, api.PageStopRequest,
       api.PageShare, api.PageShareRequest, api.PageShares, api.TypedAddressAllowed, api.TypedAddressRefused, api.TypedAddressRequest, api.TypedRedirectRequest,
-      api.TypedAddressAnswerReader, api.TypedAddressLeft, api.PageOpeningRequest, api.SearchOpening, api.SearchRequest, api.SuggestedPhrases, api.SuggestibleText, api.SuggestionRequest, api.TypedSites
+      api.TypedAddressAnswerReader, api.TypedAddressLeft, api.PageOpeningRequest, api.PutAwayPages, api.SearchOpening, api.SearchRequest, api.SuggestedPhrases, api.SuggestibleText, api.SuggestionRequest, api.TypedSites
     ].map((t, index) => t === [
       AddressKinds, AddressLimits, BrowserEvents, BrowserMethods, BrowserToolNames, BrowsingDataRequest, ElementFactsScript, HeldPages, ListedPages, LocalSites, OpenPagesRequest, PageActivity, PageAgent, PageBox,
       PageChangeScript, PageClaim, PagePoint, PageRecord, PageRefusal, PageRequest, PageStopRequest, PageShare, PageShareRequest, PageShares,
       TypedAddressAllowed, TypedAddressRefused, TypedAddressRequest, TypedRedirectRequest, TypedAddressAnswerReader, TypedAddressLeft, PageOpeningRequest,
-      SearchOpening, SearchRequest, SuggestedPhrases, SuggestibleText, SuggestionRequest, TypedSites
-    ][index])).toEqual(Array.from({ length: 37 }, () => true));
+      PutAwayPages, SearchOpening, SearchRequest, SuggestedPhrases, SuggestibleText, SuggestionRequest, TypedSites
+    ][index])).toEqual(Array.from({ length: 38 }, () => true));
   });
 
   it("spells each enum's wire values as its members' names", () => {

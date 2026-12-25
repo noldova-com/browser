@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Bookmark, BookmarkListing, ClosedPage, ClosedPageListing, FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, SearchOpening, SuggestedPhrases,
-  type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
+import { Bookmark, BookmarkListing, ClosedPage, ClosedPageListing, FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, PutAwayPages, SearchOpening,
+  SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
@@ -27,6 +27,7 @@ import { PageRecordAnswerMalformedException } from "../exceptions/page-record-an
 import { PageSharesMalformedException } from "../exceptions/page-shares-malformed.exception.ts";
 import type { RuntimeAnswerMalformedException } from "../exceptions/runtime-answer-malformed.exception.ts";
 import { SearchOpeningMalformedException } from "../exceptions/search-opening-malformed.exception.ts";
+import { PutAwayPagesAnswerMalformedException } from "../exceptions/put-away-pages-answer-malformed.exception.ts";
 import { SuggestedPhrasesMalformedException } from "../exceptions/suggested-phrases-malformed.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../exceptions/typed-address-answer-malformed.exception.ts";
 import { TypedSitesMalformedException } from "../exceptions/typed-sites-malformed.exception.ts";
@@ -46,6 +47,10 @@ export class PageAnswers {
 
   public static readHeldPages(answer: JsonValue): HeldPages {
     return PageAnswers.read(() => HeldPages.fromJson(answer), (path, options) => new HeldPagesAnswerMalformedException(path, options));
+  }
+
+  public static readPutAwayPages(answer: JsonValue): PutAwayPages {
+    return PageAnswers.read(() => PutAwayPages.fromJson(answer), (path, options) => new PutAwayPagesAnswerMalformedException(path, options));
   }
 
   public static readActivity(payload: JsonValue): PageActivity {
