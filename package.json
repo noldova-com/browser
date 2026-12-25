@@ -11,6 +11,7 @@
   },
   "scripts": {
     "build": "node scripts/build.ts",
+    "app:prepare": "npm run build && node e2e/prepare-browser-app.ts",
     "peers:newest": "node scripts/move-peers.ts",
     "test": "node scripts/test.ts",
     "test:e2e": "tsc -p e2e/tsconfig.json && node e2e/run-tests.ts",

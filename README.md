@@ -53,7 +53,7 @@ npm test
 
 ## Checks
 
-Every pull request into `main` must pass "Check / Linked issue" and "Build and test / All targets", which [documents/TESTING.md](documents/TESTING.md#the-pull-request-checks) describes.
+Every pull request into `main` must pass "Check / Linked issue" and "All targets", which [documents/TESTING.md](documents/TESTING.md#the-pull-request-checks) describes.
 
 `.github/workflows/module-range.yml` calls Noldova Desktop's "Module range" workflow, pinned to a Noldova Desktop release's commit, whose comment names the release, with `src/noldova.browser`, on every pull request, every night and by hand.
 It builds and tests the module, with `npm run peers:newest && npm run build` and `npm test`, against the newest published Noldova Desktop inside `module.json`'s `noldovaDesktop` range, which `@noldova/desktop.build`'s range check chooses, at the Noldova Desktop version the root `package.json` pins.
