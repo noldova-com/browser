@@ -33,6 +33,10 @@ export class PaneController {
   private readonly resume: () => Promise<void> | null;
   private current: PaneStatus;
   private isClosed: boolean = false;
+  private usualZoom: number = 1;
+  private isZoomed: boolean = false;
+  // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
+  private readonly ownZooms: number[] = [];
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null) {
     this.view = view;
@@ -40,6 +44,10 @@ export class PaneController {
     this.resume = resume;
     this.current = view === null ? PaneStatus.unavailable : PaneStatus.empty;
     this.hearing = new PaneHearing(t => this.update(this.current.apply(t, this.keepsToList())));
+    this.hearing.onZoom(t => {
+      if (!this.ownZooms.includes(t))
+        this.isZoomed = true;
+    });
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => this.follow(WebViewEventReader.read(t)));
   }
 
@@ -49,6 +57,11 @@ export class PaneController {
 
   public get zoom(): number {
     return this.hearing.zoom;
+  }
+
+  // The zoom the page has until the person zooms it, and again once they reset it.
+  public get defaultZoom(): number {
+    return this.usualZoom;
   }
 
   public get favicon(): string | null {
@@ -135,15 +148,28 @@ export class PaneController {
   }
 
   public async zoomInAsync(): Promise<number> {
-    return this.hearing.zoomTo(await this.requireView().zoomInAsync());
+    const view: IWebViewHandle = this.requireView();
+    this.isZoomed = true;
+    return this.hearing.zoomTo(await view.zoomInAsync());
   }
 
   public async zoomOutAsync(): Promise<number> {
-    return this.hearing.zoomTo(await this.requireView().zoomOutAsync());
+    const view: IWebViewHandle = this.requireView();
+    this.isZoomed = true;
+    return this.hearing.zoomTo(await view.zoomOutAsync());
   }
 
   public async resetZoomAsync(): Promise<number> {
-    return this.hearing.zoomTo(await this.requireView().setZoomAsync(1));
+    const view: IWebViewHandle = this.requireView();
+    this.isZoomed = false;
+    return this.setOwnZoomAsync(view, this.usualZoom);
+  }
+
+  // A page the person zoomed keeps its zoom until they reset it. While an earlier zoom is still being set, the page's own isn't known yet.
+  public async useZoomAsync(factor: number): Promise<void> {
+    this.usualZoom = factor;
+    if (!this.isZoomed && (this.ownZooms.length > 0 || factor !== this.hearing.zoom) && !this.isClosed && this.view !== null)
+      await this.setOwnZoomAsync(this.view, factor);
   }
 
   public async findAsync(text: string): Promise<IWebViewFound> {
@@ -199,6 +225,16 @@ export class PaneController {
     NavigationStarts.forget(this);
     this.hearing.clear();
     this.view?.close();
+  }
+
+  private async setOwnZoomAsync(view: IWebViewHandle, factor: number): Promise<number> {
+    this.ownZooms.push(factor);
+    try {
+      return this.hearing.zoomTo(await view.setZoomAsync(factor));
+    }
+    finally {
+      this.ownZooms.splice(this.ownZooms.indexOf(factor), 1);
+    }
   }
 
   private follow(event: ViewEvent | null): void {

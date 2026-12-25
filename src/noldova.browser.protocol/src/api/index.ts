@@ -56,6 +56,7 @@ export { PageShare } from "../models/page-share.ts";
 export { PageShareRequest } from "../models/page-share-request.ts";
 export { PageShares } from "../models/page-shares.ts";
 export { PageStopRequest } from "../models/page-stop-request.ts";
+export { PutAwayPages } from "../models/put-away-pages.ts";
 export { SearchOpening } from "../models/search-opening.ts";
 export { SearchRequest } from "../models/search-request.ts";
 export { SiteFit } from "../models/site-fit.ts";

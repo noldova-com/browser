@@ -1,0 +1,150 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { BrowserMethods, OpenPagesRequest } from "@noldova/browser.protocol";
+import type { JsonValue } from "@noldova/context.json";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
+import { Pages } from "../../../src/app/services/pages.ts";
+import { WindowContext } from "../../fixtures/window-context.fixture.ts";
+
+describe("WindowStart", () => {
+  let context: WindowContext;
+  let pages: Pages;
+  let declared: WindowContext["answerRequest"];
+
+  beforeEach(() => {
+    context = new WindowContext();
+    declared = context.answerRequest;
+    pages = new Pages(context);
+  });
+
+  function answerPutAway(instances: readonly string[], isStart: boolean): void {
+    context.answerRequest = (method, parameters) => method === BrowserMethods.putAwayPages ? Promise.resolve({ instances, isStart }) : declared(method, parameters);
+  }
+
+  function requestsOf(method: string): readonly JsonValue[] {
+    return context.requests.filter(t => t.method === method).map(t => t.parameters);
+  }
+
+  it.each(["LastTabs", "LastTabsAndNewTab"])("leaves the tabs from last time with %s", async choice => {
+    context.settings.set("browser.startTabs", choice);
+    context.openDocuments = ["page-1"];
+    await pages.start.startAsync();
+
+    expect([context.closed, requestsOf(BrowserMethods.putAwayPages), requestsOf(BrowserMethods.holdPages).length, context.opened.length]).toEqual([[], [], 1, choice === "LastTabs" ? 0 : 1]);
+  });
+
+  it("opens a new tab, then closes the tabs the runtime part put away with the history and the bookmarks, and tells it the rest", async () => {
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openDocuments = ["own", "chat"];
+    answerPutAway(["own"], true);
+    const closedAtOpen: number[] = [];
+    vi.spyOn(pages, "open").mockImplementationOnce(() => {
+      closedAtOpen.push(context.closed.length);
+      return "new";
+    });
+    await pages.start.startAsync();
+
+    expect([closedAtOpen, context.closed, requestsOf(BrowserMethods.putAwayPages)]).toEqual([[0], ["own", "history", "bookmarks"], [new OpenPagesRequest(["own", "chat"]).toJson()]]);
+    expect(context.requests.map(t => t.method).filter(t => t === BrowserMethods.putAwayPages || t === BrowserMethods.holdPages)).toEqual([BrowserMethods.putAwayPages, BrowserMethods.holdPages]);
+  });
+
+  it("opens an empty tab that stays blank until it closes", async () => {
+    context.settings.set("browser.startTabs", "EmptyTab");
+    await pages.start.startAsync();
+    const instance: string = context.opened[0]?.instance ?? "";
+    const isBlank: boolean = pages.isBlank(instance);
+    context.closeByPerson(instance);
+
+    expect([context.opened.map(t => t.title), isBlank, pages.isBlank(instance)]).toEqual([["New tab"], true, false]);
+  });
+
+  it("opens the chosen page as a page of the person's own", async () => {
+    context.settings.set("browser.startTabs", "ChosenPage");
+    context.settings.set("browser.startPage", "example.com");
+    context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: "https://example.com" }) : declared(method, parameters);
+    await pages.start.startAsync();
+    const tab: PaneTab | null = await pages.showAsync(context.opened[0]?.instance ?? "");
+
+    expect([context.opened.map(t => t.title), requestsOf(BrowserMethods.allowTypedAddress).length, !Object.isNull(tab) && pages.isOwn(tab)]).toEqual([["https://example.com/"], 1, true]);
+  });
+
+  it.each(["", "not an address"])("opens a new tab while the chosen page is %j", async text => {
+    context.settings.set("browser.startTabs", "ChosenPage");
+    context.settings.set("browser.startPage", text);
+    await pages.start.startAsync();
+
+    expect([context.opened.map(t => t.title), context.logs]).toEqual([["New tab"], []]);
+  });
+
+  it("opens a new tab instead of a chosen page the runtime part refuses, and logs it without the address", async () => {
+    context.settings.set("browser.startTabs", "ChosenPage");
+    context.settings.set("browser.startPage", "example.com");
+    context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Refused", reason: "Local" }) : declared(method, parameters);
+    await pages.start.startAsync();
+
+    expect([context.opened.map(t => t.title), context.logs]).toEqual([["New tab"], ["The page chosen for the start didn't open, so a new tab opens: LinkRefusedException."]]);
+  });
+
+  it("opens nothing more in a window that loads again with its tabs, and a tab in one without any", async () => {
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openDocuments = ["own"];
+    answerPutAway([], false);
+    await pages.start.startAsync();
+    const again: number = context.opened.length;
+    context.openDocuments = [];
+    await pages.start.startAsync();
+
+    expect([again, context.opened.length, context.closed]).toEqual([0, 1, []]);
+  });
+
+  it("opens the tab beside the ones from last time when they can't be put away, and logs a tab that doesn't open", async () => {
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openDocuments = ["own"];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.putAwayPages ? Promise.reject(new Error("gone")) : declared(method, parameters);
+    await pages.start.startAsync();
+    const opened: number = context.opened.length;
+    vi.spyOn(pages, "open").mockImplementationOnce(() => {
+      throw new Error("refused");
+    });
+    await pages.start.startAsync();
+
+    const kept: string = "The tabs from last time weren't put among the closed tabs, so they stay: Error.";
+    expect([opened, context.closed, context.logs]).toEqual([1, [], [kept, kept, "The new page didn't open: Error."]]);
+  });
+
+  it("does nothing once the part closed, or while the window's tabs aren't known", async () => {
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openDocuments = null;
+    await pages.start.startAsync();
+    const asked: number = requestsOf(BrowserMethods.putAwayPages).length;
+    context.openDocuments = ["own"];
+    const starting: Promise<void> = pages.start.startAsync();
+    pages.close();
+    await starting;
+
+    expect([asked, context.opened, context.closed]).toEqual([0, [], []]);
+  });
+
+  it("claims no page from last time before it is known which ones stay, and none that was put away", async () => {
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openDocuments = ["own", "chat"];
+    const answer = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.putAwayPages ? answer.promise : declared(method, parameters);
+    const starting: Promise<void> = pages.start.startAsync();
+    const shown: Promise<readonly (PaneTab | null)[]> = Promise.all([pages.showAsync("own"), pages.showAsync("chat")]);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.putAwayPages)).toHaveLength(1));
+    const early: number = requestsOf(BrowserMethods.claimPage).length;
+    answer.resolve({ instances: ["own"], isStart: true });
+    await Promise.all([starting, shown]);
+
+    expect([early, requestsOf(BrowserMethods.claimPage), (await shown)[0]]).toEqual([0, [{ instance: "chat" }], null]);
+  });
+});

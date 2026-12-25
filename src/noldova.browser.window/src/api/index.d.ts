@@ -367,7 +367,7 @@ export declare class ViewKeyEvent extends ViewEvent {
   public readonly kind: typeof ViewEventKind.Key;
 
   /**
-   * The key's name in `webViews.json`: `reload`, `newPage`, `focusAddress` or `find`.
+   * The key's name in `webViews.json`: `reload`, `newPage`, `reopen`, `focusAddress`, `find` or `resetZoom`.
    */
   public readonly name: string;
 
@@ -1490,6 +1490,11 @@ export declare class PaneController {
   public get zoom(): number;
 
   /**
+   * The zoom the page has until the person zooms it, and again once they reset it, as a factor: 1 until {@link PaneController.useZoomAsync} gives another.
+   */
+  public get defaultZoom(): number;
+
+  /**
    * The page's icon as a `data:image` URL, which starts as null for none and follows the view's `Favicon` events.
    */
   public get favicon(): string | null;
@@ -1814,21 +1819,37 @@ export declare class PaneController {
   public zoomOutAsync(): Promise<number>;
 
   /**
-   * Sets the view's zoom back to 100%, as the person's Ctrl+0 does; zoom listeners hear of the change.
+   * Sets the view's zoom back to {@link PaneController.defaultZoom}, as the person's Ctrl+0 does; zoom listeners hear of the change.
    *
-   * @returns A promise of the zoom the view took, 1, which rejects when the view is closed or the pane has no view.
+   * @returns A promise of the zoom the view took, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
    * ```ts
    * import type { PaneController } from "@noldova/browser.window";
    *
    * async function resetZoomAsync(controller: PaneController): Promise<void> {
-   *   if (controller.zoom !== 1)
+   *   if (controller.zoom !== controller.defaultZoom)
    *     await controller.resetZoomAsync();
    * }
    * ```
    */
   public resetZoomAsync(): Promise<number>;
+
+  /**
+   * Takes another default zoom, and zooms the page to it unless the person zoomed the page.
+   *
+   * @param factor The zoom as a factor, 1 for 100%.
+   * @returns A promise that settles once the page has the zoom, at once for a page that keeps its own, without a view, or closed.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * async function startLargerAsync(controller: PaneController): Promise<void> {
+   *   await controller.useZoomAsync(1.25);
+   * }
+   * ```
+   */
+  public useZoomAsync(factor: number): Promise<void>;
 
   /**
    * Searches the view's page for the text, ending any running search, and marks the first match, as the find bar does as the person types.

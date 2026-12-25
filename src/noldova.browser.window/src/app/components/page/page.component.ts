@@ -95,7 +95,7 @@ export class PageComponent {
   protected readonly isNewPage: Signal<boolean> = computed(() => {
     const tab = this.tab();
     this.version();
-    return this.showsNewPage() && !Object.isNull(tab) && tab.controller.status.state === PaneState.Empty && this.pages.isOwn(tab) && Object.isNull(this.refusal())
+    return this.showsNewPage() && !Object.isNull(tab) && !this.pages.isBlank(tab.id) && tab.controller.status.state === PaneState.Empty && this.pages.isOwn(tab) && Object.isNull(this.refusal())
       && this.favorites().length + this.closedPages().length > 0;
   });
   protected readonly hint: Signal<string | null> = computed(() => this.isNewPage() ? Resources.emptyPageHint : null);
@@ -479,6 +479,8 @@ export class PageComponent {
       this.toolbar()?.focusAddress();
     else if (name === Resources.findKey)
       this.openFind(tab);
+    else if (name === Resources.resetZoomKey)
+      this.toolbar()?.resetZoom();
     else if (name === Resources.stopKey)
       this.toolbar()?.stopPage();
   }

@@ -18,7 +18,9 @@ export class PageKeys {
   public static readonly focusAddress: WebViewKey = new WebViewKey(Resources.focusAddressKey, [KeyChord.parse(Resources.focusAddressChord)]);
   public static readonly find: WebViewKey = new WebViewKey(Resources.findKey, [KeyChord.parse(Resources.findChord)]);
   public static readonly reopen: WebViewKey = new WebViewKey(Resources.reopenKey, [KeyChord.parse(Resources.reopenChord)]);
-  public static readonly all: readonly WebViewKey[] = [PageKeys.reload, PageKeys.newPage, PageKeys.reopen, PageKeys.focusAddress, PageKeys.find];
+  // Desktop's own key for it goes to 100%, whatever Settings says.
+  public static readonly resetZoom: WebViewKey = new WebViewKey(Resources.resetZoomKey, [KeyChord.parse(Resources.resetZoomChord)]);
+  public static readonly all: readonly WebViewKey[] = [PageKeys.reload, PageKeys.newPage, PageKeys.reopen, PageKeys.focusAddress, PageKeys.find, PageKeys.resetZoom];
 
   public static platformOf(platform: string): string {
     if (platform.startsWith(Resources.macPlatformPrefix))

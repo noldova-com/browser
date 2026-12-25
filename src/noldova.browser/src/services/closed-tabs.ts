@@ -16,6 +16,7 @@ import { Resources } from "../resources.ts";
 export class ClosedTabs {
   private readonly tell: () => void;
   private tabs: readonly ClosedTab[] = [];
+  private limit: number = Resources.maximumClosedTabs;
 
   public constructor(tell: () => void) {
     this.tell = tell;
@@ -26,7 +27,13 @@ export class ClosedTabs {
   }
 
   public add(tab: ClosedTab): void {
-    this.change([tab, ...this.tabs.filter(t => t.page.instance !== tab.page.instance)].slice(0, Resources.maximumClosedTabs));
+    this.change([tab, ...this.tabs.filter(t => t.page.instance !== tab.page.instance)].slice(0, this.limit));
+  }
+
+  // The tabs from last time, as they stood in the window, the first one on top. The list grows by them, so none falls off it.
+  public putAway(tabs: readonly ClosedTab[]): void {
+    this.limit += tabs.length;
+    this.change([...tabs, ...this.tabs]);
   }
 
   // The one closed last without an instance. Null when it isn't there, as once another window took it.

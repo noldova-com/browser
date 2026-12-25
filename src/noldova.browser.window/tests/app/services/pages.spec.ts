@@ -535,6 +535,7 @@ describe("Pages", () => {
       ? present(claims.get(PageRequest.fromJson(parameters).instance), "claim of the page").promise : declared(method, parameters);
     const closingShow: Promise<PaneTab | null> = pages.showAsync(closing);
     const keptShow: Promise<PaneTab | null> = pages.showAsync(kept);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.claimPage)).toHaveLength(2));
 
     context.closeByPerson(closing);
     closingClaim.resolve({ agentName: "Scout", isClaimed: true, isHere: false, record: { instance: closing, profileKey: "workspace-1", url: "" } });

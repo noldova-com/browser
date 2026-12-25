@@ -231,6 +231,84 @@
       "scopes": [],
       "page": "Browser",
       "group": "New tab"
+    },
+    {
+      "name": "browser.startTabs",
+      "title": "When the app starts",
+      "description": "Choose which tabs open in the browser. With the last three choices, your tabs from last time are under Recently closed on a new tab, and {key:Mod+Shift+T} opens them again one by one. That list is kept until you quit the app.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "LastTabs", "title": "My tabs from last time" },
+          { "value": "LastTabsAndNewTab", "title": "My tabs from last time and a new tab" },
+          { "value": "NewTab", "title": "A new tab" },
+          { "value": "EmptyTab", "title": "An empty tab" },
+          { "value": "ChosenPage", "title": "A page I choose" }
+        ]
+      },
+      "default": "LastTabs",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
+      "name": "browser.startPage",
+      "title": "Page to start with",
+      "description": "The address that opens with \"A page I choose\", such as example.com. While it's empty, the app starts with a new tab.",
+      "type": {
+        "kind": "Text",
+        "maxLength": 4000,
+        "checked": true
+      },
+      "default": "",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
+      "name": "browser.lastTab",
+      "title": "When the last tab closes",
+      "description": "With \"Open a new tab\", the browser also starts with a new tab when no other tab opens.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "NoTab", "title": "Show no tab" },
+          { "value": "NewTab", "title": "Open a new tab" }
+        ]
+      },
+      "default": "NoTab",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
+      "name": "browser.pageZoom",
+      "title": "Zoom",
+      "description": "Pages open at this size, and resetting the zoom goes back to it. A page you zoomed yourself keeps its own size.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "50", "title": "50%" },
+          { "value": "67", "title": "67%" },
+          { "value": "75", "title": "75%" },
+          { "value": "80", "title": "80%" },
+          { "value": "90", "title": "90%" },
+          { "value": "100", "title": "100%" },
+          { "value": "110", "title": "110%" },
+          { "value": "125", "title": "125%" },
+          { "value": "150", "title": "150%" },
+          { "value": "175", "title": "175%" },
+          { "value": "200", "title": "200%" }
+        ]
+      },
+      "default": "100",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Pages"
     }
   ],
   "pages": [

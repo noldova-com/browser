@@ -26,9 +26,9 @@ describe("BrowserMethods", () => {
 
   it("names the page records', browsing data's and page stops' requests under the module's id", () => {
     expect([BrowserMethods.rememberPage, BrowserMethods.readPage, BrowserMethods.forgetPage, BrowserMethods.clearBrowsingData, BrowserMethods.readAppName,
-      BrowserMethods.stopPage, BrowserMethods.readActivities, BrowserMethods.claimPage, BrowserMethods.holdPages, BrowserMethods.letGoPage])
+      BrowserMethods.stopPage, BrowserMethods.readActivities, BrowserMethods.claimPage, BrowserMethods.holdPages, BrowserMethods.putAwayPages, BrowserMethods.letGoPage])
       .toEqual(["browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage",
-        "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.letGoPage"]);
+        "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage"]);
   });
 
   it("names the shared tabs' requests under the module's id", () => {

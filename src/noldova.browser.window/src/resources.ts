@@ -92,6 +92,11 @@ export class Resources {
   public static readonly closedPagesId: string = "-closed";
   public static readonly newPageButtonSelector: string = "button";
   public static readonly newTabPageSetting: string = "browser.newTabPage";
+  public static readonly startTabsSetting: string = "browser.startTabs";
+  public static readonly startPageSetting: string = "browser.startPage";
+  public static readonly lastTabSetting: string = "browser.lastTab";
+  public static readonly newTabChoice: string = "NewTab";
+  public static readonly pageZoomSetting: string = "browser.pageZoom";
   public static readonly reopenCommand: string = "browser.reopenClosedTab";
   public static readonly reopenTitle: string = "Reopen closed tab";
   public static readonly reopenGlyph: IconName = "undo";
@@ -207,6 +212,7 @@ export class Resources {
   public static readonly pageRecordAnswer: string = "The runtime part's page record isn't one.";
   public static readonly pageClaimAnswer: string = "The runtime part's answer to a page's claim isn't one.";
   public static readonly heldPagesAnswer: string = "The runtime part's answer to the window's open pages isn't one.";
+  public static readonly putAwayPagesAnswer: string = "The runtime part's answer to a start without the tabs from last time isn't one.";
   public static readonly appNameAnswer: string = "The runtime part's app name isn't one.";
   public static readonly pageActivitiesAnswer: string = "The runtime part's answer to the pages' activities isn't one.";
   public static readonly pageShares: string = "The runtime part's shared tabs aren't in the expected form.";
@@ -293,7 +299,6 @@ export class Resources {
   public static readonly zoomInGlyph: IconName = "add";
   public static readonly zoomOut: string = "Zoom out";
   public static readonly zoomOutGlyph: IconName = "remove";
-  public static readonly resetZoom: string = "Reset to 100%";
   public static readonly resetZoomGlyph: IconName = "fit_screen";
   public static readonly zoomKeys: Readonly<Record<ZoomStep, KeyShortcut>> = {
     [ZoomStep.In]: new KeyShortcut("Ctrl+=", "⌘="), [ZoomStep.Out]: new KeyShortcut("Ctrl+-", "⌘-"), [ZoomStep.Reset]: new KeyShortcut("Ctrl+0", "⌘0")
@@ -370,6 +375,8 @@ export class Resources {
   public static readonly reloadFunctionKey: string = "F5";
   public static readonly newPageChord: string = "Mod+T";
   public static readonly reopenKey: string = "reopen";
+  public static readonly resetZoomKey: string = "resetZoom";
+  public static readonly resetZoomChord: string = "Mod+0";
   public static readonly reopenChord: string = "Mod+Shift+T";
   public static readonly focusAddressChord: string = "Mod+L";
   public static readonly findChord: string = "Mod+F";
@@ -625,6 +632,10 @@ export class Resources {
 
   public static formatZoom(factor: number): string {
     return `${String(Math.round(factor * 100))}%`;
+  }
+
+  public static formatResetZoom(factor: number): string {
+    return `Reset to ${Resources.formatZoom(factor)}`;
   }
 
   public static formatZoomed(factor: number): string {
@@ -924,6 +935,26 @@ export class Resources {
 
   public static formatImageNotRead(error: unknown): string {
     return `The saved tab icon couldn't be read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatUnusedTabNotShown(error: unknown): string {
+    return `Whether an unused new tab came back wasn't read, so another one opens: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatPagesNotPutAway(error: unknown): string {
+    return `The tabs from last time weren't put among the closed tabs, so they stay: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatStartPageNotOpened(error: unknown): string {
+    return `The page chosen for the start didn't open, so a new tab opens: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatOpenTabsNotCounted(error: unknown): string {
+    return `The window's open tabs weren't read, so no new tab opened: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatZoomNotApplied(error: unknown): string {
+    return `The zoom of pages in Settings wasn't applied to an open page: ${Resources.kindOf(error)}.`;
   }
 
   public static formatOpenPagesNotRead(error: unknown): string {

@@ -59,6 +59,8 @@ import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
 import { PageListings } from "./page-listings.ts";
 import { PopupSites } from "./popup-sites.ts";
+import { StartTabs } from "./start-tabs.ts";
+import { WindowStart } from "./window-start.ts";
 
 export class Pages {
   private static readonly registry: WeakMap<IWindowPartContext, Pages> = new WeakMap<IWindowPartContext, Pages>();
@@ -86,6 +88,8 @@ export class Pages {
   private readonly listed: Set<string> = new Set<string>();
   // The pages that opened for a search, whose view takes the focus once it shows.
   private readonly searched: Set<string> = new Set<string>();
+  // The empty tabs a start opened, which show no favorites.
+  private readonly blank: Set<string> = new Set<string>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
   // The tabs that opened for the person's press on a link and haven't shown a page yet, by the page the press was on: one whose link is a file
@@ -100,6 +104,7 @@ export class Pages {
   private readonly stopClearing: () => void;
   private readonly stopShares: () => void;
   private readonly stopDownloadChoice: () => void;
+  private readonly stopZoom: () => void;
   private readonly stopClosing: () => void;
   private isClosed: boolean = false;
   private arriving: PageActivity[] | null = null;
@@ -112,6 +117,8 @@ export class Pages {
   public readonly bookmarks: Bookmarks;
   public readonly closedPages: ClosedPages;
   public readonly listings: PageListings;
+  public readonly startTabs: StartTabs;
+  public readonly start: WindowStart;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
@@ -129,6 +136,8 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
+    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t));
+    this.start = new WindowStart(context, this);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -150,6 +159,7 @@ export class Pages {
       }
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
+    this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZoom([...this.shown.keys()]));
     this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t, true));
     void this.readSharesAsync();
     void this.listings.readAsync();
@@ -315,6 +325,21 @@ export class Pages {
     return instance;
   }
 
+  // A new tab of the person's own that stays empty, without the favorites and the closed tabs.
+  public openBlank(): void {
+    this.blank.add(this.open(Resources.linkProfile, null));
+  }
+
+  public isBlank(instance: string): boolean {
+    return this.blank.has(instance);
+  }
+
+  // Closes a tab from last time that the runtime part put among the closed ones.
+  public closeLast(instance: string): void {
+    this.context.closeDocument(Resources.pageDocument, instance);
+    this.forget(instance);
+  }
+
   public async showAsync(instance: string): Promise<PaneTab | null> {
     const showing: PageShowing = new PageShowing(instance);
     this.showing.add(showing);
@@ -331,6 +356,9 @@ export class Pages {
     this.pending.delete(instance);
     if (!Object.isUndefined(opened))
       return await this.openViewAsync(instance, opened, showing);
+    await this.start.arranged;
+    if (showing.isClosedMeanwhile)
+      return null;
     const claim: PageClaim = PageAnswers.readClaim(await this.context.requestAsync(BrowserMethods.claimPage, new PageRequest(instance).toJson()));
     if (showing.isClosedMeanwhile)
       return null;
@@ -368,6 +396,16 @@ export class Pages {
     const shown: ShownPage | undefined = this.shownPage(instance);
     if (!Object.isUndefined(shown))
       this.context.openDocument(Resources.pageDocument, instance, shown.tab.title, Pages.pageOptions);
+  }
+
+  // A tab of the person's own that came back without ever having gone anywhere; its page opens as the tab shows.
+  private async showUnusedAsync(instances: readonly string[]): Promise<boolean> {
+    const records: readonly (PageRecord | null)[] = await Promise.all(instances.map(t => this.readAsync(t)));
+    const unused: PageRecord | null | undefined = records.find(t => t?.profileKey === Resources.linkProfile && String.isNullOrEmpty(t.url) && !this.heldElsewhere().has(t.instance));
+    if (Object.isUndefined(unused) || Object.isNull(unused) || this.isClosed)
+      return false;
+    this.context.openDocument(Resources.pageDocument, unused.instance, Resources.newTab, Pages.pageOptions);
+    return true;
   }
 
   // The person typed in the tab's address field, so the tab stays whatever its link leads to.
@@ -455,7 +493,7 @@ export class Pages {
     return this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.entries.get(tab) === entry;
   }
 
-  private get localOrigins(): readonly string[] {
+  public get localOrigins(): readonly string[] {
     return LocalSites.read(String(this.context.readSetting(Resources.localSitesSetting))).origins;
   }
 
@@ -739,8 +777,11 @@ export class Pages {
     this.downloads.close();
     this.bookmarks.close();
     this.closedPages.close();
+    this.startTabs.close();
+    this.start.close();
     this.fileTabs.clear();
     this.stopDownloadChoice();
+    this.stopZoom();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
@@ -929,6 +970,7 @@ export class Pages {
     this.dismissRefusal(instance);
     this.listed.delete(instance);
     this.searched.delete(instance);
+    this.blank.delete(instance);
     this.asked.delete(instance);
     this.fileTabs.delete(instance);
     if (this.current().has(instance))
@@ -936,6 +978,7 @@ export class Pages {
     this.agentPages.closeTab(instance);
     this.blockings.forget(instance);
     this.request(BrowserMethods.forgetPage, new PageClosingRequest(instance, isPersons ? title : undefined).toJson(), Resources.formatNotKept);
+    void this.startTabs.keepAsync();
   }
 
   private markElsewhere(instance: string, isElsewhere: boolean): void {
@@ -1037,6 +1080,7 @@ export class Pages {
       return null;
     }
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
+    this.applyZoom([tab]);
     // Settings may have changed while the view opened.
     if (!Object.isUndefined(options.downloads) && options.downloads !== this.downloadChoice)
       this.chooseDownloads(tab);
@@ -1056,6 +1100,12 @@ export class Pages {
 
   private get downloadChoice(): WebViewDownloads {
     return this.context.readSetting(Resources.askWhereToSaveSetting) === true ? WebViewDownloads.Ask : WebViewDownloads.ToDownloads;
+  }
+
+  private applyZoom(tabs: readonly PaneTab[]): void {
+    const factor: number = Number(this.context.readSetting(Resources.pageZoomSetting)) / 100;
+    for (const tab of tabs)
+      tab.controller.useZoomAsync(factor).catch((error: unknown) => this.context.log(Resources.formatZoomNotApplied(error)));
   }
 
   private applyDownloadChoice(): void {

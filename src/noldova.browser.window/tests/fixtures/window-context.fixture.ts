@@ -66,7 +66,7 @@ export class WindowContext extends FakeWindowPartContext {
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
     "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage",
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
-    "browser.claimPage", "browser.holdPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
+    "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
     "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
@@ -82,6 +82,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.readAppName", WindowContext.appName],
     ["browser.claimPage", { agentName: null, isClaimed: true, isHere: false, record: null }],
     ["browser.holdPages", { agents: [], refused: [] }],
+    ["browser.putAwayPages", { instances: [], isStart: true }],
     ["browser.readActivities", []],
     ["browser.readPage", null],
     ["browser.endTypedRedirects", null],
@@ -133,7 +134,11 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.searchEngine", "DuckDuckGo"],
     ["browser.searchSuggestions", false],
     ["browser.saveHistory", true],
-    ["browser.newTabPage", true]
+    ["browser.newTabPage", true],
+    ["browser.startTabs", "LastTabs"],
+    ["browser.startPage", ""],
+    ["browser.lastTab", "NoTab"],
+    ["browser.pageZoom", "100"]
   ]);
   public override readonly webViews: FakeWindowWebViews;
   public readonly views: FakeWebViews = new FakeWebViews();
@@ -149,6 +154,7 @@ export class WindowContext extends FakeWindowPartContext {
   public readonly linkPlaces: (LinkPlace | undefined)[] = [];
   public readonly settings: Map<string, JsonValue> = new Map<string, JsonValue>();
   public openDocuments: readonly string[] | null | Error = [];
+  public readonly openLists: Map<string, readonly string[]> = new Map<string, readonly string[]>();
   public settingFailure: Error | null = null;
   public answerRequest: (method: string, parameters: JsonValue) => Promise<JsonValue> = t => WindowContext.answerDeclared(t);
   public inAppBrowser: Parameters<IWindowPartContext["registerInAppBrowser"]>[0] | null = null;
@@ -181,7 +187,7 @@ export class WindowContext extends FakeWindowPartContext {
         options?.imageGlyph)));
     this.answer("closeDocument", (_name, instance) => void this.closed.push(instance));
     this.answer("updateDocument", (_name, instance, update) => void this.titles.push(new TitleUpdate(instance, update)));
-    this.answer("listOpenDocumentsAsync", () => this.openDocuments instanceof Error ? Promise.reject(this.openDocuments) : Promise.resolve(this.openDocuments));
+    this.answer("listOpenDocumentsAsync", name => name !== Resources.pageDocument ? Promise.resolve(this.openLists.get(name) ?? []) : this.openDocuments instanceof Error ? Promise.reject(this.openDocuments) : Promise.resolve(this.openDocuments));
     this.answer("log", t => void this.logs.push(t));
     this.answer("openLinkAsync", (t, options) => {
       this.links.push(t);
@@ -250,9 +256,9 @@ export class WindowContext extends FakeWindowPartContext {
     return this.activeCallsOf("onDocumentClosed").length;
   }
 
-  public closeByPerson(instance: string): void {
+  public closeByPerson(instance: string, name: string = Resources.pageDocument): void {
     const before: number = this.errors.length;
-    this.raiseDocumentClosed(Resources.pageDocument, instance);
+    this.raiseDocumentClosed(name, instance);
     const thrown: readonly unknown[] = this.errors.slice(before);
     if (thrown.length > 0)
       throw new AggregateError(thrown, `A listener threw when the person closed ${instance}.`);

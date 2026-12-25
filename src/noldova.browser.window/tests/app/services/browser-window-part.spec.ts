@@ -78,6 +78,31 @@ describe("BrowserWindowPart", () => {
     expect([pages.map(t => t.name), await pages[0]?.loadComponent()]).toEqual([["browser.filterLists"], FilterListsComponent]);
   });
 
+  it("opens a new tab beside the last ones only at the window's start, and not when it activates again", async () => {
+    const part: BrowserWindowPart = new BrowserWindowPart();
+    const contexts: readonly WindowContext[] = [new WindowContext(), new WindowContext()];
+    const opened: number[] = [];
+    for (const context of contexts) {
+      context.settings.set("browser.startTabs", "LastTabsAndNewTab");
+      context.openDocuments = ["0f8fad5b-d9cb-469f-a165-70867728950e"];
+      await part.activateAsync(context);
+      await vi.waitFor(() => expect(context.requests.some(t => t.method === BrowserMethods.holdPages)).toBe(true));
+      opened.push(context.opened.length);
+      await part.deactivateAsync();
+    }
+
+    expect(opened).toEqual([1, 0]);
+  });
+
+  it("checks the page to start with by the sites Settings names and the app's name", async () => {
+    const context: WindowContext = new WindowContext();
+    context.settings.set("browser.localSites", "http://localhost:4173");
+    await new BrowserWindowPart().activateAsync(context);
+    const check = present(context.settingChecks.get("browser.startPage"), "check of the page to start with");
+
+    expect([check("localhost:4173"), check("example.com"), check("my notes")]).toEqual([null, null, "Type a web address, such as example.com."]);
+  });
+
   it("shows each page's calls as the runtime answers them when it starts again, and none of the run that ended", async () => {
     const part: BrowserWindowPart = new BrowserWindowPart();
     const context: WindowContext = new WindowContext();
@@ -160,7 +185,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const check: SettingCheck = checkOf(context, "browser.systemSites");
 
-    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites", "browser.unblockedSites", "browser.trackingSites"]);
+    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites", "browser.startPage", "browser.unblockedSites", "browser.trackingSites"]);
     expect([check(""), check("code.example, *.example.org"), check("https://example.com, http://code.example/team")]).toEqual([null, null, null]);
     expect(check("code.example, code example")).toBe("\"code example\" isn't a host. Enter hosts separated by commas, such as example.com.");
     expect(check("https://, code.example, 1.2.3.256")).toBe("\"https://\", \"1.2.3.256\" aren't hosts. Enter hosts separated by commas, such as example.com.");

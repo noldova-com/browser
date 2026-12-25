@@ -39,6 +39,17 @@ describe("ClosedTabs", () => {
     expect([tabs.listing.pages.length, instances().slice(0, 8), instances().split(" ").filter(t => t === "20").length]).toEqual([25, "20 27 26", 1]);
   });
 
+  it("puts the tabs from last time on top in their order, all of them, and keeps them as more are closed", () => {
+    tabs.add(tabOf("before"));
+    const last: readonly string[] = Array.from({ length: 30 }, (_, index) => `last-${String(index)}`);
+    tabs.putAway(last.map(t => tabOf(t)));
+    const put: string = instances();
+    tabs.add(tabOf("after"));
+    tabs.putAway([]);
+
+    expect([put, instances(), told]).toEqual([[...last, "before"].join(" "), ["after", ...last, "before"].join(" "), 3]);
+  });
+
   it("finds a tab by its instance and the one closed last without one, and none that is gone", () => {
     const first: ClosedTab = tabOf("first");
     const last: ClosedTab = tabOf("last");

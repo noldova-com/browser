@@ -21,6 +21,7 @@ import { PageOnOtherWorkspaceException } from "../../../src/app/exceptions/page-
 import { PageRecordAnswerMalformedException } from "../../../src/app/exceptions/page-record-answer-malformed.exception.ts";
 import { PagesInactiveException } from "../../../src/app/exceptions/pages-inactive.exception.ts";
 import { PaneUnavailableException } from "../../../src/app/exceptions/pane-unavailable.exception.ts";
+import { PutAwayPagesAnswerMalformedException } from "../../../src/app/exceptions/put-away-pages-answer-malformed.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../../../src/app/exceptions/typed-address-answer-malformed.exception.ts";
 
 class ProbeException extends BrowserWindowException {
@@ -60,6 +61,7 @@ describe("BrowserWindowException", () => {
       new PageRecordAnswerMalformedException("$"),
       new PagesInactiveException(null),
       new PaneUnavailableException(),
+      new PutAwayPagesAnswerMalformedException("$"),
       new TypedAddressAnswerMalformedException("$")
     ];
 

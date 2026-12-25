@@ -309,8 +309,8 @@ After a restore, an app that stops between the reports of two windows leaves a t
 
 ### Closed tabs
 
-- The runtime part takes `browser.readClosedPages` and `browser.reopenClosedPage` only from the app's main process, for one of its windows; no tool answers with a closed tab, and `browser.closedPagesChanged` carries nothing.
-- Only a tab of the person's own that they closed themself is kept, in memory only, with its address, its title, cut and cleaned as in the [history](#history), and its icon.
+- The runtime part takes `browser.readClosedPages`, `browser.reopenClosedPage` and `browser.putAwayPages` only from the app's main process, for one of its windows; no tool answers with a closed tab, and `browser.closedPagesChanged` carries nothing.
+- Only a tab of the person's own that they closed themself, or that a start without the tabs from last time puts away, is kept, in memory only, with its address, its title, cut and cleaned as in the [history](#history), and its icon.
 - **Opening one again is no step of the person's in its page:** a tab that kept to the allowed origins as it closed, or one the runtime part can't tell after a restore, keeps to them when it comes back.
   It comes back under a new instance, whose mark is written before the window hears of the tab; when the mark can't be kept, the tab stays on the list and doesn't open.
   It allows no site either, unlike a press on a favorite, which counts as a typed address.
