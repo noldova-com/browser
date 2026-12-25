@@ -512,6 +512,35 @@ describe("PaneController", () => {
     expect([started, followed, kept, reset, controller.defaultZoom, view.calls]).toEqual([1.25, 1.5, zoomed, 0.9, 0.9, ["setZoom 1.25", "setZoom 1.5", "zoomIn", "setZoom 0.9"]]);
   });
 
+  it("keeps a page the person zoomed by a key or the toolbar as it is, also once the setting reaches the same zoom and moves on", async () => {
+    const [keyed, pressed] = [open(), open()];
+    keyed.view.emitOther(WebViewEventKind.Zoom, { factor: 1.25 });
+    await pressed.controller.zoomInAsync();
+    await pressed.controller.zoomInAsync();
+
+    for (const { controller } of [keyed, pressed]) {
+      await controller.useZoomAsync(1.25);
+      await controller.useZoomAsync(1.5);
+    }
+
+    expect([keyed.controller.zoom, pressed.controller.zoom, keyed.view.calls, pressed.view.calls]).toEqual([1.25, 1.25, [], ["zoomIn", "zoomIn"]]);
+    await keyed.controller.resetZoomAsync();
+    await keyed.controller.useZoomAsync(0.9);
+    expect(keyed.controller.zoom).toBe(0.9);
+  });
+
+  it("follows the setting changed again before the page answered, and after a change the page didn't take", async () => {
+    const { controller, view } = open();
+    await Promise.all([controller.useZoomAsync(1.25), controller.useZoomAsync(1.5), controller.useZoomAsync(1)]);
+    const atOnce: number = controller.zoom;
+    const calls: readonly string[] = [...view.calls];
+    view.failNextCall(new Error("gone"));
+    await expect(controller.useZoomAsync(1.25)).rejects.toThrow("gone");
+    await controller.useZoomAsync(1.5);
+
+    expect([atOnce, calls, controller.zoom]).toEqual([1, ["setZoom 1.25", "setZoom 1.5", "setZoom 1"], 1.5]);
+  });
+
   it("sets no zoom for a page without a view or one that closed", async () => {
     const { controller, view } = open();
     controller.close();

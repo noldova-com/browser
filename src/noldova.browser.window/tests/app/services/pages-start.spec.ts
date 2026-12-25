@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { PageRequest } from "@noldova/browser.protocol";
+import type { JsonValue } from "@noldova/context.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
@@ -44,6 +46,26 @@ describe("Pages' first tab and zoom", () => {
     await vi.waitFor(() => expect(context.opened.map(t => t.title)).toEqual(["New tab", "New tab"]));
     const next: PaneTab | null = await pages.showAsync(context.opened[1]?.instance ?? "");
     expect(!Object.isNull(next) && pages.isOwn(next)).toBe(true);
+  });
+
+  it("brings back an unused tab of the person's own at a start with a new tab, and opens one beside a used tab, a chat's or none's", async () => {
+    const records: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
+      ["used", { instance: "used", profileKey: "links", url: "https://docs.example/" }],
+      ["chat", { instance: "chat", profileKey: "workspace-1", url: "" }],
+      ["unused", { instance: "unused", profileKey: "links", url: "" }]
+    ]);
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === "browser.readPage"
+      ? Promise.resolve(records.get(PageRequest.fromJson(parameters).instance) ?? null) : declared(method, parameters);
+    context.settings.set("browser.startTabs", "NewTab");
+
+    context.openDocuments = ["used", "chat", "lost", "unused"];
+    await pages.startTabs.startAsync();
+    const reused: readonly string[] = context.opened.map(t => t.instance);
+    context.openDocuments = ["used", "chat", "lost"];
+    await pages.startTabs.startAsync();
+
+    expect([reused, context.opened.length, records.has(context.opened[1]?.instance ?? "unused"), context.opened[0]?.title]).toEqual([["unused"], 2, false, "New tab"]);
   });
 
   it("opens a page at the zoom from Settings, and changes the open ones the person didn't zoom as it changes", async () => {

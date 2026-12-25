@@ -146,7 +146,7 @@ Its look follows the app's design, whose rules this section writes out.
 - **Visibility:** Noldova Desktop hides the view while its document is inactive or out of place.
 - **Layering:** the page's view is an element of the window's page, so Noldova Desktop's menus, dialogs, cards and notifications, and the module's own menu and dialog, lie over the live page like over any other element, and the page under them stays live.
 - **Keys:** keys pressed in the page don't reach the window's key handling, so Noldova Desktop forwards the app's own shortcuts from the view.
-  The pane's own keys are declared in `webViews.json`'s `keys`, and Noldova Desktop sends the window part a `Key` event for each one pressed in the page: `reload` on Ctrl+R and F5, Cmd+R on macOS, `newPage` on Ctrl+T, `reopen` on Ctrl+Shift+T, `focusAddress` on Ctrl+L and `find` on Ctrl+F, Cmd on macOS.
+  The pane's own keys are declared in `webViews.json`'s `keys`, and Noldova Desktop sends the window part a `Key` event for each one pressed in the page: `reload` on Ctrl+R and F5, Cmd+R on macOS, `newPage` on Ctrl+T, `reopen` on Ctrl+Shift+T, `focusAddress` on Ctrl+L, `find` on Ctrl+F and `resetZoom` on Ctrl+0, Cmd on macOS.
   A declared key goes to the pane ahead of an app's shortcut on the same key while the page has the focus, since Noldova Desktop 0.0.3 ([desktop#44](https://github.com/noldova-com/desktop/issues/44)), so an app that binds Ctrl+L to a command keeps it outside the pane, and in the page Ctrl+L focuses the address field.
   `loadingKeys` declares `stop` on Escape, which Noldova Desktop sends only while the page loads, from the engine's start of a load to its end, and the window part stops the page as the toolbar's Stop does; the rest of the time Escape reaches the page, so a page's own use of it, such as closing its dialog, keeps working, except the first key pressed soon after the view takes the focus or right after Escape stopped a load, which Noldova Desktop 0.0.11 loses ([desktop#514](https://github.com/noldova-com/desktop/issues/514)).
   The limit: while anything in the view loads, an iframe included, Escape stops the load and never reaches the page, so a page's own dialog doesn't close on Escape until every frame has loaded, as Noldova Desktop sends a loading key whenever the view loads, before the page can take it ([desktop#516](https://github.com/noldova-com/desktop/issues/516)).
@@ -161,7 +161,7 @@ Its look follows the app's design, whose rules this section writes out.
   Noldova Desktop gives the row's command the group, and, while the group's active tab is a page, its document and instance; the command opens an empty page on that page's workspace at the end of the group, which a click in its tab row has made the active one, with its address field focused, as Ctrl+T does.
   While the group's active tab is another module's document, or a page with no view, such as one that can't open again, the button shows but is disabled.
 - **Zoom:** the person zooms a page by Noldova Desktop's keys and wheel: Ctrl, or Cmd on macOS, with `=`, `-` or `0`, and the wheel, each page keeping its zoom across its navigations.
-  A page opens at the zoom of the setting Zoom, `browser.pageZoom` on the Browser page's Pages group, 100% by default, and a change of it reaches the open pages the person didn't zoom.
+  A page opens at the zoom of the setting Zoom, `browser.pageZoom` on the Browser page's Pages group, 100% by default, and a change of it reaches the open pages the person didn't zoom, or whose zoom they reset.
   Browser declares only the key with `0`, since Noldova Desktop's own goes to 100%: it goes back to the setting's zoom, in the page and in the toolbar.
   The number pad's 0 stays Noldova Desktop's and goes to 100%, since a module's key can't name it (desktop#1252).
   More's Zoom shows the page's zoom in percent at its end, with no submenu chevron, and opens Zoom in, Zoom out and Reset, which names the setting's zoom, such as Reset to 100%, each with its key, which call the view's zoom and say the new zoom politely; Zoom in is unavailable at 500%, Zoom out at 25% and Reset at the setting's zoom.
@@ -509,7 +509,8 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
 The window's layout brings the tabs from last time back, and `StartTabs` adds a new tab of the person's own where a setting of the Browser page's Tabs group asks for one.
 
 - **When the app starts**, `browser.startTabs`: the tabs from last time, by default, or those and a new tab in front of them.
-  It counts at the window's start alone, not when the part activates again.
+  A new tab that never went anywhere comes back too, and then it goes to the front instead of another one opening.
+  It counts at each window's start alone, so another window the person opens begins with a new tab too, and not when the part activates again.
 - **When the last tab closes**, `browser.lastTab`: no tab, by default, or a new tab, however the last one closed, and then also when the window starts without one.
   A page, the history and the bookmarks count as tabs; another module's document doesn't.
   An app that shows only Browser asks for the new tab through its manifest's `settingDefaults`.

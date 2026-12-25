@@ -935,6 +935,10 @@ export class Resources {
     return `The saved tab icon couldn't be read: ${Resources.kindOf(error)}.`;
   }
 
+  public static formatUnusedTabNotShown(error: unknown): string {
+    return `Whether an unused new tab came back wasn't read, so another one opens: ${Resources.kindOf(error)}.`;
+  }
+
   public static formatOpenTabsNotCounted(error: unknown): string {
     return `The window's open tabs weren't read, so no new tab opened: ${Resources.kindOf(error)}.`;
   }

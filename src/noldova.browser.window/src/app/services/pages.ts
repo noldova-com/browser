@@ -132,7 +132,7 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
-    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null));
+    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t));
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -373,6 +373,16 @@ export class Pages {
     const shown: ShownPage | undefined = this.shownPage(instance);
     if (!Object.isUndefined(shown))
       this.context.openDocument(Resources.pageDocument, instance, shown.tab.title, Pages.pageOptions);
+  }
+
+  // A tab of the person's own that came back without ever having gone anywhere; its page opens as the tab shows.
+  private async showUnusedAsync(instances: readonly string[]): Promise<boolean> {
+    const records: readonly (PageRecord | null)[] = await Promise.all(instances.map(t => this.readAsync(t)));
+    const unused: PageRecord | null | undefined = records.find(t => t?.profileKey === Resources.linkProfile && String.isNullOrEmpty(t.url) && !this.heldElsewhere().has(t.instance));
+    if (Object.isUndefined(unused) || Object.isNull(unused) || this.isClosed)
+      return false;
+    this.context.openDocument(Resources.pageDocument, unused.instance, Resources.newTab, Pages.pageOptions);
+    return true;
   }
 
   // The person typed in the tab's address field, so the tab stays whatever its link leads to.

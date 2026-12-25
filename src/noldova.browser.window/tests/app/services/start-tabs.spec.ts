@@ -14,12 +14,14 @@ import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 describe("StartTabs", () => {
   let context: WindowContext;
   let openTab: ReturnType<typeof vi.fn<() => void>>;
+  let showUnusedAsync: ReturnType<typeof vi.fn<(pages: readonly string[]) => Promise<boolean>>>;
   let tabs: StartTabs;
 
   beforeEach(() => {
     context = new WindowContext();
     openTab = vi.fn<() => void>(() => void (context.openDocuments = ["page-1"]));
-    tabs = new StartTabs(context, openTab);
+    showUnusedAsync = vi.fn<(pages: readonly string[]) => Promise<boolean>>(() => Promise.resolve(false));
+    tabs = new StartTabs(context, openTab, showUnusedAsync);
   });
 
   it("opens nothing at the start or after the last tab closed, as the settings are", async () => {
@@ -66,6 +68,29 @@ describe("StartTabs", () => {
     await tabs.startAsync();
 
     expect([beside, openTab.mock.calls.length]).toEqual([1, 2]);
+  });
+
+  it("brings an unused new tab that came back to the front instead of opening another, and opens one when that can't be told, which it logs", async () => {
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openDocuments = ["page-0", "page-1"];
+    showUnusedAsync.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("gone"));
+    await tabs.startAsync();
+    const reused: number = openTab.mock.calls.length;
+    await tabs.startAsync();
+
+    expect([reused, openTab.mock.calls.length, showUnusedAsync.mock.calls, context.logs])
+      .toEqual([0, 1, [[["page-0", "page-1"]], [["page-0", "page-1"]]], ["Whether an unused new tab came back wasn't read, so another one opens: Error."]]);
+  });
+
+  it("opens nothing once the part closed while it looked for an unused new tab", async () => {
+    context.settings.set("browser.startTabs", "NewTab");
+    showUnusedAsync.mockImplementationOnce(() => {
+      tabs.close();
+      return Promise.resolve(false);
+    });
+    await tabs.startAsync();
+
+    expect(openTab).not.toHaveBeenCalled();
   });
 
   it("opens nothing while the saved tabs aren't known, once the part closed, or when the tabs can't be read, which it logs", async () => {

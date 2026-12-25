@@ -235,7 +235,7 @@
     {
       "name": "browser.startTabs",
       "title": "When the app starts",
-      "description": "Which of the browser's tabs open.",
+      "description": "Choose which tabs open in the browser.",
       "type": {
         "kind": "Choice",
         "options": [
@@ -252,7 +252,7 @@
     {
       "name": "browser.lastTab",
       "title": "When the last tab closes",
-      "description": "\"Open a new tab\" also opens one when the app starts without any.",
+      "description": "With \"Open a new tab\", the browser also starts with a new tab when no other tab opens.",
       "type": {
         "kind": "Choice",
         "options": [
@@ -269,7 +269,7 @@
     {
       "name": "browser.pageZoom",
       "title": "Zoom",
-      "description": "The size pages open at, and the one a page goes back to when you reset its zoom. A page you zoomed yourself keeps its own.",
+      "description": "Pages open at this size, and resetting the zoom goes back to it. A page you zoomed yourself keeps its own size.",
       "type": {
         "kind": "Choice",
         "options": [

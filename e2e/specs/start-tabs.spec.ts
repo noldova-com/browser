@@ -36,7 +36,10 @@ test.describe("the tabs at the start and the pages' zoom", () => {
   test("opens a new tab at the start without one and after the last one closes, and adds none beside a page that comes back", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE });
     await app.allowLocalSitesAsync([docs.origin]);
-    await expect(newTabs(app), "A tab opened though no setting asks for one.").toHaveCount(0);
+    await openDocsAsync(app, docs.url("/"));
+    await expect(newTabs(app), "A new tab opened at the start though no setting asks for one.").toHaveCount(0);
+    await app.window.getByRole("tab", { name: TITLE, exact: true }).click({ button: "middle" });
+    await expect(app.window.getByRole("tab", { name: TITLE, exact: true }), "The only tab didn't close.").toHaveCount(0);
     await app.setSettingAsync("browser.lastTab", "NewTab");
 
     await app.restartAsync();
@@ -65,6 +68,13 @@ test.describe("the tabs at the start and the pages' zoom", () => {
     await expect(newTabs(app), "No new tab opened at the start.").toHaveCount(1);
     await expect(newTabs(app), "The new tab isn't in front.").toHaveAttribute("aria-selected", "true");
     await expect(app.window.getByRole("tab", { name: TITLE, exact: true }), "The tab from last time didn't come back.").toHaveCount(1);
+
+    await app.window.getByRole("tab", { name: TITLE, exact: true }).click();
+    await expect(newTabs(app)).toHaveAttribute("aria-selected", "false");
+    await app.restartAsync();
+
+    await expect(newTabs(app), "The unused new tab isn't in front after the second restart.").toHaveAttribute("aria-selected", "true");
+    await expect(newTabs(app), "Another new tab opened beside the unused one.").toHaveCount(1);
   });
 
   test("opens a page at the zoom from Settings, and Ctrl+0, or Cmd+0 on macOS, in the page goes back to it", async ({ app, servers }) => {
