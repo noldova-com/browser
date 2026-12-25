@@ -87,5 +87,5 @@
   ],
   "filter": { "requests": true, "inject": true },
   "privacy": { "settings": true, "partitionConnections": true },
-  "browser": { "name": "NoldovaBrowser", "version": "0.0.22" }
+  "browser": { "name": "NoldovaBrowser", "version": "0.0.23" }
 }

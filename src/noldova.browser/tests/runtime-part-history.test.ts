@@ -9,7 +9,7 @@
 import { BrowserEvents, BrowserMethods, HistoryListing, SiteIcon } from "@noldova/browser.protocol";
 import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
@@ -73,6 +73,14 @@ describe("RuntimePart's history", () => {
     expect(await listAsync()).toEqual(new HistoryListing([expect.objectContaining({ url: "https://example.com/a", title: "Garden" })], [new SiteIcon("example.com", ICON)], false));
     expect((await listAsync(BrowserMethods.suggestVisits, "gar")).visits).toHaveLength(1);
     expect(context.events.get(BrowserEvents.historyChanged)).toEqual([null, null, null]);
+  });
+
+  it("keeps the first page of a new tab whose load came before its view told of loads", async () => {
+    surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "L1", url: "https://example.com/first", securityOrigin: "https://example.com" } } });
+    surface.instances.set("view-3", "late");
+    surface.open("view-3", "links");
+
+    await vi.waitFor(async () => expect(await urlsAsync()).toEqual(["https://example.com/first"]));
   });
 
   it("keeps the next page of a tab that was open before the part started", async () => {

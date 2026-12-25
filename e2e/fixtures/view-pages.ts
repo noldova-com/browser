@@ -329,6 +329,36 @@ export class ViewPages {
     this.application = application;
   }
 
+  // Has each view that opens from now on turn its page events on only once it shows the address, as on a busy computer.
+  public async holdPageEventsAsync(url: string): Promise<void> {
+    await this.application.evaluate(({ app }, address) => {
+      app.on("web-contents-created", (_event: unknown, contents: IViewPageContents) => {
+        const shown = new Promise<void>(resolve => {
+          contents.on("did-navigate", (_navigation, current) => {
+            if (current === address)
+              resolve();
+          });
+        });
+        const page = contents.debugger;
+        const send = page.sendCommand.bind(page) as (method: string, ...rest: unknown[]) => Promise<unknown>;
+        Object.assign(page, {
+          sendCommand: async (method: string, ...rest: unknown[]): Promise<unknown> => {
+            if (method === "Page.enable") {
+              globalThis.noldovaHeldViews = (globalThis.noldovaHeldViews ?? 0) + 1;
+              await shown;
+            }
+            return send(method, ...rest);
+          }
+        });
+      });
+    }, url);
+  }
+
+  // How many views asked to turn their page events on since `holdPageEventsAsync`. Such a view is attached, so it goes to an address at once.
+  public heldCountAsync(): Promise<number> {
+    return this.application.evaluate(() => globalThis.noldovaHeldViews ?? 0);
+  }
+
   public static async watchAsync(application: ElectronApplication): Promise<ViewPages> {
     await application.evaluate(({ app }) => {
       const commits: string[] = [];
