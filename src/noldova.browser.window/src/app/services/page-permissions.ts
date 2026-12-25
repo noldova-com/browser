@@ -10,6 +10,8 @@ import { type Signal, type WritableSignal, computed, signal } from "@angular/cor
 import { WebViewEventKind, type WebViewEvent, WebViewPermission, WebViewPermissionAnswer } from "@noldova/desktop.protocol";
 import type { IWebViewHandle } from "@noldova/desktop.window";
 
+import { Resources } from "../../resources.ts";
+import { RefusedRequest } from "../enums/refused-request.ts";
 import { PermissionQuestion } from "../models/permission-question.ts";
 import type { PaneController } from "./pane-controller.ts";
 
@@ -22,11 +24,13 @@ export class PagePermissions {
   private readonly devices: WritableSignal<readonly WebViewPermission[]> = signal([]);
   private readonly deviceListeners: Set<() => void> = new Set<() => void>();
   private site: string | null = null;
-  private isLeaving: boolean = false;
+  // The devices of the person's last yes that the page hasn't had since, which the system may still refuse.
+  private unsure: readonly WebViewPermission[] = [];
 
   // The question the person sees; the others wait for its end.
   public readonly question: Signal<PermissionQuestion | null> = computed(() => this.waiting()[0] ?? null);
-  // The devices the person let the site use, until the tab leaves the site or its page loads again. Noldova Desktop doesn't tell when a page stops using them.
+  // The devices the person let the site use, until the tab leaves the site or an agent acts there, since Allow and Allow once both hold that long, also when its page loads
+  // again. Noldova Desktop doesn't tell when a page stops using them.
   public readonly used: Signal<readonly WebViewPermission[]> = this.devices.asReadonly();
 
   private constructor(view: IWebViewHandle | null) {
@@ -62,16 +66,28 @@ export class PagePermissions {
         break;
       case WebViewEventKind.PermissionUsed: {
         const { origin, permissions } = event.details;
-        if (Object.isString(origin))
-          this.use(origin, PagePermissions.read(permissions));
+        if (!Object.isString(origin))
+          break;
+        const used: readonly WebViewPermission[] = PagePermissions.read(permissions);
+        this.use(origin, used);
+        this.unsure = this.unsure.filter(t => !used.includes(t));
         break;
       }
       case WebViewEventKind.State: {
-        const { address, isLoading } = event.details;
-        if ((this.isLeaving && isLoading === false) || (Object.isString(address) && URL.parse(address)?.origin !== this.site))
+        const { address } = event.details;
+        if (Object.isString(address) && URL.parse(address)?.origin !== this.site)
           this.leave();
         break;
       }
+      case WebViewEventKind.RequestRefused:
+        if (event.details["request"] === Resources.refusedRequestNames[RefusedRequest.SystemPermission])
+          this.remove(this.unsure);
+        break;
+      case WebViewEventKind.Controlled:
+        // No earlier answer counts in a tab an agent has controlled.
+        if (event.details["isControlled"] === true)
+          this.leave();
+        break;
       case WebViewEventKind.Closed:
       case WebViewEventKind.Crashed:
         this.waiting.set([]);
@@ -82,36 +98,49 @@ export class PagePermissions {
     }
   }
 
-  // The tab goes somewhere, or loads its page again, by the browser itself. Once that page is there, nothing of the one before counts.
-  public noteStart(): void {
-    this.isLeaving = true;
-  }
-
-  // It stays where it is after all.
-  public noteStay(): void {
-    this.isLeaving = false;
+  // The person took the site's permission back.
+  public takeBack(origin: string, permission: WebViewPermission): void {
+    if (this.site === origin)
+      this.remove([permission]);
   }
 
   public async answerAsync(question: PermissionQuestion, answer: WebViewPermissionAnswer): Promise<void> {
     this.end(question.id);
-    const isTaken: boolean = await this.view?.answerPermissionAsync(question.id, answer) === true;
-    if (isTaken && (answer === WebViewPermissionAnswer.Allow || answer === WebViewPermissionAnswer.AllowOnce))
-      this.use(question.origin, question.permissions);
+    // The system's refusal may come before the answer's own result, so the devices count from the press on.
+    const added: readonly WebViewPermission[] = answer === WebViewPermissionAnswer.Allow || answer === WebViewPermissionAnswer.AllowOnce
+      ? this.use(question.origin, question.permissions) : [];
+    if (added.length > 0)
+      this.unsure = added;
+    let isTaken: boolean = false;
+    try {
+      isTaken = await this.view?.answerPermissionAsync(question.id, answer) === true;
+    }
+    finally {
+      if (!isTaken)
+        this.remove(added);
+    }
   }
 
-  private use(origin: string, permissions: readonly WebViewPermission[]): void {
-    const added: readonly WebViewPermission[] = permissions.filter(t => PagePermissions.DEVICES.includes(t));
-    if (added.length === 0)
-      return;
-    const kept: readonly WebViewPermission[] = this.site === origin && !this.isLeaving ? this.devices() : [];
-    this.site = origin;
-    this.isLeaving = false;
-    this.setDevices(PagePermissions.DEVICES.filter(t => kept.includes(t) || added.includes(t)));
+  // The devices the site didn't have before.
+  private use(origin: string, permissions: readonly WebViewPermission[]): readonly WebViewPermission[] {
+    const kept: readonly WebViewPermission[] = this.site === origin ? this.devices() : [];
+    const added: readonly WebViewPermission[] = PagePermissions.DEVICES.filter(t => permissions.includes(t) && !kept.includes(t));
+    if (added.length > 0) {
+      this.site = origin;
+      this.setDevices(PagePermissions.DEVICES.filter(t => kept.includes(t) || added.includes(t)));
+    }
+    return added;
+  }
+
+  private remove(permissions: readonly WebViewPermission[]): void {
+    this.unsure = this.unsure.filter(t => !permissions.includes(t));
+    if (this.devices().some(t => permissions.includes(t)))
+      this.setDevices(this.devices().filter(t => !permissions.includes(t)));
   }
 
   private leave(): void {
     this.site = null;
-    this.isLeaving = false;
+    this.unsure = [];
     if (this.devices().length > 0)
       this.setDevices([]);
   }

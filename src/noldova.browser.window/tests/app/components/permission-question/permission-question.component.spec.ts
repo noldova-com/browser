@@ -15,6 +15,7 @@ import { PermissionQuestionComponent } from "../../../../src/app/components/perm
 import { PagePermissions } from "../../../../src/app/services/page-permissions.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
 import { FakeWebView, FakeWebViews } from "../../../fixtures/fake-web-views.fixture.ts";
+import { HeardObserver } from "../../../fixtures/heard-observer.fixture.ts";
 
 describe("PermissionQuestionComponent", () => {
   let fixture: ComponentFixture<PermissionQuestionComponent>;
@@ -31,8 +32,7 @@ describe("PermissionQuestionComponent", () => {
 
   // The browser tells of what is in view with its next frame.
   async function seenAsync(): Promise<void> {
-    for (let frame: number = 0; frame < 3; frame++)
-      await new Promise<number>(resolve => requestAnimationFrame(resolve));
+    await vi.waitFor(() => expect(HeardObserver.unheard).toBe(0));
   }
 
   function press(label: string): void {
@@ -52,6 +52,7 @@ describe("PermissionQuestionComponent", () => {
 
   beforeEach(async () => {
     now = 1000;
+    vi.stubGlobal("IntersectionObserver", HeardObserver);
     vi.spyOn(performance, "now").mockImplementation(() => now);
     said = [];
     vi.spyOn(TestBed.inject(Announcer), "announce").mockImplementation((message: string, _politeness?: AnnouncementPoliteness) => void said.push(message));
@@ -65,6 +66,7 @@ describe("PermissionQuestionComponent", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     element.remove();
   });
 

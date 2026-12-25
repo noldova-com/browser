@@ -36,6 +36,14 @@ describe("AskingPages", () => {
     expect(new AskingPages(store).instances).toEqual(["used", "from-used"]);
   });
 
+  it("marks a tab before anyone listens", () => {
+    const early: AskingPages = new AskingPages(store);
+
+    early.note(["used"]);
+
+    expect([early.instances, store.read()]).toEqual([["used"], ["used"]]);
+  });
+
   it("forgets a tab that's gone, and tells nothing of one it didn't know", () => {
     pages.note(["used"]);
     pages.forget("used");

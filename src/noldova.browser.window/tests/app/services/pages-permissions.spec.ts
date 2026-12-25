@@ -17,7 +17,7 @@ import { SiteDetail } from "../../../src/app/models/site-detail.ts";
 import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
-import type { FakeWebView } from "../../fixtures/fake-web-views.fixture.ts";
+import { type FakeWebView, WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
 import { MissingPartError } from "../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
@@ -126,25 +126,59 @@ describe("Pages and what a page may use", () => {
     });
 
     const rows: readonly SiteDetail[] = await pages.readPermissionsAsync(tab);
-    await pages.choosePermissionAsync(tab, new SiteDetail(WebViewPermission.Camera, WebViewPermissionSetting.Allow));
+    await pages.choosePermissionAsync(tab, new SiteDetail(SITE, WebViewPermission.Camera, WebViewPermissionSetting.Allow));
 
     expect(rows.map(t => [t.permission, t.setting])).toEqual([["Camera", "Block"], ["Microphone", "Ask"], ["ClipboardRead", "Ask"]]);
     expect(kept).toEqual([["links", { origin: SITE, permission: "Camera", setting: "Allow" }]]);
     expect(viewOf(tab).calls.at(-1)).toBe("reload");
   });
 
+  it("takes the tab's mark away once the person takes the choice back and the page loads again, but not while the page stays", async () => {
+    const tab: PaneTab = await openAsync();
+    context.webViews.answer("setPermissionAsync", () => Promise.resolve(true));
+    viewOf(tab).emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera", "Microphone"] });
+    const used: unknown[] = [];
+
+    for (const [setting, isCrashed] of [[WebViewPermissionSetting.Allow, false], [WebViewPermissionSetting.Block, true], [WebViewPermissionSetting.Block, false]] as const) {
+      const reload = vi.spyOn(tab.controller, "reloadAsync");
+      if (isCrashed)
+        reload.mockResolvedValueOnce(WebViewValues.noHistory);
+      await pages.choosePermissionAsync(tab, new SiteDetail(SITE, WebViewPermission.Camera, setting));
+      used.push(tab.permissions.used());
+    }
+
+    expect(used).toEqual([["Camera", "Microphone"], ["Camera", "Microphone"], ["Microphone"]]);
+  });
+
+  it("keeps no choice for another site than its row's, and loads the tab's next page neither again nor with a message", async () => {
+    const tab: PaneTab = await openAsync();
+    const detail: SiteDetail = new SiteDetail(SITE, WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+    const kept: unknown[] = [];
+    context.webViews.answer("setPermissionAsync", (_profileKey, choice) => {
+      kept.push(choice.toJson());
+      viewOf(tab).emit(new ViewStateEvent(NEXT, "Docs", false, false, false));
+      return Promise.resolve(false);
+    });
+
+    await pages.choosePermissionAsync(tab, detail);
+    await pages.choosePermissionAsync(tab, detail);
+
+    expect(kept).toEqual([{ origin: SITE, permission: "Camera", setting: "Allow" }]);
+    expect([tab.controller.status.refusedRequest, viewOf(tab).calls]).toEqual([null, ["mount", `navigate ${PAGE}`]]);
+  });
+
   it("says when a choice wasn't saved, and loads nothing again", async () => {
     const tab: PaneTab = await openAsync();
     context.webViews.answer("setPermissionAsync", () => Promise.resolve(false));
 
-    await pages.choosePermissionAsync(tab, new SiteDetail(WebViewPermission.Camera, WebViewPermissionSetting.Allow));
+    await pages.choosePermissionAsync(tab, new SiteDetail(SITE, WebViewPermission.Camera, WebViewPermissionSetting.Allow));
 
     expect([tab.controller.status.refusedRequest, viewOf(tab).calls]).toEqual([RefusedRequest.SitePermissions, ["mount", `navigate ${PAGE}`]]);
   });
 
   it("keeps no choice while an agent acts in the tab, and has none to read for no tab, a tab it doesn't show or a page that can't ask", async () => {
     const tab: PaneTab = await openAsync();
-    const detail: SiteDetail = new SiteDetail(WebViewPermission.Camera, WebViewPermissionSetting.Allow);
+    const detail: SiteDetail = new SiteDetail(SITE, WebViewPermission.Camera, WebViewPermissionSetting.Allow);
     context.emit(BrowserEvents.pageActivity, { instance: tab.id, activity: "5b1c2a7e-3d4f-4e8a-9b0c-1d2e3f4a5b6c", agentName: "Scout", action: "Clicking", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false });
 
     await pages.choosePermissionAsync(tab, detail);

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type WebViewEvent, WebViewEventKind, WebViewPermissionAnswer } from "@noldova/desktop.protocol";
+import { type WebViewEvent, WebViewEventKind, WebViewPermission, WebViewPermissionAnswer } from "@noldova/desktop.protocol";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ViewCloseEvent } from "../../../src/app/models/view-close-event.ts";
@@ -94,26 +94,62 @@ describe("PagePermissions", () => {
     expect(permissions.used()).toEqual([]);
   });
 
-  it("takes the device away once the page loaded again, but not when the load stops or never starts, and keeps one the new page got meanwhile", async () => {
-    const use = (): void => view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
-    use();
-    permissions.noteStart();
-    show(`${SITE}/call`, true);
-    permissions.noteStay();
-    show(`${SITE}/call`);
-    const stopped = permissions.used();
-    permissions.noteStart();
-    show(`${SITE}/call`, true);
-    const loading = permissions.used();
-    show(`${SITE}/call`);
-    const loaded = permissions.used();
-    use();
-    permissions.noteStart();
-    show(`${SITE}/call`, true);
-    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Microphone"] });
-    show(`${SITE}/call`);
+  it("keeps the device while the tab stays on the site: when its page loads again, at another part of it, and on the way back", async () => {
+    ask("1", ["Camera"]);
+    await answerAsync(WebViewPermissionAnswer.AllowOnce);
+    const used: unknown[] = [];
+    for (const address of [`${SITE}/call`, `${SITE}/call#people`, `${SITE}/call`]) {
+      show(address, true);
+      show(address);
+      used.push(permissions.used());
+    }
 
-    expect([stopped, loading, loaded, permissions.used()]).toEqual([["Camera"], ["Camera"], [], ["Microphone"]]);
+    expect(used).toEqual([["Camera"], ["Camera"], ["Camera"]]);
+  });
+
+  it("takes the devices of the last yes away when the system refuses them, also before the answer is known, but none the page had before or got since", async () => {
+    const refuse = (request: string): void => view.emitOther(WebViewEventKind.RequestRefused, { request, origin: SITE });
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Microphone"] });
+    ask("1", ["Camera", "Microphone"]);
+    await answerAsync(WebViewPermissionAnswer.Allow);
+    refuse("permission");
+    const kept = permissions.used();
+    refuse("systemPermission");
+    const refused = permissions.used();
+    ask("2", ["Camera"]);
+    view.answersPermission = () => {
+      refuse("systemPermission");
+      return Promise.resolve(true);
+    };
+    await answerAsync(WebViewPermissionAnswer.Allow);
+    const early = permissions.used();
+    view.answersPermission = () => Promise.resolve(true);
+    ask("3", ["Camera"]);
+    await answerAsync(WebViewPermissionAnswer.Allow);
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
+    refuse("systemPermission");
+
+    expect([kept, refused, early, permissions.used()]).toEqual([["Camera", "Microphone"], ["Microphone"], ["Microphone"], ["Camera", "Microphone"]]);
+  });
+
+  it("takes a device away once the person takes it back from its site, and from no other", () => {
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera", "Microphone"] });
+    permissions.takeBack("https://other.example", WebViewPermission.Camera);
+    const kept = permissions.used();
+    permissions.takeBack(SITE, WebViewPermission.Camera);
+
+    expect([kept, permissions.used()]).toEqual([["Camera", "Microphone"], ["Microphone"]]);
+  });
+
+  it("takes the device away once an agent controls the tab, where no earlier answer counts, but not when it stops", () => {
+    const used: unknown[] = [];
+    for (const isControlled of [false, true]) {
+      view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
+      view.emitOther(WebViewEventKind.Controlled, { isControlled });
+      used.push(permissions.used());
+    }
+
+    expect(used).toEqual([["Camera"], []]);
   });
 
   it("ends everything once the page crashes or its view closes", () => {

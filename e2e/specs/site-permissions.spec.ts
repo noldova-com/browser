@@ -71,6 +71,16 @@ class PhotosSite {
     await this.waitForPageAsync();
   }
 
+  // Goes to a part of the page and back, which loads nothing.
+  public async visitPartAsync(): Promise<void> {
+    const address = this.app.window.locator(ADDRESS).filter({ visible: true });
+    await address.fill(this.server.url("/#part"));
+    await address.press("Enter");
+    await expect.poll(() => this.app.viewPages.runAsync("location.hash"), { message: "The page didn't go to its part." }).toBe("#part");
+    await this.app.window.locator("nol-browser-toolbar").filter({ visible: true }).getByRole("button", { name: "Back", exact: true }).click();
+    await expect.poll(() => this.app.viewPages.runAsync("location.hash"), { message: "The page didn't go back." }).toBe("");
+  }
+
   public async pressAsync(left: number): Promise<void> {
     const box = await this.app.window.locator(VIEW).filter({ visible: true }).boundingBox();
     if (Object.isNull(box))
@@ -87,13 +97,17 @@ test.describe("what a page may use", () => {
   test("a site gets the camera after the person's yes, also when its page loads again, until the person blocks it in Site details", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     const details = app.window.locator("nol-browser-site-details");
+    const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
 
     await site.pressAsync(50);
     await expect(site.question).toHaveAccessibleName(/^photos\.localhost(:\d+)? wants to use your camera\.$/u);
     await PersonAnswer.pressAsync(site.question, "Allow");
     await site.expectGotAsync("camera");
-    await expect(app.window.getByRole("tab", { name: /This site may use your camera/u }), "The tab has no camera mark.").toHaveCount(1);
+    await expect(mark, "The tab has no camera mark.").toHaveCount(1);
+    await site.visitPartAsync();
+    await expect(mark, "The mark went while the page stayed.").toHaveCount(1);
     await site.enterAsync();
+    await expect(mark, "The mark went while the site may still use the camera.").toHaveCount(1);
     await site.pressAsync(50);
     await site.expectGotAsync("camera");
     await expect(site.question, "The site asked again.").toHaveCount(0);
@@ -102,6 +116,7 @@ test.describe("what a page may use", () => {
     await details.getByRole("button", { name: /^Camera/u }).click();
     await app.window.getByRole("option", { name: "Block" }).click();
     await site.waitForPageAsync();
+    await expect(mark, "The mark stayed after the person's Block.").toHaveCount(0);
     await site.pressAsync(50);
 
     await site.expectGotAsync("NotAllowedError");
@@ -121,6 +136,7 @@ test.describe("what a page may use", () => {
     await site.enterAsync();
     await agent.clickAsync("button \"Press\"");
     await site.expectGotAsync("pressed");
+    await expect(app.window.getByRole("tab", { name: /This site may use your camera/u }), "The mark stayed after an agent acted.").toHaveCount(0);
     await takeOver.click();
     await expect(takeOver).toHaveCount(0);
     await site.pressAsync(50);

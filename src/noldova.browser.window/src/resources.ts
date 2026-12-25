@@ -274,7 +274,7 @@ export class Resources {
   public static readonly permissionSettings: readonly SelectOption[] = [
     new SelectOption(WebViewPermissionSetting.Ask, "Ask"), new SelectOption(WebViewPermissionSetting.Allow, "Allow"), new SelectOption(WebViewPermissionSetting.Block, "Block")
   ];
-  public static readonly keptAsking: string = "An agent used this tab, so \"Allow\" counts only in a page you open from the address field.";
+  public static readonly keptAsking: string = "“Allow” counts only in a page you open from the address field, since an agent may have used this tab.";
   public static readonly webSchemes: readonly string[] = ["http:", "https:"];
   public static readonly more: string = "More";
   public static readonly moreGlyph: IconName = "more_horiz";

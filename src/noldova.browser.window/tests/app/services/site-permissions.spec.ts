@@ -9,6 +9,7 @@
 import { WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 import { describe, expect, it } from "vitest";
 
+import { SiteDetail } from "../../../src/app/models/site-detail.ts";
 import { SitePermissions } from "../../../src/app/services/site-permissions.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
@@ -31,10 +32,12 @@ describe("SitePermissions", () => {
 
     const rows = await new SitePermissions(context).readAsync("links", "https://example.com/a?b#c");
 
-    expect([asked, rows.map(t => [t.permission, t.setting])]).toEqual([["links"], [["Camera", "Allow"], ["Microphone", "Ask"], ["ClipboardRead", "Ask"]]]);
+    expect([asked, rows.map(t => [t.origin, t.permission, t.setting])]).toEqual([["links"], [
+      ["https://example.com", "Camera", "Allow"], ["https://example.com", "Microphone", "Ask"], ["https://example.com", "ClipboardRead", "Ask"]
+    ]]);
   });
 
-  it("keeps a choice for the page's site", async () => {
+  it("keeps a choice for the site it names", async () => {
     const context: WindowContext = new WindowContext();
     const kept: unknown[] = [];
     context.webViews.answer("setPermissionAsync", (profileKey, choice) => {
@@ -42,7 +45,7 @@ describe("SitePermissions", () => {
       return Promise.resolve(true);
     });
 
-    expect(await new SitePermissions(context).setAsync("links", "https://example.com/a", WebViewPermission.Camera, WebViewPermissionSetting.Block)).toBe(true);
+    expect(await new SitePermissions(context).setAsync("links", new SiteDetail("https://example.com", WebViewPermission.Camera, WebViewPermissionSetting.Block))).toBe(true);
     expect(kept).toEqual([["links", { origin: "https://example.com", permission: "Camera", setting: "Block" }]]);
   });
 });

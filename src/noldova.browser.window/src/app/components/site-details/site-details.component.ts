@@ -8,7 +8,7 @@
 
 import { Component, computed, effect, input, output, signal, type Signal, type WritableSignal } from "@angular/core";
 import { BlockingState, type PageBlocking, TrackingSites } from "@noldova/browser.protocol";
-import { type WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
+import { WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { PopoverDirective, SelectComponent, SwitchComponent, ToolbarButtonComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -38,7 +38,9 @@ export class SiteDetailsComponent {
   protected readonly canTurnTrackingOff: Signal<boolean> = computed(() => TrackingSites.canHold(this.url()));
   protected readonly trackingDetail: Signal<string> = computed(() => Resources.formatTracking(this.blocking(), this.canTurnTrackingOff()));
   protected readonly hosts: Signal<string> = computed(() => Resources.formatBlockedHosts(this.blocking()?.hosts ?? []));
-  protected readonly permissions: WritableSignal<readonly SiteDetail[]> = signal([]);
+  private readonly details: WritableSignal<readonly SiteDetail[]> = signal([]);
+  // Another site's rows go at once, before its own are read.
+  protected readonly permissions: Signal<readonly SiteDetail[]> = computed(() => this.details().filter(t => t.origin === URL.parse(this.url())?.origin));
   protected readonly detail: Signal<string> = computed(() => Resources.formatBlocking(this.blocking()));
 
   public readonly url = input.required<string>();
@@ -59,10 +61,10 @@ export class SiteDetailsComponent {
     effect(() => void this.readAsync());
   }
 
-  protected choose(permission: WebViewPermission, value: string): void {
+  protected choose({ origin, permission }: SiteDetail, value: string): void {
     const setting: WebViewPermissionSetting | undefined = Object.values(WebViewPermissionSetting).find(t => t === value);
     if (!Object.isUndefined(setting))
-      this.choosePermission()(new SiteDetail(permission, setting)).then(() => this.readAsync(), (error: unknown) => this.failed.emit(error));
+      this.choosePermission()(new SiteDetail(origin, permission, setting)).then(() => this.readAsync(), (error: unknown) => this.failed.emit(error));
   }
 
   private async readAsync(): Promise<void> {
@@ -70,7 +72,7 @@ export class SiteDetailsComponent {
     try {
       const details: readonly SiteDetail[] = await this.readPermissions()();
       if (url === this.url())
-        this.permissions.set(details);
+        this.details.set(details);
     }
     catch (error) {
       this.failed.emit(error);

@@ -9,13 +9,14 @@
 import { Component, ErrorHandler, type Signal, type WritableSignal, signal, viewChild } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BlockedHost, BlockingState, Bookmark, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
-import type { WebViewNavigation } from "@noldova/desktop.protocol";
+import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { PaneToolbarComponent } from "../../../../src/app/components/pane-toolbar/pane-toolbar.component.ts";
+import { SiteDetail } from "../../../../src/app/models/site-detail.ts";
 import type { ViewEvent } from "../../../../src/app/models/view-event.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";
@@ -1618,6 +1619,8 @@ describe("PaneToolbarComponent", () => {
     const opened: HTMLElement = await openDetailsAsync(details);
 
     expect([details.textContent?.trim(), opened.querySelectorAll("nol-switch").length]).toEqual(["tune", 0]);
+    expect(opened.querySelectorAll("nol-select")).toHaveLength(0);
+    await expect(fixture.componentInstance.toolbar().choosePermission()(new SiteDetail("https://news.example", WebViewPermission.Camera, WebViewPermissionSetting.Block))).resolves.toBeUndefined();
   });
 
   it("says from the shield that a page needs a reload for the choice, crossed, also after Settings turned all of it off", async () => {

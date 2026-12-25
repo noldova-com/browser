@@ -170,9 +170,7 @@ export class PaneController {
   }
 
   public async stopAsync(): Promise<WebViewNavigation> {
-    const answer: WebViewNavigation = this.followAnswer(await this.requireView().stopAsync(), null);
-    this.permissions.noteStay();
-    return answer;
+    return this.followAnswer(await this.requireView().stopAsync(), null);
   }
 
   public async zoomInAsync(): Promise<number> {
@@ -275,8 +273,6 @@ export class PaneController {
 
   // The answer doesn't say why, so one in a tab that keeps to its workspace's sites gives no cause, while an open tab has only one left.
   private followAnswer(answer: WebViewNavigation, address: string | null): WebViewNavigation {
-    if (answer.kind !== WebViewNavigationKind.Started)
-      this.permissions.noteStay();
     if (answer.kind === WebViewNavigationKind.Refused && answer.origin !== null && !this.isClosed)
       this.update(this.current.refuse(answer.origin, false, address, this.keepsToList() ? RefusalCause.Address : Resources.refusalCauseOf(address ?? answer.origin, false)));
     return answer;
@@ -285,7 +281,6 @@ export class PaneController {
   private startNavigation(): IWebViewHandle {
     const view: IWebViewHandle = this.requireView();
     this.followNavigation();
-    this.permissions.noteStart();
     NavigationStarts.tell(this);
     return view;
   }

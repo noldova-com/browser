@@ -10,7 +10,7 @@ import { type Signal, type WritableSignal, computed, signal } from "@angular/cor
 import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageClosingRequest, PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
-import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
   type IWindowPartContext } from "@noldova/desktop.window";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -619,15 +619,18 @@ export class Pages {
     return Object.isUndefined(place) || !SitePermissions.canAsk(url) ? Promise.resolve([]) : this.sitePermissions.readAsync(place.profileKey, url);
   }
 
-  // A page sees a new choice once it loads again.
-  public async choosePermissionAsync(tab: PaneTab | null, { permission, setting }: SiteDetail): Promise<void> {
+  // A page sees a new choice once it loads again. The choice is for the site its row was read for, so nothing is kept once the tab shows another one.
+  public async choosePermissionAsync(tab: PaneTab | null, detail: SiteDetail): Promise<void> {
     const place: PagePlace | undefined = Object.isNull(tab) ? undefined : this.shown.get(tab)?.place;
-    if (Object.isNull(tab) || Object.isUndefined(place) || this.isCalledOn(tab.id))
+    if (Object.isNull(tab) || Object.isUndefined(place) || this.isCalledOn(tab.id) || !Pages.shows(tab, detail.origin))
       return;
-    if (await this.sitePermissions.setAsync(place.profileKey, tab.controller.status.url, permission, setting))
-      await tab.controller.reloadAsync();
-    else
+    const isKept: boolean = await this.sitePermissions.setAsync(place.profileKey, detail);
+    if (!Pages.shows(tab, detail.origin))
+      return;
+    if (!isKept)
       tab.controller.refuseRequest(RefusedRequest.SitePermissions);
+    else if ((await tab.controller.reloadAsync()).kind === WebViewNavigationKind.Started && detail.setting !== WebViewPermissionSetting.Allow)
+      tab.permissions.takeBack(detail.origin, detail.permission);
   }
 
   public keepsAsking(tab: PaneTab): boolean {
@@ -911,6 +914,10 @@ export class Pages {
   // A page with no view, whose controller starts Unavailable, or whose view is gone, opens no page beside it, as ARCHITECTURE.md's New page says.
   private static showsView(tab: PaneTab): boolean {
     return tab.controller.status.state !== PaneState.Unavailable;
+  }
+
+  private static shows(tab: PaneTab, origin: string): boolean {
+    return URL.parse(tab.controller.status.url)?.origin === origin;
   }
 
   private static besideOf(commandArguments: JsonValue): string | null {

@@ -17,7 +17,7 @@ import { PageAnswers } from "./page-answers.ts";
 export class PageListings {
   private readonly context: IWindowPartContext;
   private readonly current: WritableSignal<ListedPages> = signal(new ListedPages([], [], []));
-  private isRead: boolean = false;
+  private readonly isRead: WritableSignal<boolean> = signal(false);
   private readonly stop: () => void;
 
   public constructor(context: IWindowPartContext) {
@@ -48,7 +48,7 @@ export class PageListings {
   // Whether an earlier answer to what a page may use doesn't count in a view that opens now. That goes for every page of an app's workspace, which is
   // there for an agent, and for each tab while the runtime part hasn't said.
   public keepsAsking(instance: string, profileKey: string): boolean {
-    return profileKey !== Resources.linkProfile || !this.isRead || this.current().asking.includes(instance);
+    return profileKey !== Resources.linkProfile || !this.isRead() || this.current().asking.includes(instance);
   }
 
   // The person goes on in a page themself, which opens it to any public site again if no agent has it, before the page goes there. Null for a
@@ -79,7 +79,7 @@ export class PageListings {
   }
 
   private take(listed: ListedPages): void {
-    this.isRead = true;
+    this.isRead.set(true);
     this.current.set(listed);
   }
 }

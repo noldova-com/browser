@@ -438,6 +438,7 @@ describe("RuntimePart", () => {
   it("fails the call, logging nothing, when recording its agent fails with a bug rather than the database's failure", async () => {
     const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
     const context: BrowserContext = new BrowserContext(pageViews(instance));
+    context.database.run("INSERT INTO asking_pages (instance) VALUES (?)", instance);
     await new RuntimePart().activateAsync(context);
     context.database.failNext("run", new TypeError("The store broke."));
 

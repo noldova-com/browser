@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
+import { WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
@@ -28,13 +28,13 @@ export class SitePermissions {
 
   // One row for each permission.
   public async readAsync(profileKey: string, url: string): Promise<readonly SiteDetail[]> {
-    const origin: string | undefined = URL.parse(url)?.origin;
+    const { origin }: URL = new URL(url);
     const choices: readonly WebViewSitePermission[] = await this.context.webViews.permissionsAsync(profileKey);
     return Resources.sitePermissions.map(t =>
-      new SiteDetail(t, choices.find(u => u.origin === origin && u.permission === t)?.setting ?? WebViewPermissionSetting.Ask));
+      new SiteDetail(origin, t, choices.find(u => u.origin === origin && u.permission === t)?.setting ?? WebViewPermissionSetting.Ask));
   }
 
-  public setAsync(profileKey: string, url: string, permission: WebViewPermission, setting: WebViewPermissionSetting): Promise<boolean> {
-    return this.context.webViews.setPermissionAsync(profileKey, new WebViewSitePermission(new URL(url).origin, permission, setting));
+  public setAsync(profileKey: string, { origin, permission, setting }: SiteDetail): Promise<boolean> {
+    return this.context.webViews.setPermissionAsync(profileKey, new WebViewSitePermission(origin, permission, setting));
   }
 }

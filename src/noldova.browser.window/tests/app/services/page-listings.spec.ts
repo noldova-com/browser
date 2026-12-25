@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type Signal, computed } from "@angular/core";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
@@ -63,6 +64,19 @@ describe("PageListings", () => {
 
     expect([first, second, third]).toEqual([[true, true], [true, false, true], [false, true]]);
     expect(context.logs).toEqual([`The tabs that keep to the workspace's sites weren't read, so a refused page there may give another reason until the next change: ${ListedPagesMalformedException.name}.`]);
+    listings.close();
+  });
+
+  it("tells who shows it once the first read says that no tab asks again", async () => {
+    const context: WindowContext = new WindowContext();
+    const listings: PageListings = new PageListings(context);
+    context.answerRequest = () => Promise.resolve({ held: [], opened: [], asking: [] });
+    const asks: Signal<boolean> = computed(() => listings.keepsAsking(OTHER, "links"));
+
+    const before: boolean = asks();
+    await listings.readAsync();
+
+    expect([before, asks()]).toEqual([true, false]);
     listings.close();
   });
 
