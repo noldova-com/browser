@@ -11,6 +11,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { setTimeout as delayAsync } from "node:timers/promises";
 
+import { test as textTest } from "playwright/test";
+
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { FolderChanges } from "../fixtures/folder-changes.ts";
@@ -136,7 +138,7 @@ async function expectNothingOpenedAsync(app: TestApp, before: Before, title: str
 }
 
 test.describe("denied by default", () => {
-  test("has one test for each item of the security model's list", () => {
+  textTest("has one test for each item of the security model's list", () => {
     expect([...REFUSED_ASKS.map(t => t.title), ...OWN_TESTS].sort()).toEqual(documentedItems());
   });
 
