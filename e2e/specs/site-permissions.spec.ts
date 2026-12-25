@@ -109,7 +109,7 @@ class PhotosSite {
   }
 
   private runAsync(script: string): Promise<string> {
-    return this.isLoading ? this.app.viewPages.runLoadingAsync(script) : this.app.viewPages.runAsync(script);
+    return this.isLoading ? this.app.viewPages.runLoadingAsync(this.server.url("/"), script) : this.app.viewPages.runAsync(script);
   }
 
   public async expectGotAsync(got: string): Promise<void> {
