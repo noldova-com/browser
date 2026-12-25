@@ -4,6 +4,21 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.24
+
+- Browser requires Noldova Desktop 0.0.81 or later, in the range `>=0.0.81 <0.1.0`, `@noldova/context` from 0.0.22, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.125 (#477).
+  An app that moves to Desktop 0.0.81 needs this version, or files dropped on a page no longer reach it.
+- A person can give a page a file, with the page's button or by dropping it on the page (#479).
+  A line above the page says when a page didn't get a file or a folder, and why. It has a × and also goes once it is no longer true.
+- Sites see one browser, `NoldovaBrowser/<version>`, with the version of Browser's packages (#473).
+- An app that is a browser itself names Browser as its `browserModule` in its `package.json`. Settings, notices and menus then leave out the choice between browsers and what is about agents (#487, #462).
+- The settings show less that does nothing: "Page to start with" only while "A page I choose" is chosen, and "Let agents use the browser" only in an app that names a permissions module (#477, #462).
+- Commands that need arguments are no longer listed under Keyboard shortcuts (#462).
+- A tab that opens with an address shows it in the address field from the start (#477).
+- More has Settings as its last row (#477).
+- A line that said "workspace" says in plain words what happened: "… couldn't open this address. Try again." (#499).
+- The bar of a shared tab has no line above it any more (#494).
+
 ## 0.0.23
 
 - The Browser page in Settings has four new settings; each one's default keeps an app as it is (#461).
