@@ -189,6 +189,14 @@ describe("HistoryComponent", () => {
       .toEqual([[{ id: 1 }, { id: 4 }, { id: 3 }, { id: 2 }], [], "Pages you visit in tabs of your own appear here. Pages a teammate opens don't."]);
   });
 
+  it("says without a word on teammates where an empty history's pages come from in an app that is a browser itself", async () => {
+    context.answer("isBrowserApp", true);
+    kept = [];
+    await openAsync();
+
+    expect(find(".state").textContent?.trim()).toBe("Pages you visit appear here.");
+  });
+
   it("opens a page, copies its address and removes its whole site from the row's menu", async () => {
     await openAsync();
     const write = vi.spyOn(TestBed.inject(ClipboardWriter), "writeTextAsync").mockResolvedValueOnce(true).mockResolvedValueOnce(false);

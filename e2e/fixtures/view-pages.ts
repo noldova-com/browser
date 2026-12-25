@@ -8,6 +8,8 @@
 
 import type { ElectronApplication } from "playwright/test";
 
+import { HangLimits } from "./hang-limits.ts";
+
 interface ITargetInfo {
   targetId: string;
   type: string;
@@ -220,6 +222,10 @@ interface IPageStateRequest {
 interface IScriptRequest {
   url: string;
   code: string;
+}
+
+interface IViewScriptRequest extends IScriptRequest {
+  closesWithin: number;
 }
 
 interface IKeyRequest {
@@ -559,19 +565,29 @@ export class ViewPages {
   }
 
   public async runAtAsync(url: string, script: string): Promise<string> {
-    return this.application.evaluate(async ({ webContents }, request: IScriptRequest): Promise<string> => {
+    return this.application.evaluate(async ({ webContents }, request: IViewScriptRequest): Promise<string> => {
       const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.url);
       const [view] = views;
       if (views.length !== 1 || view === undefined)
         throw new Error(`The app has ${views.length} views at ${request.url}, not one.`);
       // Electron's executeJavaScript never answers when its view is destroyed during the call, as a move between groups destroys the moved
-      // page's old view.
+      // page's old view. A closing view can also lose its page's frame just before it is destroyed, and Electron then refuses the call for
+      // the frame's sake (#500), so such a refusal waits for the view's own end; when the view stays, it fails with the refusal itself.
       return new Promise<string>((resolve, reject) => {
         const closed = (): void => reject(new Error(`The view at ${request.url} closed.`));
+        const settle = (give: () => void): void => {
+          view.removeListener("destroyed", closed);
+          give();
+        };
         view.on("destroyed", closed);
-        view.executeJavaScript(request.code, true).then(t => resolve(String(t)), reject).finally(() => view.removeListener("destroyed", closed));
+        view.executeJavaScript(request.code, true).then(t => settle(() => resolve(String(t))), (error: unknown) => {
+          if (String(error).includes("Render frame was disposed"))
+            AbortSignal.timeout(request.closesWithin).addEventListener("abort", () => settle(() => reject(error)));
+          else
+            settle(() => reject(error));
+        });
       });
-    }, { url, code: script });
+    }, { url, code: script, closesWithin: HangLimits.VIEW_CLOSES_AFTER_ITS_FRAME_MS });
   }
 
   // The text each frame inside the view at the URL shows, in the frames' order; a frame whose text can't be read gives its error.

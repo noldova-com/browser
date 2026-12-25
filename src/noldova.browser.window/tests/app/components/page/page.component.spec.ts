@@ -758,6 +758,21 @@ describe("PageComponent", () => {
     expect(errors).toEqual([]);
   });
 
+  it("offers the page to the person's default browser, in More and on a notice, in an app that is a browser itself", async () => {
+    context.answer("isBrowserApp", true);
+    const view: FakeWebView = await placeAsync();
+    view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example"));
+    await stableAsync();
+    const offered = find("button.nol-browser-request-notice-action").textContent?.trim();
+
+    button("More").click();
+    await stableAsync();
+    menuItem("Open in your default browser")?.click();
+
+    await vi.waitFor(() => expect(context.links).toEqual(["https://one.example/"]));
+    expect([offered, menuItem("Open in external browser"), context.linkPlaces]).toEqual(["Open in your default browser", undefined, [LinkPlace.System]]);
+  });
+
   async function actAsync(state: "Acting" | "Asking" | "Idle" | "Ended", instance: string = openedInstance(), aimed: JsonObject = {}): Promise<void> {
     context.emit(BrowserEvents.pageActivity, { instance, activity: "call-1", agentName: "Scout", action: "Clicking", state, box: null, point: null, refusal: null, isHandedOver: false, ...aimed });
     await stableAsync();
@@ -1386,7 +1401,7 @@ describe("PageComponent", () => {
 
     await vi.waitFor(() => expectErrors([allowed]));
     expect([notice(), field().value, field().getAttribute("aria-invalid"), view.calls]).toEqual([
-      `${WindowContext.appName}'s browser couldn't allow this address's site in the workspace. Try again.`, "example.com", "true", ["mount"]
+      `${WindowContext.appName}'s browser couldn't open this address. Try again.`, "example.com", "true", ["mount"]
     ]);
   });
 
@@ -1465,6 +1480,15 @@ describe("PageComponent", () => {
       "paragraph",
       `  StaticText "Its address isn't one ${WindowContext.appName}'s browser opens."`
     ]]);
+  });
+
+  it("names no workspace in a refused page's heading and its tab's mark in an app that is a browser itself", async () => {
+    context.answer("isBrowserApp", true);
+    await stateAsync(PaneState.Refused);
+
+    const heard: string | undefined = context.titles.findLast(t => !Object.isUndefined(t.update.status))?.update.status?.description;
+
+    expect([heading(), heard]).toEqual(Array.from({ length: 2 }, () => `${WindowContext.appName} didn't open https://blocked.example`));
   });
 
   it("puts a refused address's state for another origin in place of a refused navigation's, and Escape brings the navigation's back", async () => {

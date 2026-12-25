@@ -18,6 +18,7 @@ It looks for updates only at the address that `updateFeed` names, since `noldova
 `desktop.supportedTargets` is left out until a target's build has been tried on that system, so a build makes every target and names none as supported.
 
 The window has no status bar, no button for a left dock, and no Back, Forward and Settings in its title bar, which `statusBar`, `titleBarLeftDock` and `titleBarNavigation` leave out: each tab has its own Back and Forward.
+`browserModule` says that the app is a browser itself, so it doesn't ask which browser opens a link.
 Settings is in the app menu on macOS and in each tab's More menu everywhere.
 What the bell and an update have to say shows at the title bar's end while there is something, and Notifications in the View menu opens the list at any time.
 About's releases link leads to the releases of `noldova-com/downloads` whose tag has `browser-`, since that repository's latest release can be another app's.

@@ -28,6 +28,7 @@
         "package": "@noldova/brand",
         "app": "browser"
       },
+      "browserModule": "browser",
       "releaseRepository": "noldova-com/downloads",
       "updateFeed": "https://updates.browser.noldova.com/",
       "windowsSigning": {
@@ -151,12 +152,12 @@
   },
   "dependencies": {
     "@ghostery/adblocker": "2.20.3",
-    "@noldova/context.collections": "0.0.21",
-    "@noldova/context.core": "0.0.21",
-    "@noldova/context.exceptions": "0.0.21",
-    "@noldova/context.json": "0.0.21",
-    "@noldova/context.processes": "0.0.21",
-    "@noldova/context.text": "0.0.21",
+    "@noldova/context.collections": "0.0.22",
+    "@noldova/context.core": "0.0.22",
+    "@noldova/context.exceptions": "0.0.22",
+    "@noldova/context.json": "0.0.22",
+    "@noldova/context.processes": "0.0.22",
+    "@noldova/context.text": "0.0.22",
     "@noldova/desktop.cli": "0.0.81",
     "@noldova/desktop.electron": "0.0.81",
     "@noldova/desktop.protocol": "0.0.81",
