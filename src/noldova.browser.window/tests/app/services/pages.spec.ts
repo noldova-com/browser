@@ -350,7 +350,7 @@ describe("Pages", () => {
   });
 
   it("asks the runtime part for the app's name once, as it starts, for the notices", async () => {
-    await vi.waitFor(() => expect(pages.appName()).toBe(WindowContext.appName));
+    await vi.waitFor(() => expect(pages.browserName()).toBe(`${WindowContext.appName}'s browser`));
 
     expect([requestsOf(BrowserMethods.readAppName), context.logs]).toEqual([[null], []]);
   });
@@ -1718,7 +1718,7 @@ describe("Pages", () => {
 
     tab.controller.refuseNavigation("https://refused.example");
     answerName(WindowContext.appName);
-    await vi.waitFor(() => expect(pages.appName()).toBe(WindowContext.appName));
+    await vi.waitFor(() => expect(pages.browserName()).toBe(`${WindowContext.appName}'s browser`));
 
     expect(context.titles.filter(t => !Object.isUndefined(t.update.status))).toEqual([
       status("This browser doesn't open https://refused.example"), status(`${WindowContext.appName}'s browser doesn't open https://refused.example`)
