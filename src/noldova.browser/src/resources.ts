@@ -328,6 +328,10 @@ export class Resources {
   public static readonly pageHiddenCode: string = "browser.pageHidden";
   public static readonly pageLoading: string = "The page is still loading its next page, so nothing was done; wait for it with browser_wait_for, then try again.";
   public static readonly pageLoadingCode: string = "browser.pageLoading";
+  public static readonly pagePdf: string = "This page is a PDF, and you can't read it here or download it from this tab. Ask the person for what you need from it.";
+  public static readonly pagePdfCode: string = "browser.pagePdf";
+  public static readonly pdfType: string = "application/pdf";
+  public static readonly mimeTypeField: string = "mimeType";
   public static readonly clicked: string = "Clicked.";
   public static readonly typed: string = "Typed.";
   public static readonly pressed: string = "Pressed.";
@@ -555,6 +559,7 @@ export class Resources {
   public static readonly originField: string = "origin";
   public static readonly loadingField: string = "isLoading";
   public static readonly addressField: string = "address";
+  public static readonly isPdfHiddenField: string = "isPdfHidden";
   public static readonly deleteOriginsStatement: string = "DELETE FROM allowed_origins WHERE profile_key = ?";
   public static readonly insertOriginStatement: string = "INSERT INTO allowed_origins (profile_key, origin, position) VALUES (?, ?, ?)";
   public static readonly pagesMigrationId: string = "create-pages";
@@ -950,6 +955,10 @@ export class Resources {
 
   public static formatAgentNotRecorded(error: string): string {
     return `The agent of a page wasn't recorded, so a window may not count it after a restart: ${error}`;
+  }
+
+  public static formatPdfNotShown(instance: string, error: string): string {
+    return `The PDF of page ${instance} wasn't loaded again after the person got the page back: ${error}`;
   }
 
   public static formatPageNotOpened(instance: string, error: string): string {

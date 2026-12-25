@@ -17,11 +17,13 @@ export class FrameFacts {
   public readonly failedUrl: string | null;
   // The origins of the frames inside the main frame, at every depth, each as often as a frame has it.
   public readonly childOrigins: readonly string[];
+  // Whether the frame shows a PDF, which has nothing an agent can read.
+  public readonly isPdf: boolean;
 
   private readonly childDocuments: readonly ChildDocument[];
 
   public constructor(url: string, origin: string, documentId: string, frameId: string, failedUrl: string | null, childOrigins: readonly string[] = [],
-    childDocuments: readonly ChildDocument[] = []) {
+    childDocuments: readonly ChildDocument[] = [], isPdf: boolean = false) {
     this.url = url;
     this.origin = origin;
     this.documentId = documentId;
@@ -29,6 +31,7 @@ export class FrameFacts {
     this.failedUrl = failedUrl;
     this.childOrigins = childOrigins;
     this.childDocuments = childDocuments;
+    this.isPdf = isPdf;
   }
 
   public matchesTree(other: FrameFacts): boolean {

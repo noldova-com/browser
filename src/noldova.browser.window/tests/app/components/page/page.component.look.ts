@@ -134,6 +134,11 @@ describe("PageComponent in the design's look", () => {
     view.emit(new ViewStateEvent(address, "Plans and pricing", false, canGoBack, false));
   }
 
+  function showPdf(view: FakeWebView): void {
+    view.emit(new ViewStateEvent("https://docs.example.com/plan.pdf", "", true, true, false));
+    view.emit(new ViewStateEvent("https://docs.example.com/plan.pdf", "plan.pdf", false, true, false, true));
+  }
+
   async function actAsync(fields: JsonObject): Promise<void> {
     context.emit(BrowserEvents.pageActivity, {
       instance: fixture?.componentInstance.instance() ?? "", activity: "call-1", agentName: "Scout", action: "Clicking", state: "Acting", box: null, point: null,
@@ -229,6 +234,11 @@ describe("PageComponent in the design's look", () => {
       loaded(view, "https://docs.example.com/pricing", true);
       await actAsync({ action: "Navigating" });
     }, Shot.Frame],
+    ["pdf-agent", async view => {
+      showPdf(view);
+      await actAsync({ action: "Navigating" });
+    }, Shot.Frame],
+    ["pdf-ready", view => showPdf(view), Shot.Frame],
     ["agent-asking", async view => {
       loaded(view, "https://docs.example.com/pricing", true);
       await actAsync({ action: "Typing", state: "Asking", box: { x: 160, y: 48, width: 240, height: 32 } });

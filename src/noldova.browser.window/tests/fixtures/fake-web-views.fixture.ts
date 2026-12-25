@@ -193,6 +193,9 @@ export class FakeWebView implements IWebViewHandle {
       return { origin: FakeWebView.GIVEN_ORIGIN };
     if (event instanceof ViewRefusalEvent)
       return { address: event.address, origin: event.origin, isRedirect: event.isRedirect, fromPress: event.isFromPress };
+    if (event instanceof ViewStateEvent)
+      return { address: event.address, title: event.title, isLoading: event.isLoading, canGoBack: event.canGoBack, canGoForward: event.canGoForward,
+        ...event.isPdfHidden ? { isPdfHidden: true } : {} };
     return details;
   }
 

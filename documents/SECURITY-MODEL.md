@@ -673,7 +673,7 @@ Every failure ends the tool call with an error result whose code is one of the s
 | `Unavailable` | The view is gone, crashed or switched off. |
 
 The module's own failures carry its module code, `browser.<name>`, beside one of these codes.
-What the module refuses even with permission fails as `Refused`, with `browser.originRefused` for an origin, scheme or address the base refuses, `browser.shortcutRefused` for agent input that matches one of the app's shortcuts, `browser.clipboardRefused` for agent input that pastes, copies or cuts, `browser.devicesInUse` for a page the person let use the camera or the microphone, `browser.unsavedPdf` for a PDF with changes the person hasn't saved, and `browser.previewRefused` for an action refused in the preview; a fault in the module fails as `Unavailable`, with its code.
+What the module refuses even with permission fails as `Refused`, with `browser.originRefused` for an origin, scheme or address the base refuses, `browser.shortcutRefused` for agent input that matches one of the app's shortcuts, `browser.clipboardRefused` for agent input that pastes, copies or cuts, `browser.devicesInUse` for a page the person let use the camera or the microphone, `browser.pagePdf` for a page that is a PDF, `browser.unsavedPdf` for a PDF with changes the person hasn't saved, and `browser.previewRefused` for an action refused in the preview; a fault in the module fails as `Unavailable`, with its code.
 The other module codes are in [ARCHITECTURE.md](ARCHITECTURE.md#errors-and-interrupted-actions).
 
 - A permission request that can't be raised, that expires or that is withdrawn is a refusal, and nothing runs.

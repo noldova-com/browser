@@ -45,6 +45,14 @@ describe("WebViewEventReader", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.State, { address: "https://one.example/", title: "One", isLoading: true, canGoBack: false, canGoForward: true }))).toStrictEqual(new ViewStateEvent("https://one.example/", "One", true, false, true));
   });
 
+  it("reads that the page is a PDF that shows nothing, and no event whose word on it is no flag", () => {
+    const details = { address: "https://one.example/plan.pdf", title: "", isLoading: false, canGoBack: false, canGoForward: false };
+
+    expect(WebViewEventReader.read(event(WebViewEventKind.State, { ...details, isPdfHidden: true })))
+      .toStrictEqual(new ViewStateEvent("https://one.example/plan.pdf", "", false, false, false, true));
+    expect(WebViewEventReader.read(malformed(WebViewEventKind.State, { ...details, isPdfHidden: "yes" }))).toBeNull();
+  });
+
   it("reads a failed load with its address, the engine's code and its description", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.LoadFailed, { address: "https://gone.example/", code: -105, description: "ERR_NAME_NOT_RESOLVED" }))).toStrictEqual(new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED"));
   });
