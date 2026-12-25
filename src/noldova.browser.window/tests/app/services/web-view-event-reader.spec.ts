@@ -14,6 +14,7 @@ import { ViewCloseEvent } from "../../../src/app/models/view-close-event.ts";
 import { ViewCrashEvent } from "../../../src/app/models/view-crash-event.ts";
 import { ViewFaviconEvent } from "../../../src/app/models/view-favicon-event.ts";
 import type { ViewEvent } from "../../../src/app/models/view-event.ts";
+import { ViewFilesEvent } from "../../../src/app/models/view-files-event.ts";
 import { ViewKeyEvent } from "../../../src/app/models/view-key-event.ts";
 import { ViewLoadFailureEvent } from "../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
@@ -138,6 +139,10 @@ describe("WebViewEventReader", () => {
   it("reads nothing for a zoom factor that isn't a finite number above zero, so the pane never shows one as a size", () => {
     expect([Number.NaN, Number.POSITIVE_INFINITY, 0, -1.25].map(t => WebViewEventReader.read(malformed(WebViewEventKind.Zoom, { factor: t }))))
       .toEqual([null, null, null, null]);
+  });
+
+  it("reads that the page got the person's files", () => {
+    expect(WebViewEventReader.read(event(WebViewEventKind.FilesGiven, { origin: "https://one.example" }))).toStrictEqual(new ViewFilesEvent());
   });
 
   it("reads nothing for the kinds the pane doesn't follow", () => {

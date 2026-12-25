@@ -16,6 +16,7 @@ import type { CallInterruptedException } from "../exceptions/call-interrupted.ex
 import { CallRefusedException } from "../exceptions/call-refused.exception.ts";
 import { CallStoppedException } from "../exceptions/call-stopped.exception.ts";
 import { ClipboardRefusedException } from "../exceptions/clipboard-refused.exception.ts";
+import { DevicesInUseException } from "../exceptions/devices-in-use.exception.ts";
 import { HandedOverException } from "../exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../exceptions/internal-failure.exception.ts";
 import { LoadFailedException } from "../exceptions/load-failed.exception.ts";
@@ -74,6 +75,8 @@ export class ToolFailures {
         return new ShortcutRefusedException(error);
       case WebViewFailureKind.ClipboardRefused:
         return new ClipboardRefusedException(error);
+      case WebViewFailureKind.DevicesInUse:
+        return new DevicesInUseException(error);
       case WebViewFailureKind.TimedOut:
         return new PageAnswerTimedOutException(error);
       case WebViewFailureKind.TooLarge:

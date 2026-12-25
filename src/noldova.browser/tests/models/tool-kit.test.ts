@@ -147,6 +147,22 @@ describe("ToolKit", () => {
     expect([isRun, bench.kit.stops.controlsView(ToolBench.VIEW)]).toEqual([false, true]);
   });
 
+  it("does none of a call's work while the page uses the camera or the microphone, and says that the person has to load it again first", async () => {
+    using bench: ToolBench = new ToolBench();
+    const cause: WebViewFailureException = new WebViewFailureException(new WebViewFailure(WebViewFailureKind.DevicesInUse));
+    bench.surface.webViews.answer("setControlledAsync", () => Promise.reject(cause));
+    let isRun: boolean = false;
+
+    const called: Promise<null> = bench.kit.actAsync(bench.call({}), new SessionPage(ToolBench.VIEW, "page-1", "workspace-1", "Builder"), PageAction.Clicking, async () => {
+      isRun = true;
+      return null;
+    });
+
+    await expect(called).rejects.toMatchObject({ reason: "Refused", moduleCode: "browser.devicesInUse", cause,
+      message: "This page was allowed to use the camera or microphone. The person has to load it again first." });
+    expect(isRun).toBe(false);
+  });
+
   it("logs a view it couldn't mark as no longer controlled, unless the view had closed, and a view no control holds is marked so, while a held one keeps its mark", async () => {
     using bench: ToolBench = new ToolBench();
     const page: SessionPage = new SessionPage(ToolBench.VIEW, "page-1", "workspace-1", "Builder");

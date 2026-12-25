@@ -21,6 +21,7 @@ import { ViewProfileClearedEvent } from "../../../src/app/models/view-profile-cl
 import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { ViewRequestRefusalEvent } from "../../../src/app/models/view-request-refusal-event.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
+import { Resources } from "../../../src/resources.ts";
 
 describe("PaneStatus", () => {
   function shown(status: PaneStatus): Partial<PaneStatus> {
@@ -344,6 +345,15 @@ describe("PaneStatus", () => {
     expect([both.dismissRequest().popup, both.dismissRequest().refusedRequest, both.dismissPopup().popup, both.dismissPopup().refusedRequest])
       .toEqual([popup, null, null, RefusedRequest.Download]);
     expect([shown(loaded.offerPopup(popup).dismissPopup()), loaded.dismissPopup() === loaded]).toEqual([shown(loaded), true]);
+  });
+
+  it("drops a refused file or folder once the page got one, and keeps every other refusal, the pop-up and the page", () => {
+    const popup: PopupOffer = new PopupOffer("https://ads.example/", null);
+    const kept: readonly (RefusedRequest | null)[] = Object.values(RefusedRequest).map(t => loaded.refuseRequest(t).takeFiles().refusedRequest);
+
+    expect(kept.filter(t => t !== null)).toEqual(Object.values(RefusedRequest).filter(t => !Resources.fileRequests.includes(t)));
+    expect(shown(loaded.refuseRequest(RefusedRequest.FileChooser).takeFiles())).toEqual(shown(loaded));
+    expect([loaded.takeFiles() === loaded, loaded.refuseRequest(RefusedRequest.DroppedFolder).offerPopup(popup).takeFiles().popup]).toEqual([true, popup]);
   });
 
   it("is unavailable once the host closes the view", () => {

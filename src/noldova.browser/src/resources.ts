@@ -188,6 +188,7 @@ export class Resources {
   public static readonly pageCrashed: string = "The page crashed; reload the pane.";
   public static readonly profileCleared: string = "The pane's profile was cleared.";
   public static readonly shortcutRefused: string = "The key is one of the app's shortcuts, which a page never gets.";
+  public static readonly devicesInUse: string = "This page was allowed to use the camera or microphone. The person has to load it again first.";
   public static readonly clipboardRefused: string = "An agent's key or click doesn't use the person's clipboard. Type the text instead, or click with the left button.";
   public static readonly viewsUnavailable: string = "The app's window can't reach the page now.";
   public static readonly callRefused: string = "The module made a call Noldova Desktop refused.";
@@ -240,6 +241,7 @@ export class Resources {
   public static readonly pageClosedCode: string = "browser.pageClosed";
   public static readonly shortcutRefusedCode: string = "browser.shortcutRefused";
   public static readonly clipboardRefusedCode: string = "browser.clipboardRefused";
+  public static readonly devicesInUseCode: string = "browser.devicesInUse";
   public static readonly viewsUnavailableCode: string = "browser.viewsUnavailable";
   public static readonly unboundCode: string = "browser.unbound";
   public static readonly notSharedCode: string = "browser.notShared";

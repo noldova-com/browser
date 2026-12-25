@@ -195,6 +195,11 @@ export declare const ViewEventKind: {
    * The page's icon changed, from the `Favicon` event, value `"Favicon"`.
    */
   readonly Favicon: "Favicon";
+
+  /**
+   * The page got the files or the folder the person chose or dropped on it, from the `FilesGiven` event, value `"FilesGiven"`.
+   */
+  readonly FilesGiven: "FilesGiven";
 };
 
 /**
@@ -468,6 +473,59 @@ export declare class ViewFaviconEvent extends ViewEvent {
    *
    * const hearing: PaneHearing = new PaneHearing(() => undefined);
    * new ViewFaviconEvent(null).followIn(hearing);
+   * ```
+   */
+  public followIn(hearing: PaneHearing): void;
+}
+
+/**
+ * The page got the files or the folder the person chose or dropped on it.
+ *
+ * @remarks
+ * The pane reads it from Noldova Desktop's `FilesGiven` web view event, which never says which files or how many.
+ */
+export declare class ViewFilesEvent extends ViewEvent {
+  /**
+   * Names this event's kind among the {@link ViewEvent} classes.
+   */
+  public readonly kind: typeof ViewEventKind.FilesGiven;
+
+  /**
+   * Makes the event.
+   *
+   * @example
+   * ```ts
+   * import { ViewFilesEvent } from "@noldova/browser.window";
+   *
+   * const given: ViewFilesEvent = new ViewFilesEvent();
+   * ```
+   */
+  public constructor();
+
+  /**
+   * Gives the status without the refusal of a file or a folder, as {@link PaneStatus.takeFiles} does.
+   *
+   * @param status The status before the event.
+   * @returns The status after the event.
+   * @example
+   * ```ts
+   * import { PaneStatus, ViewFilesEvent } from "@noldova/browser.window";
+   *
+   * const after: PaneStatus = new ViewFilesEvent().applyTo(PaneStatus.empty);
+   * ```
+   */
+  public applyTo(status: PaneStatus): PaneStatus;
+
+  /**
+   * Tells the hearing to change the pane's status by this event, as {@link PaneHearing.change} does.
+   *
+   * @param hearing The pane's hearing.
+   * @example
+   * ```ts
+   * import { PaneHearing, ViewFilesEvent } from "@noldova/browser.window";
+   *
+   * const hearing: PaneHearing = new PaneHearing(() => undefined);
+   * new ViewFilesEvent().followIn(hearing);
    * ```
    */
   public followIn(hearing: PaneHearing): void;
@@ -1357,6 +1415,20 @@ export declare class PaneStatus {
    * ```
    */
   public dismissRequest(): PaneStatus;
+
+  /**
+   * Gives the status once the page got a file or a folder: a refusal of one goes, and every other refusal stays.
+   *
+   * @returns The status after the change, or this one when no file or folder was refused.
+   * @example
+   * ```ts
+   * import { PaneStatus, RefusedRequest } from "@noldova/browser.window";
+   *
+   * const refused: PaneStatus = PaneStatus.empty.refuseRequest(RefusedRequest.DroppedFolder);
+   * const quiet: PaneStatus = refused.takeFiles();
+   * ```
+   */
+  public takeFiles(): PaneStatus;
 
   /**
    * Gives the status once the person opened the pop-up the address bar offered, with everything else kept.

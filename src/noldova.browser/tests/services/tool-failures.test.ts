@@ -17,6 +17,7 @@ import type { CallFailureException } from "../../src/exceptions/call-failure.exc
 import { CallRefusedException } from "../../src/exceptions/call-refused.exception.ts";
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
 import { ClipboardRefusedException } from "../../src/exceptions/clipboard-refused.exception.ts";
+import { DevicesInUseException } from "../../src/exceptions/devices-in-use.exception.ts";
 import { HandedOverException } from "../../src/exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../../src/exceptions/internal-failure.exception.ts";
 import { LoadFailedException } from "../../src/exceptions/load-failed.exception.ts";
@@ -95,10 +96,10 @@ function fromKind(kind: WebViewFailureKind): CallFailureException {
 describe("ToolFailures", () => {
   it("maps each relay failure to its own exception", () => {
     expect([
-      WebViewFailureKind.NotOwned, WebViewFailureKind.NotAllowed, WebViewFailureKind.ShortcutRefused, WebViewFailureKind.ClipboardRefused, WebViewFailureKind.TimedOut, WebViewFailureKind.TooLarge,
+      WebViewFailureKind.NotOwned, WebViewFailureKind.NotAllowed, WebViewFailureKind.ShortcutRefused, WebViewFailureKind.ClipboardRefused, WebViewFailureKind.DevicesInUse, WebViewFailureKind.TimedOut, WebViewFailureKind.TooLarge,
       WebViewFailureKind.ViewClosed, WebViewFailureKind.Crashed, WebViewFailureKind.ProfileCleared, WebViewFailureKind.Unavailable
     ].map(t => fromKind(t).constructor)).toEqual([
-      CallRefusedException, CallRefusedException, ShortcutRefusedException, ClipboardRefusedException, PageAnswerTimedOutException, ReplyTooLargeException, ViewClosedException,
+      CallRefusedException, CallRefusedException, ShortcutRefusedException, ClipboardRefusedException, DevicesInUseException, PageAnswerTimedOutException, ReplyTooLargeException, ViewClosedException,
       PageCrashedException, ProfileClearedException, ViewsUnavailableException
     ]);
     expect([

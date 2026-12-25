@@ -14,6 +14,7 @@ import { ViewCloseEvent } from "../models/view-close-event.ts";
 import { ViewCrashEvent } from "../models/view-crash-event.ts";
 import { ViewFaviconEvent } from "../models/view-favicon-event.ts";
 import type { ViewEvent } from "../models/view-event.ts";
+import { ViewFilesEvent } from "../models/view-files-event.ts";
 import { ViewKeyEvent } from "../models/view-key-event.ts";
 import { ViewLoadFailureEvent } from "../models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
@@ -76,6 +77,8 @@ export class WebViewEventReader {
         const { image } = event.details;
         return Object.isNull(image) || (Object.isString(image) && Resources.pageImagePattern.test(image)) ? new ViewFaviconEvent(image) : null;
       }
+      case WebViewEventKind.FilesGiven:
+        return new ViewFilesEvent();
       default:
         return null;
     }
