@@ -53,12 +53,13 @@ describe("RuntimePart in an app that is a browser", () => {
     return handler.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 1, 1));
   }
 
-  // Goes to the address as the person does who types it, and to the next one with a press on a link.
+  // Goes to the address as the person does who types it, and to the next one with a press on a link. The last request waits its turn behind the press.
   async function visitAsync(typed: string, pressed: string): Promise<void> {
     await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed });
     load(typed);
     surface.emitViewEvent("view-2", WebViewEventKind.LinkPressed, { address: pressed });
     load(pressed);
+    await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed });
   }
 
   function load(url: string): void {
