@@ -250,6 +250,7 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
   It reads each view's session, cookies and storage folder there too, and the cookies of the app's window and default sessions.
 - A test may give the window's page a size with `TestApp.resizeAsync`, as the person's drag of the window's edge does, which takes that size, or one CSS pixel less above a device scale of 1, as a forced device scale on Windows may round the window's content a device pixel short, and read from the main process whether the state a view's page last committed to its history holds a text, with `ViewPages.holdsPageStateAsync`.
 - A test that reads a folder the app changes at the same time, such as the downloads folder, reads it with `e2e/fixtures/live-folder.ts`, which reads each folder by itself and takes one that is gone by then, such as a finished download's own, as one that holds nothing: Node.js's own recursive read fails as a whole then ([#472](https://github.com/noldova-com/browser/issues/472)).
+  Windows can also refuse a folder or a file that is just being removed, with `EPERM`; it counts as gone only when its folder no longer lists it.
   Any other error still fails the test.
   `e2e/tests/live-folder.test.ts` takes a folder away between the two reads.
 - A test may restart the app on the same data and device folders; the requests recorded before the restart stay in the record the loopback guard reads at the test's end.
