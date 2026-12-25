@@ -320,6 +320,7 @@ export class Resources {
   public static readonly nextMatchGlyph: IconName = "keyboard_arrow_down";
   public static readonly closeFind: string = "Close find";
   public static readonly closeGlyph: IconName = "close";
+  public static readonly closeNotice: string = "Close";
   public static readonly downloads: string = "Downloads";
   public static readonly downloadsGlyph: IconName = "download";
   public static readonly closeDownloads: string = "Close downloads";
@@ -430,7 +431,6 @@ export class Resources {
   };
   public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites, RefusedRequest.TrackingSites];
   public static readonly fileRequests: readonly RefusedRequest[] = [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder, RefusedRequest.FolderWithoutSite];
-  public static readonly fileNoticePauseMilliseconds: number = 1_000;
   public static readonly refusedAddressGlyph: IconName = "error";
   public static readonly popupBlocked: string = "Pop-up blocked";
   public static readonly popupBlockedGlyph: IconName = "open_in_new_off";

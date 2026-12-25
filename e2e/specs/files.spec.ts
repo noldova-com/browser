@@ -17,6 +17,7 @@ import { ToolReply } from "../fixtures/tool-reply.ts";
 
 const VIEW = ".nol-browser-page-view";
 const NOTICE_MESSAGE = ".nol-browser-request-notice-message";
+const NOTICE_CLOSE = ".nol-browser-request-notice-close";
 const AGENT = "Scout";
 const AGENT_BAR = "nol-browser-agent-bar";
 const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
@@ -104,8 +105,12 @@ class FilesPage {
     await expect(this.app.window.locator(AGENT_BAR).filter({ visible: true }), "The bar still shows the agent's call.").toContainText(`Shared with ${AGENT}`);
   }
 
+  // The page moves and grows as the notice above it goes, and an event sent before the page has its new size can miss it.
   private async placeAsync(left: number, top: number): Promise<readonly [number, number]> {
-    const box = await this.app.window.locator(VIEW).filter({ visible: true }).boundingBox();
+    const view = this.app.window.locator(VIEW).filter({ visible: true });
+    await expect.poll(async () => await this.app.viewPages.runAsync("String(innerHeight)") === String(Math.round((await view.boundingBox())?.height ?? 0)),
+      { message: "The page never got its view's height." }).toBe(true);
+    const box = await view.boundingBox();
     if (Object.isNull(box))
       throw new Error("The page's view has no box.");
     return [Math.round(box.x + left), Math.round(box.y + top)];
@@ -135,14 +140,13 @@ test.describe("files a person gives a page", () => {
     expect(await page.readAsync(), "The page got something.").toBe("");
   });
 
-  test("the notice of a dropped folder goes once the person gives the page a file with its button", async ({ app, servers }, testInfo) => {
+  test("the person closes the notice of a dropped folder", async ({ app, servers }, testInfo) => {
     const page = await FilesPage.openAsync(app, servers, testInfo.outputPath("files"));
 
     await page.dropAsync(page.folder);
     await page.expectNoticeAsync(DROPPED_FOLDER);
-    await page.pressAsync(50);
+    await app.window.getByRole("button", { name: "Close", exact: true }).and(app.window.locator(NOTICE_CLOSE)).click();
 
-    await expect.poll(() => page.readAsync(), { message: "The page didn't get the chosen file." }).toBe("chosen one.txt=one");
     await page.expectNoNoticeAsync();
   });
 

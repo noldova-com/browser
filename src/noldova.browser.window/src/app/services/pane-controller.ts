@@ -20,10 +20,8 @@ import type { ViewEvent } from "../models/view-event.ts";
 import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import type { ViewRefusalEvent } from "../models/view-refusal-event.ts";
-import { ViewRequestRefusalEvent } from "../models/view-request-refusal-event.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { PaneHearing } from "./pane-hearing.ts";
-import { RequestRefusals } from "./request-refusals.ts";
 import { WebViewEventReader } from "./web-view-event-reader.ts";
 
 export class PaneController {
@@ -225,7 +223,6 @@ export class PaneController {
     this.unsubscribe();
     this.listeners.clear();
     NavigationStarts.forget(this);
-    RequestRefusals.forget(this);
     this.hearing.clear();
     this.view?.close();
   }
@@ -241,12 +238,8 @@ export class PaneController {
   }
 
   private follow(event: ViewEvent | null): void {
-    if (event === null)
-      return;
-    // The same request refused again changes no status, so this is all that tells of it.
-    if (event instanceof ViewRequestRefusalEvent)
-      RequestRefusals.tell(this);
-    event.followIn(this.hearing);
+    if (event !== null)
+      event.followIn(this.hearing);
   }
 
   // The answer doesn't say why, so one in a tab that keeps to its workspace's sites gives no cause, while an open tab has only one left.

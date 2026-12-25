@@ -8,7 +8,6 @@
 
 import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { WebViewDismissal } from "@noldova/desktop.window";
 import { AnnouncementPoliteness, Announcer, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,7 +47,7 @@ describe("RequestNoticeComponent", () => {
     return [
       element.querySelector(".nol-browser-request-notice-glyph")?.textContent?.trim(),
       element.querySelector(".nol-browser-request-notice-message")?.textContent?.trim(),
-      [...element.querySelectorAll("button")].map(t => t.textContent?.trim())
+      [...element.querySelectorAll("button:not(.nol-browser-request-notice-close)")].map(t => t.textContent?.trim())
     ];
   }
 
@@ -100,7 +99,6 @@ describe("RequestNoticeComponent", () => {
 
   afterEach(async () => {
     try {
-      vi.useRealTimers();
       vi.restoreAllMocks();
       fixture.destroy();
     }
@@ -273,49 +271,33 @@ describe("RequestNoticeComponent", () => {
     expect([shown()[1], previous.status.refusedRequest]).toEqual(["Pages shown inside other pages aren't available in Fixture App's browser yet.", RefusedRequest.NewWindow]);
   });
 
-  it("takes a file's line away a moment after the person's next press in the page, so the page doesn't move during the press, and waits for none under another line", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    const lines: [boolean, string | undefined, string | undefined, number][] = [];
+  it("closes a file's line with its own button, and gives no other line one", async () => {
+    const lines: [string | null | undefined, string | undefined, number][] = [];
     for (const request of Resources.fileRequests) {
       await refuseAsync(request);
-      view.raiseDismissal(WebViewDismissal.Click);
-      vi.advanceTimersByTime(Resources.fileNoticePauseMilliseconds - 1);
+      const close: HTMLElement = find("button.nol-browser-request-notice-close");
+      const leaves: number = fixture.componentInstance.leaves;
+      close.focus();
+      close.click();
       await fixture.whenStable();
-      const during: string | undefined = shown()[1];
-      vi.advanceTimersByTime(1);
-      await fixture.whenStable();
-      lines.push([during === Resources.formatRefusedRequest(request, "Fixture App"), shown()[1], shown()[0], view.dismissalWatches]);
+      lines.push([close.getAttribute("aria-label"), shown()[1], fixture.componentInstance.leaves - leaves]);
     }
-    await refuseAsync(RefusedRequest.Download);
+    const others: string[] = [];
+    for (const request of Object.values(RefusedRequest).filter(t => !Resources.fileRequests.includes(t))) {
+      await refuseAsync(request);
+      others.push(...[...element.querySelectorAll(".nol-browser-request-notice-close")].map(() => request));
+    }
 
-    expect(lines).toEqual(Resources.fileRequests.map(() => [true, undefined, undefined, 0]));
-    expect([shown()[1], view.dismissalWatches]).toEqual(["This page can't download files here.", 0]);
+    expect([lines, others]).toEqual([Resources.fileRequests.map(() => ["Close", undefined, 1]), []]);
   });
 
-  it("keeps a file's line when the press was refused as well, until the next one", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await refuseAsync(RefusedRequest.FolderWithoutSite);
-    view.raiseDismissal(WebViewDismissal.Click);
-    await refuseAsync(RefusedRequest.FolderWithoutSite);
-    vi.advanceTimersByTime(Resources.fileNoticePauseMilliseconds);
-    await fixture.whenStable();
-    const after: string | undefined = shown()[1];
-    view.raiseDismissal(WebViewDismissal.Click);
-    vi.advanceTimersByTime(Resources.fileNoticePauseMilliseconds);
-    await fixture.whenStable();
-
-    expect([after, shown()[1]]).toEqual(["This page didn't get the folder. The part that asked for it doesn't say which website it belongs to.", undefined]);
-  });
-
-  it("leaves a newer line alone once the pause after a press ends", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  it("shows a file's line again when the page is refused one after the person closed it", async () => {
     await refuseAsync(RefusedRequest.DroppedFolder);
-    view.raiseDismissal(WebViewDismissal.Click);
-    await refuseAsync(RefusedRequest.Certificate);
-    vi.advanceTimersByTime(Resources.fileNoticePauseMilliseconds);
+    find("button.nol-browser-request-notice-close").click();
     await fixture.whenStable();
+    await refuseAsync(RefusedRequest.DroppedFolder);
 
-    expect(shown()[1]).toBe("This page's certificate wasn't accepted, so Fixture App's browser didn't open it.");
+    expect(shown()[1]).toBe("You can't drop a folder on a page yet. Use the page's own button to choose it.");
   });
 
   it("takes the refused file's line away once no agent uses the tab, and keeps a dropped folder's and another tab's", async () => {

@@ -13,5 +13,8 @@ LICENSE file in the root directory of this source tree.
     @if (notice.action; as action) {
       <button nol-button type="button" class="nol-browser-request-notice-action" [variant]="secondary" (click)="act()">{{ action }}</button>
     }
+    @if (canClose()) {
+      <button nol-toolbar-button type="button" class="nol-browser-request-notice-close" [icon]="resources.closeGlyph" [label]="resources.closeNotice" (click)="close()"></button>
+    }
   </div>
 }
