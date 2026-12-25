@@ -11,9 +11,11 @@ export class TypedLoad {
   private waiting: number = 1;
 
   public readonly entry: object;
+  public readonly keepsAsking: boolean;
 
-  public constructor(entry: object) {
+  public constructor(entry: object, keepsAsking: boolean = false) {
     this.entry = entry;
+    this.keepsAsking = keepsAsking;
   }
 
   public get hops(): number {

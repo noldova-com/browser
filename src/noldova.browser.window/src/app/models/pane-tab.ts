@@ -11,6 +11,7 @@ import type { IWebViewHandle } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
 import { PaneState } from "../enums/pane-state.ts";
+import { PagePermissions } from "../services/page-permissions.ts";
 import { PaneController } from "../services/pane-controller.ts";
 
 export class PaneTab {
@@ -20,13 +21,15 @@ export class PaneTab {
   public readonly id: string;
   public readonly view: IWebViewHandle | null;
   public readonly controller: PaneController;
+  public readonly permissions: PagePermissions;
   // The address the tab opens with, until its page has an address of its own or the first load ends without one.
   public readonly startAddress: WritableSignal<string | null> = signal(null);
 
-  public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null) {
+  public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean) {
     this.id = id;
     this.view = view;
-    this.controller = new PaneController(view, keepsToList, resume);
+    this.controller = new PaneController(view, keepsToList, resume, keepsAsking);
+    this.permissions = PagePermissions.of(this.controller);
   }
 
   public get title(): string {

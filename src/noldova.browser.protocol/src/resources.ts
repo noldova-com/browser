@@ -83,6 +83,7 @@ export class Resources {
   public static readonly isStartField: string = "isStart";
   public static readonly isTakingOverField: string = "isTakingOver";
   public static readonly isUpdatingField: string = "isUpdating";
+  public static readonly askingField: string = "asking";
   public static readonly heldField: string = "held";
   public static readonly kindField: string = "kind";
   public static readonly openedField: string = "opened";

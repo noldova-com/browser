@@ -27,6 +27,12 @@ export class ToolReply {
     return ToolReply.textsOf(result).join("\n");
   }
 
+  // What a failed call tells the agent; null for one that went well.
+  public static refusalOf(result: JsonValue): string | null {
+    const message: JsonValue | undefined = ToolReply.isJsonObject(result) && result["isFailure"] === true ? result["message"] : undefined;
+    return Object.isString(message) ? message : null;
+  }
+
   private static isJsonObject(value: JsonValue | undefined): value is JsonObject {
     return Object.isObject(value) && !Array.isArray(value);
   }

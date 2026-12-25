@@ -106,7 +106,8 @@ LICENSE file in the root directory of this source tree.
 </ng-template>
 <ng-template #siteDetails>
   <nol-browser-site-details [label]="resources.siteDetails" [url]="status().url" [blocking]="blocking()" (blockingTurned)="blockingTurned.emit($event)"
-    (trackingTurned)="trackingTurned.emit($event)" (closed)="closeSiteDetails()" />
+    (trackingTurned)="trackingTurned.emit($event)" [readPermissions]="readPermissions()" [choosePermission]="choosePermission()" [isHeld]="isHeld()" [keepsAsking]="keepsAsking()"
+    (failed)="failed.emit($event)" (closed)="closeSiteDetails()" />
 </ng-template>
 <ng-template #downloadList>
   @if (downloads(); as list) {

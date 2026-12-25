@@ -128,7 +128,7 @@ describe("RequestNoticeComponent", () => {
     expect(notices).toEqual([
       ["download", "This page can't download files here."],
       ["tab", "This page asked for a new window, and Fixture App's browser didn't open it."],
-      ["location_off", "Site permissions, such as the camera or your location, aren't available in Fixture App's browser yet."],
+      ["location_off", "This page asked for something it can't use here."],
       ["upload_file", "This page didn't get the file. Only you can add files, and not while an agent uses this tab."],
       ["folder_off", "You can't drop a folder on a page yet. Use the page's own button to choose it."],
       ["folder_off", "This page didn't get the folder. The part that asked for it doesn't say which website it belongs to."],
@@ -137,7 +137,9 @@ describe("RequestNoticeComponent", () => {
       ["web_asset_off", "Pages shown inside other pages aren't available in Fixture App's browser yet."],
       ["block", "Settings didn't add this site to Allow pop-ups, so Fixture App's browser still blocks its pop-ups."],
       ["shield", "Settings didn't save whether ads are blocked on this site, so nothing changed."],
-      ["shield", "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed."]
+      ["shield", "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed."],
+      ["shield", "Your choice for this site wasn't saved, so nothing changed."],
+      ["videocam_off", "This computer's privacy settings don't let this app use the camera or microphone. You can change that there."]
     ]);
     await refuseAsync(RefusedRequest.Download);
     find("button").click();

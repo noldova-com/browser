@@ -591,6 +591,16 @@ export class Resources {
   public static readonly readHeldPagesStatement: string = "SELECT instance FROM held_pages ORDER BY rowid";
   public static readonly insertHeldPageStatement: string = "INSERT OR IGNORE INTO held_pages (instance) VALUES (?)";
   public static readonly deleteHeldPageStatement: string = "DELETE FROM held_pages WHERE instance = ?";
+  public static readonly askingPagesMigrationId: string = "create-asking-pages";
+  public static readonly askingPagesTable: readonly string[] = [
+    "CREATE TABLE asking_pages (instance TEXT NOT NULL PRIMARY KEY) STRICT",
+    "INSERT INTO asking_pages (instance) SELECT instance FROM pages WHERE agent_name IS NOT NULL UNION SELECT instance FROM held_pages"
+  ];
+
+  public static readonly readAskingPagesStatement: string = "SELECT instance FROM asking_pages ORDER BY rowid";
+  public static readonly insertAskingPageStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) VALUES (?)";
+  public static readonly insertAllAskingPagesStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) SELECT instance FROM pages";
+  public static readonly deleteAskingPageStatement: string = "DELETE FROM asking_pages WHERE instance = ?";
   public static readonly instanceColumn: string = "instance";
   public static readonly maximumClosedTabs: number = 25;
   public static readonly bookmarksMigrationId: string = "create-bookmarks";

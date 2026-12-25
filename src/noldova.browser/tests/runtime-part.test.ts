@@ -25,6 +25,7 @@ import type { ToolKit } from "../src/models/tool-kit.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
 import type { ConsoleBuffers } from "../src/services/console-buffers.ts";
 import { BookmarkStore } from "../src/services/bookmark-store.ts";
+import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../src/services/database-origin-store.ts";
 import { DatabasePageStore } from "../src/services/database-page-store.ts";
@@ -134,7 +135,7 @@ function partOf(): ActivePart {
 
 async function databaseWithAsync(profileKey: string, origins: readonly string[]): Promise<SqliteModuleDatabase> {
   const database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration,
-    DatabasePageStore.titleMigration]);
+    DatabasePageStore.titleMigration, DatabaseAskingStore.migration]);
   await new DatabaseOriginStore(database).writeAsync(profileKey, origins);
   return database;
 }
@@ -295,7 +296,7 @@ describe("RuntimePart", () => {
 
   it("declares the allowed origins', the pages' and the held tabs' migrations in the order they shipped, each new one after them", () => {
     expect(new RuntimePart().migrations.map(t => t.id)).toEqual(["create-allowed-origins", "create-pages", "add-page-agent", "drop-starred-allowed-origins", "add-page-image",
-      "create-held-pages", "create-bookmarks", "mark-favorites", "add-page-title"]);
+      "create-held-pages", "create-bookmarks", "mark-favorites", "add-page-title", "create-asking-pages"]);
   });
 
   it("keeps a page's record, which a later run reads, until the window forgets it", async () => {
@@ -411,6 +412,7 @@ describe("RuntimePart", () => {
   it("logs an agent it fails to record, and the call goes on", async () => {
     const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
     const context: BrowserContext = new BrowserContext(pageViews(instance));
+    context.database.run("INSERT INTO asking_pages (instance) VALUES (?)", instance);
     await new RuntimePart().activateAsync(context);
     context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
 
@@ -420,9 +422,23 @@ describe("RuntimePart", () => {
       .toEqual([expect.objectContaining({ isFailure: false }), ["The agent of a page wasn't recorded, so a window may not count it after a restart: Error: The disk is full."]]);
   });
 
+  it("refuses an agent's call in a tab it can't mark as one an agent has controlled, and takes the next one once it can", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const context: BrowserContext = new BrowserContext(pageViews(instance));
+    await new RuntimePart().activateAsync(context);
+    const session = context.tools.openSession("conversation-1", { page: instance, profileKey: "workspace-1", agentName: "Scout" });
+    context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
+
+    const results: readonly unknown[] = [await session.callAsync("browser_snapshot", {}), await session.callAsync("browser_snapshot", {})];
+
+    expect(results).toMatchObject([{ isFailure: true }, { isFailure: false }]);
+    expect(context.database.readAll("SELECT instance FROM asking_pages").map(t => t["instance"])).toEqual([instance]);
+  });
+
   it("fails the call, logging nothing, when recording its agent fails with a bug rather than the database's failure", async () => {
     const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
     const context: BrowserContext = new BrowserContext(pageViews(instance));
+    context.database.run("INSERT INTO asking_pages (instance) VALUES (?)", instance);
     await new RuntimePart().activateAsync(context);
     context.database.failNext("run", new TypeError("The store broke."));
 
@@ -687,6 +703,24 @@ describe("RuntimePart", () => {
     await opened;
 
     expect([answer, held, [...surface.publicViews].sort()]).toEqual([true, [], ["view-1", "view-2"]]);
+  });
+
+  it("asks the person again in a tab opened from one an agent has controlled, also after they took that one over, until the tab is gone, and in no other", async () => {
+    const opener: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const instance: string = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+    const other: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+    const context: BrowserContext = new BrowserContext(pageViews(opener, instance));
+    new DatabaseAskingStore(context.database).add(opener);
+    await new RuntimePart().activateAsync(context);
+
+    await requestAsync(context, BrowserMethods.stopPage, { instance: opener, isTakingOver: true });
+    await requestAsync(context, BrowserMethods.openFromPage, { instance, opener });
+    await requestAsync(context, BrowserMethods.openFromPage, { instance: "9b2d4f6a-1c3e-4a5b-8d7f-0e1f2a3b4c5d", opener: other });
+    const marked: JsonValue = await requestAsync(context, BrowserMethods.readListedPages, null);
+    await requestAsync(context, BrowserMethods.forgetPage, { instance: opener });
+
+    expect(marked).toMatchObject({ asking: [opener, instance] });
+    expect(await requestAsync(context, BrowserMethods.readListedPages, null)).toMatchObject({ asking: [instance] });
   });
 
   it("lets the site of a link the person pressed join its page's workspace, and nothing of a local link or of a view that isn't open", async () => {
