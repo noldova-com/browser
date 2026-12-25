@@ -21,7 +21,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  versions:
+    name: Versions
+    uses: noldova-com/.github/.github/workflows/versions.yml@3c914f99c74d53420aa73e327522b20a129e1eae # v2.69.0
+    permissions: {}
+
   build-and-test:
     name: Build and test
     uses: noldova-com/.github/.github/workflows/build-and-test.yml@3c914f99c74d53420aa73e327522b20a129e1eae # v2.69.0
@@ -38,3 +47,32 @@ jobs:
       end-to-end-shards: ${{ github.event_name != 'pull_request' && 'linux-x64=4 linux-arm64=4 windows-x64=4 windows-arm64=4 macos-x64=6 macos-arm64=4' || '4' }}
       unprivileged-user-namespaces: true
       timeout-minutes: 30
+
+  package:
+    name: Package unsigned
+    needs: versions
+    uses: noldova-com/desktop/.github/workflows/package-app.yml@c3916c4e57c68ca2c9a037a7e6eb7129381258c0 # v0.0.5
+    with:
+      app-folder: app
+      prepare: npm run app:prepare -- --in-place
+      targets: ${{ format('[{{"target":"Linux x64","runner":{0},"architecture":"x64","platform":"linux","signed":"false"}}]', toJSON(needs.versions.outputs.runs-on-linux-x64)) }}
+      signed: false
+
+  all-targets:
+    name: All targets
+    needs: [build-and-test, package]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require the shared build and test and the app's package to pass
+        env:
+          RESULT: ${{ needs.build-and-test.result }}
+          PACKAGE_RESULT: ${{ needs.package.result }}
+        run: |
+          echo "The shared build and test's result: $RESULT; the app's package's result: $PACKAGE_RESULT"
+          if [ "$RESULT" = cancelled ] || [ "$PACKAGE_RESULT" = cancelled ]; then
+            echo "::error::A job was cancelled, not failed by a test: it ran out its time limit, or a newer push replaced the run."
+          fi
+          test "$RESULT" = success
+          test "$PACKAGE_RESULT" = success

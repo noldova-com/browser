@@ -12,7 +12,7 @@ Every pull request into `main` must pass both checks before it merges.
 | Check | What it verifies |
 |---|---|
 | Check / Linked issue | The organization's shared check, which `.github/workflows/require-linked-issue.yml` calls from its `check` job, named "Check": the PR description names an issue in this repository. |
-| Build and test / All targets | Every target's job passed. |
+| All targets | Every target's job and the app's package passed. |
 
 `.github/workflows/build-and-test.yml` calls the organization's shared `build-and-test.yml`, v2.63.3, with `publishes: true`, as the `.github` repository's README describes it.
 Each target's job builds, checks the toolchain, Node.js 26.14.0 with npm 11.21.3, and the line endings, `* text=auto eol=lf` in `.gitattributes` and LF only with exactly one final newline in every tracked text file, with the shared pipelines tool, then runs `npm run test -- --skip-test-details --skip-coverage-details` and checks that the build and the tests changed no tracked file, within 20 minutes.
@@ -82,14 +82,16 @@ The window package works on the page's elements and holds the page document's An
 - It also adds `scripts/angular/kept-connections.ts`, which keeps the test server's idle connections open for 10 minutes, where Node's default closes them after 5 seconds, as `src/noldova.browser.window/tests/test-server-connections.spec.ts` checks. Chromium closes a connection idle for 5 minutes itself, so the page's first connections serve the whole run and the browser seldom opens a new one. On Windows, Chromium's `TcpPortRandomizationWin` feature gave each new connection a random local port, and that connect at times failed, with Windows logging Tcpip event 4231, so a spec file didn't import or a session never connected (#366). Playwright 1.65.0 and later turn that feature off in the Chromium it launches, and the root pins `playwright` at 1.65.1.
 - A new package's tests run in Node.js unless the test target's `include` names them, which also makes it an Angular package.
 
-"Build and test / All targets" also runs on every push to `main`.
+"All targets" also runs on every push to `main`.
 To run every target on a branch without a pull request, a maintainer starts Build and test by hand on it, from the repository's Actions tab or with `gh workflow run build-and-test.yml -R noldova-com/browser --ref <branch>`; that run tests the branch as it is, not merged into `main`, so it never stands in for the required check.
 
 ## Targets
 
 Every pull request into `main`, draft or ready, runs every test on Linux x64, Windows x64 and macOS arm64, and every push to `main` and every run started by hand on all six targets, Linux arm64, Windows arm64 and macOS x64 too, each on the GitHub-hosted runner that the organization's shared `versions.yml` names for it.
 Pull requests skip the other three, which keeps their runners free.
-The workflow's one job, `build-and-test`, named "Build and test", calls the shared workflow, which runs one job per target, named for its target, such as "Linux x64", which GitHub lists as "Build and test / Linux x64", and its "All targets" fails unless every one of them passed.
+The workflow's job `build-and-test`, named "Build and test", calls the shared workflow, which runs one job per target, named for its target, such as "Linux x64", which GitHub lists as "Build and test / Linux x64", and its own "Build and test / All targets" fails unless every one of them passed.
+The job `package`, "Package unsigned", builds the app in `app/` from the same commit with Noldova Desktop's packaging workflow, packages it for Linux x64, unsigned, and starts and quits it, as [the app's README](../app/README.md#its-check) says.
+The required check, "All targets", fails unless both passed.
 
 The [end-to-end workflows](#end-to-end-workflows) run on every target the run builds, in four jobs per target, such as "Build and test / End-to-end test (Windows x64, 1 of 4)", and in six on macOS x64, each with an equal share of the tests.
 The shared workflow runs them with `npm run test:e2e:prepare` and then `npm run test:e2e -- --shard=<part>/<parts>`, on Linux under a virtual display and on Windows and macOS in the runner's own desktop session, and keeps each job's report, `_build/e2e`, when its tests fail.

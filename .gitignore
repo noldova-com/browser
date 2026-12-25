@@ -1,5 +1,6 @@
 node_modules/
 /_build/
+/app/_build/
 /_packages/
 **/.vitest/attachments/
 *.log
