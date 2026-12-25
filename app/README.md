@@ -26,6 +26,9 @@ About's releases link leads to the releases of `noldova-com/downloads` whose tag
 The icon comes from `@noldova/brand`.
 `assets/dictionaries` holds the spelling dictionary: the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` and `HUNSPELL-DICTIONARIES-COPYING.txt` beside it.
 
+What the app keeps on the person's computer and what it sends is in [PRIVACY.md](PRIVACY.md).
+A change to either belongs there in the same pull request.
+
 ## Its check
 
 The job "Package unsigned" of `.github/workflows/build-and-test.yml` prepares the app with `--in-place`, packages it for Linux x64, starts it and quits it, on every pull request and on `main`.
