@@ -8,12 +8,13 @@
 
 import type { PageShare, PageShareRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandContribution, ContentPadding, DocumentContribution, type IWindowPart, type IWindowPartContext, SettingsPageContribution, SettingsRow } from "@noldova/desktop.window";
+import { CommandContribution, ContentPadding, DocumentContribution, type IDocumentContributionOptions, type IWindowPart, type IWindowPartContext, SettingsPageContribution, SettingsRow } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
 import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
 import { ClosePageArguments } from "./close-page-arguments.ts";
 import { FilterListUpdates } from "./filter-list-updates.ts";
+import { LastTabOptions } from "./last-tab-options.ts";
 import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
 import { OpenPageArguments } from "./open-page-arguments.ts";
@@ -34,7 +35,10 @@ export class BrowserWindowPart implements IWindowPart {
   public activateAsync(context: IWindowPartContext): Promise<void> {
     const pages: Pages = new Pages(context);
     context.registerDocument(new DocumentContribution(Resources.pageDocument,
-      () => import("../components/page/page.component.ts").then(t => t.PageComponent), ContentPadding.None, { tabRowPlace: Resources.pageTabRowPlace }));
+      () => import("../components/page/page.component.ts").then(t => t.PageComponent), ContentPadding.None, {
+        tabRowPlace: Resources.pageTabRowPlace,
+        ...(context.isBrowserApp ? { loadWhenNone: () => import("../components/no-tab/no-tab.component.ts").then(t => t.NoTabComponent) } : {})
+      }));
     context.registerCommand(new CommandContribution(Resources.openPageCommand, Resources.openPageTitle, null, null, async (commandArguments: JsonValue) => {
       const { profileKey, url, instance } = OpenPageArguments.read(commandArguments);
       return pages.openAsync(profileKey, url, instance);
@@ -91,20 +95,23 @@ export class BrowserWindowPart implements IWindowPart {
     context.registerCommand(new CommandContribution(Resources.searchCommand, Resources.searchTitle, null, null,
       async (commandArguments: JsonValue) => pages.searchInNewTabAsync(SearchArguments.read(commandArguments)),
       () => true, null, t => SearchArguments.isValid(t), true));
+    // Beside the history or the bookmarks alone, a browser's person still opens a new tab from the row.
+    const ownRow: IDocumentContributionOptions = context.isBrowserApp ? { tabRowPlace: Resources.pageTabRowPlace } : {};
     context.registerDocument(new DocumentContribution(Resources.historyDocument,
-      () => import("../components/history/history.component.ts").then(t => t.HistoryComponent), ContentPadding.None));
+      () => import("../components/history/history.component.ts").then(t => t.HistoryComponent), ContentPadding.None, ownRow));
     context.registerCommand(new CommandContribution(Resources.showHistoryCommand, Resources.showHistoryTitle, Resources.historyGlyph, null, () => {
       pages.showHistory();
       return Promise.resolve(null);
     }));
     context.registerDocument(new DocumentContribution(Resources.bookmarksDocument,
-      () => import("../components/bookmarks/bookmarks.component.ts").then(t => t.BookmarksComponent), ContentPadding.None));
+      () => import("../components/bookmarks/bookmarks.component.ts").then(t => t.BookmarksComponent), ContentPadding.None, ownRow));
     context.registerCommand(new CommandContribution(Resources.showBookmarksCommand, Resources.showBookmarksTitle, Resources.bookmarksGlyph, null, () => {
       pages.showBookmarks();
       return Promise.resolve(null);
     }));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
+    context.provideSettingOptions(Resources.lastTabSetting, () => LastTabOptions.of(context.isBrowserApp));
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.popupSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.localSitesSetting, t => LocalSiteCheck.check(t));
@@ -116,8 +123,7 @@ export class BrowserWindowPart implements IWindowPart {
       () => import("../components/filter-lists/filter-lists.component.ts").then(t => t.FilterListsComponent)));
     context.setSettingsRows(Resources.filterListsPage, [new SettingsRow(Resources.updateListsRow, Resources.filterListsTitle, Resources.filterListsDescription)]);
     this.pages = pages;
-    // Desktop activates the same part again after a failure or a switch in Settings, which isn't the window's start.
-    void (this.hasStarted ? Promise.all([pages.reportOpenAsync(), pages.startTabs.keepAsync()]) : pages.start.startAsync());
+    void (this.hasStarted ? pages.start.resumeAsync() : pages.start.startAsync());
     this.hasStarted = true;
     return Promise.resolve();
   }

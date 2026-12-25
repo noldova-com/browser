@@ -78,7 +78,7 @@
       ]
     },
     "settingDefaults": {
-      "browser.lastTab": "NewTab"
+      "browser.lastTab": "CloseWindow"
     },
     "signedPlatforms": [
       "windows",

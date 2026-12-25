@@ -278,10 +278,7 @@
       "description": "With \"Open a new tab\", the browser also starts with a new tab when no other tab opens.",
       "type": {
         "kind": "Choice",
-        "options": [
-          { "value": "NoTab", "title": "Show no tab" },
-          { "value": "NewTab", "title": "Open a new tab" }
-        ]
+        "dynamic": true
       },
       "default": "NoTab",
       "locality": "Shared",

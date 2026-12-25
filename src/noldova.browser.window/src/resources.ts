@@ -98,7 +98,12 @@ export class Resources {
   public static readonly startTabsSetting: string = "browser.startTabs";
   public static readonly startPageSetting: string = "browser.startPage";
   public static readonly lastTabSetting: string = "browser.lastTab";
-  public static readonly newTabChoice: string = "NewTab";
+  public static readonly closeWindow: string = "Close the window";
+  public static readonly showNoTab: string = "Show no tab";
+  public static readonly openNewTab: string = "Open a new tab";
+  public static readonly noTab: string = "No tab is open";
+  // How long a closing window shows nothing before it says again that no tab is open, for a person who kept it open.
+  public static readonly closingPauseMilliseconds: number = 1000;
   public static readonly pageZoomSetting: string = "browser.pageZoom";
   public static readonly reopenCommand: string = "browser.reopenClosedTab";
   public static readonly reopenTitle: string = "Reopen closed tab";
@@ -834,6 +839,10 @@ export class Resources {
 
   public static formatNewPageNotOpened(error: unknown): string {
     return `The new page didn't open: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatWindowNotClosed(error: unknown): string {
+    return `The window didn't close after its last tab: ${Resources.kindOf(error)}.`;
   }
 
   public static formatOpenedFrom(title: string): string {

@@ -68,6 +68,11 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
       await closeTabAsync(window);
       await window.keyboard.press(NEW_TAB_KEY);
       await expectNewTabAsync(window, "with the key, after the key for a new tab,");
+      await closeTabAsync(window);
+      await expect(window.getByRole("heading", { name: "No tab is open" })).toBeVisible();
+      await expect(window.locator("nol-window-row").getByRole("button", { name: "New page" })).toBeVisible();
+      await window.locator("nol-browser-no-tab").getByRole("button", { name: "New tab" }).click();
+      await expectNewTabAsync(window, "with the key, after the button for a new tab,");
     });
 
     await browserAppTest.step("a window from the system's launcher", async () => {
@@ -76,6 +81,17 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
         ? app.application.evaluate(({ app: electron }) => electron.dock?.getMenu()?.items.find((t: { readonly label: string }) => t.label === "New Window")?.click())
         : startAgainAsync(app));
       await expectNewTabAsync(window, how);
+    });
+
+    await browserAppTest.step("a window that closes with its last tab", async () => {
+      await app.setSettingAsync("browser.lastTab", "CloseWindow");
+      const before = windowsOf(app).length;
+      const window = await openWindowAsync(app, "with the key", () => app.window.keyboard.press(NEW_WINDOW_KEY));
+      await expectNewTabAsync(window, "with the key");
+      await tabsOf(window).click({ button: "middle" });
+      await expect.poll(() => windowsOf(app).length, { message: "The window didn't close with its last tab." }).toBe(before);
+      await expect(tabsOf(app.window)).toHaveCount(1);
+      await app.setSettingAsync("browser.lastTab", "NoTab");
     });
 
     await browserAppTest.step("the app's next start", async () => {

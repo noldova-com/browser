@@ -1,0 +1,15 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (isShown()) {
+  <h2 class="heading">{{ resources.noTab }}</h2>
+  <button nol-button type="button" class="open" [attr.aria-keyshortcuts]="key()?.ariaKeyShortcuts" (click)="open()">{{ resources.newTab }}</button>
+  @if (key(); as key) {
+    <span class="key" aria-hidden="true">{{ key.label }}</span>
+  }
+}

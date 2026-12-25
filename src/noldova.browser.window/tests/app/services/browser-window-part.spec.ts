@@ -17,6 +17,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FilterListsComponent } from "../../../src/app/components/filter-lists/filter-lists.component.ts";
 import { BookmarksComponent } from "../../../src/app/components/bookmarks/bookmarks.component.ts";
 import { HistoryComponent } from "../../../src/app/components/history/history.component.ts";
+import { NoTabComponent } from "../../../src/app/components/no-tab/no-tab.component.ts";
 import { PageComponent } from "../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { ClosePageArgumentsInvalidException } from "../../../src/app/exceptions/close-page-arguments-invalid.exception.ts";
@@ -66,6 +67,21 @@ describe("BrowserWindowPart", () => {
     expect(await present(context.documents[2], "bookmarks document").loadComponent()).toBe(BookmarksComponent);
     expect(Pages.of(context)).toBeInstanceOf(Pages);
     expect(await part.reconnectAsync()).toBe(true);
+  });
+
+  it("shows a page of its own for a window without a tab, a new tab's button beside the history and the bookmarks, and the choice to close the window only in an app that is a browser", async () => {
+    const other: WindowContext = new WindowContext();
+    const browser: WindowContext = new WindowContext();
+    browser.answer("isBrowserApp", true);
+
+    await new BrowserWindowPart().activateAsync(other);
+    await new BrowserWindowPart().activateAsync(browser);
+
+    expect(other.documents.map(t => t.loadWhenNone)).toEqual([null, null, null]);
+    expect(browser.documents.map(t => t.tabRowPlace)).toEqual(["browser.pageTabRow", "browser.pageTabRow", "browser.pageTabRow"]);
+    expect(await browser.documents[0]?.loadWhenNone?.()).toBe(NoTabComponent);
+    const choices = [other, browser].map(t => t.callsOf("provideSettingOptions").map(([name, provide]) => [name, provide({})?.map(u => u.value)]));
+    expect(choices).toEqual([[["browser.lastTab", ["NoTab", "NewTab"]]], [["browser.lastTab", ["CloseWindow", "NoTab", "NewTab"]]]]);
   });
 
   it("registers Settings' Filter lists page", async () => {

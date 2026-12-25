@@ -233,7 +233,7 @@ export class WindowContext extends FakeWindowPartContext {
       };
     });
     this.beStrict();
-    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingsRows");
+    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "provideSettingCheck", "provideSettingOptions", "registerInAppBrowser", "registerSettingsPage", "setSettingsRows");
   }
 
   public get row(): string[] {

@@ -76,8 +76,7 @@ describe("settings.json", () => {
         options: [{ value: "LastTabs", title: "My tabs from last time" }, { value: "LastTabsAndNewTab", title: "My tabs from last time and a new tab" }, { value: "NewTab", title: "A new tab" },
           { value: "EmptyTab", title: "An empty tab" }, { value: "ChosenPage", title: "A page I choose" }] } }),
       expect.objectContaining({ name: "browser.startPage", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", shownWhile: { setting: "browser.startTabs", value: "ChosenPage" }, page: "Browser", group: "Tabs" }),
-      expect.objectContaining({ name: "browser.lastTab", default: "NoTab", page: "Browser", group: "Tabs", type: { kind: "Choice",
-        options: [{ value: "NoTab", title: "Show no tab" }, { value: "NewTab", title: "Open a new tab" }] } }),
+      expect.objectContaining({ name: "browser.lastTab", default: "NoTab", page: "Browser", group: "Tabs", type: { kind: "Choice", dynamic: true } }),
       expect.objectContaining({ name: "browser.pageZoom", default: "100", page: "Browser", group: "Pages", type: { kind: "Choice",
         options: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200].map(t => ({ value: String(t), title: `${String(t)}%` })) } })
     ], pages: [{ name: "browser.filterLists", title: "Filter lists" }] });

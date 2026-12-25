@@ -549,9 +549,14 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
   - **A page I choose** opens as a link does and holds nothing up; a site that doesn't answer shows the ordinary error page.
     `StartPage` reads the address as the address field does and checks it before it is saved, and while there is none, or the runtime part refuses it, a new tab opens.
 - **When the last tab closes**, `browser.lastTab`: no tab, by default, or a new tab, however the last one closed, and then also when the window starts without one.
+  An app that is a browser itself also offers, first in the list, to close the window; `LastTabOptions` supplies the choices.
+  - `NoTabComponent` shows in such an app while no document is open in the window, another module's among them: that no tab is open, a button for a new one and its key.
+    The tab row keeps the button for a new tab then, and beside the history or the bookmarks alone.
+  - It is also what closes the window, so it doesn't matter how the last tab closed; a tab that moves and a window that starts never leave the window without one.
+    A window the person keeps open, as when the app asks about a running download, shows it again.
   In an app that is a browser itself, the keys for a new tab and for the tab closed last work in a window without a tab too.
   A page, the history and the bookmarks count as tabs; another module's document doesn't.
-  An app that shows only Browser asks for the new tab through its manifest's `settingDefaults`.
+  Noldova Browser closes the window by default, through its manifest's `settingDefaults`.
 - Both wait until the window has read its layout, so a tab that comes back is counted, and they check one after another, so several tabs that close at once bring one new tab.
 
 ### New tab page
