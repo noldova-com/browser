@@ -55,7 +55,7 @@ export class PageChanges {
     const stopper: AbortController = new AbortController();
     const fresh = (): CallOptions => {
       const given: CallOptions = optionsOf();
-      return given.withSignal(AbortSignal.any([given.signal, stopper.signal]), given.deadline);
+      return given.withSignal(AbortSignal.any([given.signal, stopper.signal]));
     };
     const options: CallOptions = fresh();
     const contexts: string[] = [];

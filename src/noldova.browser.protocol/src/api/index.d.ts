@@ -2405,7 +2405,7 @@ export declare class PageActivity {
   public readonly point: PagePoint | null;
 
   /**
-   * In a navigation's end, the address it didn't open because the person denied its site, or null.
+   * In a navigation's end, the address it didn't open and why, or null.
    */
   public readonly refusal: PageRefusal | null;
 
@@ -2487,7 +2487,36 @@ export declare class PageActivity {
 }
 
 /**
- * An address an agent's navigation didn't open because the person denied its site; the page offers the person to allow it.
+ * Why an agent's navigation didn't open its address.
+ *
+ * @example
+ * ```ts
+ * import { PageRefusalCause, type PageRefusal } from "@noldova/browser.protocol";
+ *
+ * function canAllow(refusal: PageRefusal): boolean {
+ *   return refusal.cause === PageRefusalCause.Denied;
+ * }
+ * ```
+ */
+export declare const PageRefusalCause: {
+  /**
+   * The person denied its site, wire value `"Denied"`.
+   */
+  readonly Denied: "Denied";
+
+  /**
+   * The site is allowed, but its name wasn't found or leads to this computer or its network, wire value `"Name"`.
+   */
+  readonly Name: "Name";
+};
+
+/**
+ * One of {@link PageRefusalCause}'s wire values: `"Denied"` or `"Name"`.
+ */
+export type PageRefusalCause = (typeof PageRefusalCause)[keyof typeof PageRefusalCause];
+
+/**
+ * An address an agent's navigation didn't open: the person denied its site, which the page then offers to allow, or its name can't be opened.
  */
 export declare class PageRefusal {
   /**
@@ -2496,15 +2525,21 @@ export declare class PageRefusal {
   public readonly url: string;
 
   /**
-   * Its origin, which the person denied.
+   * Its origin.
    */
   public readonly origin: string;
+
+  /**
+   * Why it didn't open.
+   */
+  public readonly cause: PageRefusalCause;
 
   /**
    * Creates the refusal.
    *
    * @param url The address, an `http:` or `https:` address.
    * @param origin The address's origin, exactly as `URL` gives it.
+   * @param cause Why it didn't open; `Denied` by default.
    * @throws ArgumentException synchronously when the address isn't an `http:` or `https:` address, naming `url`, or the origin isn't its
    * origin, naming `origin`.
    *
@@ -2515,16 +2550,16 @@ export declare class PageRefusal {
    * const refusal: PageRefusal = new PageRefusal("https://docs.example.com/pricing", "https://docs.example.com");
    * ```
    */
-  public constructor(url: string, origin: string);
+  public constructor(url: string, origin: string, cause?: PageRefusalCause);
 
   /**
-   * Reads the refusal from its wire form, `{ url, origin }`.
+   * Reads the refusal from its wire form, `{ url, origin }`, with `cause` when the person didn't deny the site.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
    * @returns The refusal.
-   * @throws JsonException synchronously when the value isn't an object, a field is missing, isn't a string or isn't one of these two,
-   * the address isn't a web address or the origin isn't its origin, with the path of the field.
+   * @throws JsonException synchronously when the value isn't an object, `url` or `origin` is missing or isn't a string, a field isn't one of
+   * these three, the address isn't a web address, the origin isn't its origin or the cause isn't one of the enum's values, with the path of the field.
    *
    * @example
    * ```ts
@@ -2538,7 +2573,7 @@ export declare class PageRefusal {
   /**
    * Writes the refusal in its wire form.
    *
-   * @returns A new JSON object with `url` and `origin`.
+   * @returns A new JSON object with `url` and `origin`, and `cause` unless it is `Denied`.
    *
    * @example
    * ```ts

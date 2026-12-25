@@ -631,6 +631,18 @@ describe("Pages", () => {
     expect([reloading, tab.controller.status.state, tab.controller.status.refusedOrigin]).toEqual([PaneState.Loading, PaneState.Loaded, null]);
   });
 
+  it("says in its tab that an allowed site's name can't be opened, and offers the person no site to allow", async () => {
+    const tab = await openAsync();
+    const other = await openAsync();
+    const navigating: JsonObject = { instance: tab.id, activity: "call-1", agentName: "Scout", action: "Navigating", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false };
+    context.emit(BrowserEvents.pageActivity, navigating);
+
+    context.emit(BrowserEvents.pageActivity, { ...navigating, state: "Idle", refusal: { url: "https://docs.example.com/pricing", origin: "https://docs.example.com", cause: "Name" } });
+
+    expect([tab.controller.status.state, tab.controller.status.refusedOrigin, tab.controller.status.refusalCause]).toEqual(["Refused", "https://docs.example.com", "Name"]);
+    expect([pages.refusals().size, other.controller.status.state === PaneState.Refused]).toEqual([0, false]);
+  });
+
   it("drops the refusal of a tab the person closes, so its page opened again under the same instance shows none", async () => {
     const tab = await openAsync();
     const navigating: JsonObject = { instance: tab.id, activity: "call-1", agentName: "Scout", action: "Navigating", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false };

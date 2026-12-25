@@ -223,7 +223,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A record allows nothing: a restored page goes to its address through the bridge, and the origin check of [Where the checks run](#where-the-checks-run) applies as to any navigation.
 - A restored page with no record opens no view, so it never opens in a workspace it guessed.
 - `browser.stopPage` only ends calls: Stop teammate aborts the calls running on the page, and Take over also keeps the session that last acted on it, and every other session of its scope, off the page until that session ends, so a stop from a window can't make any call act.
-- `browser.pageActivity` tells every window what an agent does on a page: the page's instance, the agent's name, the action, its state, and an element's box and point; it carries no text the agent types and nothing the page holds, and an address only in the end of a navigation whose new origin the person denied.
+- `browser.pageActivity` tells every window what an agent does on a page: the page's instance, the agent's name, the action, its state, and an element's box and point; it carries no text the agent types and nothing the page holds, and an address only in the end of a navigation whose new origin the person denied, or whose allowed site's name Noldova Desktop refused.
 - That address only offers the person a choice: the window reads it only as an `http:` or `https:` address on its own origin, and its Allow goes there as the person's typed address, through every check of [Typed addresses](#typed-addresses), so an agent's denied navigation never allows a site by itself.
 - `browser.readAppName` gives only the app's name from the build's product file, which is no one's own, so the runtime part answers it for any client.
 

@@ -10,6 +10,7 @@ export { AddressKind } from "../enums/address-kind.ts";
 export { BlockingState } from "../enums/blocking-state.ts";
 export { PageAction } from "../enums/page-action.ts";
 export { PageActivityState } from "../enums/page-activity-state.ts";
+export { PageRefusalCause } from "../enums/page-refusal-cause.ts";
 export { SearchEngine } from "../enums/search-engine.ts";
 export { TypedAddressAnswerKind } from "../enums/typed-address-answer-kind.ts";
 export { TypedAddressRefusal } from "../enums/typed-address-refusal.ts";

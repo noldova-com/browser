@@ -8,7 +8,7 @@
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
 import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
-  PageClosingRequest, PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
+  PageClosingRequest, PageOpeningRequest, PageRecord, type PageRefusal, PageRefusalCause, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
@@ -20,6 +20,7 @@ import { AddressRefusal } from "../enums/address-refusal.ts";
 import { EntryAnswer } from "../enums/entry-answer.ts";
 import { EntryKind } from "../enums/entry-kind.ts";
 import { PaneState } from "../enums/pane-state.ts";
+import { RefusalCause } from "../enums/refusal-cause.ts";
 import { RefusedRequest } from "../enums/refused-request.ts";
 import { LinkRefusedException } from "../exceptions/link-refused.exception.ts";
 import { PageActivityEventMalformedException } from "../exceptions/page-activity-event-malformed.exception.ts";
@@ -868,13 +869,22 @@ export class Pages {
       for (const tab of this.shown.keys())
         if (tab.id === activity.instance)
           tab.controller.followNavigation();
-    if (!Object.isNull(activity.refusal) && !this.closed.has(activity.instance))
+    if (activity.refusal?.cause === PageRefusalCause.Name)
+      this.showNameRefusal(activity.instance, activity.refusal);
+    else if (!Object.isNull(activity.refusal) && !this.closed.has(activity.instance))
       this.refused.set(new Map<string, RefusedPage>(this.refused()).set(activity.instance, new RefusedPage(activity.agentName, activity.refusal.url, activity.refusal.origin)));
     if (activity.state === PageActivityState.Ended)
       this.closed.delete(activity.instance);
     const held: PaneTab | undefined = activity.state === PageActivityState.Ended && activity.isHandedOver ? [...this.shown.keys()].find(t => t.id === activity.instance) : undefined;
     if (!Object.isUndefined(held))
       this.context.openDocument(Resources.pageDocument, activity.instance, held.title, Pages.pageOptions);
+  }
+
+  // The site is allowed, so its tab says why it didn't open, as after an address the person typed, and offers no site to allow.
+  private showNameRefusal(instance: string, refusal: PageRefusal): void {
+    for (const tab of this.shown.keys())
+      if (tab.id === instance)
+        tab.controller.refuseNavigation(refusal.origin, refusal.url, RefusalCause.Name);
   }
 
   private noteShown(): void {

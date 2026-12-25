@@ -21,6 +21,7 @@ import { HandedOverException } from "../exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../exceptions/internal-failure.exception.ts";
 import { LoadFailedException } from "../exceptions/load-failed.exception.ts";
 import { ModuleSwitchedOffException } from "../exceptions/module-switched-off.exception.ts";
+import { NameRefusedException } from "../exceptions/name-refused.exception.ts";
 import { NavigationNotOpenedException } from "../exceptions/navigation-not-opened.exception.ts";
 import { NavigationRefusedException } from "../exceptions/navigation-refused.exception.ts";
 import { NoHistoryException } from "../exceptions/no-history.exception.ts";
@@ -167,8 +168,8 @@ export class ToolFailures {
   // Whether the failure says how a navigation ended without the page it named, that the page closed, or why Noldova Desktop refused a call,
   // which the uncertain outcome passes on, as the agent can't read it from the page.
   private static saysHowItEnded(plain: CallFailureException): boolean {
-    return plain instanceof PageClosedException || plain instanceof NavigationRefusedException || plain instanceof NavigationNotOpenedException || plain instanceof LoadFailedException
-      || (plain instanceof CallRefusedException && plain.isExplained);
+    return plain instanceof PageClosedException || plain instanceof NavigationRefusedException || plain instanceof NameRefusedException
+      || plain instanceof NavigationNotOpenedException || plain instanceof LoadFailedException || (plain instanceof CallRefusedException && plain.isExplained);
   }
 
   private static readKind(reason: unknown): ToolAbortReason {
