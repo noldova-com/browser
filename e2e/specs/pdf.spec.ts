@@ -40,7 +40,10 @@ class PdfPage {
     await app.allowLocalSitesAsync([docs.origin]);
     const page = new PdfPage(app, await app.openPageAsync(docs.url("/")));
     await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title)).toEqual(["Docs"]);
-    expect(ToolReply.textOf(await page.callAsync("browser_navigate", { url: docs.url("/plan.pdf") })), "The agent isn't told that the page is a PDF.").toContain(UNREADABLE);
+    await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
+    const result = await page.callAsync("browser_navigate", { url: docs.url("/plan.pdf") });
+    expect(result, `The navigate failed: ${JSON.stringify(result)}`).toEqual(expect.objectContaining({ isFailure: false }));
+    expect(ToolReply.textOf(result), "The agent isn't told that the page is a PDF.").toContain(UNREADABLE);
     return page;
   }
 
@@ -58,7 +61,8 @@ test.describe("PDF files", () => {
     const page = await PdfPage.openAsync(app, servers);
 
     await expect(page.notice).toContainText(WAITING);
-    expect(ToolReply.textOf(await page.callAsync("browser_snapshot", {}))).toContain(UNREADABLE);
+    expect(await page.callAsync("browser_snapshot", {}))
+      .toEqual(expect.objectContaining({ isFailure: true, code: "Refused", moduleCode: "browser.pagePdf", message: UNREADABLE }));
     await page.expectViewersAsync(0);
     const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
     await takeOver.click();
