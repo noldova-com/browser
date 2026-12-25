@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 
 import "@noldova/context.core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import { test as textTest } from "playwright/test";
 
 import { AppBrowser } from "../fixtures/app-browser.ts";
 import { expect, test } from "../fixtures/app-test.ts";
@@ -409,7 +410,7 @@ const ROWS: readonly IBlockedRow[] = [
 ];
 
 test.describe("blocked origins", () => {
-  test("every row of the security model's blocked-origin table has its test, and each test here names a row", () => {
+  textTest("every row of the security model's blocked-origin table has its test, and each test here names a row", () => {
     const rows = BlockedOriginRows.read(readFileSync(SECURITY_MODEL, "utf8"));
     const listing = listTests();
     const titlesOf = (spec: string): readonly string[] | null => existsSync(new URL(spec, import.meta.url)) ? BlockedOriginRows.titles(listing, spec) : null;
