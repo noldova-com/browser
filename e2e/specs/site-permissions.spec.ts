@@ -9,11 +9,12 @@
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
-import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
+import type { FixtureHalf, FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { PersonAnswer } from "../fixtures/person-answer.ts";
 import { SharedAgent } from "../fixtures/shared-agent.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 
+const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 const VIEW = ".nol-browser-page-view";
 const AGENT_BAR = "nol-browser-agent-bar";
 const ADDRESS = "input.nol-browser-toolbar-field";
@@ -30,6 +31,7 @@ const PAGE = `<!doctype html><title>Photos</title><body style="margin:0"><button
 class PhotosSite {
   private readonly app: TestApp;
   private readonly server: FixtureServer;
+  private isLoading: boolean = false;
 
   public readonly question: Locator;
 
@@ -54,7 +56,7 @@ class PhotosSite {
   }
 
   public async waitForPageAsync(): Promise<void> {
-    await expect.poll(() => this.app.viewPages.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)").catch(() => "none"),
+    await expect.poll(() => this.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)").catch(() => "none"),
       { message: "The page never painted." }).toBe("true");
   }
 
@@ -71,6 +73,19 @@ class PhotosSite {
     await this.waitForPageAsync();
   }
 
+  // Loads the page again, of which only the first half comes.
+  public async enterHalfAsync(): Promise<FixtureHalf> {
+    const half = this.server.serveHalf("/", PAGE.padEnd(2 * PAGE.length), { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+    this.isLoading = true;
+    await this.enterAsync();
+    return half;
+  }
+
+  public serveWhole(): void {
+    this.server.serve("/", PAGE);
+    this.isLoading = false;
+  }
+
   // Goes to a part of the page and back, which loads nothing.
   public async visitPartAsync(): Promise<void> {
     const address = this.app.window.locator(ADDRESS).filter({ visible: true });
@@ -83,7 +98,7 @@ class PhotosSite {
 
   // Makes the page ask before it is left, or stops it, and notes each time it asked.
   public async holdAsync(isHeld: boolean): Promise<void> {
-    await this.app.viewPages.runAsync(isHeld ? "window.onbeforeunload = t => { got.push('stayed'); t.preventDefault(); }; \"held\"" : "window.onbeforeunload = null; \"free\"");
+    await this.runAsync(isHeld ? "window.onbeforeunload = t => { got.push('stayed'); t.preventDefault(); }; \"held\"" : "window.onbeforeunload = null; \"free\"");
   }
 
   public async pressAsync(left: number): Promise<void> {
@@ -93,8 +108,12 @@ class PhotosSite {
     await this.app.window.mouse.click(box.x + left, box.y + 20);
   }
 
+  private runAsync(script: string): Promise<string> {
+    return this.isLoading ? this.app.viewPages.runLoadingAsync(script) : this.app.viewPages.runAsync(script);
+  }
+
   public async expectGotAsync(got: string): Promise<void> {
-    await expect.poll(() => this.app.viewPages.runAsync("window.got.join(\", \")"), { message: "The page got something else." }).toBe(got);
+    await expect.poll(() => this.runAsync("window.got.join(\", \")"), { message: "The page got something else." }).toBe(got);
   }
 }
 
@@ -128,7 +147,7 @@ test.describe("what a page may use", () => {
     await expect(site.question, "A blocked site asked.").toHaveCount(0);
   });
 
-  test("the tab keeps the camera's mark after the person's Block while the page stays, until a new one is there", async ({ app, servers }) => {
+  test("the tab keeps the camera's mark after the person's Block while the page stays, until a new one has loaded", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
     await site.pressAsync(50);
@@ -142,6 +161,30 @@ test.describe("what a page may use", () => {
     await site.expectGotAsync("camera, stayed");
     await site.pressAsync(250);
     await site.expectGotAsync("camera, stayed, pressed");
+    await expect(mark, "The mark went while the page may still use the camera.").toHaveCount(1);
+    await site.holdAsync(false);
+    await site.enterAsync();
+
+    await expect(mark, "The mark stayed in the new page.").toHaveCount(0);
+  });
+
+  test("the tab keeps the camera's mark after the person's Block through a load that fails, until a new one has loaded", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
+    const half = await site.enterHalfAsync();
+    await site.pressAsync(50);
+    await PersonAnswer.pressAsync(site.question, "Allow");
+    await site.expectGotAsync("camera");
+    await site.holdAsync(true);
+
+    await app.window.locator(".nol-browser-toolbar-blocking").filter({ visible: true }).click();
+    await app.window.locator("nol-browser-site-details").getByRole("button", { name: /^Camera/u }).click();
+    await app.window.getByRole("option", { name: "Block" }).click();
+    await site.expectGotAsync("camera, stayed");
+    half.breakOff();
+    await expect(app.window.locator(PAGE_STATE_HEADING), "The pane didn't tell of the load that failed.").toContainText("Can't reach");
+    site.serveWhole();
+    await site.expectGotAsync("camera, stayed");
     await expect(mark, "The mark went while the page may still use the camera.").toHaveCount(1);
     await site.holdAsync(false);
     await site.enterAsync();

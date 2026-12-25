@@ -106,6 +106,24 @@ describe("PermissionQuestionComponent", () => {
     expect([early, view.answers]).toEqual([[], ["1 Allow", "2 Block"]]);
   });
 
+  it("takes no press from a row that went out of view until it has been back for half a second", async () => {
+    await askAsync("1", ["Camera"]);
+    now += 500;
+    for (const display of ["none", ""]) {
+      const { times } = HeardObserver;
+      element.style.display = display;
+      await vi.waitFor(() => expect(HeardObserver.times).toBeGreaterThan(times));
+      press("Allow");
+      now += 499;
+      press("Allow");
+    }
+    const early: readonly string[] = [...view.answers];
+    now += 1;
+    press("Allow");
+
+    expect([early, view.answers]).toEqual([[], ["1 Allow"]]);
+  });
+
   it("gives each button's own answer", async () => {
     for (const [id, label] of [["1", "Allow"], ["2", "Allow once"], ["3", "Block"], ["4", "Cancel"]] as const) {
       await askAsync(id, ["Camera"]);

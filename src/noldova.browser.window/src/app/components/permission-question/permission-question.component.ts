@@ -32,7 +32,6 @@ export class PermissionQuestionComponent {
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly answers: typeof WebViewPermissionAnswer = WebViewPermissionAnswer;
   protected readonly question: Signal<PermissionQuestion | null> = computed(() => this.permissions().question());
-  protected readonly glyph: Signal<string> = computed(() => Resources.glyphOfPermissions(this.question()?.permissions ?? []));
   protected readonly message: Signal<string> = computed(() => {
     const question: PermissionQuestion | null = this.question();
     return Object.isNull(question) ? "" : Resources.formatPermissionQuestion(question.origin, question.permissions);

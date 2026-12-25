@@ -11,6 +11,7 @@ import { WebViewDismissal } from "@noldova/desktop.window";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ViewCloseEvent } from "../../../src/app/models/view-close-event.ts";
+import { ViewLoadFailureEvent } from "../../../src/app/models/view-load-failure-event.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { PagePermissions } from "../../../src/app/services/page-permissions.ts";
 import { PaneController } from "../../../src/app/services/pane-controller.ts";
@@ -131,7 +132,7 @@ describe("PagePermissions", () => {
     expect(permissions.used()).toEqual(["Microphone"]);
   });
 
-  it("keeps a device the person takes back until the tab shows a new document, through a load that leaves the page there and their clicks", () => {
+  it("keeps a device the person takes back until a new document has loaded, through a load that leaves the page there and their clicks", () => {
     view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera", "Microphone"] });
     permissions.takeBack(SITE, WebViewPermission.Camera);
     show(`${SITE}/call`, true);
@@ -139,8 +140,25 @@ describe("PagePermissions", () => {
     view.raiseDismissal(WebViewDismissal.Click);
     const stayed = permissions.used();
     view.raiseDismissal(WebViewDismissal.Navigation);
+    show(`${SITE}/call`, true);
+    const loading = permissions.used();
+    show(`${SITE}/call`);
 
-    expect([stayed, permissions.used(), view.dismissalWatches]).toEqual([["Camera", "Microphone"], ["Microphone"], 0]);
+    expect([stayed, loading, permissions.used(), view.dismissalWatches]).toEqual([["Camera", "Microphone"], ["Camera", "Microphone"], ["Microphone"], 0]);
+  });
+
+  it("keeps a device the person takes back through a load that failed, until a new document has loaded", () => {
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
+    permissions.takeBack(SITE, WebViewPermission.Camera);
+    show(`${SITE}/call`, true);
+    view.raiseDismissal(WebViewDismissal.Navigation);
+    view.emit(new ViewLoadFailureEvent(`${SITE}/call`, -354, "ERR_CONTENT_LENGTH_MISMATCH"));
+    show(`${SITE}/call`);
+    const failed = permissions.used();
+    view.raiseDismissal(WebViewDismissal.Navigation);
+    show(`${SITE}/call`);
+
+    expect([failed, permissions.used()]).toEqual([["Camera"], []]);
   });
 
   it("keeps a device the person takes back after their Escape, which only the first time isn't the page's", () => {
@@ -156,10 +174,12 @@ describe("PagePermissions", () => {
     permissions.takeBack(SITE, WebViewPermission.Camera);
     view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
     view.raiseDismissal(WebViewDismissal.Navigation);
+    show(`${SITE}/call`);
     const again = permissions.used();
     permissions.takeBack("https://other.example", WebViewPermission.Camera);
     permissions.takeBack(SITE, WebViewPermission.Microphone);
     view.raiseDismissal(WebViewDismissal.Navigation);
+    show(`${SITE}/call`);
 
     expect([again, permissions.used()]).toEqual([["Camera"], ["Camera"]]);
   });

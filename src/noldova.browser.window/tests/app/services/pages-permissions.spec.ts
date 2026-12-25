@@ -134,7 +134,7 @@ describe("Pages and what a page may use", () => {
     expect(viewOf(tab).calls.at(-1)).toBe("reload");
   });
 
-  it("takes the tab's mark away once the person took the choice back and the new document is there, but not when the page stays", async () => {
+  it("takes the tab's mark away once the person took the choice back and the new document has loaded, but not when the page stays", async () => {
     const tab: PaneTab = await openAsync();
     context.webViews.answer("setPermissionAsync", () => Promise.resolve(true));
     viewOf(tab).emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera", "Microphone"] });
@@ -144,6 +144,7 @@ describe("Pages and what a page may use", () => {
       await pages.choosePermissionAsync(tab, new SiteDetail(SITE, WebViewPermission.Camera, setting));
       used.push(tab.permissions.used());
       viewOf(tab).raiseDismissal(WebViewDismissal.Navigation);
+      viewOf(tab).emit(new ViewStateEvent(`${SITE}/call`, "Photos", false, false, false));
       used.push(tab.permissions.used());
     }
 

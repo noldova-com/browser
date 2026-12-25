@@ -11,6 +11,7 @@ import { WebViewEventKind, type WebViewEvent, WebViewPermission, WebViewPermissi
 import { type IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
 
 import { PermissionQuestion } from "../models/permission-question.ts";
+import { TakenBackDevice } from "../models/taken-back-device.ts";
 import type { PaneController } from "./pane-controller.ts";
 
 // What the page of one tab asks the person for, and which devices they let it use.
@@ -26,10 +27,13 @@ export class PagePermissions {
   private uses: number = 0;
   private readonly lastUses: Map<WebViewPermission, number> = new Map<WebViewPermission, number>();
 
+  // The devices that go once the document Noldova Desktop told of has loaded.
+  private going: readonly TakenBackDevice[] = [];
+
   // The question the person sees; the others wait for its end.
   public readonly question: Signal<PermissionQuestion | null> = computed(() => this.waiting()[0] ?? null);
   // The devices the page may use. Noldova Desktop doesn't tell which ones a page got, which one the system refused, nor when a page stops, so a device stays here whenever the page may
-  // still have it: until the tab leaves the site, an agent acts there, which Noldova Desktop allows only in a page without one, or a new document comes after the person took the yes back.
+  // still have it: until the tab leaves the site, an agent acts there, which Noldova Desktop allows only in a page without one, or a new document has loaded after the person took the yes back.
   public readonly used: Signal<readonly WebViewPermission[]> = this.devices.asReadonly();
 
   private constructor(view: IWebViewHandle | null) {
@@ -70,11 +74,19 @@ export class PagePermissions {
         break;
       }
       case WebViewEventKind.State: {
-        const { address } = event.details;
+        const { address, isLoading } = event.details;
         if (Object.isString(address) && URL.parse(address)?.origin !== this.site)
           this.leave();
+        if (isLoading === false)
+          for (const device of this.takeGoing().filter(t => t.origin === this.site))
+            this.removeUnused([device.permission], device.uses);
         break;
       }
+      case WebViewEventKind.LoadFailed:
+        // No new document has loaded, so the wait goes on.
+        for (const device of this.takeGoing())
+          this.waitForDocument(device);
+        break;
       case WebViewEventKind.Controlled:
         // Noldova Desktop lets no agent control a page that holds a device, and no earlier answer counts there afterwards.
         if (event.details["isControlled"] === true)
@@ -90,19 +102,10 @@ export class PagePermissions {
     }
   }
 
-  // The person takes the site's permission back. The page that is there goes on with the device it has, so the device stays until the tab shows a new document, also when the page keeps
+  // The person takes the site's permission back. The page that is there goes on with the device it has, so the device stays until a new document has loaded, also when the page keeps
   // itself from loading again. The person's Escape ends the wait, so that the page gets the next one, and the device then stays until the tab leaves the site.
   public takeBack(origin: string, permission: WebViewPermission): void {
-    const before: number = this.uses;
-    const wait = (): void => {
-      this.view?.watchDismissal(t => {
-        if (t === WebViewDismissal.Click)
-          wait();
-        else if (t === WebViewDismissal.Navigation && this.site === origin)
-          this.removeUnused([permission], before);
-      });
-    };
-    wait();
+    this.waitForDocument(new TakenBackDevice(origin, permission, this.uses));
   }
 
   public async answerAsync(question: PermissionQuestion, answer: WebViewPermissionAnswer): Promise<void> {
@@ -113,6 +116,21 @@ export class PagePermissions {
     const before: number = this.uses;
     if (await this.view?.answerPermissionAsync(question.id, answer) !== true)
       this.removeUnused(added, before);
+  }
+
+  private waitForDocument(device: TakenBackDevice): void {
+    this.view?.watchDismissal(t => {
+      if (t === WebViewDismissal.Click)
+        this.waitForDocument(device);
+      else if (t === WebViewDismissal.Navigation)
+        this.going = [...this.going, device];
+    });
+  }
+
+  private takeGoing(): readonly TakenBackDevice[] {
+    const { going }: PagePermissions = this;
+    this.going = [];
+    return going;
   }
 
   // The devices the site didn't have before.
