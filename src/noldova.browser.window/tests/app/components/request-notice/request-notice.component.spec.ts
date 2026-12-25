@@ -201,7 +201,7 @@ describe("RequestNoticeComponent", () => {
     await refuseAsync(RefusedRequest.Download);
     const texts: (string | undefined)[] = [];
     for (const reason of Object.values(AddressRefusal)) {
-      controller.refuseAddress(reason);
+      controller.refuseAddress(reason, "http://192.168.1.20");
       await fixture.whenStable();
       const [glyph, message, buttons] = shown();
       expect([glyph, buttons]).toEqual(["error", []]);
@@ -215,6 +215,7 @@ describe("RequestNoticeComponent", () => {
       "Fixture App's browser doesn't open addresses with a user name or password.",
       "Fixture App's browser opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.",
       "Fixture App's browser never opens this address.",
+      "http://192.168.1.20 is on this computer or its network, so a page can't open it. Type its address to open it.",
       "Fixture App's browser couldn't open this address. Try again.",
       "Fixture App's browser couldn't start the search. Try again.",
       "This text is too long to search for."
@@ -290,6 +291,29 @@ describe("RequestNoticeComponent", () => {
     }
 
     expect([lines, others]).toEqual([Resources.fileRequests.map(() => ["Close", undefined, 1]), []]);
+  });
+
+  it("closes the line about an address a page asked for, shows it again for the next one, and gives a typed address's line no button", async () => {
+    const controller: PaneController = fixture.componentInstance.controller();
+    const lines: [string | undefined, number][] = [];
+    for (let time = 0; time < 2; time++) {
+      controller.refuseAddress(AddressRefusal.LocalFromPage, "http://192.168.1.20");
+      await fixture.whenStable();
+      const line: string | undefined = shown()[1];
+      const leaves: number = fixture.componentInstance.leaves;
+      const close: HTMLElement = find("button.nol-browser-request-notice-close");
+      close.focus();
+      close.click();
+      await fixture.whenStable();
+      lines.push([line, fixture.componentInstance.leaves - leaves]);
+      expect([shown()[1], controller.status.refusedAddress]).toEqual([undefined, null]);
+    }
+    controller.refuseAddress(AddressRefusal.Credentials);
+    await fixture.whenStable();
+
+    const line: string = "http://192.168.1.20 is on this computer or its network, so a page can't open it. Type its address to open it.";
+    expect(lines).toEqual([[line, 1], [line, 1]]);
+    expect([element.querySelectorAll(".nol-browser-request-notice-message").length, element.querySelectorAll(".nol-browser-request-notice-close").length]).toEqual([1, 0]);
   });
 
   it("takes a file's line away once its page got a file, keeps another tab's line, and tells the page when the button had the focus", async () => {

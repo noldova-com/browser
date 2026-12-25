@@ -21,7 +21,9 @@ export class StartPage {
 
   public static check(text: string, localSites: readonly string[], browserName: string | null): string | null {
     const refusal: TypedAddressRefusal | null = String.isNullOrEmpty(text.trim()) ? null : StartPage.refusalOf(text, localSites);
-    return Object.isNull(refusal) ? null : Resources.formatRefusedAddress(refusal, browserName);
+    if (Object.isNull(refusal))
+      return null;
+    return refusal === TypedAddressRefusal.Local ? Resources.localStartPage : Resources.formatRefusedAddress(refusal, browserName);
   }
 
   // The runtime part judges the address again as it opens. Here the person hears of it before it is saved, above all of a password in it.

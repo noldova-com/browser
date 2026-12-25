@@ -8,17 +8,20 @@
 
 import { test as base, expect } from "playwright/test";
 
+import type { AppLayout } from "./app-layout.ts";
 import { FixtureServers } from "./fixture-servers.ts";
 import { LaunchSettings } from "./launch-settings.ts";
 import { LoopbackGuard } from "./loopback-guard.ts";
 import { MachineState } from "./machine-state.ts";
 import { RecordingProxy } from "./recording-proxy.ts";
+import { TestAppLayout } from "./test-app-layout.ts";
 import { TestApp } from "./test-app.ts";
 
 export { expect } from "playwright/test";
 
 // The fixtures every spec gets, and the options a spec may set with test.use.
 interface IAppFixtures {
+  readonly layout: AppLayout;
   readonly dataFiles: Readonly<Record<string, string>>;
   readonly waitsForStart: boolean;
   readonly deviceScale: number | null;
@@ -30,6 +33,7 @@ interface IAppFixtures {
 }
 
 export const test = base.extend<IAppFixtures>({
+  layout: async ({}, use) => use(TestAppLayout.FIXTURE_APP),
   dataFiles: [{}, { option: true }],
   waitsForStart: [true, { option: true }],
   deviceScale: [null, { option: true }],
@@ -65,8 +69,8 @@ export const test = base.extend<IAppFixtures>({
       }
     }
   },
-  app: async ({ dataFiles, waitsForStart, deviceScale, loopbackProxy }, use, testInfo) => {
-    const app = await TestApp.launchAsync(testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale)).catch(async (error: unknown) => {
+  app: async ({ layout, dataFiles, waitsForStart, deviceScale, loopbackProxy }, use, testInfo) => {
+    const app = await TestApp.launchAsync(layout, testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale)).catch(async (error: unknown) => {
       await MachineState.attachAsync(testInfo);
       throw error;
     });

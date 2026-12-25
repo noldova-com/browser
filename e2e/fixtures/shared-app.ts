@@ -15,6 +15,7 @@ import type { TestInfo } from "playwright/test";
 import { FixtureServers } from "./fixture-servers.ts";
 import { LaunchSettings } from "./launch-settings.ts";
 import { RecordingProxy } from "./recording-proxy.ts";
+import { TestAppLayout } from "./test-app-layout.ts";
 import { TestApp } from "./test-app.ts";
 
 // One started app, with its proxy and its fixture servers, for tests that leave it as they found it. Its first test starts it, and Playwright
@@ -41,7 +42,7 @@ export class SharedApp {
   public async startAsync(testInfo: TestInfo): Promise<TestApp> {
     this.tests.push(testInfo.title);
     if (Object.isNull(this.app))
-      this.app = await TestApp.launchAsync(testInfo, {}, LaunchSettings.forRun(this.proxy.address));
+      this.app = await TestApp.launchAsync(TestAppLayout.FIXTURE_APP, testInfo, {}, LaunchSettings.forRun(this.proxy.address));
     else
       this.app.reportTo(testInfo);
     try {

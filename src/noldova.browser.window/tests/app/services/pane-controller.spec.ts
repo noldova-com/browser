@@ -132,6 +132,59 @@ describe("PaneController", () => {
     expect(view.calls).toEqual(["navigate https://one.example/", "reload", "navigate https://one.example/"]);
   });
 
+  it("opens the address on this computer or its network a tab came back with on reload, as the person asks for it there, and loads nothing before", async () => {
+    const { view, controller } = open();
+
+    controller.waitForPerson("http://192.168.1.20/", "Router");
+    const before: readonly unknown[] = [controller.status.isWaiting, controller.status.title, [...view.calls]];
+    await controller.reloadAsync();
+
+    expect(before).toEqual([true, "Router", []]);
+    expect([view.calls, view.openedLocal, controller.status.state]).toEqual([["navigate http://192.168.1.20/"], ["http://192.168.1.20/"], PaneState.Loaded]);
+  });
+
+  it("waits for no person without a view, or once it closed", () => {
+    const { controller } = open();
+    const without: PaneController = new PaneController(null);
+    controller.close();
+
+    controller.waitForPerson("http://192.168.1.20/");
+    without.waitForPerson("http://192.168.1.20/");
+
+    expect([controller.status.isWaiting, without.status]).toEqual([false, PaneStatus.unavailable]);
+  });
+
+  it("brings back a crashed page on this computer or its network only when the person opened it here themself", async () => {
+    const asked = open();
+    await asked.controller.navigateAsync("http://192.168.1.20/", true, true);
+    asked.view.crash();
+    await asked.controller.reloadAsync();
+    await asked.controller.navigateAsync("https://one.example/");
+    asked.view.crash();
+    await asked.controller.reloadAsync();
+    const unasked = open();
+    await unasked.controller.navigateAsync("http://192.168.1.20/");
+    unasked.view.crash();
+    await unasked.controller.reloadAsync();
+    const redirected = open();
+    await redirected.controller.navigateAsync("http://192.168.1.20/", true, true);
+    redirected.view.emit(new ViewRefusalEvent("http://192.168.1.20/reboot", "http://192.168.1.20", true));
+    redirected.view.crash();
+    await redirected.controller.reloadAsync();
+
+    expect([asked.view.openedLocal, unasked.view.openedLocal, redirected.view.openedLocal]).toEqual([["http://192.168.1.20/", "http://192.168.1.20/"], [], ["http://192.168.1.20/"]]);
+  });
+
+  it("gives a refused address on this computer or its network no way in by a reload", async () => {
+    const { surface, view, controller } = open();
+    surface.script("http://192.168.1.20/", { kind: "refuse" });
+    await controller.navigateAsync("http://192.168.1.20/");
+
+    await controller.reloadAsync();
+
+    expect([controller.status.state, view.openedLocal]).toEqual([PaneState.Refused, []]);
+  });
+
   it("loads the page's address again on reload after a refused navigation left the page crashed under the refusal", async () => {
     const { surface, view, controller } = open();
     surface.script("https://one.example/", { kind: "load", title: "One" });

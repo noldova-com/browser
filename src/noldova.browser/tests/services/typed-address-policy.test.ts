@@ -63,6 +63,19 @@ describe("TypedAddressPolicy", () => {
     ]);
   });
 
+  it("allows a loopback or private address the person opened themself, and still refuses a link-local or unspecified one, another scheme and a password", () => {
+    expect(["http://localhost:3001/", "http://192.168.1.2/", "http://[::1]:8080/", "http://169.254.1.1/", "http://0.0.0.0/", "file:///etc/hosts", "http://admin:secret@192.168.1.2/"]
+      .map(t => TypedAddressPolicy.judge(t, SETTINGS, true))).toEqual([
+      { kind: "Allowed", origin: "http://localhost:3001" },
+      { kind: "Allowed", origin: "http://192.168.1.2" },
+      { kind: "Allowed", origin: "http://[::1]:8080" },
+      { kind: "Refused", reason: "NeverAllowed" },
+      { kind: "Refused", reason: "NeverAllowed" },
+      { kind: "Refused", reason: "NotWeb" },
+      { kind: "Refused", reason: "Credentials" }
+    ]);
+  });
+
   it("judges the forms the URL parser rewrites, full-width, ideographic dots and international names, as the address they become", () => {
     expect(["http://ｌｏｃａｌｈｏｓｔ:3000/", "http://127。0。0。1/", "http://１９２．１６８．１．２/", "https://bücher.example/", "http://localhost..:3000/"]
       .map(t => TypedAddressPolicy.judge(t, SETTINGS))).toEqual([

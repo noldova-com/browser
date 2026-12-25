@@ -72,9 +72,11 @@ export class WorkspaceOrigins {
     this.publish = publish;
   }
 
-  // An address that doesn't join is judged as any other, and the person's tab goes there all the same.
+  // An address that doesn't join is judged as any other, and the person's tab goes there all the same. One on this computer or its network that
+  // the person opened themself in a tab of their own never joins, since Noldova Desktop opens it for that load alone.
   public async allowTypedAsync(request: TypedAddressRequest, isLeft: () => boolean = () => false, joins: boolean = true): Promise<TypedAddressAnswer> {
-    const answer: TypedAddressAllowed | TypedAddressRefused = TypedAddressPolicy.judge(request.url, this.settingsOrigins);
+    const opensLocal: boolean = request.opensLocal && request.profileKey === Resources.linkProfile;
+    const answer: TypedAddressAllowed | TypedAddressRefused = TypedAddressPolicy.judge(request.url, this.settingsOrigins, opensLocal);
     if (answer.kind === TypedAddressAnswerKind.Refused)
       return answer;
     const stopsBefore: number = this.stops;
@@ -83,10 +85,11 @@ export class WorkspaceOrigins {
       if (isLeft())
         return new TypedAddressLeft();
       // The settings may have changed while the address waited for its turn, so a local origin they no longer name is refused, never kept.
-      const judged: TypedAddressAllowed | TypedAddressRefused = TypedAddressPolicy.judge(request.url, this.settingsOrigins);
+      const judged: TypedAddressAllowed | TypedAddressRefused = TypedAddressPolicy.judge(request.url, this.settingsOrigins, opensLocal);
       if (judged.kind === TypedAddressAnswerKind.Refused)
         return judged;
-      if (joins && !origins.has(judged.origin) && !this.settingsOrigins.includes(judged.origin)) {
+      const mayJoin: boolean = joins && this.judge(request.url).kind === TypedAddressAnswerKind.Allowed;
+      if (mayJoin && !origins.has(judged.origin) && !this.settingsOrigins.includes(judged.origin)) {
         const next: ReadonlySet<string> = new Set([...origins, judged.origin]);
         await this.store.writeAsync(request.profileKey, [...next]);
         this.kept.set(request.profileKey, Promise.resolve(next));

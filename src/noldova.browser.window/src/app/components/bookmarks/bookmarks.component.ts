@@ -125,7 +125,7 @@ export class BookmarksComponent {
     if (Object.isNull(url))
       this.turn(id, row.isExpanded !== true);
     else
-      this.run(this.pages.openLinkAsync(url, isBehind));
+      this.run(this.pages.openLinkAsync(url, isBehind, true));
   }
 
   protected copy(url: string): void {
@@ -229,7 +229,7 @@ export class BookmarksComponent {
   }
 
   private openEach(urls: readonly string[]): void {
-    this.run(Promise.all(urls.map(t => this.pages.openLinkAsync(t, true))));
+    this.run(Promise.all(urls.map(t => this.pages.openLinkAsync(t, true, true))));
   }
 
   private removeRow(row: BookmarkRow): void {
