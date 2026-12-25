@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { PageAction, PageRefusal, PageRefusalCause, type TypedAddressAllowed, TypedAddressAnswerKind, type TypedAddressRefused, TypedAddressRequest } from "@noldova/browser.protocol";
+import { AddressKind, AddressKinds, PageAction, PageRefusal, PageRefusalCause, type TypedAddressAllowed, TypedAddressAnswerKind, type TypedAddressRefused, TypedAddressRequest } from "@noldova/browser.protocol";
 import { WebViewAction, type WebViewEvent, WebViewEventKind, type WebViewNavigation } from "@noldova/desktop.protocol";
 import { type IPermissionDetail, type IToolDescriptor, PermissionOption, type ToolCall, ToolContent, type ToolResult,
   ToolRisk } from "@noldova/desktop.runtime";
@@ -84,6 +84,7 @@ export class NavigateTool implements IBrowserTool {
         throw new PageChangedAfterGrantException();
       const loads: LoadWaiter = new LoadWaiter(this.kit.webViews.relay, page.viewId, move.readWithinDocument(frame, target), frame.frameId, true);
       const refusals: NavigationRefusedException[] = [];
+      const refusedAddresses: string[] = [];
       // Each main-frame load that failed during the call, by its address, the latest for each.
       const failures: Map<string, LoadFailedException> = new Map<string, LoadFailedException>();
       let lastFailure: LoadFailedException | null = null;
@@ -95,6 +96,7 @@ export class NavigateTool implements IBrowserTool {
         if (event.view !== page.viewId || event.kind !== WebViewEventKind.NavigationRefused)
           return;
         refusals.push(new NavigationRefusedException(String(event.details[Resources.originField])));
+        refusedAddresses.push(String(event.details[Resources.addressField]));
         loads.end();
       });
       let isLoaded: boolean;
@@ -114,7 +116,7 @@ export class NavigateTool implements IBrowserTool {
       }
       const refusal: NavigationRefusedException | undefined = refusals[0];
       if (!Object.isUndefined(refusal))
-        throw refusal;
+        throw await this.explainAsync(refusal, activity, page, `${refusedAddresses[0]}`);
       if (loads.isWithoutDocument)
         throw new NavigationNotOpenedException();
 
@@ -148,12 +150,21 @@ export class NavigateTool implements IBrowserTool {
 
   // Noldova Desktop refuses a site the page may open only for its name: it wasn't found, or it leads to this computer or its network. A name
   // is looked up only after the person allowed the site.
-  private async explainAsync(refusal: CallFailureException, activity: PageActivity, page: SessionPage, target: string): Promise<CallFailureException> {
-    if (!(refusal instanceof NavigationRefusedException) || Object.isNull(refusal.origin) || refusal.origin !== URL.parse(target)?.origin
+  private async explainAsync(refusal: CallFailureException, activity: PageActivity, page: SessionPage, address: string): Promise<CallFailureException> {
+    if (!(refusal instanceof NavigationRefusedException) || Object.isNull(refusal.origin) || !this.isNamed(address, refusal.origin)
       || !await this.kit.origins.opensAsync(page.viewId, page.profileKey, refusal.origin))
       return refusal;
-    activity.refuse(new PageRefusal(target, refusal.origin, PageRefusalCause.Name));
+    activity.refuse(new PageRefusal(address, refusal.origin, PageRefusalCause.Name));
     return new NameRefusedException();
+  }
+
+  // Whether the address is one Browser opens and its site has a name to look up, which an address number or this computer's own name isn't.
+  private isNamed(address: string, origin: string): boolean {
+    const judged: TypedAddressAllowed | TypedAddressRefused = this.kit.origins.judge(address);
+    if (judged.kind === TypedAddressAnswerKind.Refused || judged.origin !== origin)
+      return false;
+    const { hostname }: URL = new URL(origin);
+    return AddressKinds.ofHost(hostname) === AddressKind.Public && !Resources.addressNumberPattern.test(hostname);
   }
 
   private static failureAt(failures: ReadonlyMap<string, LoadFailedException>, address: string, last: LoadFailedException | null): LoadFailedException {

@@ -368,6 +368,8 @@ export class Resources {
   public static readonly noContentQuads: string = "Could not compute content quads.";
   public static readonly webSchemes: readonly string[] = ["http:", "https:"];
   public static readonly wildcardPattern: RegExp = /[*%]/u;
+  // A host that is an address number, as a parsed URL writes it.
+  public static readonly addressNumberPattern: RegExp = /^(?:\[|[\d.]+$)/u;
   public static readonly localSitesSetting: string = "browser.localSites";
   public static readonly localRefused: string =
     "The address is on this computer or its network, which the browser opens only once the person names its origin in Settings, under Sites on this computer or network (browser.localSites); ask them to, or use another address.";

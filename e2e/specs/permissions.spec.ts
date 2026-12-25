@@ -64,9 +64,9 @@ class DenyCase {
 
 const DENIALS: readonly DenyCase[] = [new DenyCase("deny", "Denied", false), new DenyCase("denyAlways", "DeniedAlways", true)];
 
-async function navigateAsync(app: TestApp, origins: Origins, answer: string): Promise<JsonValue> {
+async function navigateAsync(app: TestApp, origins: Origins, answer: string, url: string = origins.public.url("/")): Promise<JsonValue> {
   await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer });
-  return app.requestAsync("agent-double.callTool", { name: "browser_navigate", input: { url: origins.public.url("/") }, bindings: origins.bindings });
+  return app.requestAsync("agent-double.callTool", { name: "browser_navigate", input: { url }, bindings: origins.bindings });
 }
 
 async function questionsAsync(app: TestApp): Promise<readonly JsonValue[]> {
@@ -141,6 +141,17 @@ test.describe("permissions", () => {
     await expect.poll(() => app.viewPages.listAsync(), { message: "The view didn't stay at the start page, done loading." }).toEqual([new ViewPage(origins.start.url("/"), START_TITLE)]);
     await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The tab doesn't name the site it didn't open.").toContainText(origins.public.origin);
     await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The tab doesn't say why the site can't open.")
+      .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");
+    await app.viewPages.runAsync("location.reload();");
+    await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The start page didn't take the place of the tab's reason.").toHaveCount(0);
+    origins.start.redirect("/go", origins.public.url("/"));
+    const redirected = await navigateAsync(app, origins, "allowOnce", origins.start.url("/go"));
+
+    expect(redirected, "The agent's load redirected to the allowed name wasn't refused for its name.").toEqual(expect.objectContaining({
+      isFailure: true, code: "OutcomeUncertain",
+      message: expect.stringContaining("The site's name wasn't found, or it leads to this computer or its network")
+    }));
+    await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The tab doesn't say why the site it was redirected to can't open.")
       .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");
     const fetched = await app.viewPages.runAsync(`fetch(${JSON.stringify(origins.public.url("/"))}, { mode: "no-cors" }).then(() => "loaded", () => "failed")`);
 

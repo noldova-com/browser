@@ -539,6 +539,32 @@ describe("NavigateTool", () => {
     expect([Date.now() - started, bench.surface.viewListenerCount]).toEqual([0, listeners]);
   });
 
+  it("gives the name as the reason when Noldova Desktop refuses an allowed site the navigation was redirected to, and leaves that with the page", async () => {
+    vi.spyOn(bench.kit.origins, "opensAsync").mockResolvedValue(true);
+    bench.surface.afterNavigation = (viewId: string): void =>
+      bench.surface.emitViewEvent(viewId, WebViewEventKind.NavigationRefused, { address: "https://other.example/landing", origin: "https://other.example", isRedirect: true });
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://docs.example/next" })), NameRefusedException, { reason: "Refused", message: Resources.nameRefused });
+    expect(bench.activities.at(-1)).toMatchObject({ state: "Idle", refusal: { url: "https://other.example/landing", origin: "https://other.example", cause: "Name" } });
+  });
+
+  it.each([
+    ["a local site's address number", "http://127.0.0.1:8080/", "http://127.0.0.1:8080"],
+    ["this computer's own name", "http://localhost:8080/", "http://localhost:8080"],
+    ["a public address number", "https://192.0.2.1/", "https://192.0.2.1"],
+    ["an IPv6 address number", "https://[2001:db8::1]/", "https://[2001:db8::1]"],
+    ["an address with a username", "https://user@other.example/", "https://other.example"],
+    ["another site's address", "https://third.example/", "https://other.example"]
+  ])("gives no name as the reason for a refusal of %s", async (_, address: string, origin: string) => {
+    await bench.kit.origins.changeSettingsAsync(["http://127.0.0.1:8080", "http://localhost:8080"]);
+    vi.spyOn(bench.kit.origins, "opensAsync").mockResolvedValue(true);
+    bench.surface.afterNavigation = (viewId: string): void => bench.surface.emitViewEvent(viewId, WebViewEventKind.NavigationRefused, { address, origin, isRedirect: true });
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://docs.example/next" })), NavigationRefusedException,
+      { reason: "Refused", message: `Navigation to ${origin} was refused.` });
+    expect(bench.activities.at(-1)?.["refusal"]).toBeNull();
+  });
+
   it("waits past the load of the document it leaves, and of one an earlier move left loading, and says the page is still loading", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     bench.surface.afterNavigation = (viewId: string): void => {
