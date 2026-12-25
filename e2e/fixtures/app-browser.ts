@@ -21,7 +21,7 @@ export class AppBrowser {
     return new RegExp(`^${AppBrowser.escape(`${AppBrowser.productName}'s browser ${rest}`)}$`);
   }
 
-  private static escape(text: string): string {
+  public static escape(text: string): string {
     return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   }
 }

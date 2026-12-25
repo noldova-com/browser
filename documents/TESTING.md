@@ -260,6 +260,14 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
   macOS gives a program's processor share over the last minute at most, and Linux over the program's whole life.
   Reading it stops after 10 seconds, and a listing that failed says why in its place.
   `e2e/tests/machine-state.test.ts` checks the reading, and `failure-logs.spec.ts` the attachment.
+- On a GitHub-hosted Mac, `e2e/fixtures/machine-reporter.ts` also writes the same state every 30 seconds into `_build/e2e/machine-over-time.txt`, so the run's report shows what took the machine before the first test failed.
+- There, when Playwright still waits for an app's start after 30 seconds, `e2e/fixtures/hanging-start.ts` records once per run, in `_build/e2e/hanging-start/`, what the start waits for, while it still hangs ([noldova-com/teamrun#2437](https://github.com/noldova-com/teamrun/issues/2437)).
+  `processes.txt` has the state of the app, its helpers and the system services that a start can need, `stacks.txt` what `spindump` says each of them waits for, and `system-log.txt` their last five minutes in the system log.
+  The entries of all other programs are cut out of the three files, though a named service's line in the system log can still name another program of that Mac.
+  Each reading is stopped after 85 seconds, `spindump`'s and the system log's files then keep what came until then, and what couldn't be read says why in its file and in the job's log.
+  The test doesn't wait for the recording, and its timeout stays as it is.
+  No other machine records this, since `spindump` and the whole system log need an administrator, and a person's own Mac holds more than a hosted one.
+  `hanging-start.spec.ts` checks the recording, on a hosted Mac also with the real programs, and `e2e/tests/machine-reporter.test.ts` the file over time.
 - A failed test also attaches `proxy.log`, the recording proxy's own log, each line with its time: each connection the engine opens to it, with the engine's port, and its close; each request and whether the proxy passed or recorded it; each connection the proxy opens to a fixture server, with its own port, and the answer; and every error on either side with its code, such as `ECONNREFUSED` ([#130](https://github.com/noldova-com/browser/issues/130)).
   A load the engine fails with `ERR_PROXY_CONNECTION_FAILED` while the log shows no connection at that time never reached the proxy.
   `failure-logs.spec.ts` attaches `views.log` from a passing test across a restart and checks its lines, and checks the lines of a commit, a frame's failed load and a renderer's end.
