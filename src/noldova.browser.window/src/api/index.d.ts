@@ -1011,9 +1011,19 @@ export declare const RefusedRequest: {
   readonly Permission: "Permission";
 
   /**
-   * A file from this computer, named `fileChooser`; value `"FileChooser"`.
+   * A file from this computer that the page got neither chosen nor dropped, named `fileChooser`; value `"FileChooser"`.
    */
   readonly FileChooser: "FileChooser";
+
+  /**
+   * A folder the person dropped on the page, named `droppedFolder`; value `"DroppedFolder"`.
+   */
+  readonly DroppedFolder: "DroppedFolder";
+
+  /**
+   * A folder for a part of the page that belongs to no site, named `folderWithoutSite`; value `"FolderWithoutSite"`.
+   */
+  readonly FolderWithoutSite: "FolderWithoutSite";
 
   /**
    * A sign-in dialog, named `authentication`; value `"Authentication"`.

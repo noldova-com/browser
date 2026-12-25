@@ -57,7 +57,7 @@ describe("WebViewEventReader", () => {
   });
 
   it("reads each request the host refuses, with the origin that asked", () => {
-    const requests: string[] = ["download", "newWindow", "permission", "fileChooser", "authentication", "certificate", "nestedView"];
+    const requests: string[] = ["download", "newWindow", "permission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView"];
 
     expect(requests.map(t => WebViewEventReader.read(event(WebViewEventKind.RequestRefused, { request: t, origin: "https://one.example" }))))
       .toStrictEqual(Object.values(RefusedRequest).filter(t => !Resources.settingRequests.includes(t)).map(t => new ViewRequestRefusalEvent(t, "https://one.example")));

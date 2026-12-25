@@ -85,6 +85,7 @@
   "loadingKeys": [
     { "name": "stop", "keys": ["Escape"] }
   ],
+  "fileUploads": true,
   "filter": { "requests": true, "inject": true },
   "privacy": { "settings": true, "partitionConnections": true },
   "browser": { "name": "NoldovaBrowser", "version": "0.0.23" }

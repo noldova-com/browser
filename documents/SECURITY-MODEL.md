@@ -52,12 +52,12 @@ The base refuses these for a page's session:
 - screen capture;
 - downloads, which only a tab of the person's own browsing may start, as [Downloads](#downloads) says;
 - new windows, which it never opens: the page's view asks for `newWindows`, so the base hands the request to the window part instead, as [New windows](#new-windows) says, all but a [sign-in pop-up](#sign-in-pop-ups) on the person's own press;
-- file choosers;
+- file choosers, which open only on the person's own press, as [Files for a page](#files-for-a-page) says;
 - authentication prompts;
 - certificate errors, which fail the load with no way to proceed;
 - embedded `<webview>` elements.
 
-The module asks for none of them in the preview.
+The module asks for none of the others in the preview.
 
 ## URL policy
 
@@ -236,6 +236,14 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - The list names the site of the page a download came from, and the file's when it's another one, and takes characters that hide or turn text out of the name, so a program can't pass as a picture.
 - Noldova Desktop keeps the system's mark of a file from the web, never writes over a file, and opens no program or script.
 - A page never learns where a file went, no tool, page or agent output reads the list, and it is written nowhere.
+
+### Files for a page
+
+- A page gets a file only through the person's own choice, drop or paste, never through anything an agent sends: `webViews.json` says `"fileUploads": true`, and Noldova Desktop holds the rule, as its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#files-for-a-page) says.
+- A file chooser opens only on the person's own press in the page, and a folder is given only after the person's yes to a question that names the folder and the site.
+- While an agent controls the tab, a file chooser and a dropped file are refused, and the page's notice says so.
+- A dropped folder is refused, and the notice says to use the page's own button; so is a folder for a part of the page that belongs to no site.
+- A page learns a file's name and content, never where it is on the disk, and no tool gives a page a file or reads which files it got.
 
 ### New windows
 
