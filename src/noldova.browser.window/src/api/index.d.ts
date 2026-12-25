@@ -1452,6 +1452,12 @@ export declare class PaneStatus {
   public get isWaiting(): boolean;
 
   /**
+   * The refused address the pane shows in the page's place, or null while it shows none, waits for the person, or knows no address to name.
+   * {@link PaneStatus.url} and {@link PaneStatus.title} stay those of the page before.
+   */
+  public get refusedName(): string | null;
+
+  /**
    * Gives the status once the person dismissed or acted on the notice of a refused request, with everything else kept.
    *
    * @returns The new status, with no refused request; this same status when it had none.

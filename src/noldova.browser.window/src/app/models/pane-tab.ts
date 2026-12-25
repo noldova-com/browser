@@ -33,6 +33,11 @@ export class PaneTab {
   }
 
   public get title(): string {
+    return this.controller.status.refusedName ?? this.pageTitle;
+  }
+
+  // The name of the page the tab holds, also while a refusal is shown in its place.
+  public get pageTitle(): string {
     const status = this.controller.status;
     return !String.isNullOrEmpty(status.title) ? status.title : !String.isNullOrEmpty(status.url) ? status.url : Resources.newTab;
   }
