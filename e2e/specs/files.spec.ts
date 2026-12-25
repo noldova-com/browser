@@ -25,6 +25,8 @@ const PRESS_LINE = /button "Press"[^[]*\[(e\d+)\]/u;
 const REFUSED_FILE = "This page didn't get the file. Only you can add files, and not while an agent uses this tab.";
 const DROPPED_FOLDER = "You can't drop a folder on a page yet. Use the page's own button to choose it.";
 const FOLDER_WITHOUT_SITE = "This page didn't get the folder. The part that asked for it doesn't say which website it belongs to.";
+const DROP_LEFT = 50;
+const DROP_TOP = 150;
 const BOX = "position:absolute;top:0;height:40px;border:0;width:";
 const FOLDER_FIELD = "<input type=file webkitdirectory style=position:absolute;left:0;top:0;width:95px;height:30px>";
 const PAGE = `<!doctype html><title>Files</title><body style="margin:0;height:300px"><input type="file" style="${BOX}95px;left:0">`
@@ -33,6 +35,7 @@ const PAGE = `<!doctype html><title>Files</title><body style="margin:0;height:30
   + "<script>window.got = [];"
   + "addEventListener('change', async t => { for (const file of t.target.files) got.push('chosen ' + file.name + '=' + await file.text()); });"
   + "addEventListener('dragover', t => t.preventDefault());"
+  + "addEventListener('mousemove', t => { window.pointer = t.clientX + ',' + t.clientY; });"
   + "addEventListener('drop', async t => { t.preventDefault(); for (const file of [...t.dataTransfer.files]) got.push('dropped ' + file.name + '=' + await file.text()); });"
   + "</script>";
 
@@ -75,7 +78,7 @@ class FilesPage {
   }
 
   public async dropAsync(file: string): Promise<void> {
-    const [x, y] = await this.placeAsync(50, 150);
+    const [x, y] = await this.placeAsync(DROP_LEFT, DROP_TOP);
     await this.choices.dropAsync(file, x, y);
   }
 
@@ -105,12 +108,22 @@ class FilesPage {
     await expect(this.app.window.locator(AGENT_BAR).filter({ visible: true }), "The bar still shows the agent's call.").toContainText(`Shared with ${AGENT}`);
   }
 
-  // The page moves and grows as the notice above it goes, and an event sent before the page has its new size can miss it.
+  // The page moves and grows as the notice above it goes, and the engine gives it no drag for some milliseconds after that, so the pointer
+  // reaches it at its new place first, as a person's does.
   private async placeAsync(left: number, top: number): Promise<readonly [number, number]> {
-    const view = this.app.window.locator(VIEW).filter({ visible: true });
-    await expect.poll(async () => await this.app.viewPages.runAsync("String(innerHeight)") === String(Math.round((await view.boundingBox())?.height ?? 0)),
-      { message: "The page never got its view's height." }).toBe(true);
-    const box = await view.boundingBox();
+    await this.app.viewPages.runAsync("window.pointer = \"\"");
+    let step = 0;
+    await expect.poll(async () => {
+      const [x, y] = await this.pointAsync(DROP_LEFT + step, DROP_TOP);
+      step = 1 - step;
+      await this.app.window.mouse.move(x, y);
+      return [0, 1].map(t => `${String(DROP_LEFT + t)},${String(DROP_TOP)}`).includes(await this.app.viewPages.runAsync("window.pointer"));
+    }, { message: "The pointer never reached the page at its place." }).toBe(true);
+    return this.pointAsync(left, top);
+  }
+
+  private async pointAsync(left: number, top: number): Promise<readonly [number, number]> {
+    const box = await this.app.window.locator(VIEW).filter({ visible: true }).boundingBox();
     if (Object.isNull(box))
       throw new Error("The page's view has no box.");
     return [Math.round(box.x + left), Math.round(box.y + top)];
