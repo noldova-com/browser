@@ -114,6 +114,18 @@ export class History implements Disposable {
     }
   }
 
+  // The sites the person went to that the history still holds. None while the file can't be opened.
+  public async visitedHostsAsync(): Promise<readonly string[]> {
+    try {
+      return await this.runAsync(store => store.readVisitedHosts());
+    }
+    catch (error) {
+      if (!(error instanceof HistoryNotOpenedException))
+        throw error;
+      return [];
+    }
+  }
+
   // The person typed or pressed the site's address again.
   public completeAgain(host: string): void {
     this.save(store => {

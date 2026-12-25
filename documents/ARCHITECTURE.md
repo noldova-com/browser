@@ -342,6 +342,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the bookmarks or the history opens as its typed address would, and an address stands once, as its open page first and then as its bookmark; the row starts with the host, since a page chooses its own title.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
 - **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before, and only from an open page or a bookmark, never from the history.
+  An app that is a browser and has no agents keeps no such list for `links`, which would only tell where the person went: there `browser.readTypedSites` answers the sites in the history, but for those that only a page went on to by itself, so none once the history is cleared.
+  As in the history, a site in a tab that a page opened, and one that a server's redirect ended at, count as the person's own there and complete too.
 - **Suggestions from the engine,** `browser.searchSuggestions`, are off until the person turns them on; the setting's default is the one place that says so.
   While it is on, the window part asks `browser.suggest` 0.2 seconds after the person's last key, and drops an answer for older text.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#searches) says what is sent.
@@ -1063,6 +1065,7 @@ The window part contributes the page document `browser.page`, the commands `brow
 It registers as the in-app browser of Noldova Desktop's open-link path, `registerInAppBrowser`, with `LinkPlace` from Noldova Desktop's window package and `LinkGesture` from the UI kit.
 The window part sends the runtime part its requests through its context's `requestAsync`, and the runtime part takes each with `registerMethod`, which `module.json` contributes, only from the app's main process for one of its windows, as [SECURITY-MODEL.md](SECURITY-MODEL.md#typed-addresses) says.
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.
+In an app that is a browser and has no agents, which it reads from `ProductInfo`, it keeps none for `links`, and a restored database marks no tab as one an agent acted in.
 It keeps each open page's record in the table `pages` that its migration `create-pages` makes, one row per page instance with its profile key and last address, and the migration `add-page-agent` adds the column `agent_name`, the agent whose call last acted on the page.
 When it activates, it gives each view already open its workspace's origins, as it gives a view that opens later.
 

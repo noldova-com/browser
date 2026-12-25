@@ -292,6 +292,7 @@ The history holds the pages the person visits in their own tabs, on their comput
 - A press on an entry, on the History page or in the address field's list, is the person's own step: its site joins those an agent may open, as a typed address's does.
   Chosen in a chat's page, it opens there, so the agent of that chat can read the whole address, its query included.
 - Removing a site or the whole history doesn't change which sites an agent may open; that list is a permission, with its own place to change it.
+  An app that is a browser and has no agents needs no such permission for the person's own tabs, so it keeps no list for them: which sites the person used stands in the history alone, and goes with it.
 - No log holds an entry's address or title.
 
 **What this doesn't prevent:**

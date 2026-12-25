@@ -111,6 +111,17 @@ describe("HistoryStore", () => {
     expect([urlsOf(second), second.hasMore]).toEqual([["https://example.com/0"], false]);
   });
 
+  it("gives each site the person went to once, and none that only a page went on to", () => {
+    store.add(visit("https://example.org/"));
+    store.add(visit("https://example.com:8443/a"));
+    store.add(visit("https://example.com:8443/b"), true);
+    store.add(visit("https://page.example/"), true);
+    const visited: readonly string[] = store.readVisitedHosts();
+    store.removeSite("example.org", false);
+
+    expect([visited, store.readVisitedHosts(), store.readClearedHosts()]).toEqual([["example.com:8443", "example.org"], ["example.com:8443"], []]);
+  });
+
   it("suggests the four best fits, each address once with its latest title, and nothing for no text", () => {
     for (const [index, url] of ["https://garden.example/", "https://example.com/garden", "https://www.garden.test/a", "https://garden.test/b", "https://garden.test/c", "https://my.garden.test/"].entries())
       store.add(visit(url, NOON + index));

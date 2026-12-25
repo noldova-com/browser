@@ -172,7 +172,7 @@ describe("History", () => {
     history.add(visit("https://example.com/b"));
 
     await expect(urlsAsync()).rejects.toThrow(HistoryNotOpenedException);
-    expect([await history.completableAsync(["example.com"]), await holdsAsync("example.com/a"), writtenTo(log).length]).toEqual([[], true, 1]);
+    expect([await history.completableAsync(["example.com"]), await history.visitedHostsAsync(), await holdsAsync("example.com/a"), writtenTo(log).length]).toEqual([[], [], true, 1]);
     await history.clearAsync([]);
     history.add(visit("https://example.com/c"));
     expect([await urlsAsync(), await holdsAsync("example.com/a")]).toEqual([["https://example.com/c"], false]);
@@ -405,6 +405,7 @@ describe("History", () => {
     history[Symbol.dispose]();
     history.add(visit("https://example.com/a"));
     await expect(history.completableAsync([])).rejects.toThrow(HistoryClosedException);
+    await expect(history.visitedHostsAsync()).rejects.toThrow(HistoryClosedException);
     await expect(history.clearAsync([])).rejects.toThrow(HistoryClosedException);
 
     const { promise, resolve }: PromiseWithResolvers<void> = Promise.withResolvers<void>();
