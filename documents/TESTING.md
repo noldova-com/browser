@@ -200,7 +200,7 @@ The fixtures below only give those fakes their answers, as Desktop's main proces
 ### Contract suites
 
 - Each double has one contract suite, a set of tests written once against the contract's interface.
-- A double of the module's own keeps its suite beside it, `tests/fixtures/scripted-views.test.ts` and `tests/fixtures/memory-remembered-permissions.test.ts`; these are the only test files that mirror a fixture rather than a production file.
+- A fixture with logic of its own has its test file beside it. For a double of the module's own that file is its contract suite: `tests/fixtures/scripted-views.test.ts` and `tests/fixtures/memory-remembered-permissions.test.ts`.
 - Two test files test what no TypeScript file holds, so they mirror none: `tests/module-declaration.test.ts` tests the module's `module.json`, `settings.json` and `webViews.json`, and `tests/risk-table.test.ts` runs every tool against SECURITY-MODEL.md's table of each tool's risk.
 - The unit tests run each suite against its double.
 - The end-to-end workflows run the same suite against Noldova Desktop in the fixture host app.
