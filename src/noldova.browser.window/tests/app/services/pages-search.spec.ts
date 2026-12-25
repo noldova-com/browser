@@ -104,7 +104,7 @@ describe("Pages for a search", () => {
     const opened = context.opened.at(-1);
     expect([answer, viewOf(tab).calls, opened?.after, opened?.activate]).toEqual([EntryAnswer.Left, [], tab.id, undefined]);
     const search: PaneTab | null = await pages.showAsync(opened?.instance ?? "");
-    expect([search?.view?.profileKey, pages.takeSearched(opened?.instance ?? ""), pages.takeSearched(opened?.instance ?? "")]).toEqual(["links", true, false]);
+    expect([search?.view?.profileKey, pages.takeFocus(opened?.instance ?? ""), pages.takeFocus(opened?.instance ?? "")]).toEqual(["links", true, false]);
   });
 
   it("opens a new tab when an agent's call starts in the tab before the search does, and when Noldova Desktop refuses it there", async () => {
@@ -174,7 +174,7 @@ describe("Pages for a search", () => {
 
     expect([requestsOf(BrowserMethods.openSearch), requestsOf(BrowserMethods.allowTypedAddress)]).toEqual([[{ text: "rust", instance }], []]);
     expect(context.opened.map(t => [t.instance, t.title, t.activate])).toEqual([[instance, RESULTS, undefined]]);
-    expect([search?.view?.profileKey, pages.takeSearched(instance), pages.takeSearched(instance)]).toEqual(["links", true, false]);
+    expect([search?.view?.profileKey, pages.takeFocus(instance), pages.takeFocus(instance)]).toEqual(["links", true, false]);
   });
 
   it("opens no tab for a command's search that is too long, fails, or is answered once the part closed", async () => {

@@ -506,7 +506,7 @@ export class PageComponent {
   }
 
   // What the person entered goes on in its page, so they scroll and press keys there at once, unless they moved on meanwhile. A search that
-  // opened a new tab does so too.
+  // opened a new tab and a closed tab they opened again do so too.
   private focusPlaced(): void {
     const entered: EnteredLoad | null = this.entered;
     const isEntered: boolean = entered?.isStarted === true && !entered.isFocused && this.toolbar()?.holdsEntryFocus === true;
@@ -515,7 +515,7 @@ export class PageComponent {
       if (entered.isLoaded)
         this.entered = null;
     }
-    if (this.pages.takeSearched(this.instance()) || isEntered)
+    if (this.pages.takeFocus(this.instance()) || isEntered)
       this.webView()?.focus({ preventScroll: true });
   }
 
@@ -524,7 +524,7 @@ export class PageComponent {
     const entered: EnteredLoad | null = this.entered;
     if (!isPlaced && entered?.isStarted === true && entered.isFailed) {
       this.entered = null;
-      if (!Object.isNull(this.webView()) && this.webView() === this.host.ownerDocument.activeElement)
+      if (this.webView() === this.host.ownerDocument.activeElement)
         this.toolbar()?.focusAddress();
     }
   }

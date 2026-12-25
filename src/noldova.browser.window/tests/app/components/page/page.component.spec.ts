@@ -118,6 +118,17 @@ class FocusCueCase {
   }
 }
 
+// How an entered address is lost after its page took the focus, and the control the person moved to before that, if any.
+class EnteredLoss {
+  public readonly target: HTMLElement | null;
+  public readonly event: ViewLoadFailureEvent | ViewRefusalEvent;
+
+  public constructor(target: HTMLElement | null, event: ViewLoadFailureEvent | ViewRefusalEvent) {
+    this.target = target;
+    this.event = event;
+  }
+}
+
 @Component({
   imports: [PageComponent],
   template: `<button type="button" class="before">Before</button><div class="frame" style="height: 30rem" [style.width.px]="width()">@if (isShown()) {<nol-browser-page [instance]="instance()" />}</div>
@@ -472,6 +483,16 @@ describe("PageComponent", () => {
     await stableAsync();
 
     expect([behind, isStaying, tiles(), document.activeElement, requestsOf(BrowserMethods.allowTypedAddress).length]).toEqual([false, true, [], find("webview"), 2]);
+  });
+
+  it("gives the page of a closed tab the person opens again from its row the focus", async () => {
+    await openNewPageAsync();
+    find(".nol-browser-new-page .row").click();
+    await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe("https://shop.example/pricing"));
+
+    await showAsync(openedInstance());
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
   });
 
   it("opens a closed tab again from its row in place of the new tab, and from its key in the page and in the toolbar", async () => {
@@ -1542,17 +1563,21 @@ describe("PageComponent", () => {
   it("gives the focus back to the address field once the entered address can't open after its page took the focus, and leaves it elsewhere", async () => {
     const view: FakeWebView = await placeAsync();
     const focused: (Element | null)[] = [];
-    for (const target of [null, button("Back")]) {
+    const lost: readonly EnteredLoss[] = [new EnteredLoss(null, new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED")),
+      new EnteredLoss(button("Back"), new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED")),
+      new EnteredLoss(null, new ViewRefusalEvent("https://blocked.example/", "https://blocked.example", false))];
+    for (const { target, event } of lost) {
       surface().script("https://gone.example/", { kind: "awaited" });
       await typeAsync("https://gone.example/");
       await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
       target?.focus();
-      view.emit(new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED"));
-      await vi.waitFor(() => expect(heading()).toBe("Can't reach gone.example"));
+      view.emit(event);
+      await vi.waitFor(() => expect(view.isShown).toBe(false));
+      await stableAsync();
       focused.push(document.activeElement);
     }
 
-    expect(focused).toEqual([field(), button("Back")]);
+    expect(focused).toEqual([field(), button("Back"), field()]);
   });
 
   it("keeps the focus where it is when a page the person entered loaded, and a later load in that page fails", async () => {
