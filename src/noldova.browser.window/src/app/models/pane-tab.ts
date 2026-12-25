@@ -24,6 +24,8 @@ export class PaneTab {
   public readonly permissions: PagePermissions;
   // The address the tab opens with, until its page has an address of its own or the first load ends without one.
   public readonly startAddress: WritableSignal<string | null> = signal(null);
+  // Whether the page's menu asked for the find bar, until the page opens it.
+  public readonly isFindAsked: WritableSignal<boolean> = signal(false);
 
   public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean) {
     this.id = id;

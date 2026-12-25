@@ -522,7 +522,16 @@ export class Pages {
   // Whether the runtime part answers a search in the tab with a new one: a tab of an app's workspace, or one held to its sites by an agent that
   // still has it, or has the tab it came from.
   private searchesBeside(tab: PaneTab): boolean {
-    if (this.shown.get(tab)?.place.profileKey !== Resources.linkProfile)
+    return this.shown.get(tab)?.place.profileKey !== Resources.linkProfile || this.isWithAgent(tab);
+  }
+
+  public findTab(view: string): PaneTab | null {
+    return [...this.shown.keys()].find(t => t.view?.id === view) ?? null;
+  }
+
+  // Whether an agent acts in the tab, or may.
+  public isWithAgent(tab: PaneTab): boolean {
+    if (this.isCalledOn(tab.id))
       return true;
     const holders: readonly string[] = this.listings.isHeld(tab.id) ? [tab.id] : this.listings.isListed(tab.id) ? this.listings.held : [];
     return holders.some(t => this.isCalledOn(t) || this.shares().has(t) || !Object.isNull(this.targets.tabs().get(t)?.recipient ?? null));
@@ -569,6 +578,13 @@ export class Pages {
       return EntryAnswer.Stayed;
     // A navigation Noldova Desktop doesn't start leaves the typed text in the field, marked by the refusal, for the person to correct.
     return navigation.kind === WebViewNavigationKind.Started ? EntryAnswer.Gone : EntryAnswer.Refused;
+  }
+
+  // A link or picture the person opens from the page's menu, behind the page, as their own press with Ctrl or Cmd does.
+  public openPressed(tab: PaneTab, url: string): void {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (!Object.isUndefined(place))
+      this.openLinkTab(tab, place, url, true);
   }
 
   public openPopup(tab: PaneTab, url: string): void {
@@ -1398,7 +1414,7 @@ export class Pages {
     });
     const stopWindows: () => void = tab.controller.onNewWindow((event: ViewNewWindowEvent) => {
       if (event.isFromLink)
-        this.openLinkTab(tab, place, event);
+        this.openLinkTab(tab, place, event.address, event.isBackgroundTab);
       else if (event.isFromPress || this.popupSites.allows(tab.controller.status.url))
         this.openWindow(tab, place, event.address, event.isBackgroundTab);
       else
@@ -1477,12 +1493,12 @@ export class Pages {
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order
   // of the presses, and the press is their own next step in the tab.
-  private openLinkTab(tab: PaneTab, place: PagePlace, event: ViewNewWindowEvent): void {
+  private openLinkTab(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean): void {
     this.linkTabs = this.linkTabs
-      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address, null, true).toJson()))
+      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, url, null, true).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
       .then(() => this.listings.resume(tab.id))
-      .then(() => this.openWindow(tab, place, event.address, event.isBackgroundTab, true));
+      .then(() => this.openWindow(tab, place, url, isBehind, true));
   }
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.

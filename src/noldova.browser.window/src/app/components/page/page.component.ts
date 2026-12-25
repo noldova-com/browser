@@ -228,6 +228,14 @@ export class PageComponent {
       if (!Object.isNull(tab) && !Resources.findableStates.includes(tab.controller.status.state) && this.isFinding())
         untracked(() => this.dropFind());
     });
+    effect(() => {
+      const tab = this.tab();
+      if (tab?.isFindAsked() !== true)
+        return;
+      tab.isFindAsked.set(false);
+      // The menu gives the focus back to the page as it closes, and the bar takes it from there.
+      afterNextRender(() => this.openFind(tab), { injector: this.injector });
+    });
     effect(onCleanup => {
       const tab = this.tab();
       if (Object.isNull(tab))

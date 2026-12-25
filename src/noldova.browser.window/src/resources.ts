@@ -8,7 +8,7 @@
 
 import { AddressKind, AddressKinds, AddressLimits, type BlockedHost, BlockingState, PageAction, type PageActivity, PageActivityState, type PageBlocking,
   TypedAddressRefusal } from "@noldova/browser.protocol";
-import { WebViewDownloadFailure, WebViewDownloadState, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
+import { WebViewDownloadFailure, WebViewDownloadState, WebViewMenuMedia, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { type IconName, SelectOption } from "@noldova/ui.components.angular";
 
 import { AddressRefusal } from "./app/enums/address-refusal.ts";
@@ -32,6 +32,31 @@ export class Resources {
   public static readonly closePageCommand: string = "browser.closePage";
   public static readonly newPageCommand: string = "browser.newPage";
   public static readonly searchCommand: string = "browser.search";
+  public static readonly openInTabCommand: string = "browser.openInTab";
+  public static readonly openOutsideCommand: string = "browser.openOutside";
+  public static readonly goBackCommand: string = "browser.goBack";
+  public static readonly goForwardCommand: string = "browser.goForward";
+  public static readonly reloadCommand: string = "browser.reload";
+  public static readonly findCommand: string = "browser.findOnPage";
+  public static readonly goCommands: readonly string[] = [Resources.goBackCommand, Resources.goForwardCommand, Resources.reloadCommand, Resources.findCommand];
+  public static readonly pageLinkGroup: string = "browser.pageLink";
+  public static readonly pagePictureGroup: string = "browser.pagePicture";
+  public static readonly pageSearchGroup: string = "browser.pageSearch";
+  public static readonly pageGoGroup: string = "browser.pageGo";
+  // The arguments Noldova Desktop gives a page's menu.
+  public static readonly viewArgument: string = "view";
+  public static readonly linkArgument: string = "link";
+  public static readonly mediaArgument: string = "media";
+  public static readonly mediaAddressArgument: string = "mediaAddress";
+  public static readonly selectionArgument: string = "selection";
+  public static readonly isEditableArgument: string = "isEditable";
+  public static readonly addressArgument: string = "url";
+  public static readonly pageParts: readonly WebViewMenuMedia[] = [WebViewMenuMedia.Image, WebViewMenuMedia.Video, WebViewMenuMedia.Audio];
+  public static readonly openInTab: string = "Open in a new tab";
+  public static readonly openInTabGlyph: IconName = "tab_new_right";
+  public static readonly openPicture: string = "Open picture in a new tab";
+  public static readonly unshownPattern: RegExp = /[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu;
+  public static readonly searchForLength: number = 32;
   public static readonly pageTabRowPlace: string = "browser.pageTabRow";
   public static readonly shareTabCommand: string = "browser.shareTab";
   public static readonly shareTabTitle: string = "Let a teammate use this tab";
@@ -555,6 +580,12 @@ export class Resources {
   };
 
   // The pane names the module by this wherever it speaks of it, or as this browser while the app's name is unknown.
+  public static formatSearchFor(words: string): string {
+    const letters: readonly string[] = [...words];
+    const shown: string = letters.length > Resources.searchForLength ? `${letters.slice(0, Resources.searchForLength).join("").trimEnd()}…` : words;
+    return `Search the web for “${shown}”`;
+  }
+
   public static formatBrowserName(appName: string, isBrowserApp: boolean): string {
     return isBrowserApp ? appName : `${appName}'s browser`;
   }
