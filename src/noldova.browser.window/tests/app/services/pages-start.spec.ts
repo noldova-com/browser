@@ -68,6 +68,22 @@ describe("Pages' first tab and zoom", () => {
     expect([reused, context.opened.length, records.has(context.opened[1]?.instance ?? "unused"), context.opened[0]?.title]).toEqual([["unused"], 2, false, "New tab"]);
   });
 
+  it("opens another new tab at a start while another window holds the unused one", async () => {
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => {
+      if (method === "browser.readPage")
+        return Promise.resolve({ instance: PageRequest.fromJson(parameters).instance, profileKey: "links", url: "" });
+      return method === "browser.claimPage" ? Promise.resolve({ agentName: null, isClaimed: false, isHere: false, record: null }) : declared(method, parameters);
+    };
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openDocuments = ["unused"];
+
+    const shown: PaneTab | null = await pages.showAsync("unused");
+    await pages.startTabs.startAsync();
+
+    expect([shown, [...pages.elsewhere()], context.opened.map(t => t.title), context.opened.some(t => t.instance === "unused")]).toEqual([null, ["unused"], ["New tab"], false]);
+  });
+
   it("opens a page at the zoom from Settings, and changes the open ones the person didn't zoom as it changes", async () => {
     context.settings.set(ZOOM, "125");
     const [own, chat, zoomed] = [await openAsync("links"), await openAsync("workspace-1"), await openAsync("links")];
