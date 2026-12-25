@@ -7,8 +7,9 @@
  */
 
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
+
+import { TemporaryRoot } from "./temporary-root.fixture.ts";
 
 export class TemporaryFolder implements AsyncDisposable {
   public readonly path: string;
@@ -18,7 +19,7 @@ export class TemporaryFolder implements AsyncDisposable {
   }
 
   public static async createAsync(): Promise<TemporaryFolder> {
-    return new TemporaryFolder(await mkdtemp(path.join(tmpdir(), "noldova-browser-")));
+    return new TemporaryFolder(await mkdtemp(path.join(TemporaryRoot.path, "noldova-browser-")));
   }
 
   public async [Symbol.asyncDispose](): Promise<void> {

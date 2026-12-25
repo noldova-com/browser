@@ -116,6 +116,7 @@ macOS x64 has six, since its hosted Macs differ most in speed: with four, one pa
 - Every tool is tested for an allowed action, an origin refused by the base, each permission answer (granted once, always allowed, denied, always denied, expired and withdrawn), a crashed view, a cleared profile, a request over its time limit and a result over its size limit.
   `tests/tools/browser-tools.test.ts` runs each built tool through that list, and each action on both sides of its point of no return, with the failures mapped as the tool host maps them; each tool's own file holds its allowed actions, refusals and limits.
 - Expiry runs on a scoped mock clock, as the organization's standard allows; real time limits are checked in the end-to-end workflows.
+- The module's tests put their temporary folders in `/dev/shm` where it's there, as on Linux, and in the system's temporary folder elsewhere: saving the history waits until the disk has it, and a busy disk once held that up for more than a test's 5 seconds ([#510](https://github.com/noldova-com/browser/issues/510)).
 - A settle that waits a `setImmediate` turn drains the whole microtask queue first, so it never depends on how many awaits the code takes; no test steps with `await Promise.resolve()`.
 - No tool sends a call that the base keeps off its agent-control allow list.
   The fake relay refuses every call that the module's `webViews.json` doesn't allow, with Noldova Desktop's own `WebViewDeclaration`, as the base does, and a test drives every tool with each kind of input and asserts that none of the calls the security model's [call table](SECURITY-MODEL.md#calls-on-the-view) refuses was sent.
@@ -199,7 +200,7 @@ The fixtures below only give those fakes their answers, as Desktop's main proces
 ### Contract suites
 
 - Each double has one contract suite, a set of tests written once against the contract's interface.
-- A double of the module's own keeps its suite beside it, `tests/fixtures/scripted-views.test.ts` and `tests/fixtures/memory-remembered-permissions.test.ts`; these are the only test files that mirror a fixture rather than a production file.
+- A fixture with logic of its own has its test file beside it. For a double of the module's own that file is its contract suite: `tests/fixtures/scripted-views.test.ts` and `tests/fixtures/memory-remembered-permissions.test.ts`.
 - Two test files test what no TypeScript file holds, so they mirror none: `tests/module-declaration.test.ts` tests the module's `module.json`, `settings.json` and `webViews.json`, and `tests/risk-table.test.ts` runs every tool against SECURITY-MODEL.md's table of each tool's risk.
 - The unit tests run each suite against its double.
 - The end-to-end workflows run the same suite against Noldova Desktop in the fixture host app.

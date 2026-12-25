@@ -7,8 +7,9 @@
  */
 
 import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
+
+import { TemporaryRoot } from "./fixtures/temporary-root.fixture.ts";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -23,7 +24,7 @@ interface IFolderProvider {
 
 // The folder that holds each test context's module folder. It goes once every test process has ended, since Windows keeps a file that one has open.
 export default async function prepareAsync(project: IFolderProvider): Promise<() => Promise<void>> {
-  const folder: string = await mkdtemp(path.join(tmpdir(), "noldova-browser-modules-"));
+  const folder: string = await mkdtemp(path.join(TemporaryRoot.path, "noldova-browser-modules-"));
   project.provide("moduleFolders", folder);
   return () => rm(folder, { recursive: true, force: true });
 }
