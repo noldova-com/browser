@@ -617,6 +617,7 @@ No answer from the person makes the module do these:
 - mark an entry as local because of a permission request's answer;
 - make a call on the view outside [Calls on the view](#calls-on-the-view), including running the agent's script in the page;
 - press one of the app's shortcuts through agent input;
+- paste, copy or cut what the person copied or selected through input an agent sends, except that a page's own copy button, pressed by an agent, still copies, as Noldova Desktop's [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md) says;
 - change the allowed origins because of a tool's arguments, the page's content or the agent's output, or add a loopback, private, link-local or unspecified origin for a typed address;
 - use a view, an element reference, a console cursor or a pending request that belongs to another agent session;
 - download, upload, open a new window, grant a site permission, answer an authentication prompt or pass a certificate error, in the preview;
@@ -660,7 +661,7 @@ Every failure ends the tool call with an error result whose code is one of the s
 | `Unavailable` | The view is gone, crashed or switched off. |
 
 The module's own failures carry its module code, `browser.<name>`, beside one of these codes.
-What the module refuses even with permission fails as `Refused`, with `browser.originRefused` for an origin, scheme or address the base refuses, `browser.shortcutRefused` for agent input that matches one of the app's shortcuts, and `browser.previewRefused` for an action refused in the preview; a fault in the module fails as `Unavailable`, with its code.
+What the module refuses even with permission fails as `Refused`, with `browser.originRefused` for an origin, scheme or address the base refuses, `browser.shortcutRefused` for agent input that matches one of the app's shortcuts, `browser.clipboardRefused` for agent input that pastes, copies or cuts, and `browser.previewRefused` for an action refused in the preview; a fault in the module fails as `Unavailable`, with its code.
 The other module codes are in [ARCHITECTURE.md](ARCHITECTURE.md#errors-and-interrupted-actions).
 
 - A permission request that can't be raised, that expires or that is withdrawn is a refusal, and nothing runs.

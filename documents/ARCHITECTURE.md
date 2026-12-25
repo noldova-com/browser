@@ -863,7 +863,7 @@ A tool that fails rejects with Noldova Desktop's `ToolFailureException`, whose `
 | `Stopped` | The person stopped the call before its point of no return and outside the permission wait, with the app's stop or the page's Stop teammate, Take over or, in a shared tab, Stop sharing; a call in a shared tab also ends so when the tab goes to another recipient, or its session loses the share, while the call runs |
 | `Stale` | The page changed after the grant, so nothing ran; a snapshot's page went to another document during each of its two reads; or a screenshot's page went to another document during its capture; take a new snapshot or screenshot |
 | `TimedOut` | The call's time limit passed before its point of no return |
-| `OutcomeUncertain` | A non-resumable tool ended after its point of no return, for any reason, since its input may have reached the page, except an element or page that changed when the only call sent was a focus, and a key refused as one of the app's shortcuts, which the page never got; the message keeps the reason it ended with, and for a navigation Noldova Desktop refused, the refusal and the refused origin |
+| `OutcomeUncertain` | A non-resumable tool ended after its point of no return, for any reason, since its input may have reached the page, except an element or page that changed when the only call sent was a focus, and a key refused as one of the app's shortcuts or because it pastes, copies or cuts, which the page never got, and a click refused for the same reason, which may have moved the pointer and scrolled the page but pressed nothing; the message keeps the reason it ended with, and for a navigation Noldova Desktop refused, the refusal and the refused origin |
 | `TooLarge` | The page's answer or the result is over its limit, even cut |
 | `Unavailable` | The pane can't answer, or the module was switched off, with the module code `browser.viewClosed`, `browser.pageClosed`, `browser.pageCrashed` or `browser.profileCleared` when the pane is gone, or a fault in the module, with its module code |
 
@@ -882,6 +882,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.loadFailed` | `Unavailable` | The navigation landed on the engine's error page, named with the engine's reason when Noldova Desktop gave it; past the point of no return, the call's result is `OutcomeUncertain` with this code and its message in its message |
 | `browser.pageHidden` | `Refused` | The page has no size even when laid out for a screenshot, as when its tab is hidden, so nothing was captured |
 | `browser.shortcutRefused` | `Refused` | An agent's key matched one of the app's shortcuts, as [SECURITY-MODEL.md](SECURITY-MODEL.md#agent-input-and-the-apps-shortcuts) says |
+| `browser.clipboardRefused` | `Refused` | An agent's key or click would paste, copy or cut, which Noldova Desktop refuses; type the text with `browser_type` |
 | `browser.previewRefused` | `Refused` | The action is refused in the preview: a download, an upload, a new window, a site permission, an authentication prompt or a certificate error |
 | `browser.staleReference` | `Refused` | An element reference out of date, of another document or view, or whose element left the page, before any request; take a new snapshot |
 | `browser.unknownReference` | `Refused` | An element reference no snapshot of the session gave, such as one from another session, before any request; take a snapshot and use a reference from it |
@@ -915,8 +916,10 @@ A non-resumable tool's point of no return is its first call that can run the pag
 The emulation calls of a click aren't among them: they can fire only the window focus and blur, visibility and resize events a page also gets whenever the person changes tabs or windows, none of which acts for the person, so a retry after them repeats nothing, and `browser.pageNotShowing` before any scroll is a clean `Refused`.
 The tool reports it to the registry just before that call.
 Any failure after it ends the tool with `OutcomeUncertain`, since the action may have happened; the agent then reads the page again with `browser_snapshot`.
-Two cases keep their own failure, and the tool tells the registry with `markNothingSent()` ([desktop#291](https://github.com/noldova-com/desktop/issues/291)), since none of the tool's own input reached the page.
+Two cases keep their own failure, and the tool tells the registry with `markNothingSent()` ([desktop#291](https://github.com/noldova-com/desktop/issues/291)), since the page got no key and no press from the tool.
 A key that Noldova Desktop refuses as one of the app's shortcuts never reaches the page, so the call fails as `Refused` with `browser.shortcutRefused`.
+A key that pastes, copies or cuts never reaches the page either, and fails as `Refused` with `browser.clipboardRefused`.
+A click refused for the same reason may have moved the pointer and scrolled the page, but pressed nothing, so it fails the same way.
 When the only call sent was `DOM.focus` and the element is then gone, or the page changed, as when a page replaces a search field as it takes the focus, the call fails as `Stale` after a grant, or `Refused` with `browser.staleReference` before one.
 Before it, while the tool classifies, waits for permission or reads nodes, the call ends as any call would, with `TimedOut`, `Withdrawn`, `Cancelled`, `Stopped` or `Unavailable`, since nothing changed yet.
 A read-only tool never reports `OutcomeUncertain`; at its time limit, `browser_console` and `browser_wait_for` return what they have so far.

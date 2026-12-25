@@ -86,6 +86,19 @@ test.describe("the person's and an agent's keys in the page", () => {
     await expect(tabs, "The person's own press of the shortcut didn't run its command after the agent's was refused.").toHaveCount(count + 1);
   });
 
+  test("input an agent sends never pastes, copies or cuts, and the agent is told to type the text instead", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": PAGE });
+    const bindings: JsonObject = await openAsync(app, docs);
+
+    for (const [key, modifiers] of [["v", [AGENT_MODIFIER]], ["c", [AGENT_MODIFIER]], ["x", [AGENT_MODIFIER]], ["Delete", ["Shift"]]] as const) {
+      await app.requestAsync("agent-double.planAnswer", { action: "browser.pressKey", answer: "allowOnce" });
+      const result = await app.requestAsync("agent-double.callTool", { name: "browser_press_key", input: { key, modifiers }, bindings });
+      expect(result, `The agent's ${key} wasn't refused.`).toEqual(expect.objectContaining({ isFailure: true, code: "Refused", moduleCode: "browser.clipboardRefused", message: expect.stringContaining("Type the text instead") }));
+    }
+
+    expect(await keysAsync(app, docs), "A refused key reached the page.").toEqual([]);
+  });
+
   test("an agent's inserted text isn't checked against the app's shortcuts", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE });
     const bindings: JsonObject = await openAsync(app, docs);

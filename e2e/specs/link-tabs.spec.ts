@@ -252,8 +252,12 @@ test.describe("tabs from the person's link clicks", () => {
 
     const clicked = await app.requestAsync("agent-double.callTool", { name: "browser_click", input: { reference, button: "middle" }, bindings });
 
-    expect(clicked, "The agent's middle click failed.").toEqual(expect.objectContaining({ isFailure: false }));
-    await expect(app.window.locator(POPUP_SIGN), "The agent's middle click's new window wasn't blocked.").toHaveAccessibleName("Pop-up blocked");
+    if (process.platform === "linux")
+      expect(clicked, "The agent's middle click wasn't refused.").toEqual(expect.objectContaining({ isFailure: true, code: "Refused", moduleCode: "browser.clipboardRefused" }));
+    else {
+      expect(clicked, "The agent's middle click failed.").toEqual(expect.objectContaining({ isFailure: false }));
+      await expect(app.window.locator(POPUP_SIGN), "The agent's middle click's new window wasn't blocked.").toHaveAccessibleName("Pop-up blocked");
+    }
     await expect(tabs, "The agent's middle click opened a tab.").toHaveCount(1);
     await app.viewPages.runAtAsync(docs.url("/public"), `location.href = ${JSON.stringify(other.url("/"))};`);
     await expect(app.window.locator(PAGE_STATE_HEADING), "The page's own navigation to the public site wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
