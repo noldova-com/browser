@@ -10,6 +10,7 @@ import { ArgumentException } from "@noldova/context.exceptions";
 import { JsonException } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
 
+import { PageRefusalCause } from "../../src/enums/page-refusal-cause.ts";
 import { PageRefusal } from "../../src/models/page-refusal.ts";
 
 describe("PageRefusal", () => {
@@ -25,8 +26,19 @@ describe("PageRefusal", () => {
     ]);
   });
 
+  it("says why the address wasn't opened, and writes that only when it isn't the person's no", () => {
+    const denied: PageRefusal = new PageRefusal("https://example.com/", "https://example.com");
+    const named: PageRefusal = new PageRefusal("https://example.com/", "https://example.com", PageRefusalCause.Name);
+
+    expect([denied, named].map(t => [t.cause, t.toJson(), PageRefusal.fromJson(t.toJson()).cause])).toEqual([
+      ["Denied", { url: "https://example.com/", origin: "https://example.com" }, "Denied"],
+      ["Name", { url: "https://example.com/", origin: "https://example.com", cause: "Name" }, "Name"]
+    ]);
+  });
+
   it.each([
     ["url", { origin: "https://example.com" }],
+    ["cause", { url: "https://example.com/", origin: "https://example.com", cause: "Other" }],
     ["origin", { url: "https://example.com/" }],
     ["url", { url: 1, origin: "https://example.com" }],
     ["origin", { url: "https://example.com/", origin: null }],

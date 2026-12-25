@@ -39,7 +39,7 @@ export class TabsTool implements IBrowserTool {
 
   public async callAsync(call: ToolCall, progress: ActionProgress): Promise<ToolResult> {
     InputValidator.readObject(call.arguments);
-    const options: CallOptions = new CallOptions(call.signal, call.deadline, BrowserLimits.maximumNodeReplyBytes, false, progress);
+    const options: CallOptions = new CallOptions(call.signal, () => call.deadline, BrowserLimits.maximumNodeReplyBytes, false, progress);
     const content: ToolContent[] = [];
     const own: SessionPage | null = this.findOwn(call);
     if (!Object.isNull(own)) {

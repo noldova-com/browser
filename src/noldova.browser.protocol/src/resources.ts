@@ -96,6 +96,7 @@ export class Resources {
   public static readonly reasonField: string = "reason";
   public static readonly recordField: string = "record";
   public static readonly refusalField: string = "refusal";
+  public static readonly causeField: string = "cause";
   public static readonly refusedField: string = "refused";
   public static readonly sessionField: string = "session";
   public static readonly sharesField: string = "shares";

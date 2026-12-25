@@ -128,7 +128,7 @@ export class ToolKit {
   }
 
   public static optionsFor(activity: PageActivity, call: ToolCall, progress: ActionProgress, isReferenced: boolean): CallOptions {
-    return new CallOptions(activity.signal, call.deadline, BrowserLimits.maximumNodeReplyBytes, isReferenced, progress);
+    return new CallOptions(activity.signal, () => call.deadline, BrowserLimits.maximumNodeReplyBytes, isReferenced, progress);
   }
 
   public static handingOver(options: CallOptions): CallOptions {

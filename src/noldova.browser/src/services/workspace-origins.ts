@@ -299,6 +299,11 @@ export class WorkspaceOrigins {
     return (await this.originsOfAsync(profileKey)).includes(origin);
   }
 
+  // Whether the view may open the origin, as one of the workspace's sites or one that passes in this view alone.
+  public async opensAsync(viewId: string, profileKey: string, origin: string): Promise<boolean> {
+    return (await this.originsOfViewAsync(viewId, profileKey)).includes(origin);
+  }
+
   public async changeSettingsAsync(settingsOrigins: readonly string[]): Promise<void> {
     this.settingsOrigins = settingsOrigins;
     const workspaces: ReadonlySet<string> = new Set(this.views.list().map(t => t.profileKey));

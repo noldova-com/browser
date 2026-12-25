@@ -19,6 +19,7 @@ import { LandedElsewhereException } from "../../src/exceptions/landed-elsewhere.
 import { LoadFailedException } from "../../src/exceptions/load-failed.exception.ts";
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
 import { NavigationNotOpenedException } from "../../src/exceptions/navigation-not-opened.exception.ts";
+import { NameRefusedException } from "../../src/exceptions/name-refused.exception.ts";
 import { NavigationRefusedException } from "../../src/exceptions/navigation-refused.exception.ts";
 import { NoHistoryException } from "../../src/exceptions/no-history.exception.ts";
 import { PageChangedAfterGrantException } from "../../src/exceptions/page-changed-after-grant.exception.ts";
@@ -263,6 +264,32 @@ describe("NavigateTool", () => {
     expect(bench.surface.navigations).toEqual([{ viewId: "view-1", target: "https://new.example/a" }]);
   });
 
+  it("opens the new origin's page when the person takes longer to allow it than the call's own time", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    bench.permissions.automaticDecision = null;
+    const running: Promise<ToolResult> = bench.runAsync(tool, bench.call({ url: "https://new.example/a" }, new AbortController(), ToolBench.SESSION, 5_000));
+    await bench.permissions.raised;
+    await vi.advanceTimersByTimeAsync(20_000);
+    bench.permissions.answerNext(PermissionDecision.AllowedAlways);
+
+    const result: ToolResult = await running;
+
+    expect(result.structured).toEqual({ page: { url: "https://new.example/a", title: "Next steps" } });
+    expect(bench.surface.navigations).toEqual([{ viewId: "view-1", target: "https://new.example/a" }]);
+  });
+
+  it("says that an allowed site's name wasn't found or leads to this computer or its network when Noldova Desktop refuses it, and leaves that with the page", async () => {
+    bench.permissions.automaticDecision = PermissionDecision.AllowedAlways;
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.Refused, "https://new.example");
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://new.example/a" })), NameRefusedException, {
+      reason: "Refused", moduleCode: null,
+      message: "The site's name wasn't found, or it leads to this computer or its network, which the browser doesn't open by name. The person's Allow can't change that."
+    });
+    expect(bench.permissions.requests).toHaveLength(1);
+    expect(bench.activities.at(-1)).toMatchObject({ state: "Idle", refusal: { url: "https://new.example/a", origin: "https://new.example", cause: "Name" } });
+  });
+
   it("keeps nothing and loads nothing when the person denies a new origin, and ends the call as denied", async () => {
     bench.permissions.automaticDecision = PermissionDecision.Denied;
 
@@ -481,10 +508,19 @@ describe("NavigateTool", () => {
   });
 
   it("throws Noldova Desktop's refusal after the point of no return, which the host ends as uncertain", async () => {
-    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.Refused, "https://docs.example");
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.Refused, "https://elsewhere.example");
 
     await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://docs.example/next" })), NavigationRefusedException, { reason: "Refused" });
-    expect(bench.sendingMarks).toBe(1);
+    expect([bench.sendingMarks, bench.activities.at(-1)?.["refusal"]]).toEqual([1, null]);
+  });
+
+  it("gives no name as the reason when the site left the workspace's sites before Noldova Desktop refused it", async () => {
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.Refused, "https://docs.example");
+    vi.spyOn(bench.kit.origins, "opensAsync").mockResolvedValue(false);
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ url: "https://docs.example/next" })), NavigationRefusedException,
+      { reason: "Refused", message: "Navigation to https://docs.example was refused." });
+    expect(bench.activities.at(-1)?.["refusal"]).toBeNull();
   });
 
   it("fails at once with Noldova Desktop's refusal of the navigation's redirect, instead of saying at its deadline that the page is still loading", async () => {

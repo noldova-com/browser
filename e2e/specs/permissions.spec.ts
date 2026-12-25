@@ -17,6 +17,7 @@ const START_TITLE = "Start";
 const PUBLIC_TITLE = "Public";
 const REFUSED = "net::ERR_BLOCKED_BY_CLIENT";
 const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
+const PAGE_STATE_DETAIL = ".nol-browser-page-state-detail";
 const LEAVE_OPTIONS: readonly string[] = ["AllowAlways", "Deny", "DenyAlways"];
 // A page that opens a WebSocket to an address and waits for it to close; the fixture servers end each socket at its upgrade, so none stays
 // open, and the server's record of the upgrade shows whether the socket reached it.
@@ -133,10 +134,14 @@ test.describe("permissions", () => {
 
     expect(result, "The agent's load wasn't refused as the connected-address check refuses it.").toEqual(expect.objectContaining({
       isFailure: true, code: "OutcomeUncertain", moduleCode: null,
-      message: `The action ended (Refused) after its input may have been sent: Navigation to ${origins.public.origin} was refused. Take a new snapshot to see the page.`
+      message: "The action ended (Refused) after its input may have been sent: The site's name wasn't found, or it leads to this computer or its network, which the browser doesn't open by name. "
+        + "The person's Allow can't change that. Take a new snapshot to see the page."
     }));
     expect(await questionsAsync(app), "The navigation didn't ask to open the origin, once.").toEqual([expect.objectContaining(leaving(origins, "AllowedAlways"))]);
     await expect.poll(() => app.viewPages.listAsync(), { message: "The view didn't stay at the start page, done loading." }).toEqual([new ViewPage(origins.start.url("/"), START_TITLE)]);
+    await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The tab doesn't name the site it didn't open.").toContainText(origins.public.origin);
+    await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The tab doesn't say why the site can't open.")
+      .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");
     const fetched = await app.viewPages.runAsync(`fetch(${JSON.stringify(origins.public.url("/"))}, { mode: "no-cors" }).then(() => "loaded", () => "failed")`);
 
     expect(fetched, "The start page's subresource reached the allowed origin's loopback address.").toBe("failed");

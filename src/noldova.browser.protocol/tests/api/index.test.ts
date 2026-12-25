@@ -12,6 +12,7 @@ import * as api from "../../src/api/index.ts";
 import { AddressKind } from "../../src/enums/address-kind.ts";
 import { PageAction } from "../../src/enums/page-action.ts";
 import { PageActivityState } from "../../src/enums/page-activity-state.ts";
+import { PageRefusalCause } from "../../src/enums/page-refusal-cause.ts";
 import { SearchEngine } from "../../src/enums/search-engine.ts";
 import { TypedAddressAnswerKind } from "../../src/enums/typed-address-answer-kind.ts";
 import { TypedAddressRefusal } from "../../src/enums/typed-address-refusal.ts";
@@ -58,14 +59,14 @@ describe("@noldova/browser.protocol", () => {
   it("exports exactly its public values", () => {
     expect(Object.keys(api).sort()).toEqual([
       "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "Bookmark", "BookmarkEditRequest", "BookmarkFolderRequest", "BookmarkListing", "BookmarkMoveRequest", "BookmarkPageRequest", "BookmarkRequest", "BookmarkTree", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataRequest", "ClosedPage", "ClosedPageListing", "ClosedPageRequest", "ElementFactsScript", "FilterLists", "HeldPages", "HistoryListing", "HistoryRequest", "HistoryVisit", "ListedPages", "LocalSites", "OpenPagesRequest",
-      "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageClosingRequest", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRequest",
+      "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageClosingRequest", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRefusalCause", "PageRequest",
       "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "PutAwayPages", "SearchEngine", "SearchOpening", "SearchRequest", "SiteFit", "SiteIcon", "SiteList", "SiteRequest", "SuggestedPhrases", "SuggestibleText", "SuggestionRequest",
       "TrackingSites", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
       "TypedAddressLeft", "TypedAddressRefusal", "TypedAddressRefused",
       "TypedAddressRequest", "TypedRedirectRequest", "TypedSites", "VisitRequest"
     ]);
-    expect([api.AddressKind, api.PageAction, api.PageActivityState, api.TypedAddressAnswerKind, api.TypedAddressRefusal, api.SearchEngine])
-      .toEqual([AddressKind, PageAction, PageActivityState, TypedAddressAnswerKind, TypedAddressRefusal, SearchEngine]);
+    expect([api.AddressKind, api.PageAction, api.PageActivityState, api.PageRefusalCause, api.TypedAddressAnswerKind, api.TypedAddressRefusal, api.SearchEngine])
+      .toEqual([AddressKind, PageAction, PageActivityState, PageRefusalCause, TypedAddressAnswerKind, TypedAddressRefusal, SearchEngine]);
     expect([
       api.AddressKinds, api.AddressLimits, api.BrowserEvents, api.BrowserMethods, api.BrowserToolNames, api.BrowsingDataRequest, api.ElementFactsScript, api.HeldPages, api.ListedPages, api.LocalSites, api.OpenPagesRequest,
       api.PageActivity, api.PageAgent, api.PageBox, api.PageChangeScript, api.PageClaim, api.PagePoint, api.PageRecord, api.PageRefusal, api.PageRequest, api.PageStopRequest,
@@ -80,10 +81,11 @@ describe("@noldova/browser.protocol", () => {
   });
 
   it("spells each enum's wire values as its members' names", () => {
-    expect([AddressKind, PageAction, PageActivityState, TypedAddressAnswerKind, TypedAddressRefusal, SearchEngine].map(t => Object.entries(t))).toEqual([
+    expect([AddressKind, PageAction, PageActivityState, PageRefusalCause, TypedAddressAnswerKind, TypedAddressRefusal, SearchEngine].map(t => Object.entries(t))).toEqual([
       [["Public", "Public"], ["Loopback", "Loopback"], ["Private", "Private"], ["LinkLocal", "LinkLocal"], ["Unspecified", "Unspecified"]],
       [["Navigating", "Navigating"], ["Reading", "Reading"], ["Clicking", "Clicking"], ["Typing", "Typing"], ["PressingKey", "PressingKey"], ["Waiting", "Waiting"]],
       [["Acting", "Acting"], ["Asking", "Asking"], ["Idle", "Idle"], ["Ended", "Ended"]],
+      [["Denied", "Denied"], ["Name", "Name"]],
       [["Allowed", "Allowed"], ["Refused", "Refused"], ["Left", "Left"]],
       [["NotAnAddress", "NotAnAddress"], ["NotWeb", "NotWeb"], ["TooLong", "TooLong"], ["Credentials", "Credentials"], ["Local", "Local"], ["NeverAllowed", "NeverAllowed"]],
       [["DuckDuckGo", "DuckDuckGo"], ["Bing", "Bing"], ["Google", "Google"], ["Brave", "Brave"]]

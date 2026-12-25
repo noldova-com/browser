@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { PageAction, PageRefusal, type TypedAddressAllowed, TypedAddressAnswerKind, type TypedAddressRefused, TypedAddressRequest } from "@noldova/browser.protocol";
+import { PageAction, PageRefusal, PageRefusalCause, type TypedAddressAllowed, TypedAddressAnswerKind, type TypedAddressRefused, TypedAddressRequest } from "@noldova/browser.protocol";
 import { WebViewAction, type WebViewEvent, WebViewEventKind, type WebViewNavigation } from "@noldova/desktop.protocol";
 import { type IPermissionDetail, type IToolDescriptor, PermissionOption, type ToolCall, ToolContent, type ToolResult,
   ToolRisk } from "@noldova/desktop.runtime";
@@ -17,6 +17,7 @@ import { CallDeniedException } from "../exceptions/call-denied.exception.ts";
 import type { CallFailureException } from "../exceptions/call-failure.exception.ts";
 import { LandedElsewhereException } from "../exceptions/landed-elsewhere.exception.ts";
 import { LoadFailedException } from "../exceptions/load-failed.exception.ts";
+import { NameRefusedException } from "../exceptions/name-refused.exception.ts";
 import { NavigationNotOpenedException } from "../exceptions/navigation-not-opened.exception.ts";
 import { NavigationRefusedException } from "../exceptions/navigation-refused.exception.ts";
 import { PageChangedAfterGrantException } from "../exceptions/page-changed-after-grant.exception.ts";
@@ -103,7 +104,7 @@ export class NavigateTool implements IBrowserTool {
         const outcome: WebViewNavigation = await move.goAsync(this.kit.webViews, page.viewId);
         const refusal: CallFailureException | null = ToolFailures.fromNavigation(outcome);
         if (!Object.isNull(refusal))
-          throw refusal;
+          throw await this.explainAsync(refusal, activity, page, target.url);
         isLoaded = await loads.waitAsync(call.deadline - Resources.readMarginMilliseconds, activity.signal);
       }
       finally {
@@ -143,6 +144,16 @@ export class NavigateTool implements IBrowserTool {
         await this.kit.confirmSharedFrameAsync(call, page, now, options);
       return ToolResults.page(now.origin, [ToolContent.fromText(Resources.formatNavigated(now.url, title), now.origin)], new ShownPage(now.url, title));
     });
+  }
+
+  // Noldova Desktop refuses a site the page may open only for its name: it wasn't found, or it leads to this computer or its network. A name
+  // is looked up only after the person allowed the site.
+  private async explainAsync(refusal: CallFailureException, activity: PageActivity, page: SessionPage, target: string): Promise<CallFailureException> {
+    if (!(refusal instanceof NavigationRefusedException) || Object.isNull(refusal.origin) || refusal.origin !== URL.parse(target)?.origin
+      || !await this.kit.origins.opensAsync(page.viewId, page.profileKey, refusal.origin))
+      return refusal;
+    activity.refuse(new PageRefusal(target, refusal.origin, PageRefusalCause.Name));
+    return new NameRefusedException();
   }
 
   private static failureAt(failures: ReadonlyMap<string, LoadFailedException>, address: string, last: LoadFailedException | null): LoadFailedException {
