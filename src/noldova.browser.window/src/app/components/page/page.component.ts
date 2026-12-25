@@ -293,6 +293,10 @@ export class PageComponent {
     this.toolbar()?.focusReload();
   }
 
+  protected reloadPage(): void {
+    this.toolbar()?.reloadPage();
+  }
+
   protected openFind(tab: PaneTab): void {
     if (!Resources.findableStates.includes(tab.controller.status.state))
       return;

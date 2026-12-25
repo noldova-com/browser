@@ -61,7 +61,8 @@ export class WaitForTool implements IBrowserTool {
         // The call's deadline can cut the wait short of its time limit, so a wait that isn't met says how long it waited.
         const started: number = Date.now();
         const until: number = Math.min(started + timeout, call.deadline - Resources.answerMarginMilliseconds);
-        const frame: FrameFacts | null = await this.kit.readSettledAsync(page.viewId, until, activity.signal, () => this.kit.readFrameAsync(page.viewId, options));
+        const frame: FrameFacts | null = await this.kit.readSettledAsync(page.viewId, until, activity.signal,
+          () => choice === Resources.loadField ? this.kit.readFrameAsync(page.viewId, options) : this.kit.readPageFrameAsync(page.viewId, options));
         const isMet: boolean = !Object.isNull(frame) && (choice === Resources.loadField
           ? await loads.waitAsync(until, activity.signal)
           : await this.whenAsync(page.viewId, options, until, this.settled(page.viewId, until, options, choice === Resources.textField

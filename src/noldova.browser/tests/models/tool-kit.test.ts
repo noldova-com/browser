@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
+import { WebViewAction, WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, WebViewNavigation, WebViewNavigationKind } from "@noldova/desktop.protocol";
 import { PermissionDecision, PermissionDetailKind, PermissionOption, ToolAbortReason, ToolFailureCode, ToolRisk, WebViewFailureException } from "@noldova/desktop.runtime";
 import { PageAction, TypedRedirectRequest } from "@noldova/browser.protocol";
 import { describe, expect, it, vi } from "vitest";
@@ -21,6 +21,7 @@ import { SessionEndedException } from "../../src/exceptions/session-ended.except
 import { StaleReferenceException } from "../../src/exceptions/stale-reference.exception.ts";
 import { TypedRedirectAfterAgentException } from "../../src/exceptions/typed-redirect-after-agent.exception.ts";
 import { UnknownReferenceException } from "../../src/exceptions/unknown-reference.exception.ts";
+import { UnsavedPdfException } from "../../src/exceptions/unsaved-pdf.exception.ts";
 import { ActionProgress } from "../../src/models/action-progress.ts";
 import { CallOptions } from "../../src/models/call-options.ts";
 import { ElementReference } from "../../src/models/element-reference.ts";
@@ -111,6 +112,30 @@ describe("ToolKit", () => {
     expect(steps).toEqual([[ToolBench.VIEW, true], ["work"], [ToolBench.VIEW, true], ["work"], [ToolBench.VIEW, false]]);
   });
 
+  it("loads a PDF the agent kept hidden again once the person has the page back, after its view stops being controlled, and only once a running call ends", async () => {
+    using bench: ToolBench = new ToolBench();
+    const page: SessionPage = new SessionPage(ToolBench.VIEW, "page-1", "workspace-1", "Builder");
+    const steps: unknown[][] = [];
+    bench.surface.webViews.answer("setControlledAsync", (viewId, isControlled) => {
+      steps.push([viewId, isControlled]);
+      return Promise.resolve();
+    });
+    bench.surface.webViews.answer("actAsync", (viewId, action) => {
+      steps.push([viewId, action]);
+      return Promise.resolve(new WebViewNavigation(WebViewNavigationKind.Started));
+    });
+    bench.kit.pdfs.follow(new WebViewEvent("browser", ToolBench.VIEW, WebViewEventKind.State,
+      { address: "https://docs.example/plan.pdf", title: "", isLoading: false, canGoBack: false, canGoForward: false, isPdfHidden: true }));
+
+    await bench.kit.actAsync(bench.call({}), page, PageAction.Reading, async () => {
+      bench.kit.stops.stop("page-1", false);
+      bench.kit.stops.free("page-1");
+      steps.push(["work"]);
+    });
+
+    await vi.waitFor(() => expect(steps).toEqual([[ToolBench.VIEW, true], ["work"], [ToolBench.VIEW, false], [ToolBench.VIEW, WebViewAction.Reload]]));
+  });
+
   it("lets go of the view a call marked once a later call finds the page in another view, before marking that one, and of that one at the end", async () => {
     using bench: ToolBench = new ToolBench();
     bench.surface.instances.set("view-2", "page-1");
@@ -160,6 +185,23 @@ describe("ToolKit", () => {
 
     await expect(called).rejects.toMatchObject({ reason: "Refused", moduleCode: "browser.devicesInUse", cause,
       message: "This page was allowed to use the camera or microphone. The person has to load it again first." });
+    expect(isRun).toBe(false);
+  });
+
+  it("does none of a call's work and refuses it with the reason when the page is a PDF with changes the person hasn't saved", async () => {
+    using bench: ToolBench = new ToolBench();
+    const page: SessionPage = new SessionPage(ToolBench.VIEW, "page-1", "workspace-1", "Builder");
+    bench.surface.webViews.answer("setControlledAsync",
+      () => Promise.reject(new WebViewFailureException(new WebViewFailure(WebViewFailureKind.UnsavedPdf, null, "Ask the person to save it."))));
+    let isRun: boolean = false;
+
+    const called: Promise<null> = bench.kit.actAsync(bench.call({}), page, PageAction.Reading, async () => {
+      isRun = true;
+      return null;
+    });
+
+    await expect(called).rejects.toBeInstanceOf(UnsavedPdfException);
+    await expect(called).rejects.toMatchObject({ reason: "Refused", moduleCode: "browser.unsavedPdf", message: "Ask the person to save it." });
     expect(isRun).toBe(false);
   });
 

@@ -66,7 +66,7 @@ export class ScreenshotTool implements IBrowserTool {
   private async readAsync(call: ToolCall, page: SessionPage, reference: string | null, isFullPage: boolean, options: CallOptions): Promise<ToolResult> {
     const session: string = call.session;
     const viewId: string = page.viewId;
-    const frame: FrameFacts = await this.kit.readFrameAsync(viewId, options);
+    const frame: FrameFacts = await this.kit.readPageFrameAsync(viewId, options);
     const frames: readonly string[] = this.kit.unallowedFrameOrigins(call, page, frame);
     if (frames.length > 0)
       throw new FrameNotSharedException(frames);

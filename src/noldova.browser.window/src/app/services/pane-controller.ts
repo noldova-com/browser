@@ -71,6 +71,10 @@ export class PaneController {
     return this.hearing.favicon;
   }
 
+  public get isPdfHidden(): boolean {
+    return this.hearing.isPdfHidden;
+  }
+
   public onChange(listener: (status: PaneStatus) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);

@@ -141,7 +141,8 @@ export class NavigateTool implements IBrowserTool {
       const title: string = await this.kit.readTitleOfAsync(page.viewId, now.documentId, options);
       if (page.isShared)
         await this.kit.confirmSharedFrameAsync(call, page, now, options);
-      return ToolResults.page(now.origin, [ToolContent.fromText(Resources.formatNavigated(now.url, title), now.origin)], new ShownPage(now.url, title));
+      return ToolResults.page(now.origin, [ToolContent.fromText(Resources.formatNavigated(now.url, title), now.origin),
+        ...now.isPdf ? [ToolContent.fromText(Resources.pagePdf, null)] : []], new ShownPage(now.url, title));
     });
   }
 

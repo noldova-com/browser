@@ -31,7 +31,7 @@ export class FrameTreeReader {
       throw new MalformedReplyException();
     const documents: ChildDocument[] = [];
     return new FrameFacts(url, PageOrigin.of(origin), documentId, frameId, typeof failed === "string" ? failed : null,
-      FrameTreeReader.readChildOrigins(tree, frameId, documents), documents);
+      FrameTreeReader.readChildOrigins(tree, frameId, documents), documents, frame[Resources.mimeTypeField] === Resources.pdfType);
   }
 
   private static readChildOrigins(tree: JsonObject, parentId: string, documents: ChildDocument[]): readonly string[] {

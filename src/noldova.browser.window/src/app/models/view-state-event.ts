@@ -18,8 +18,10 @@ export class ViewStateEvent extends ViewEvent {
   public readonly isLoading: boolean;
   public readonly canGoBack: boolean;
   public readonly canGoForward: boolean;
+  // Whether the page is a PDF that Noldova Desktop shows without its viewer, as an agent uses the view.
+  public readonly isPdfHidden: boolean;
 
-  public constructor(address: string, title: string, isLoading: boolean, canGoBack: boolean, canGoForward: boolean) {
+  public constructor(address: string, title: string, isLoading: boolean, canGoBack: boolean, canGoForward: boolean, isPdfHidden: boolean = false) {
     super();
     this.kind = ViewEventKind.State;
     this.address = address;
@@ -27,6 +29,7 @@ export class ViewStateEvent extends ViewEvent {
     this.isLoading = isLoading;
     this.canGoBack = canGoBack;
     this.canGoForward = canGoForward;
+    this.isPdfHidden = isPdfHidden;
   }
 
   public applyTo(status: PaneStatus): PaneStatus {

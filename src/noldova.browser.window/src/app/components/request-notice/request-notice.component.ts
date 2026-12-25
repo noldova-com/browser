@@ -11,6 +11,7 @@ import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, Tool
 
 import { Resources } from "../../../resources.ts";
 import { AddressRefusal } from "../../enums/address-refusal.ts";
+import { PaneState } from "../../enums/pane-state.ts";
 import { RefusedRequest } from "../../enums/refused-request.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
 import { RequestNotice } from "../../models/request-notice.ts";
@@ -29,6 +30,7 @@ export class RequestNoticeComponent {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly announcer: Announcer = inject(Announcer);
   private readonly current: WritableSignal<PaneStatus> = signal(PaneStatus.unavailable);
+  private readonly isPdfHidden: WritableSignal<boolean> = signal(false);
   // Each status change makes a new notice, so its text alone decides whether it is announced again.
   private readonly message: Signal<string | null> = computed(() => this.notice()?.message ?? null);
 
@@ -38,10 +40,14 @@ export class RequestNoticeComponent {
     const status = this.current();
     if (status.refusedAddress !== null)
       return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.browserName(), status.refusedTarget), null);
-    return status.refusedRequest === null
-      ? null
-      : new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
+    if (status.refusedRequest !== null)
+      return new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
         Resources.settingRequests.includes(status.refusedRequest) ? null : this.externalTitle());
+    if (!this.isPdfHidden() || status.state !== PaneState.Loaded)
+      return null;
+    return this.isAgents()
+      ? new RequestNotice(Resources.pdfGlyph, Resources.pdfWaiting, null)
+      : new RequestNotice(Resources.pdfGlyph, Resources.pdfReady, Resources.showPdf);
   });
   // The person can close a line that stays above the page: a file's, which may stop being true, and the one about an address a page asked for.
   // An address they typed keeps its line until they change it.
@@ -51,15 +57,18 @@ export class RequestNoticeComponent {
   public readonly browserName = input<string | null>(null);
   public readonly externalTitle = input<string>(Resources.openExternal);
   public readonly isHeld = input<boolean>(false);
+  // Whether an agent uses the tab, so Noldova Desktop shows no PDF in it.
+  public readonly isAgents = input<boolean>(false);
   public readonly messageId = input<string | null>(null);
   public readonly focusLeaving = output<void>();
   public readonly externalOpened = output<string>();
+  public readonly pdfAsked = output<void>();
 
   public constructor() {
     effect(onCleanup => {
       const controller = this.controller();
-      this.current.set(controller.status);
-      onCleanup(controller.onChange(t => this.current.set(t)));
+      this.follow(controller, controller.status);
+      onCleanup(controller.onChange(t => this.follow(controller, t)));
     });
     effect(() => {
       const message = this.message();
@@ -88,7 +97,15 @@ export class RequestNoticeComponent {
 
   protected act(): void {
     const status = this.current();
-    this.externalOpened.emit(status.refusedTarget ?? status.url);
+    if (status.refusedRequest === null)
+      this.pdfAsked.emit();
+    else
+      this.externalOpened.emit(status.refusedTarget ?? status.url);
+  }
+
+  private follow(controller: PaneController, status: PaneStatus): void {
+    this.current.set(status);
+    this.isPdfHidden.set(controller.isPdfHidden);
   }
 
   private isPageAddress(): boolean {
