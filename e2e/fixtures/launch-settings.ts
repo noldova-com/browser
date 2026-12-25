@@ -44,6 +44,8 @@ export class LaunchSettings {
         "Turns off the engine's random local port for each new connection on Windows (TcpPortRandomizationWin in Chromium's net/base/features.cc, used by "
           + "net/socket/tcp_socket_win.cc), whose connect at times fails with ERR_NO_BUFFER_SPACE (https://crbug.com/572515601); a failed connect to the recording "
           + "proxy comes back as ERR_PROXY_CONNECTION_FAILED (#130). Playwright 1.65.1 turns it off in the Chromium it launches for the same reason (microsoft/playwright#43605)."),
+      ...process.platform === "linux" ? [new LaunchSetting(["--open-sites-without-sandbox"],
+        "Opens sites on Linux, where Playwright starts the app with the engine's sandbox off, so the app would show a notice in their place. The sites here are the fixtures' own.")] : [],
       ...process.platform === "darwin" ? [new LaunchSetting(["-ApplePersistenceIgnoreState", "YES"], "No restored windows from an earlier run on macOS.")] : [],
       ...Object.isNull(deviceScale) ? [] : [new LaunchSetting([`--force-device-scale-factor=${String(deviceScale)}`],
         "Forces the device scale factor, only in the screenshot scale workflow, so its captures have the scale it names on any display.")]

@@ -109,6 +109,7 @@ export class Pages {
   private isClosed: boolean = false;
   private arriving: PageActivity[] | null = null;
   private starting: PaneTab | null = null;
+  private startingFirst: PaneTab | null = null;
   private linkTabs: Promise<void> = Promise.resolve();
 
   public readonly targets: WindowTargets;
@@ -1171,18 +1172,39 @@ export class Pages {
           return undefined;
         cancel();
         this.firstLoads.delete(tab);
-        return this.loadFirstAsync(tab, url).finally(() => tab.startAddress.set(null));
+        return this.loadFirstAsync(tab, url);
       })
-      .catch((error: unknown) => this.context.log(Resources.formatNotOpened(error)));
+      .catch((error: unknown) => {
+        tab.startAddress.set(null);
+        this.context.log(Resources.formatNotOpened(error));
+      });
   }
 
   // The answer to a refused navigation doesn't say why it was refused, but a page that keeps to the workspace's sites because of an
   // agent, such as one opened from its tab or restored after a restart, was most likely refused for them, so its state says what helps.
   private async loadFirstAsync(tab: PaneTab, url: string): Promise<void> {
     const isListed: boolean = this.listed.delete(tab.id) || this.listings.isListed(tab.id);
-    const answer: WebViewNavigation = await tab.controller.navigateAsync(url, this.asked.delete(tab.id));
+    // The answer comes as the load starts, so the start address stays until the page has one of its own, or the load ends without one, as a
+    // stopped one or a file's does. The view's own start at about:blank leaves the pane empty.
+    const unsubscribe: () => void = tab.controller.onChange(t => {
+      if (String.isNullOrEmpty(t.url) && (t.state === PaneState.Loading || t.state === PaneState.Empty))
+        return;
+      unsubscribe();
+      tab.startAddress.set(null);
+    });
+    const answer: WebViewNavigation = await this.startFirstAsync(tab, url);
     if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
       tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, true));
+  }
+
+  private startFirstAsync(tab: PaneTab, url: string): Promise<WebViewNavigation> {
+    this.startingFirst = tab;
+    try {
+      return tab.controller.navigateAsync(url, this.asked.delete(tab.id));
+    }
+    finally {
+      this.startingFirst = null;
+    }
   }
 
   private stopFirstLoad(tab: PaneTab): void {
@@ -1324,9 +1346,10 @@ export class Pages {
       showImage();
       remember();
     });
-    // Another navigation takes the place of a first load that still waits for the view, which would otherwise send the tab back.
+    // Another navigation takes the place of a first load that still waits for the view, which would otherwise send the tab back, or for its site.
     const stopStarts: () => void = NavigationStarts.listen(tab.controller, () => {
-      this.stopFirstLoad(tab);
+      if (this.startingFirst !== tab)
+        this.stopFirstLoad(tab);
       if (this.starting !== tab)
         this.leaveEntry(tab);
     });

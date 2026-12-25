@@ -303,9 +303,13 @@ test.describe("the person's own tabs", () => {
     await openAsync(app, pay.url("/"), "Pay");
     await app.requestAsync("agent-double.shareTab", { url: shop.url("/"), agentName: AGENT });
     await expect.poll(() => titlesAsync(app)).toEqual(["Pay", "Shop"]);
-    const lines = ToolReply.textOf(await callAsync(app, "browser_tabs", {})).split("\n");
-    const tab = lines.filter(t => t.includes(new URL(shop.origin).hostname)).map(t => TAB_LINE.exec(t)?.[1]).find(Object.isString) ?? "";
-    expect(tab, `browser_tabs doesn't list the shop: ${lines.join(" ")}`).not.toBe("");
+    // The tab shows its page before the double's share of it is in.
+    let tab = "";
+    await expect.poll(async () => {
+      const lines = ToolReply.textOf(await callAsync(app, "browser_tabs", {})).split("\n");
+      tab = lines.filter(t => t.includes(new URL(shop.origin).hostname)).map(t => TAB_LINE.exec(t)?.[1]).find(Object.isString) ?? "";
+      return tab;
+    }, { message: "browser_tabs never listed the shop." }).not.toBe("");
     await agentClicksPayAsync(app, tab);
     const heading = app.window.locator(STATE_HEADING).filter({ visible: true });
     await expect(heading).toHaveText(`This workspace doesn't allow ${pay.origin}`);

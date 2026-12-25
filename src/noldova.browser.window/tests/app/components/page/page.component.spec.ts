@@ -1161,14 +1161,17 @@ describe("PageComponent", () => {
     const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     const answer = context.answerRequest;
     context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise : answer(method, parameters);
+    surface().script("http://one.example/pricing", { kind: "awaited" });
     const view: FakeWebView = await openAsync("http://one.example/pricing");
     const waiting: readonly unknown[] = [field().value, element.querySelector(".nol-browser-toolbar")?.textContent?.includes("Not secure") ?? false];
     ready.resolve(null);
     await vi.waitFor(() => expect(view.calls).toContain("navigate http://one.example/pricing"));
+    await stableAsync();
+    const loading: string = field().value;
     view.emit(new ViewStateEvent("https://one.example/plans", "Plans", false, false, false));
     await stableAsync();
 
-    expect([waiting, field().value]).toEqual([["http://one.example/pricing", false], "https://one.example/plans"]);
+    expect([waiting, loading, field().value]).toEqual([["http://one.example/pricing", false], "http://one.example/pricing", "https://one.example/plans"]);
   });
 
   it("opens Settings on the Browser page from More, and tells of a failure", async () => {
