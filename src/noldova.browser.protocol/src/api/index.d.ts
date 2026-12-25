@@ -3516,6 +3516,7 @@ export declare class SearchOpening {
 
 /**
  * The sites of the person's own browsing they typed the address of or pressed a link to, which the address field may complete.
+ * In an app that is a browser and has no agents, the sites its history counts as the person's own.
  */
 export declare class TypedSites {
   /**

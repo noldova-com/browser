@@ -188,7 +188,8 @@ export class EntrySuggester {
     }
   }
 
-  // Only a site the person chose themself before completes, so no page, and no agent, puts an address of its own under their Enter.
+  // With agents, only a site the person chose themself before completes, so no page, and no agent, puts an address of its own under their Enter.
+  // An app that is a browser completes the sites its history counts as the person's own: also one in a tab a page opened, and one a server's redirect ended at.
   private complete(sites: readonly SuggestedSite[]): string | null {
     const host: string | null = sites.filter(t => this.hosts.has(t.url.host)).map(t => t.completionOf(this.typed)).find(t => !Object.isNull(t)) ?? null;
     return Object.isNull(host) ? null : `${this.typed}${host.slice(this.typed.length)}`;

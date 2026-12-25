@@ -343,6 +343,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
 - **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before, and only from an open page or a bookmark, never from the history.
   An app that is a browser and has no agents keeps no such list for `links`, which would only tell where the person went: there `browser.readTypedSites` answers the sites in the history, but for those that only a page went on to by itself, so none once the history is cleared.
+  As in the history, a site in a tab that a page opened, and one that a server's redirect ended at, count as the person's own there and complete too.
 - **Suggestions from the engine,** `browser.searchSuggestions`, are off until the person turns them on; the setting's default is the one place that says so.
   While it is on, the window part asks `browser.suggest` 0.2 seconds after the person's last key, and drops an answer for older text.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#searches) says what is sent.
