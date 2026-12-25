@@ -437,9 +437,14 @@ describe("PaneToolbarComponent", () => {
   it("selects the whole address again when the page's own comes into a field the person is in, and leaves a text they already typed", async () => {
     await showAsync(state("https://one.example/"));
     await userEvent.click(field());
-    await showAsync(state("https://two.example/page"));
+    const long: string = `https://two.example/${"page/".repeat(80)}`;
+    await showAsync(state(long));
 
-    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(["https://two.example/page", 0, "https://two.example/page".length]);
+    expect([field().value, field().selectionStart, field().selectionEnd, field().scrollLeft]).toEqual([long, 0, long.length, 0]);
+    field().scrollLeft = field().scrollWidth;
+    await showAsync(state(`${long}end`));
+
+    expect([field().value, field().selectionStart, field().selectionEnd, field().scrollLeft]).toEqual([`${long}end`, 0, long.length + 3, 0]);
     await userEvent.keyboard("rust book");
     await showAsync(state("https://three.example/"));
 

@@ -226,7 +226,7 @@ export class PaneToolbarComponent {
       if (field.value !== address)
         field.value = address;
       if (address !== written && !isDraft && untracked(this.isEditing))
-        field.select();
+        this.selectWhole(field);
       written = address;
     });
     inject(DestroyRef).onDestroy(() => {
@@ -626,6 +626,11 @@ export class PaneToolbarComponent {
   private selectAddress(): void {
     const field: HTMLInputElement = this.field().nativeElement;
     field.focus();
+    this.selectWhole(field);
+  }
+
+  // Backward, so a long address shows its start.
+  private selectWhole(field: HTMLInputElement): void {
     field.setSelectionRange(0, field.value.length, Resources.backwardSelection);
     field.scrollLeft = 0;
   }
