@@ -23,6 +23,7 @@ const VIEW = ".nol-browser-page-view";
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const SUGGESTION = ".nol-browser-toolbar-suggestions [role=option]";
 const HISTORY = "nol-browser-history";
+const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
 const HISTORY_FILE = "history.sqlite";
 const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
 const ICON = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\" fill=\"green\"/></svg>";
@@ -149,6 +150,23 @@ test.describe("the history of the person's own tabs", () => {
     await typeAsync(app, garden.url("/forward"));
     await expect.poll(async () => (await history.readAsync()).map(t => t.url), { message: "The forward isn't in the history." })
       .toEqual([shop.url("/last"), garden.url("/forward"), garden.url("/step"), shop.url("/"), garden.url("/")]);
+  });
+
+  test("holds the address typed in a new tab whose page came before the view told of its loads, once, and the next page", async ({ app, servers }) => {
+    const { garden, shop } = await VisitedSites.startAsync(servers);
+    const history = new SavedHistory(app);
+    await openAsync(app, garden.url("/"), "Garden");
+    await expect.poll(() => history.titlesAsync()).toEqual(["Garden"]);
+
+    await app.viewPages.holdPageEventsAsync(shop.url("/"));
+    await app.window.locator(NEW_PAGE).click();
+    // An address asked for before the view is attached waits for its events, so only one typed after that can come before them.
+    await expect.poll(() => app.viewPages.heldCountAsync(), { message: "The new tab's view was never attached." }).toBe(1);
+    await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true })).toHaveValue("");
+    await typeAsync(app, shop.url("/"));
+    await expect.poll(() => history.titlesAsync(), { message: "The page typed in the new tab isn't in the history." }).toEqual(["Shop", "Garden"]);
+    await typeAsync(app, shop.url("/last"));
+    await expect.poll(() => history.titlesAsync()).toEqual(["Last", "Shop", "Garden"]);
   });
 
   test("holds nothing an agent opened in a shared tab, nor anything while saving is off, and goes on with the person's next page after Take over", async ({ app, servers }) => {

@@ -8,6 +8,7 @@
 
 import type { IRuntimeWebViews, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
+import type { FrameFacts } from "../models/frame-facts.ts";
 import { Visit } from "../models/visit.ts";
 import { VisitQuota } from "../models/visit-quota.ts";
 import { VisitStart } from "../models/visit-start.ts";
@@ -47,6 +48,15 @@ export class VisitWatch implements Disposable {
     const tab: WatchedTab = new WatchedTab(instance, isNew);
     this.tabs.set(viewId, tab);
     this.stops.set(viewId, this.webViews.relay.onProtocolEvent(viewId, (event: WebViewProtocolEvent) => this.receive(viewId, tab, event)));
+  }
+
+  // Takes the page a new view shows whose load came and went before the view told of its loads, as on a busy computer. A load that began since stays the next one.
+  public meet(viewId: string, shown: FrameFacts): void {
+    const tab: WatchedTab | undefined = this.tabs.get(viewId);
+    if (Object.isUndefined(tab) || !tab.isNew || shown.address === Resources.blank)
+      return;
+    tab.frameId = shown.frameId;
+    this.show(tab, Object.isNull(shown.failedUrl) ? Visit.read(shown.url, Date.now()) : null, null);
   }
 
   public forget(viewId: string): void {
@@ -130,29 +140,40 @@ export class VisitWatch implements Disposable {
   }
 
   private begin(tab: WatchedTab, url: string, type: string): void {
-    const isKept: boolean = this.kept.get(tab.instance) === url;
-    this.kept.delete(tab.instance);
-    tab.start = new VisitStart(url, this.openHoldCountOf(tab), isKept || Resources.repeatedNavigationTypes.includes(type), tab.asked === url && tab.pressed !== url,
+    tab.start = new VisitStart(url, this.openHoldCountOf(tab), this.takeKept(tab, url) || Resources.repeatedNavigationTypes.includes(type), tab.asked === url && tab.pressed !== url,
       tab.isNew || this.isCounted(tab));
     tab.asked = null;
     tab.pressed = null;
   }
 
+  // Whether the tab's first load shows again what it showed before. Only its first one can.
+  private takeKept(tab: WatchedTab, url: string): boolean {
+    const kept: string | undefined = this.kept.get(tab.instance);
+    this.kept.delete(tab.instance);
+    return !Object.isUndefined(kept) && Visit.read(kept, Date.now())?.url === Visit.read(url, Date.now())?.url;
+  }
+
   private commit(tab: WatchedTab, event: WebViewProtocolEvent): void {
-    const { start, entry }: WatchedTab = tab;
+    const { start }: WatchedTab = tab;
+    tab.start = null;
+    this.show(tab, VisitWatch.visitOf(event), start);
+  }
+
+  // The tab shows another document, whose visit is null when the history doesn't keep it, and whose start is null when it went unseen.
+  private show(tab: WatchedTab, visit: Visit | null, start: VisitStart | null): void {
+    const { entry }: WatchedTab = tab;
     const holdCount: number | null = Object.isNull(start) ? VisitWatch.unseenHoldCount(tab) : start.holdCount;
     const isCounted: boolean = !Object.isNull(holdCount) && this.openHoldCountOf(tab) === holdCount;
-    const visit: Visit | null = VisitWatch.visitOf(event);
+    const isRepeat: boolean = start?.isRepeat ?? (!Object.isNull(visit) && this.takeKept(tab, visit.url));
     tab.stopWaiting();
     tab.isNew = false;
     tab.isSteppingInDocument = false;
-    tab.start = null;
     tab.holdCount = isCounted ? holdCount : null;
     tab.shownUrl = visit?.url ?? null;
     tab.entry = isCounted ? visit : null;
     if (Object.isNull(tab.entry))
       return;
-    if (start?.isRepeat !== true)
+    if (!isRepeat)
       this.save(tab.entry, start?.isByPage === true, entry);
     this.nameEntry(tab);
   }

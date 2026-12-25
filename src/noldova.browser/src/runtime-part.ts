@@ -19,6 +19,7 @@ import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePar
 import { TabNotPersonsException } from "./exceptions/tab-not-persons.exception.ts";
 import { BrowserLimits } from "./models/browser-limits.ts";
 import { ClosedTab } from "./models/closed-tab.ts";
+import type { FrameFacts } from "./models/frame-facts.ts";
 import { PageHolders } from "./models/page-holders.ts";
 import type { SessionPage } from "./models/session-page.ts";
 import { SessionStates } from "./models/session-states.ts";
@@ -526,14 +527,14 @@ export class RuntimePart implements IRuntimePart {
           blocker.follow(t.view);
           void tracking.applyAsync(String(t.details[Resources.profileKeyField]));
         }
-        RuntimePart.follow(t, sessions, kit, origins, blocker, searches, context.log);
+        RuntimePart.follow(t, sessions, kit, origins, blocker, visits, searches, context.log);
       });
       for (const view of context.webViews.list()) {
         kit.letGoUnheld(view.id);
         blocker.follow(view.id);
         RuntimePart.watchVisits(view, visits, false);
         void tracking.applyAsync(view.profileKey);
-        void RuntimePart.meetAsync(kit, blocker, view.id);
+        void RuntimePart.meetAsync(kit, blocker, visits, view.id);
       }
     }
     catch (error) {
@@ -603,20 +604,23 @@ export class RuntimePart implements IRuntimePart {
     return URL.parse(address)?.host ?? "";
   }
 
-  private static async meetAsync(kit: ToolKit, blocker: AdBlocker, viewId: string): Promise<void> {
-    blocker.meet(viewId, await kit.navigations.followAsync(viewId));
+  private static async meetAsync(kit: ToolKit, blocker: AdBlocker, visits: VisitWatch, viewId: string): Promise<void> {
+    const shown: FrameFacts | null = await kit.navigations.followAsync(viewId);
+    blocker.meet(viewId, shown?.address ?? null);
+    if (!Object.isNull(shown))
+      visits.meet(viewId, shown);
   }
 
   // Noldova Desktop keeps a view's control mark through a restart of the runtime part, whose controls end with it, and lists or reports the
   // views again after it, so each that no control holds stops being marked.
-  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, blocker: AdBlocker, searches: AddressSearches,
-    log: IModuleLog): void {
+  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, blocker: AdBlocker, visits: VisitWatch,
+    searches: AddressSearches, log: IModuleLog): void {
     switch (event.kind) {
       case WebViewEventKind.Opened:
         origins.meetView(event.view);
         RuntimePart.apply(origins, event.view, String(event.details[Resources.profileKeyField]), log);
         kit.letGoUnheld(event.view);
-        void RuntimePart.meetAsync(kit, blocker, event.view);
+        void RuntimePart.meetAsync(kit, blocker, visits, event.view);
         break;
       case WebViewEventKind.Closed:
         kit.stops.closeView(event.view);
