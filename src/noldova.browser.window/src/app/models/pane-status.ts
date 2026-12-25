@@ -118,6 +118,11 @@ export class PaneStatus {
     return this.state === PaneState.Refused && this.refusalCause === RefusalCause.Waiting;
   }
 
+  // The refused address shown in the page's place, while the address and title stay those of the page before.
+  public get refusedName(): string | null {
+    return this.state === PaneState.Refused && !this.isWaiting && this.refusedOrigin !== Resources.opaqueOrigin ? this.refusedOrigin : null;
+  }
+
   public navigate(): PaneStatus {
     const isLoading: boolean = this.state === PaneState.Loading;
     if (!this.holdsRefusedLoad && this.refusedRequest === null && (!isLoading || (this.refusedAddress === null && this.popup === null)))

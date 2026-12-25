@@ -1323,8 +1323,9 @@ export class Pages {
         clearWorking = null;
       }
       const settled: string | null = tab.settledTitle;
-      if (!Object.isNull(settled) && settled !== title) {
-        title = settled;
+      const shown: string | null = status.refusedName ?? settled;
+      if (!Object.isNull(shown) && shown !== title) {
+        title = shown;
         this.context.updateDocument(Resources.pageDocument, tab.id, { title });
       }
       const isMoved: boolean = status.url !== url && !String.isNullOrEmpty(status.url);

@@ -31,6 +31,8 @@ export class PaneTab {
 
   public get title(): string {
     const status = this.controller.status;
+    if (!Object.isNull(status.refusedName))
+      return status.refusedName;
     return !String.isNullOrEmpty(status.title) ? status.title : !String.isNullOrEmpty(status.url) ? status.url : Resources.newTab;
   }
 

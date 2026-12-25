@@ -1220,6 +1220,21 @@ describe("Pages", () => {
     expect([whileLoading, context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)]).toEqual([0, ["https://docs.example.com/", "Next steps"]]);
   });
 
+  it("names a tab by its refused address, its first one too, and by its page again once that's back, while its record keeps the page's own title", async () => {
+    const tab = await openAsync(null, "links");
+    const view = viewOf(tab);
+
+    tab.controller.refuseNavigation("http://first.example", "http://first.example/");
+    loading(view, "https://docs.example.com/", true);
+    loading(view, "https://docs.example.com/", false, "Docs");
+    tab.controller.refuseNavigation("http://intranet.example", "http://intranet.example/start");
+    loading(view, "https://docs.example.com/", true, "Docs");
+
+    const record = { instance: tab.id, profileKey: "links", url: "https://docs.example.com/" };
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)).toEqual(["http://first.example", "Docs", "http://intranet.example", "Docs"]);
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ ...record, url: "" }, record, { ...record, title: "Docs" }]);
+  });
+
   it("opens a restored page in the workspace its record keeps, at the address it last showed", async () => {
     const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
     context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
