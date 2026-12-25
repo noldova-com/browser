@@ -269,6 +269,7 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
 - On a GitHub-hosted Mac, `e2e/fixtures/machine-reporter.ts` also writes the same state every 30 seconds into `_build/e2e/machine-over-time.txt`, so the run's report shows what took the machine before the first test failed.
 - There, when Playwright still waits for an app's start after 30 seconds, `e2e/fixtures/hanging-start.ts` records once per run, in `_build/e2e/hanging-start/`, what the start waits for, while it still hangs ([noldova-com/teamrun#2437](https://github.com/noldova-com/teamrun/issues/2437)).
   `processes.txt` has the state of the app, its helpers and the system services that a start can need, `stacks.txt` what `spindump` says each of them waits for, and `system-log.txt` their last five minutes in the system log.
+  A log over 16 MB keeps its newest lines and starts with a line that says it was cut.
   The entries of all other programs are cut out of the three files, though a named service's line in the system log can still name another program of that Mac.
   Each reading is stopped after 85 seconds, `spindump`'s and the system log's files then keep what came until then, and what couldn't be read says why in its file and in the job's log.
   The test doesn't wait for the recording, and its timeout stays as it is.

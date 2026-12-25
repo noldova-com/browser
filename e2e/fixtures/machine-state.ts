@@ -6,14 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { availableParallelism, freemem, loadavg, totalmem } from "node:os";
 import path from "node:path";
 
 import "@noldova/context.core";
 import type { TestInfo } from "playwright/test";
 
-import { UnfinishedCommand } from "./unfinished-command.ts";
+import { NewestText } from "./newest-text.ts";
 
 // What takes the machine when a test fails: its load, memory and busiest programs, by name only, since the reports are public.
 export class MachineState {
@@ -26,7 +26,6 @@ export class MachineState {
   private static readonly PS_LINE: RegExp = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\S+)\s+(\S+)\s+(\d+)\s+(.*?)\s*$/u;
   private static readonly KERNEL_THREADS: string = "2";
   private static readonly ALARM: string = "SIGALRM";
-  private static readonly BUFFER: number = 64 * 1024 * 1024;
   private static readonly KILOBYTES: number = 1024;
   private static readonly MEGABYTES: number = 1024 * 1024;
 
@@ -88,22 +87,31 @@ export class MachineState {
     }
   }
 
-  public static outputAsync(command: string, args: readonly string[], limit: number): Promise<string> {
+  public static outputAsync(command: string, args: readonly string[], limit: number, output: NewestText = new NewestText()): Promise<string> {
     return new Promise<string>((resolve, reject) => {
-      const child = execFile(command, args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, maxBuffer: MachineState.BUFFER }, (error, stdout) => {
-        clearTimeout(timer);
-        if (Object.isNull(error))
-          resolve(stdout);
-        else
-          reject(new UnfinishedCommand(error.signal === MachineState.ALARM ? `${path.basename(command)} was stopped at its limit.` : error.message, stdout));
-      });
+      const errors = new NewestText();
+      const child = spawn(command, args, { env: { ...process.env, LC_ALL: "C" }, stdio: ["ignore", "pipe", "pipe"] });
+      child.stdout.setEncoding("utf8").on("data", (part: string) => output.add(part));
+      child.stderr.setEncoding("utf8").on("data", (part: string) => errors.add(part));
       const timer = setTimeout(() => {
         reject(new Error(`${path.basename(command)} ran past its ${limit} ms and was stopped.`));
         child.kill("SIGKILL");
-        child.stdout?.destroy();
-        child.stderr?.destroy();
+        child.stdout.destroy();
+        child.stderr.destroy();
         child.unref();
       }, limit);
+      child.once("error", error => {
+        clearTimeout(timer);
+        reject(error);
+      });
+      child.once("close", (code, signal) => {
+        clearTimeout(timer);
+        if (code === 0)
+          resolve(output.text);
+        else
+          reject(new Error(signal === MachineState.ALARM ? `${path.basename(command)} was stopped at its limit.`
+            : `Command failed: ${[command, ...args].join(" ")}\n${errors.text}`));
+      });
     });
   }
 
