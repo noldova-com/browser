@@ -1597,17 +1597,27 @@ describe("PaneToolbarComponent", () => {
       .toEqual([["Nothing is blocked until the filter lists are downloaded", "remove_moderator"], "remove_moderator"]);
   });
 
-  it("shows no shield while Settings turns blocking off, before a page loads, or for a page without a site", async () => {
+  it("shows no shield while Settings turns blocking off on a page that can't ask for anything, before a page loads, or for a page without a site", async () => {
     await blockAsync(BlockingState.On);
     const shown: boolean[] = [element.querySelector(".nol-browser-toolbar-blocking") !== null];
     await loadAsync("http://[::1]:4173/");
     shown.push(element.querySelector(".nol-browser-toolbar-blocking") !== null);
-    await loadAsync("https://news.example/");
+    await loadAsync("http://news.example/");
     shown.push(element.querySelector(".nol-browser-toolbar-blocking") !== null);
     await blockAsync(BlockingState.Off);
     shown.push(element.querySelector(".nol-browser-toolbar-blocking") !== null);
 
     expect(shown).toEqual([false, false, true, false]);
+  });
+
+  it("opens the site's details with a button of their own while Settings turns blocking off everywhere, for a page that can ask the person", async () => {
+    await loadAsync("https://news.example/");
+    await blockAsync(BlockingState.Off);
+    const details: HTMLButtonElement = button("Site details");
+
+    const opened: HTMLElement = await openDetailsAsync(details);
+
+    expect([details.textContent?.trim(), opened.querySelectorAll("nol-switch").length]).toEqual(["tune", 0]);
   });
 
   it("says from the shield that a page needs a reload for the choice, crossed, also after Settings turned all of it off", async () => {

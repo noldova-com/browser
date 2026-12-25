@@ -1826,7 +1826,7 @@ describe("Pages", () => {
     const other: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
     const url: string = "https://shop.example.com/";
     surface().script(url, { kind: "refuse" });
-    context.emit(BrowserEvents.listedPages, { held: [restored], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [restored], opened: [], asking: [] });
     context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
       ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: { instance: PageRequest.fromJson(parameters).instance, profileKey: "links", url } }) : declared(method, parameters);
     const causes: string[] = [];
@@ -1845,7 +1845,7 @@ describe("Pages", () => {
     const tab: PaneTab = await openAsync("https://docs.example.com/", "links");
     await tab.controller.reloadAsync();
     const before: number = requestsOf(BrowserMethods.resumePage).length;
-    context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [], asking: [] });
 
     await tab.controller.reloadAsync();
     const reloaded: number = requestsOf(BrowserMethods.resumePage).length;

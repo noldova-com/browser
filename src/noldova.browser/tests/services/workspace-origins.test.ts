@@ -510,8 +510,8 @@ describe("WorkspaceOrigins", () => {
       await origins.releaseAsync("page-1");
       await origins.releaseAsync("page-1");
 
-      expect(told).toEqual([{ held: ["page-1"], opened: [] }, { held: ["page-1"], opened: ["page-2"] }, { held: [], opened: [] }]);
-      expect(listed).toEqual({ held: ["page-1"], opened: ["page-2"] });
+      expect(told).toEqual([{ held: ["page-1"], opened: [], asking: [] }, { held: ["page-1"], opened: ["page-2"], asking: [] }, { held: [], opened: [], asking: [] }]);
+      expect(listed).toEqual({ held: ["page-1"], opened: ["page-2"], asking: [] });
     });
 
     it("tells that a tab and the pages opened from it are off the list only once their views are open, and lets the person's next step there wait for that", async () => {
@@ -529,8 +529,8 @@ describe("WorkspaceOrigins", () => {
       held.release();
       await releasing;
 
-      expect([listed, toldBefore, await steps]).toEqual([{ held: ["page-1"], opened: ["page-2"] }, 0, [true, true]]);
-      expect(told).toEqual([[{ held: [], opened: [] }, ["tab-1", "tab-2"]]]);
+      expect([listed, toldBefore, await steps]).toEqual([{ held: ["page-1"], opened: ["page-2"], asking: [] }, 0, [true, true]]);
+      expect(told).toEqual([[{ held: [], opened: [], asking: [] }, ["tab-1", "tab-2"]]]);
     });
 
     it("tells that a page opened from a held tab is off the list only once its view is open, as the person goes on there", async () => {
@@ -541,7 +541,7 @@ describe("WorkspaceOrigins", () => {
 
       await origins.resumeAsync("page-2");
 
-      expect(told).toEqual([[{ held: ["page-1"], opened: [] }, ["tab-2"]]]);
+      expect(told).toEqual([[{ held: ["page-1"], opened: [], asking: [] }, ["tab-2"]]]);
     });
 
     it("takes a tab off the list also when its view couldn't be opened, as one that closed meanwhile", async () => {
@@ -552,7 +552,7 @@ describe("WorkspaceOrigins", () => {
 
       await expect(origins.releaseAsync("page-1")).rejects.toThrow("The window is gone.");
 
-      expect(told).toEqual([{ held: [], opened: [] }]);
+      expect(told).toEqual([{ held: [], opened: [], asking: [] }]);
     });
 
     it("keeps a page opened from a held tab on the list until its view is open when that tab closes right after the person took it back", async () => {
@@ -577,8 +577,8 @@ describe("WorkspaceOrigins", () => {
       const toldBefore: number = told.length;
       holding.resolve();
 
-      expect([await releasing, await step, listed, toldBefore]).toEqual(["Error: The tab closed.", true, { held: ["page-1"], opened: ["page-2"] }, 0]);
-      expect(told).toEqual([[{ held: [], opened: [] }, ["tab-2"]]]);
+      expect([await releasing, await step, listed, toldBefore]).toEqual(["Error: The tab closed.", true, { held: ["page-1"], opened: ["page-2"], asking: [] }, 0]);
+      expect(told).toEqual([[{ held: [], opened: [], asking: [] }, ["tab-2"]]]);
     });
 
     it("opens a page the person goes on in, also one opened from a held tab, and leaves the other pages from there", async () => {
@@ -607,7 +607,7 @@ describe("WorkspaceOrigins", () => {
       const kept: string[] = [...surface.publicViews];
       origins.forgetPage("page-2");
 
-      expect([kept, told]).toEqual([[], [{ held: [], opened: ["page-2"] }, { held: [], opened: [] }]]);
+      expect([kept, told]).toEqual([[], [{ held: [], opened: ["page-2"], asking: [] }, { held: [], opened: [], asking: [] }]]);
     });
 
     it("keeps a held tab and each page opened from it on the list after a restart, until the person goes on in each", async () => {
@@ -624,7 +624,7 @@ describe("WorkspaceOrigins", () => {
       const resumed: string[] = [...surface.publicViews].sort();
       await again.resumeAsync("page-2");
 
-      expect(listed).toEqual({ held: ["page-1", "page-2"], opened: [] });
+      expect(listed).toEqual({ held: ["page-1", "page-2"], opened: [], asking: [] });
       expect([opened, resumed, [...surface.publicViews].sort()]).toEqual([["tab-3"], ["tab-1", "tab-3"], ["tab-1", "tab-2", "tab-3"]]);
       expect(new DatabaseHoldStore(database).read()).toEqual([]);
     });
@@ -682,7 +682,7 @@ describe("WorkspaceOrigins", () => {
 
       await expect(origins.releaseAsync("page-1")).rejects.toThrow("disk I/O error");
 
-      expect([unheld, listed, [...surface.publicViews]]).toEqual([{ held: [], opened: [] }, { held: ["page-1"], opened: [] }, ["tab-1"]]);
+      expect([unheld, listed, [...surface.publicViews]]).toEqual([{ held: [], opened: [], asking: [] }, { held: ["page-1"], opened: [], asking: [] }, ["tab-1"]]);
     });
 
     it("gives nothing as a page that was never held is released", async () => {

@@ -39,11 +39,11 @@ Page content, page text, console messages and screenshots never go to a file.
 
 The base refuses these for a page's session:
 
-- the camera;
-- the microphone;
+- the camera, which a page gets only after the person's yes, as [Camera, microphone and what you copied](#camera-microphone-and-what-you-copied) says;
+- the microphone, which it gets the same way;
 - location;
 - notifications;
-- clipboard reading;
+- clipboard reading, which needs the person's press and their yes, as the same section says;
 - USB devices;
 - serial ports;
 - HID devices;
@@ -246,6 +246,19 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A dropped folder is refused, and the notice says to use the page's own button; so is a folder for a part of the page that belongs to no site.
 - The person can close such a notice, and it goes when another page loads or the page got a file or a folder; a refused file's notice also goes with Take over.
 - A page learns a file's name and content, never where it is on the disk, and no tool gives a page a file or reads which files it got.
+
+### Camera, microphone and what you copied
+
+- A page can ask the person for the camera, the microphone, or to read what they copied: `webViews.json` names the three under `permissions`, and Noldova Desktop holds the rules, as its [PERMISSIONS.md](https://github.com/noldova-com/desktop/blob/main/documents/PERMISSIONS.md) says.
+  Everything else a page may ask for, location among it, is refused without a question.
+- The question is a row above the page that names its site. It holds Block, Allow once, Allow and Cancel, and takes no press until it has been in view for half a second.
+  Only the page itself can ask, never a frame in it.
+- Allow and Block are kept for the site in the person's own browsing. Site details shows and changes them, except while an agent acts in the tab.
+- No agent answers a question, changes a choice or gets any of the three.
+  While an agent acts in a tab, its page is refused, and the notice says so.
+  An earlier answer doesn't count in a page an agent has controlled: the person is asked again there, and the question then offers no Allow.
+- A page the person let use the camera or the microphone takes no agent until it loads again: the agent's call fails with `browser.devicesInUse`, and Browser never loads the page by itself.
+- The tab shows a camera or a microphone while its site may use one.
 
 ### New windows
 

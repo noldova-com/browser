@@ -31,4 +31,14 @@ LICENSE file in the root directory of this source tree.
     <span class="note detail">{{ trackingDetail() }}</span>
   </div>
 }
+@for (detail of permissions(); track detail.permission) {
+  <div class="blocking choice">
+    <span>{{ resources.sitePermissionNames[detail.permission] }}</span>
+    <nol-select [options]="resources.permissionSettings" [value]="detail.setting" [label]="resources.sitePermissionNames[detail.permission]" [disabled]="isHeld()"
+      (valueChange)="choose(detail.permission, $event)" />
+  </div>
+}
+@if (permissions().length > 0 && keepsAsking()) {
+  <p class="note">{{ resources.keptAsking }}</p>
+}
 <p class="note">{{ resources.blockingReloads }}</p>

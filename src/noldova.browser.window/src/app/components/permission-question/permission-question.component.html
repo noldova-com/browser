@@ -1,0 +1,20 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (question(); as question) {
+  <div #row class="nol-browser-permission-question-row" role="group" [attr.aria-label]="message()">
+    <span class="nol-browser-permission-question-glyph material-symbols-rounded" aria-hidden="true">{{ glyph() }}</span>
+    <p class="nol-browser-permission-question-message">{{ message() }}</p>
+    <button nol-button type="button" [variant]="secondary" (click)="answer(question, answers.Block)">{{ resources.blockPermission }}</button>
+    <button nol-button type="button" [variant]="secondary" (click)="answer(question, answers.AllowOnce)">{{ resources.allowPermissionOnce }}</button>
+    @if (question.canRemember) {
+      <button nol-button type="button" (click)="answer(question, answers.Allow)">{{ resources.allowPermission }}</button>
+    }
+    <button nol-toolbar-button type="button" [icon]="resources.closeGlyph" [label]="resources.cancel" (click)="answer(question, answers.Dismiss)"></button>
+  </div>
+}

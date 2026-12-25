@@ -1,0 +1,149 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { Locator } from "playwright/test";
+
+import { expect, test } from "../fixtures/app-test.ts";
+import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
+import { PersonAnswer } from "../fixtures/person-answer.ts";
+import { SharedAgent } from "../fixtures/shared-agent.ts";
+import type { TestApp } from "../fixtures/test-app.ts";
+
+const VIEW = ".nol-browser-page-view";
+const AGENT_BAR = "nol-browser-agent-bar";
+const ADDRESS = "input.nol-browser-toolbar-field";
+const COPIED = "made-up text";
+const BOX = "position:absolute;top:0;width:95px;height:40px;left:";
+const PAGE = `<!doctype html><title>Photos</title><body style="margin:0"><button style="${BOX}0" onclick="use()">Camera</button>`
+  + `<button style="${BOX}100px" onclick="read()">Paste</button><button style="${BOX}200px" onclick="got.push('pressed')">Press</button>`
+  + "<script>window.got = [];"
+  + "const use = async () => got.push(await navigator.mediaDevices.getUserMedia({ video: true }).then(t => { t.getTracks().forEach(u => u.stop()); return 'camera'; }, t => t.name));"
+  + "const read = async () => got.push(await navigator.clipboard.readText().then(t => 'read ' + t, t => t.name));"
+  + "</script>";
+
+// A site that asks for the camera, in a tab of the person's own that an agent may use too.
+class PhotosSite {
+  private readonly app: TestApp;
+  private readonly server: FixtureServer;
+
+  public readonly question: Locator;
+
+  private constructor(app: TestApp, server: FixtureServer) {
+    this.app = app;
+    this.server = server;
+    this.question = app.window.getByRole("group", { name: "photos.localhost" });
+  }
+
+  public static async openAsync(app: TestApp, servers: FixtureServers): Promise<PhotosSite> {
+    const server = await servers.startAsync("photos.localhost", { "/": PAGE });
+    // The system's own question, which no test may bring up, answered yes as macOS keeps it.
+    await app.application.evaluate(({ systemPreferences }): void => {
+      systemPreferences.askForMediaAccess = () => Promise.resolve(true);
+      systemPreferences.getMediaAccessStatus = () => "granted";
+    });
+    await app.allowLocalSitesAsync([server.origin]);
+    await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: SharedAgent.NAME });
+    const site = new PhotosSite(app, server);
+    await site.waitForPageAsync();
+    return site;
+  }
+
+  public async waitForPageAsync(): Promise<void> {
+    await expect.poll(() => this.app.viewPages.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)").catch(() => "none"),
+      { message: "The page never painted." }).toBe("true");
+  }
+
+  // Marks the page, so that the next wait is for the one that comes after it.
+  public async leaveAsync(): Promise<void> {
+    await this.app.viewPages.runAsync("window.old = true; \"left\"");
+  }
+
+  public async enterAsync(): Promise<void> {
+    await this.leaveAsync();
+    const address = this.app.window.locator(ADDRESS).filter({ visible: true });
+    await address.fill(this.server.url("/"));
+    await address.press("Enter");
+    await this.waitForPageAsync();
+  }
+
+  public async pressAsync(left: number): Promise<void> {
+    const box = await this.app.window.locator(VIEW).filter({ visible: true }).boundingBox();
+    if (Object.isNull(box))
+      throw new Error("The page's view has no box.");
+    await this.app.window.mouse.click(box.x + left, box.y + 20);
+  }
+
+  public async expectGotAsync(got: string): Promise<void> {
+    await expect.poll(() => this.app.viewPages.runAsync("window.got.join(\", \")"), { message: "The page got something else." }).toBe(got);
+  }
+}
+
+test.describe("what a page may use", () => {
+  test("a site gets the camera after the person's yes, also when its page loads again, until the person blocks it in Site details", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const details = app.window.locator("nol-browser-site-details");
+
+    await site.pressAsync(50);
+    await expect(site.question).toHaveAccessibleName(/^photos\.localhost(:\d+)? wants to use your camera\.$/u);
+    await PersonAnswer.pressAsync(site.question, "Allow");
+    await site.expectGotAsync("camera");
+    await expect(app.window.getByRole("tab", { name: /This site may use your camera/u }), "The tab has no camera mark.").toHaveCount(1);
+    await site.enterAsync();
+    await site.pressAsync(50);
+    await site.expectGotAsync("camera");
+    await expect(site.question, "The site asked again.").toHaveCount(0);
+    await app.window.locator(".nol-browser-toolbar-blocking").filter({ visible: true }).click();
+    await site.leaveAsync();
+    await details.getByRole("button", { name: /^Camera/u }).click();
+    await app.window.getByRole("option", { name: "Block" }).click();
+    await site.waitForPageAsync();
+    await site.pressAsync(50);
+
+    await site.expectGotAsync("NotAllowedError");
+    await expect(site.question, "A blocked site asked.").toHaveCount(0);
+  });
+
+  test("no agent acts in a page that used the camera until it loads again, and after an agent used the tab the person is asked again until they type an address", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const agent = await SharedAgent.meetAsync(app);
+    const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
+    await site.pressAsync(50);
+    await PersonAnswer.pressAsync(site.question, "Allow");
+    await site.expectGotAsync("camera");
+
+    expect(await agent.clickAsync("button \"Press\"")).toContain("This page was allowed to use the camera or microphone. The person has to load it again first.");
+    await site.expectGotAsync("camera");
+    await site.enterAsync();
+    await agent.clickAsync("button \"Press\"");
+    await site.expectGotAsync("pressed");
+    await takeOver.click();
+    await expect(takeOver).toHaveCount(0);
+    await site.pressAsync(50);
+    await expect(site.question, "The earlier yes counted after the agent.").toBeVisible();
+    await expect(site.question.getByRole("button", { name: "Allow", exact: true }), "The question offers an answer that doesn't stay.").toHaveCount(0);
+    await PersonAnswer.pressAsync(site.question, "Cancel");
+    await site.expectGotAsync("pressed, NotAllowedError");
+    await site.enterAsync();
+    await site.pressAsync(50);
+
+    await site.expectGotAsync("camera");
+    await expect(site.question).toHaveCount(0);
+  });
+
+  test("a site reads what the person copied only after their press and their yes", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    await app.application.evaluate(({ clipboard }, text: string): void => clipboard.writeText(text), COPIED);
+
+    await site.pressAsync(150);
+    await expect(site.question).toHaveAccessibleName(/wants to read what you copied\.$/u);
+    await site.expectGotAsync("");
+    await PersonAnswer.pressAsync(site.question, "Allow once");
+
+    await site.expectGotAsync(`read ${COPIED}`);
+  });
+});

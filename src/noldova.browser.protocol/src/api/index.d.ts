@@ -146,13 +146,13 @@ export declare class BrowserEvents {
 
   /**
    * The event that tells every window which of the person's tabs open only the workspace's sites because of an agent, sent after each change.
-   * It carries a {@link ListedPages} in its wire form, with every such tab.
+   * It carries a {@link ListedPages} in its wire form, with every such tab, and with those where the person is asked again what a page may use.
    *
    * @example
    * ```ts
    * import { BrowserEvents, ListedPages } from "@noldova/browser.protocol";
    *
-   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], []);
+   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], [], ["0f8fad5b-d9cb-469f-a165-70867728950e"]);
    * const event: string = BrowserEvents.listedPages;
    * ```
    */
@@ -1351,22 +1351,30 @@ export declare class ListedPages {
   public readonly opened: readonly string[];
 
   /**
+   * The page document instances of the tabs where the person is asked again whether a page may use something, whatever they answered before: those
+   * an agent has controlled and those opened from one, for as long as the tab is there, and as a closed tab when it comes back.
+   */
+  public readonly asking: readonly string[];
+
+  /**
    * Creates the lists.
    *
    * @param held The shared tabs an agent acted in; the object keeps the array it is given.
    * @param opened The pages opened from them; the object keeps the array it is given.
+   * @param asking The tabs where the person is asked again; the object keeps the array it is given.
    *
    * @example
    * ```ts
    * import { ListedPages } from "@noldova/browser.protocol";
    *
-   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], ["7c9e6679-7425-40de-944b-e07fc1f90ae7"]);
+   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], ["7c9e6679-7425-40de-944b-e07fc1f90ae7"],
+   *   ["0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40de-944b-e07fc1f90ae7"]);
    * ```
    */
-  public constructor(held: readonly string[], opened: readonly string[]);
+  public constructor(held: readonly string[], opened: readonly string[], asking: readonly string[]);
 
   /**
-   * Reads the lists from their wire form, `{ held, opened }`, each an array of instances.
+   * Reads the lists from their wire form, `{ held, opened, asking }`, each an array of instances.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -1378,7 +1386,7 @@ export declare class ListedPages {
    * ```ts
    * import { ListedPages } from "@noldova/browser.protocol";
    *
-   * const listed: ListedPages = ListedPages.fromJson({ held: [], opened: [] });
+   * const listed: ListedPages = ListedPages.fromJson({ held: [], opened: [], asking: [] });
    * ```
    */
   public static fromJson(value: unknown, path?: string): ListedPages;
@@ -1386,14 +1394,14 @@ export declare class ListedPages {
   /**
    * Writes the lists in their wire form.
    *
-   * @returns A new JSON object with `held` and `opened`.
+   * @returns A new JSON object with `held`, `opened` and `asking`.
    *
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
    * import { ListedPages } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new ListedPages([], []).toJson();
+   * const json: JsonObject = new ListedPages([], [], []).toJson();
    * ```
    */
   public toJson(): JsonObject;

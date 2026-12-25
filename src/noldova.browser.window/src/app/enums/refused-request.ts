@@ -18,7 +18,9 @@ export const RefusedRequest = {
   NestedView: "NestedView",
   PopupSites: "PopupSites",
   UnblockedSites: "UnblockedSites",
-  TrackingSites: "TrackingSites"
+  TrackingSites: "TrackingSites",
+  SitePermissions: "SitePermissions",
+  SystemPermission: "SystemPermission"
 } as const;
 
 export type RefusedRequest = (typeof RefusedRequest)[keyof typeof RefusedRequest];

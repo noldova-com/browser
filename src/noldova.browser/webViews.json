@@ -74,6 +74,7 @@
     "Runtime.executionContextDestroyed", "Runtime.executionContextsCleared", "Runtime.bindingCalled", "Log.entryAdded"],
   "newWindows": true,
   "popUps": true,
+  "permissions": ["Camera", "Microphone", "ClipboardRead"],
   "keys": [
     { "name": "reload", "keys": ["Mod+R", "F5"], "macKeys": ["Mod+R"] },
     { "name": "newPage", "keys": ["Mod+T"] },

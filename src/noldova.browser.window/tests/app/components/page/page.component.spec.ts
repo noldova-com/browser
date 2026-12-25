@@ -354,11 +354,11 @@ describe("PageComponent", () => {
     expect(errors.slice(checkedErrors)).toEqual([]);
   });
 
-  it("puts the toolbar above the page area, and the notice above the view's place in it", async () => {
+  it("puts the toolbar above the page area, and the page's question and the notice above the view's place in it", async () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-request-notice", "div"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div"]]);
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
@@ -545,11 +545,11 @@ describe("PageComponent", () => {
     expect(document.activeElement).toBe(button("Reload", "Stop"));
   });
 
-  it("takes the Tab key through the toolbar, the address field, More, the notice and the message, one stop each", async () => {
+  it("takes the Tab key through the toolbar, the address field, Site details, More, the notice and the message, one stop each", async () => {
     const view: FakeWebView = await stateAsync(PaneState.Failed);
     view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://gone.example"));
     await stableAsync();
-    const stops = [button("Back"), field(), button("Add to bookmarks"), button("More"), find("button.nol-browser-request-notice-action"), find("button.nol-browser-page-state-action")];
+    const stops = [button("Back"), field(), button("Add to bookmarks"), button("Site details"), button("More"), find("button.nol-browser-request-notice-action"), find("button.nol-browser-page-state-action")];
     find<HTMLButtonElement>("button.before").focus();
     const forward: (Element | null)[] = [];
     const backward: (Element | null)[] = [];
@@ -831,15 +831,15 @@ describe("PageComponent", () => {
     await actAsync("Idle", instance);
     const read: (string | undefined)[] = [detail(), ...takeOvers().map(t => t.textContent?.trim())];
 
-    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [], asking: [] });
     await actAsync("Ended", instance);
     const held: string | undefined = detail();
     takeOvers()[0]?.click();
-    context.emit(BrowserEvents.listedPages, { held: [], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [], opened: [], asking: [] });
     await stableAsync();
 
     const open: (string | number | undefined)[] = [detail(), takeOvers().length];
-    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [], asking: [] });
     context.emit(BrowserEvents.pageShares, { shares: [] });
     await stableAsync();
 

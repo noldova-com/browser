@@ -16,12 +16,13 @@ import { PageAnswers } from "./page-answers.ts";
 // Which of the person's tabs open only the workspace's sites because of an agent. Every other tab of their own browsing opens any public site.
 export class PageListings {
   private readonly context: IWindowPartContext;
-  private readonly current: WritableSignal<ListedPages> = signal(new ListedPages([], []));
+  private readonly current: WritableSignal<ListedPages> = signal(new ListedPages([], [], []));
+  private isRead: boolean = false;
   private readonly stop: () => void;
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
-    this.stop = context.onEvent(BrowserEvents.listedPages, t => this.current.set(PageAnswers.readListedPages(t)));
+    this.stop = context.onEvent(BrowserEvents.listedPages, t => this.take(PageAnswers.readListedPages(t)));
   }
 
   // The tabs an agent acted in, which hold the tabs opened from them to the workspace's sites too.
@@ -44,6 +45,12 @@ export class PageListings {
     return this.isHeld(instance) || this.current().opened.includes(instance);
   }
 
+  // Whether an earlier answer to what a page may use doesn't count in a view that opens now. That goes for every page of an app's workspace, which is
+  // there for an agent, and for each tab while the runtime part hasn't said.
+  public keepsAsking(instance: string, profileKey: string): boolean {
+    return profileKey !== Resources.linkProfile || !this.isRead || this.current().asking.includes(instance);
+  }
+
   // The person goes on in a page themself, which opens it to any public site again if no agent has it, before the page goes there. Null for a
   // page that keeps to no list because of an agent, which has nothing to wait for.
   public resume(instance: string): Promise<void> | null {
@@ -58,7 +65,7 @@ export class PageListings {
       const before: ListedPages = this.current();
       const listed: ListedPages = PageAnswers.readListedPages(await this.context.requestAsync(BrowserMethods.readListedPages, null));
       if (this.current() === before)
-        this.current.set(listed);
+        this.take(listed);
       return true;
     }
     catch (error) {
@@ -69,5 +76,10 @@ export class PageListings {
 
   public close(): void {
     this.stop();
+  }
+
+  private take(listed: ListedPages): void {
+    this.isRead = true;
+    this.current.set(listed);
   }
 }

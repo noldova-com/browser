@@ -8,8 +8,8 @@
 
 import { AddressKind, AddressKinds, AddressLimits, type BlockedHost, BlockingState, PageAction, type PageActivity, PageActivityState, type PageBlocking,
   TypedAddressRefusal } from "@noldova/browser.protocol";
-import { WebViewDownloadFailure, WebViewDownloadState } from "@noldova/desktop.protocol";
-import type { IconName } from "@noldova/ui.components.angular";
+import { WebViewDownloadFailure, WebViewDownloadState, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
+import { type IconName, SelectOption } from "@noldova/ui.components.angular";
 
 import { AddressRefusal } from "./app/enums/address-refusal.ts";
 import { PageStateAction } from "./app/enums/page-state-action.ts";
@@ -185,6 +185,7 @@ export class Resources {
   public static readonly nothingBlocked: string = "No requests blocked on this page";
   public static readonly mostNamedHosts: number = 3;
   public static readonly siteNotBlocked: string = "Ads and trackers aren't blocked on this site";
+  public static readonly siteDetailsGlyph: IconName = "tune";
   public static readonly siteDetails: string = "Site details";
   public static readonly closeSiteDetails: string = "Close site details";
   public static readonly blockAds: string = "Block ads and trackers";
@@ -255,6 +256,25 @@ export class Resources {
   public static readonly notSecure: string = "Not secure";
   public static readonly insecureScheme: string = "http:";
   public static readonly secureScheme: string = "https:";
+  public static readonly ownHostPattern: RegExp = /^(localhost|.+\.localhost|127(\.\d+){3}|\[::1\])$/u;
+  // How long a question about the page has to be in view before its buttons take a press.
+  public static readonly questionSettleMilliseconds: number = 500;
+  public static readonly allowPermission: string = "Allow";
+  public static readonly allowPermissionOnce: string = "Allow once";
+  public static readonly blockPermission: string = "Block";
+  public static readonly cameraGlyph: IconName = "videocam";
+  public static readonly microphoneGlyph: IconName = "mic";
+  public static readonly clipboardGlyph: IconName = "content_paste";
+  public static readonly sitePermissions: readonly WebViewPermission[] = [WebViewPermission.Camera, WebViewPermission.Microphone, WebViewPermission.ClipboardRead];
+  public static readonly sitePermissionNames: Readonly<Record<WebViewPermission, string>> = {
+    [WebViewPermission.Camera]: "Camera",
+    [WebViewPermission.Microphone]: "Microphone",
+    [WebViewPermission.ClipboardRead]: "Read what you copied"
+  };
+  public static readonly permissionSettings: readonly SelectOption[] = [
+    new SelectOption(WebViewPermissionSetting.Ask, "Ask"), new SelectOption(WebViewPermissionSetting.Allow, "Allow"), new SelectOption(WebViewPermissionSetting.Block, "Block")
+  ];
+  public static readonly keptAsking: string = "An agent used this tab, so \"Allow\" counts only in a page you open from the address field.";
   public static readonly webSchemes: readonly string[] = ["http:", "https:"];
   public static readonly more: string = "More";
   public static readonly moreGlyph: IconName = "more_horiz";
@@ -415,7 +435,8 @@ export class Resources {
     [RefusedRequest.FolderWithoutSite]: "folderWithoutSite",
     [RefusedRequest.Authentication]: "authentication",
     [RefusedRequest.Certificate]: "certificate",
-    [RefusedRequest.NestedView]: "nestedView"
+    [RefusedRequest.NestedView]: "nestedView",
+    [RefusedRequest.SystemPermission]: "systemPermission"
   };
   public static readonly refusedRequestGlyphs: Readonly<Record<RefusedRequest, string>> = {
     [RefusedRequest.Download]: "download",
@@ -429,9 +450,12 @@ export class Resources {
     [RefusedRequest.NestedView]: "web_asset_off",
     [RefusedRequest.PopupSites]: "block",
     [RefusedRequest.UnblockedSites]: "shield",
-    [RefusedRequest.TrackingSites]: "shield"
+    [RefusedRequest.TrackingSites]: "shield",
+    [RefusedRequest.SitePermissions]: "shield",
+    [RefusedRequest.SystemPermission]: "videocam_off"
   };
-  public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites, RefusedRequest.TrackingSites];
+  public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites, RefusedRequest.TrackingSites, RefusedRequest.SitePermissions,
+    RefusedRequest.SystemPermission];
   public static readonly fileRequests: readonly RefusedRequest[] = [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder, RefusedRequest.FolderWithoutSite];
   public static readonly refusedAddressGlyph: IconName = "error";
   public static readonly popupBlocked: string = "Pop-up blocked";
@@ -512,7 +536,7 @@ export class Resources {
   private static readonly refusedRequests: Readonly<Record<RefusedRequest, (browser: string) => string>> = {
     [RefusedRequest.Download]: () => "This page can't download files here.",
     [RefusedRequest.NewWindow]: t => `This page asked for a new window, and ${t} didn't open it.`,
-    [RefusedRequest.Permission]: t => `Site permissions, such as the camera or your location, aren't available in ${t} yet.`,
+    [RefusedRequest.Permission]: () => "This page asked for something it can't use here.",
     [RefusedRequest.FileChooser]: () => "This page didn't get the file. Only you can add files, and not while an agent uses this tab.",
     [RefusedRequest.DroppedFolder]: () => "You can't drop a folder on a page yet. Use the page's own button to choose it.",
     [RefusedRequest.FolderWithoutSite]: () => "This page didn't get the folder. The part that asked for it doesn't say which website it belongs to.",
@@ -521,7 +545,9 @@ export class Resources {
     [RefusedRequest.NestedView]: t => `Pages shown inside other pages aren't available in ${t} yet.`,
     [RefusedRequest.PopupSites]: t => `Settings didn't add this site to Allow pop-ups, so ${t} still blocks its pop-ups.`,
     [RefusedRequest.UnblockedSites]: () => "Settings didn't save whether ads are blocked on this site, so nothing changed.",
-    [RefusedRequest.TrackingSites]: () => "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed."
+    [RefusedRequest.TrackingSites]: () => "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed.",
+    [RefusedRequest.SitePermissions]: () => "Your choice for this site wasn't saved, so nothing changed.",
+    [RefusedRequest.SystemPermission]: () => "This computer's privacy settings don't let this app use the camera or microphone. You can change that there."
   };
 
   // The pane names the module by this wherever it speaks of it, or as this browser while the app's name is unknown.
@@ -1011,6 +1037,25 @@ export class Resources {
     return `A page the window claimed wasn't let go, so another window may not open it until this window closes: ${Resources.kindOf(error)}.`;
   }
 
+  // Names the site that asks, never more than its host.
+  public static formatPermissionQuestion(origin: string, permissions: readonly WebViewPermission[]): string {
+    const host: string = new URL(origin).host;
+    return permissions.includes(WebViewPermission.ClipboardRead) ? `${host} wants to read what you copied.` : `${host} wants to use your ${Resources.formatDevices(permissions)}.`;
+  }
+
+  public static formatDevicesMarker(devices: readonly WebViewPermission[]): string {
+    return `This site may use your ${Resources.formatDevices(devices)}`;
+  }
+
+  public static glyphOfPermissions(permissions: readonly WebViewPermission[]): IconName {
+    return permissions.includes(WebViewPermission.ClipboardRead) ? Resources.clipboardGlyph
+      : permissions.includes(WebViewPermission.Camera) ? Resources.cameraGlyph : Resources.microphoneGlyph;
+  }
+
+  private static formatDevices(devices: readonly WebViewPermission[]): string {
+    return devices.map(t => Resources.sitePermissionNames[t].toLowerCase()).join(" and ");
+  }
+
   public static formatSharedMarker(agentName: string): string {
     return `Shared with ${Resources.formatSharedName(agentName)}`;
   }
@@ -1092,7 +1137,14 @@ export class Resources {
     return count === 0 ? Resources.nothingBlocked : `${count.toLocaleString("en-US")} ${count === 1 ? "request" : "requests"} blocked on this page`;
   }
 
+  // Whether Settings turns ad blocking and tracking protection off everywhere, or nothing is known of either on the page.
+  public static isShieldOff(blocking: PageBlocking | null): boolean {
+    return Object.isNull(blocking) || (blocking.state === BlockingState.Off && blocking.tracking === BlockingState.Off && !blocking.isTrackingPending);
+  }
+
   public static formatShield(blocking: PageBlocking | null): string {
+    if (Resources.isShieldOff(blocking))
+      return Resources.siteDetails;
     if (blocking?.isTrackingPending !== true)
       return Resources.formatBlocking(blocking);
     return blocking.state === BlockingState.Off ? Resources.trackingNeedsReload : `${Resources.formatBlocking(blocking)}. ${Resources.trackingNeedsReload}`;
