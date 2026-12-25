@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { HistoryListing, type HistoryVisit } from "@noldova/browser.protocol";
@@ -14,6 +13,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
+import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
 
@@ -68,11 +68,11 @@ class SavedHistory {
     return (await this.readAsync()).map(t => t.title);
   }
 
-  // Whether the history's file or its log holds the text.
+  // Whether the history's file or its log holds the text. The module writes the file anew after a removal, so one of its files can go away between the reads.
   public async holdsAsync(text: string): Promise<boolean> {
-    const files = (await readdir(this.app.dataDirectory, { recursive: true })).filter(t => path.basename(t).startsWith(HISTORY_FILE));
+    const files = (await LiveFolder.entriesAsync(this.app.dataDirectory)).filter(t => t.isFile() && t.name.startsWith(HISTORY_FILE));
     expect(files, "The history has no file.").not.toEqual([]);
-    return (await Promise.all(files.map(t => readFile(path.join(this.app.dataDirectory, t))))).some(t => t.includes(text));
+    return (await Promise.all(files.map(t => LiveFolder.readAsync(path.join(t.parentPath, t.name))))).some(t => t?.includes(text) === true);
   }
 }
 
