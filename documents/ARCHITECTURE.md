@@ -932,7 +932,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.protocol` | `Unavailable` | The page engine refused a call |
 | `browser.notControlled` | `Unavailable` | Noldova Desktop didn't mark the page's view as controlled, so a hidden page might not draw and the input might not reach it; nothing was done |
 | `browser.viewsUnavailable` | `Unavailable` | Noldova Desktop couldn't reach the app's window for the call |
-| `browser.internal` | `Unavailable` | The module made a call Noldova Desktop refused, or another fault in the module |
+| `browser.internal` | `Unavailable` | Noldova Desktop refused a call the module made, with its reason as the message when it gives one, or another fault in the module; past the point of no return, the call's result is `OutcomeUncertain` with this code, and with the reason, in its message |
 
 Each way a call fails is one of the runtime part's exception classes under `CallFailureException`, which carries its reason and module code into the `ToolFailure`.
 A malformed request from the window part fails with a `WindowRequestMalformedException` class that names the part that was malformed, such as `PageInstanceInvalidException`.

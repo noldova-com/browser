@@ -15,8 +15,12 @@ import { CallFailureException } from "./call-failure.exception.ts";
 export class CallRefusedException extends CallFailureException {
   public override readonly reason: ToolFailureCode = ToolFailureCode.Unavailable;
   public override readonly moduleCode: string | null = Resources.internalCode;
+  // Whether Noldova Desktop said why it refused the call, so the message is its reason.
+  public readonly isExplained: boolean;
 
   public constructor(cause: WebViewFailureException) {
-    super(Resources.callRefused, new ExceptionOptions(cause));
+    super(cause.failure.message ?? Resources.callRefused, new ExceptionOptions(cause));
+
+    this.isExplained = !Object.isNull(cause.failure.message);
   }
 }
