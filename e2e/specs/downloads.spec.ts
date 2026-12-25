@@ -7,11 +7,12 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile, readdir } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
+import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
 
@@ -73,7 +74,7 @@ class FilesSite {
 
   // Every file under the downloads folder, in the folders of downloads that wait too.
   public async namesAsync(): Promise<readonly string[]> {
-    return existsSync(this.folder) ? (await readdir(this.folder, { recursive: true, withFileTypes: true })).filter(t => t.isFile()).map(t => t.name).sort() : [];
+    return (await LiveFolder.entriesAsync(this.folder)).filter(t => t.isFile()).map(t => t.name).sort();
   }
 }
 

@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { readdir } from "node:fs/promises";
+import path from "node:path";
 import { setTimeout as delayAsync } from "node:timers/promises";
 
 import { test as textTest } from "playwright/test";
@@ -16,6 +17,7 @@ import { test as textTest } from "playwright/test";
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { FolderChanges } from "../fixtures/folder-changes.ts";
+import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { TestCertificate } from "../fixtures/test-certificate.ts";
 import { type AppSurfaces, BluetoothChoice, ViewPage } from "../fixtures/view-pages.ts";
@@ -124,7 +126,7 @@ async function filesAsync(folder: string): Promise<readonly string[]> {
 }
 
 async function treeAsync(folder: string): Promise<readonly string[]> {
-  return existsSync(folder) ? (await readdir(folder, { recursive: true })).sort() : [];
+  return (await LiveFolder.entriesAsync(folder)).map(t => path.relative(folder, path.join(t.parentPath, t.name))).sort();
 }
 
 async function beforeAsync(app: TestApp): Promise<Before> {
