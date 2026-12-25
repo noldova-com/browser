@@ -29,8 +29,8 @@ export class PagePermissions {
 
   // The question the person sees; the others wait for its end.
   public readonly question: Signal<PermissionQuestion | null> = computed(() => this.waiting()[0] ?? null);
-  // The devices the person let the site use, until the tab leaves the site or an agent acts there, since Allow and Allow once both hold that long, also when its page loads
-  // again. Noldova Desktop doesn't tell when a page stops using them.
+  // The devices of the person's yes, until the tab leaves the site, an agent acts there, the system refuses or the person takes the yes back. An answer outlives a load of the page,
+  // except in a tab an agent has used, where it holds for one request. Noldova Desktop doesn't tell what the page got since it loaded, nor when it stops, so the mark stays there too.
   public readonly used: Signal<readonly WebViewPermission[]> = this.devices.asReadonly();
 
   private constructor(view: IWebViewHandle | null) {
