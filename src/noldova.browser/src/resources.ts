@@ -242,6 +242,7 @@ export class Resources {
   public static readonly shortcutRefusedCode: string = "browser.shortcutRefused";
   public static readonly clipboardRefusedCode: string = "browser.clipboardRefused";
   public static readonly devicesInUseCode: string = "browser.devicesInUse";
+  public static readonly unsavedPdfCode: string = "browser.unsavedPdf";
   public static readonly viewsUnavailableCode: string = "browser.viewsUnavailable";
   public static readonly unboundCode: string = "browser.unbound";
   public static readonly notSharedCode: string = "browser.notShared";

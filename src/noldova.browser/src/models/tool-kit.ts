@@ -26,6 +26,7 @@ import { SiteNotSharedException } from "../exceptions/site-not-shared.exception.
 import { StaleReferenceException } from "../exceptions/stale-reference.exception.ts";
 import { TabNotSharedException } from "../exceptions/tab-not-shared.exception.ts";
 import { TakenOverException } from "../exceptions/taken-over.exception.ts";
+import { UnsavedPdfException } from "../exceptions/unsaved-pdf.exception.ts";
 import { Resources } from "../resources.ts";
 import { AccessibilitySnapshot } from "../services/accessibility-snapshot.ts";
 import { AimFollower } from "../services/aim-follower.ts";
@@ -658,6 +659,8 @@ export class ToolKit {
       activity.mark(null);
       if (error instanceof WebViewFailureException && error.failure.kind === WebViewFailureKind.DevicesInUse)
         throw new DevicesInUseException(error);
+      if (error instanceof WebViewFailureException && error.failure.kind === WebViewFailureKind.UnsavedPdf)
+        throw new UnsavedPdfException(error);
       throw new PageNotControlledException(viewId, error);
     }
   }
