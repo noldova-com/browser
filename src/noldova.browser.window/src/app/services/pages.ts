@@ -905,7 +905,7 @@ export class Pages {
     if (!Object.isNull(opener)) {
       const last: string | undefined = this.lastAsked.get(opener.id);
       const after: string = !Object.isUndefined(last) && this.holds(last) ? last : opener.id;
-      const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.title) };
+      const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.pageTitle) };
       return isBehind ? { ...Pages.pageOptions, after, marker, activate: false } : { ...Pages.pageOptions, after, marker };
     }
     return isBehind ? { ...Pages.pageOptions, activate: false } : Pages.pageOptions;
@@ -1243,11 +1243,15 @@ export class Pages {
     this.showing.add(showing);
     try {
       const record: PageRecord | null = await this.readAsync(instance);
-      if (record?.instance === instance && !Object.isUndefined(record.image) && !showing.clearedProfiles.has(record.profileKey)
-        && !showing.isClosedMeanwhile && !this.isClosed && !this.holds(instance)) {
+      if (record?.instance !== instance || showing.clearedProfiles.has(record.profileKey) || showing.isClosedMeanwhile || this.isClosed || this.holds(instance))
+        return;
+      if (!Object.isUndefined(record.image)) {
         this.trackImage(instance, new PagePlace(record.profileKey, record.url, record.image));
         this.context.updateDocument(Resources.pageDocument, instance, { image: record.image });
       }
+      // The layout kept the name the tab showed last, which is the refused address's when the app closed on a refusal; the tab holds the page before.
+      if (!Object.isUndefined(record.title))
+        this.context.updateDocument(Resources.pageDocument, instance, { title: record.title });
     }
     catch (error) {
       this.context.log(Resources.formatImageNotRead(error));
@@ -1278,6 +1282,7 @@ export class Pages {
 
   private follow(tab: PaneTab, place: PagePlace): () => void {
     let title: string = "";
+    let refused: string | null = null;
     let url: string = place.url;
     let clearWorking: (() => void) | null = null;
     let shownStatus: IDocumentStatus | null = null;
@@ -1323,7 +1328,10 @@ export class Pages {
         clearWorking = null;
       }
       const settled: string | null = tab.settledTitle;
-      const shown: string | null = status.refusedName ?? settled;
+      refused = status.refusedName ?? refused;
+      // A download, for one, ends a load without a page, and then the refusal before it no longer names the tab.
+      const isRefusalOver: boolean = title === refused && status.state !== PaneState.Loading;
+      const shown: string | null = status.refusedName ?? settled ?? (isRefusalOver ? tab.title : null);
       if (!Object.isNull(shown) && shown !== title) {
         title = shown;
         this.context.updateDocument(Resources.pageDocument, tab.id, { title });

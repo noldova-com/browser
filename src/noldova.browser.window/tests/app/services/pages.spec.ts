@@ -1235,6 +1235,48 @@ describe("Pages", () => {
     expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ ...record, url: "" }, record, { ...record, title: "Docs" }]);
   });
 
+  it("marks a new window with the name of the page that asked, also while that page's tab shows a refusal", async () => {
+    const tab = await openAsync(null, "workspace-2");
+    loading(viewOf(tab), "https://docs.example.com/", false, "Plans and pricing");
+    tab.controller.refuseNavigation("http://intranet.example", "http://intranet.example/start");
+
+    viewOf(tab).emit(new ViewNewWindowEvent("https://status.example.com/", true, "https://docs.example.com", false, true));
+
+    expect(tab.title).toBe("http://intranet.example");
+    expect(context.opened.slice(1).map(t => t.marker)).toEqual([{ glyph: "subdirectory_arrow_right", label: "Opened from Plans and pricing" }]);
+  });
+
+  it("names a new tab as one again when the address after its refused first one ends without a page", async () => {
+    const tab = await openAsync(null, "links");
+    const view = viewOf(tab);
+
+    tab.controller.refuseNavigation("http://first.example", "http://first.example/");
+    loading(view, "", true);
+    const whileLoading: number = context.titles.filter(t => !Object.isUndefined(t.update.title)).length;
+    loading(view, "", false);
+
+    expect(whileLoading).toBe(1);
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)).toEqual(["http://first.example", "New tab"]);
+  });
+
+  it("names a tab that comes back in the background by the page its record keeps, with an icon or without one", async () => {
+    const first: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const other: string = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    const image: string = "data:image/png;base64,iVBORw0KGgo=";
+    context.openDocuments = [first, other];
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.readPage)
+        return declared(method, parameters);
+      const instance: string = PageRequest.fromJson(parameters).instance;
+      return Promise.resolve({ instance, profileKey: "links", url: "https://docs.example.com/", ...(instance === first ? { image, title: "Docs" } : { title: "Pricing" }) });
+    };
+
+    await pages.reportOpenAsync();
+
+    expect(context.titles.filter(t => t.instance === first).map(t => t.update)).toEqual([{ imageGlyph: "public" }, { image }, { title: "Docs" }]);
+    expect(context.titles.filter(t => t.instance === other).map(t => t.update)).toEqual([{ imageGlyph: "public" }, { title: "Pricing" }]);
+  });
+
   it("opens a restored page in the workspace its record keeps, at the address it last showed", async () => {
     const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
     context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
