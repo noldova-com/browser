@@ -481,6 +481,14 @@ describe("BrowserWindowPart", () => {
       .toEqual([{ instance: own, session: "session-1", agentName: "Scout" }]);
   });
 
+  it("marks the commands that run only with arguments, so Settings lists no key for them", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+
+    expect(context.commands.filter(t => t.needsArguments).map(t => t.name))
+      .toEqual(["browser.openPage", "browser.shareTab", "browser.stopSharingTab", "browser.closePage", "browser.search"]);
+  });
+
   it("registers browser.stopSharingTab, which applies to a shared tab's row only and stops sharing it", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);

@@ -88,7 +88,12 @@ export class PageComponent {
   });
   protected readonly suggester: WritableSignal<EntrySuggester | null> = signal(null);
   protected readonly refusal: Signal<RefusedPage | null> = computed(() => this.pages.refusals().get(this.instance()) ?? null);
-  protected readonly refusedAddress: Signal<string | null> = computed(() => this.refusal()?.url ?? null);
+  // The address of a page that isn't there: the refused one, or the one the tab opens with, until its page says its own.
+  protected readonly awaitedAddress: Signal<string | null> = computed(() => {
+    const tab = this.tab();
+    this.version();
+    return this.refusal()?.url ?? (String.isNullOrEmpty(tab?.controller.status.url) ? tab?.startAddress() ?? null : null);
+  });
   protected readonly favorites: Signal<readonly NewPageEntry[]> = computed(() => NewPageEntry.favorites(this.bookmarks.tree(), this.bookmarks.images()));
   protected readonly closedPages: Signal<readonly NewPageEntry[]> = computed(() => NewPageEntry.closed(this.pages.closedPages.pages(), this.bookmarks.images()));
   // Whether the tab shows the new tab page: one of the person's own without an address, while there is something to show.
@@ -407,6 +412,11 @@ export class PageComponent {
 
   protected showHistory(): void {
     this.pages.showHistory();
+  }
+
+  protected openSettings(): void {
+    this.context.runCommandAsync(Resources.openSettingsCommand, { [Resources.settingsPageArgument]: Resources.browserSettingsPage })
+      .catch((error: unknown) => this.errors.handleError(error));
   }
 
   protected clearBrowsingData(tab: PaneTab): void {

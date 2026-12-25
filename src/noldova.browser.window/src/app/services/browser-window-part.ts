@@ -38,7 +38,7 @@ export class BrowserWindowPart implements IWindowPart {
     context.registerCommand(new CommandContribution(Resources.openPageCommand, Resources.openPageTitle, null, null, async (commandArguments: JsonValue) => {
       const { profileKey, url, instance } = OpenPageArguments.read(commandArguments);
       return pages.openAsync(profileKey, url, instance);
-    }, () => true, null, t => OpenPageArguments.isValid(t)));
+    }, () => true, null, t => OpenPageArguments.isValid(t), true));
     context.registerCommand(new CommandContribution(Resources.newPageCommand, Resources.newPageTitle, Resources.newPageGlyph, Resources.newPageChord, (commandArguments: JsonValue) => {
       pages.openBeside(commandArguments);
       return Promise.resolve(null);
@@ -71,7 +71,7 @@ export class BrowserWindowPart implements IWindowPart {
           return false;
         choices.set(value, () => pages.changeTargetAsync(tab, choice));
         return true;
-      }, t => BrowserWindowPart.isSharedWith(pages, t), t => !Object.isNull(ShareTabArguments.read(t)) || !Object.isNull(ShareTabArguments.target(t))));
+      }, t => BrowserWindowPart.isSharedWith(pages, t), t => !Object.isNull(ShareTabArguments.read(t)) || !Object.isNull(ShareTabArguments.target(t)), true));
     context.registerCommand(new CommandContribution(Resources.stopSharingTabCommand, Resources.stopSharingTabTitle, Resources.stopSharingGlyph, null,
       async value => {
         if (!PageAnswers.isObject(value))
@@ -82,15 +82,15 @@ export class BrowserWindowPart implements IWindowPart {
           throw new ShareChangedException();
         await stop();
         return null;
-      }, t => BrowserWindowPart.captureStop(pages, stops, t), null, t => BrowserWindowPart.captureStop(pages, stops, t)));
+      }, t => BrowserWindowPart.captureStop(pages, stops, t), null, t => BrowserWindowPart.captureStop(pages, stops, t), true));
     context.registerCommand(new CommandContribution(Resources.closePageCommand, Resources.closePageTitle, null, null, async (commandArguments: JsonValue) => {
       const { profileKey, instance } = ClosePageArguments.read(commandArguments);
       await pages.closeAsync(profileKey, instance);
       return null;
-    }, () => true, null, t => ClosePageArguments.isValid(t)));
+    }, () => true, null, t => ClosePageArguments.isValid(t), true));
     context.registerCommand(new CommandContribution(Resources.searchCommand, Resources.searchTitle, null, null,
       async (commandArguments: JsonValue) => pages.searchInNewTabAsync(SearchArguments.read(commandArguments)),
-      () => true, null, t => SearchArguments.isValid(t)));
+      () => true, null, t => SearchArguments.isValid(t), true));
     context.registerDocument(new DocumentContribution(Resources.historyDocument,
       () => import("../components/history/history.component.ts").then(t => t.HistoryComponent), ContentPadding.None));
     context.registerCommand(new CommandContribution(Resources.showHistoryCommand, Resources.showHistoryTitle, Resources.historyGlyph, null, () => {

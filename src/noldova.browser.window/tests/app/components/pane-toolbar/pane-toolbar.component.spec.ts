@@ -498,7 +498,7 @@ describe("PaneToolbarComponent", () => {
     expect([tip.textContent?.trim(), tip.getBoundingClientRect().top >= button("More").getBoundingClientRect().bottom - 0.5, button("More").textContent?.trim()]).toEqual(["More", true, "more_horiz"]);
   });
 
-  it("opens Copy address, Open in external browser, Zoom, Find on page, Bookmarks, History and Clear browsing data under More, each with its glyph", async () => {
+  it("opens Copy address, Open in external browser, Zoom, Find on page, Bookmarks, History, Clear browsing data and Settings under More, each with its glyph", async () => {
     fixture.componentInstance.openLink.set(() => Promise.resolve());
     await loadAsync("https://one.example/");
 
@@ -511,7 +511,8 @@ describe("PaneToolbarComponent", () => {
       ["find_in_page", "Find on page", null],
       ["bookmarks", "Bookmarks", null],
       ["history", "History", null],
-      ["delete_sweep", "Clear browsing data…", null]
+      ["delete_sweep", "Clear browsing data…", null],
+      ["settings", "Settings", null]
     ]);
     const panel = find(".nol-browser-toolbar-menu").getBoundingClientRect();
     expect(panel.top).toBeGreaterThanOrEqual(button("More").getBoundingClientRect().bottom - 0.5);

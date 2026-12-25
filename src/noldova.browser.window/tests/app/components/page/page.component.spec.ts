@@ -1142,6 +1142,35 @@ describe("PageComponent", () => {
     expect(context.opened.at(-1)?.name).toBe("browser.history");
   });
 
+  it("shows the address a tab opens with until its page says its own, and marks it neither secure nor insecure", async () => {
+    const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise : answer(method, parameters);
+    const view: FakeWebView = await openAsync("http://one.example/pricing");
+    const waiting: readonly unknown[] = [field().value, element.querySelector(".nol-browser-toolbar")?.textContent?.includes("Not secure") ?? false];
+    ready.resolve(null);
+    await vi.waitFor(() => expect(view.calls).toContain("navigate http://one.example/pricing"));
+    view.emit(new ViewStateEvent("https://one.example/plans", "Plans", false, false, false));
+    await stableAsync();
+
+    expect([waiting, field().value]).toEqual([["http://one.example/pricing", false], "https://one.example/plans"]);
+  });
+
+  it("opens Settings on the Browser page from More, and tells of a failure", async () => {
+    const run = vi.spyOn(context, "runCommandAsync");
+    const failure: Error = new Error("gone");
+    await showAsync(pages.open("links", "https://one.example/"));
+    for (const answer of [Promise.resolve(null), Promise.reject(failure)]) {
+      run.mockReturnValueOnce(answer);
+      button("More").click();
+      await stableAsync();
+      menuItem("Settings")?.click();
+      await stableAsync();
+    }
+
+    expect([run.mock.calls, errors]).toEqual([[["desktop.openSettings", { page: "Browser" }], ["desktop.openSettings", { page: "Browser" }]], [failure]]);
+  });
+
   it("keeps the page the tab shows with its title and icon at a press on the star, and opens the Bookmarks page from More", async () => {
     const image: string = "data:image/png;base64,iVBORw0KGgo=";
     const view: FakeWebView = await placeAsync();

@@ -1289,12 +1289,13 @@ describe("Pages", () => {
     const tab = await openAsync("https://docs.example.com/pricing");
     await vi.advanceTimersByTimeAsync(0);
     expect(requestsOf(BrowserMethods.readyPage)).toEqual([{ instance: tab.id }]);
-    const before: string[] = [...viewOf(tab).calls];
+    const before: readonly unknown[] = [[...viewOf(tab).calls], tab.startAddress()];
 
     ready.resolve(null);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect([before, viewOf(tab).calls, context.logs]).toEqual([[], ["navigate https://docs.example.com/pricing"], []]);
+    expect([before, viewOf(tab).calls, tab.startAddress(), context.logs])
+      .toEqual([[[], "https://docs.example.com/pricing"], ["navigate https://docs.example.com/pricing"], null, []]);
   });
 
   it("logs a failed answer to a new view's origins by the failure's kind alone and sends the view to its first address anyway", async () => {
@@ -1336,6 +1337,7 @@ describe("Pages", () => {
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect([entered, viewOf(tab).calls, viewOf(other).calls]).toEqual([EntryAnswer.Gone, ["navigate https://example.com/docs"], ["navigate https://status.example.com/"]]);
+    expect([tab.startAddress(), other.startAddress()]).toEqual([null, null]);
   });
 
   it("goes nowhere and logs nothing for a tab released, or a part deactivated, before the runtime part fails to ready its view", async () => {

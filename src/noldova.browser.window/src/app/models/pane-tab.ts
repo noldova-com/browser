@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal, type WritableSignal } from "@angular/core";
 import type { IWebViewHandle } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
@@ -19,6 +20,8 @@ export class PaneTab {
   public readonly id: string;
   public readonly view: IWebViewHandle | null;
   public readonly controller: PaneController;
+  // The address the tab opens with, until its first load is answered.
+  public readonly startAddress: WritableSignal<string | null> = signal(null);
 
   public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null) {
     this.id = id;

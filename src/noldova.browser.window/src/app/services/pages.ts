@@ -1150,6 +1150,7 @@ export class Pages {
     const cancel = (): void => clearTimeout(timer);
     const isWaiting = (): boolean => this.firstLoads.get(tab) === cancel;
     this.firstLoads.set(tab, cancel);
+    tab.startAddress.set(url);
     const late: Promise<void> = new Promise<void>(resolve => {
       timer = setTimeout(() => {
         this.context.log(Resources.notReadyInTime);
@@ -1167,7 +1168,7 @@ export class Pages {
           return undefined;
         cancel();
         this.firstLoads.delete(tab);
-        return this.loadFirstAsync(tab, url);
+        return this.loadFirstAsync(tab, url).finally(() => tab.startAddress.set(null));
       })
       .catch((error: unknown) => this.context.log(Resources.formatNotOpened(error)));
   }
@@ -1184,6 +1185,7 @@ export class Pages {
   private stopFirstLoad(tab: PaneTab): void {
     this.firstLoads.get(tab)?.();
     this.firstLoads.delete(tab);
+    tab.startAddress.set(null);
   }
 
   private trackImage(instance: string, place: PagePlace): void {

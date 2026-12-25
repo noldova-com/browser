@@ -59,6 +59,8 @@ export class Resources {
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
   public static readonly browserSettingsPage: string = "Browser";
+  public static readonly settingsTitle: string = "Settings";
+  public static readonly settingsGlyph: IconName = "settings";
   public static readonly openSettings: string = "Open Settings";
   public static readonly historySearchDelayMilliseconds: number = 150;
   public static readonly historyChangeDelayMilliseconds: number = 250;

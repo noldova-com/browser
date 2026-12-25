@@ -190,6 +190,7 @@ export class PaneToolbarComponent {
   public readonly bookmarksRequested = output<void>();
   public readonly historyRequested = output<void>();
   public readonly clearBrowsingData = output<void>();
+  public readonly settingsRequested = output<void>();
   public readonly findRequested = output<void>();
   public readonly blocking = input<PageBlocking | null>(null);
   public readonly blockingTurned = output<boolean>();

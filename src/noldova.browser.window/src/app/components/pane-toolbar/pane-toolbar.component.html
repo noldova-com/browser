@@ -94,6 +94,7 @@ LICENSE file in the root directory of this source tree.
     <button nol-menu-item [label]="resources.bookmarksTitle" [icon]="resources.bookmarksGlyph" (triggered)="bookmarksRequested.emit()"></button>
     <button nol-menu-item [label]="resources.historyTitle" [icon]="resources.historyGlyph" (triggered)="historyRequested.emit()"></button>
     <button nol-menu-item [label]="resources.clearBrowsingData" [icon]="resources.clearGlyph" [disabled]="!isAvailable()" (triggered)="clearBrowsingData.emit()"></button>
+    <button nol-menu-item [label]="resources.settingsTitle" [icon]="resources.settingsGlyph" (triggered)="settingsRequested.emit()"></button>
   </nol-menu>
 </ng-template>
 <ng-template #bookmarkBox>

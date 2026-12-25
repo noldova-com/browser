@@ -50,20 +50,24 @@ export class WindowStart {
 
   // The first tab opens before the others close, so the window never stands without one.
   private async beginAsync(choice: StartChoice): Promise<void> {
-    let hasTabs: boolean = false;
+    let hasDocuments: boolean = false;
     let away: PutAwayPages | null = null;
     try {
-      const open: readonly string[] | null = await this.context.listOpenDocumentsAsync(Resources.pageDocument);
-      if (Object.isNull(open))
+      const [open, history, bookmarks] = await Promise.all([
+        this.context.listOpenDocumentsAsync(Resources.pageDocument),
+        this.context.listOpenDocumentsAsync(Resources.historyDocument),
+        this.context.listOpenDocumentsAsync(Resources.bookmarksDocument)
+      ]);
+      if (Object.isNull(open) || Object.isNull(history) || Object.isNull(bookmarks))
         return;
-      hasTabs = open.length > 0;
+      hasDocuments = open.length + history.length + bookmarks.length > 0;
       away = PageAnswers.readPutAwayPages(await this.context.requestAsync(BrowserMethods.putAwayPages, new OpenPagesRequest([...open]).toJson()));
     }
     catch (error) {
       this.context.log(Resources.formatPagesNotPutAway(error));
     }
-    // A window that only loaded again has its tabs already.
-    if (this.isClosed || (away?.isStart === false && away.instances.length === 0 && hasTabs))
+    // A window that only loaded again has its tabs already, and the history or the bookmarks alone count as one, as they do for StartTabs.
+    if (this.isClosed || (away?.isStart === false && away.instances.length === 0 && hasDocuments))
       return;
     await this.openAsync(choice);
     if (Object.isNull(away))

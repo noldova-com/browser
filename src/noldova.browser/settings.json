@@ -59,6 +59,7 @@
       "default": true,
       "locality": "Shared",
       "scopes": [],
+      "shownWith": "PermissionsModule",
       "page": "Browser",
       "group": "Agents"
     },
@@ -264,6 +265,7 @@
       "default": "",
       "locality": "Shared",
       "scopes": [],
+      "shownWhile": { "setting": "browser.startTabs", "value": "ChosenPage" },
       "page": "Browser",
       "group": "Tabs"
     },

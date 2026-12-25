@@ -40,12 +40,16 @@
         "linux": "Network"
       },
       "about": {
-        "description": "A web browser that blocks ads and trackers."
+        "description": "A web browser that blocks ads and trackers.",
+        "releases": "https://github.com/noldova-com/downloads/releases?q=browser-"
       },
       "manyWindows": true,
       "titleBarDocumentTabs": true,
       "titleBarTabStyle": "browser",
       "titleBarPanelActions": false,
+      "titleBarLeftDock": false,
+      "titleBarNavigation": false,
+      "statusBar": false,
       "hideMacLayoutButton": true,
       "hiddenMenuGroups": [
         "desktop.docks",
