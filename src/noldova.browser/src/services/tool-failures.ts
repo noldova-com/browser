@@ -39,6 +39,7 @@ import { ReplyTooLargeException } from "../exceptions/reply-too-large.exception.
 import { SessionEndedException } from "../exceptions/session-ended.exception.ts";
 import { ShortcutRefusedException } from "../exceptions/shortcut-refused.exception.ts";
 import { StaleReferenceException } from "../exceptions/stale-reference.exception.ts";
+import { UnsavedPdfException } from "../exceptions/unsaved-pdf.exception.ts";
 import { ViewClosedException } from "../exceptions/view-closed.exception.ts";
 import { ViewsUnavailableException } from "../exceptions/views-unavailable.exception.ts";
 import type { ActionProgress } from "../models/action-progress.ts";
@@ -77,6 +78,8 @@ export class ToolFailures {
         return new ClipboardRefusedException(error);
       case WebViewFailureKind.DevicesInUse:
         return new DevicesInUseException(error);
+      case WebViewFailureKind.UnsavedPdf:
+        return new UnsavedPdfException(error);
       case WebViewFailureKind.TimedOut:
         return new PageAnswerTimedOutException(error);
       case WebViewFailureKind.TooLarge:

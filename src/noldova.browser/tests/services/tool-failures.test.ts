@@ -42,6 +42,7 @@ import { RiskRoseException } from "../../src/exceptions/risk-rose.exception.ts";
 import { SessionEndedException } from "../../src/exceptions/session-ended.exception.ts";
 import { ShortcutRefusedException } from "../../src/exceptions/shortcut-refused.exception.ts";
 import { StaleReferenceException } from "../../src/exceptions/stale-reference.exception.ts";
+import { UnsavedPdfException } from "../../src/exceptions/unsaved-pdf.exception.ts";
 import { ViewClosedException } from "../../src/exceptions/view-closed.exception.ts";
 import { ViewsUnavailableException } from "../../src/exceptions/views-unavailable.exception.ts";
 import { ActionProgress } from "../../src/models/action-progress.ts";
@@ -97,10 +98,10 @@ describe("ToolFailures", () => {
   it("maps each relay failure to its own exception", () => {
     expect([
       WebViewFailureKind.NotOwned, WebViewFailureKind.NotAllowed, WebViewFailureKind.ShortcutRefused, WebViewFailureKind.ClipboardRefused, WebViewFailureKind.DevicesInUse, WebViewFailureKind.TimedOut, WebViewFailureKind.TooLarge,
-      WebViewFailureKind.ViewClosed, WebViewFailureKind.Crashed, WebViewFailureKind.ProfileCleared, WebViewFailureKind.Unavailable
+      WebViewFailureKind.ViewClosed, WebViewFailureKind.Crashed, WebViewFailureKind.ProfileCleared, WebViewFailureKind.Unavailable, WebViewFailureKind.UnsavedPdf
     ].map(t => fromKind(t).constructor)).toEqual([
       CallRefusedException, CallRefusedException, ShortcutRefusedException, ClipboardRefusedException, DevicesInUseException, PageAnswerTimedOutException, ReplyTooLargeException, ViewClosedException,
-      PageCrashedException, ProfileClearedException, ViewsUnavailableException
+      PageCrashedException, ProfileClearedException, ViewsUnavailableException, UnsavedPdfException
     ]);
     expect([
       fromRelay(new WebViewFailure(WebViewFailureKind.Protocol, -32000, "Other")),
