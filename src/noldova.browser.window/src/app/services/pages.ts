@@ -627,10 +627,13 @@ export class Pages {
     const isKept: boolean = await this.sitePermissions.setAsync(place.profileKey, detail);
     if (!Pages.shows(tab, detail.origin))
       return;
-    if (!isKept)
+    if (!isKept) {
       tab.controller.refuseRequest(RefusedRequest.SitePermissions);
-    else if ((await tab.controller.reloadAsync()).kind === WebViewNavigationKind.Started && detail.setting !== WebViewPermissionSetting.Allow)
+      return;
+    }
+    if (detail.setting !== WebViewPermissionSetting.Allow)
       tab.permissions.takeBack(detail.origin, detail.permission);
+    await tab.controller.reloadAsync();
   }
 
   public keepsAsking(tab: PaneTab): boolean {

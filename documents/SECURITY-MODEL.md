@@ -258,7 +258,8 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   While an agent acts in a tab, its page is refused, and the notice says so.
   An earlier answer doesn't count in a page an agent has controlled: the person is asked again there, and the question then offers no Allow.
 - A page the person let use the camera or the microphone takes no agent until it loads again: the agent's call fails with `browser.devicesInUse`, and Browser never loads the page by itself.
-- The tab shows a camera or a microphone while its site may use one: until the tab leaves the site, an agent acts there, or the person takes the choice back in Site details.
+- The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or a new page is there after the person took the choice back in Site details.
+  When Browser can't tell, the mark stays: a page that keeps itself from loading again after Block keeps it, and so does one whose request the system refused.
 
 ### New windows
 

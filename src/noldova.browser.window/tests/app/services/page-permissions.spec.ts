@@ -7,6 +7,7 @@
  */
 
 import { type WebViewEvent, WebViewEventKind, WebViewPermission, WebViewPermissionAnswer } from "@noldova/desktop.protocol";
+import { WebViewDismissal } from "@noldova/desktop.window";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { ViewCloseEvent } from "../../../src/app/models/view-close-event.ts";
@@ -90,8 +91,23 @@ describe("PagePermissions", () => {
     ask("1", ["Camera"]);
     view.answersPermission = () => Promise.resolve(false);
     await answerAsync(WebViewPermissionAnswer.Allow);
+    const late = permissions.used();
+    ask("2", ["Camera", "Microphone"]);
+    view.answersPermission = () => {
+      view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
+      return Promise.resolve(false);
+    };
+    await answerAsync(WebViewPermissionAnswer.Allow);
 
-    expect(permissions.used()).toEqual([]);
+    expect([late, permissions.used()]).toEqual([[], ["Camera"]]);
+  });
+
+  it("keeps the device when it isn't known whether the answer was taken", async () => {
+    ask("1", ["Camera"]);
+    view.answersPermission = () => Promise.reject(new Error("No answer came."));
+
+    await expect(answerAsync(WebViewPermissionAnswer.Allow)).rejects.toThrow("No answer came.");
+    expect(permissions.used()).toEqual(["Camera"]);
   });
 
   it("keeps the device while the tab stays on the site: when its page loads again, at another part of it, and on the way back", async () => {
@@ -107,38 +123,45 @@ describe("PagePermissions", () => {
     expect(used).toEqual([["Camera"], ["Camera"], ["Camera"]]);
   });
 
-  it("takes the devices of the last yes away when the system refuses them, also before the answer is known, but none the page had before or got since", async () => {
-    const refuse = (request: string): void => view.emitOther(WebViewEventKind.RequestRefused, { request, origin: SITE });
-    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Microphone"] });
-    ask("1", ["Camera", "Microphone"]);
+  it("keeps the devices when the system refuses one, since the page may have the other", async () => {
+    ask("1", ["Microphone"]);
     await answerAsync(WebViewPermissionAnswer.Allow);
-    refuse("permission");
-    const kept = permissions.used();
-    refuse("systemPermission");
-    const refused = permissions.used();
-    ask("2", ["Camera"]);
-    view.answersPermission = () => {
-      refuse("systemPermission");
-      return Promise.resolve(true);
-    };
-    await answerAsync(WebViewPermissionAnswer.Allow);
-    const early = permissions.used();
-    view.answersPermission = () => Promise.resolve(true);
-    ask("3", ["Camera"]);
-    await answerAsync(WebViewPermissionAnswer.Allow);
-    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
-    refuse("systemPermission");
+    view.emitOther(WebViewEventKind.RequestRefused, { request: "systemPermission", origin: SITE });
 
-    expect([kept, refused, early, permissions.used()]).toEqual([["Camera", "Microphone"], ["Microphone"], ["Microphone"], ["Camera", "Microphone"]]);
+    expect(permissions.used()).toEqual(["Microphone"]);
   });
 
-  it("takes a device away once the person takes it back from its site, and from no other", () => {
+  it("keeps a device the person takes back until the tab shows a new document, through a load that leaves the page there and their clicks", () => {
     view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera", "Microphone"] });
-    permissions.takeBack("https://other.example", WebViewPermission.Camera);
-    const kept = permissions.used();
     permissions.takeBack(SITE, WebViewPermission.Camera);
+    show(`${SITE}/call`, true);
+    show(`${SITE}/call`);
+    view.raiseDismissal(WebViewDismissal.Click);
+    const stayed = permissions.used();
+    view.raiseDismissal(WebViewDismissal.Navigation);
 
-    expect([kept, permissions.used()]).toEqual([["Camera", "Microphone"], ["Microphone"]]);
+    expect([stayed, permissions.used(), view.dismissalWatches]).toEqual([["Camera", "Microphone"], ["Microphone"], 0]);
+  });
+
+  it("keeps a device the person takes back after their Escape, which only the first time isn't the page's", () => {
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
+    permissions.takeBack(SITE, WebViewPermission.Camera);
+    view.raiseDismissal(WebViewDismissal.Escape);
+
+    expect([permissions.used(), view.dismissalWatches]).toEqual([["Camera"], 0]);
+  });
+
+  it("keeps a device the person takes back when the site used it again since, or when it was another site's or another device", () => {
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
+    permissions.takeBack(SITE, WebViewPermission.Camera);
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
+    view.raiseDismissal(WebViewDismissal.Navigation);
+    const again = permissions.used();
+    permissions.takeBack("https://other.example", WebViewPermission.Camera);
+    permissions.takeBack(SITE, WebViewPermission.Microphone);
+    view.raiseDismissal(WebViewDismissal.Navigation);
+
+    expect([again, permissions.used()]).toEqual([["Camera"], ["Camera"]]);
   });
 
   it("takes the device away once an agent controls the tab, where no earlier answer counts, but not when it stops", () => {

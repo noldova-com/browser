@@ -8,10 +8,8 @@
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
 import { WebViewEventKind, type WebViewEvent, WebViewPermission, WebViewPermissionAnswer } from "@noldova/desktop.protocol";
-import type { IWebViewHandle } from "@noldova/desktop.window";
+import { type IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
 
-import { Resources } from "../../resources.ts";
-import { RefusedRequest } from "../enums/refused-request.ts";
 import { PermissionQuestion } from "../models/permission-question.ts";
 import type { PaneController } from "./pane-controller.ts";
 
@@ -24,13 +22,14 @@ export class PagePermissions {
   private readonly devices: WritableSignal<readonly WebViewPermission[]> = signal([]);
   private readonly deviceListeners: Set<() => void> = new Set<() => void>();
   private site: string | null = null;
-  // The devices of the person's last yes that the page hasn't had since, which the system may still refuse.
-  private unsure: readonly WebViewPermission[] = [];
+  // Counts the times a device was let or used, with that number for each device's last one.
+  private uses: number = 0;
+  private readonly lastUses: Map<WebViewPermission, number> = new Map<WebViewPermission, number>();
 
   // The question the person sees; the others wait for its end.
   public readonly question: Signal<PermissionQuestion | null> = computed(() => this.waiting()[0] ?? null);
-  // The devices of the person's yes, until the tab leaves the site, an agent acts there, the system refuses or the person takes the yes back. An answer outlives a load of the page,
-  // except in a tab an agent has used, where it holds for one request. Noldova Desktop doesn't tell what the page got since it loaded, nor when it stops, so the mark stays there too.
+  // The devices the page may use. Noldova Desktop doesn't tell which ones a page got, which one the system refused, nor when a page stops, so a device stays here whenever the page may
+  // still have it: until the tab leaves the site, an agent acts there, which Noldova Desktop allows only in a page without one, or a new document comes after the person took the yes back.
   public readonly used: Signal<readonly WebViewPermission[]> = this.devices.asReadonly();
 
   private constructor(view: IWebViewHandle | null) {
@@ -66,11 +65,8 @@ export class PagePermissions {
         break;
       case WebViewEventKind.PermissionUsed: {
         const { origin, permissions } = event.details;
-        if (!Object.isString(origin))
-          break;
-        const used: readonly WebViewPermission[] = PagePermissions.read(permissions);
-        this.use(origin, used);
-        this.unsure = this.unsure.filter(t => !used.includes(t));
+        if (Object.isString(origin))
+          this.use(origin, PagePermissions.read(permissions));
         break;
       }
       case WebViewEventKind.State: {
@@ -79,12 +75,8 @@ export class PagePermissions {
           this.leave();
         break;
       }
-      case WebViewEventKind.RequestRefused:
-        if (event.details["request"] === Resources.refusedRequestNames[RefusedRequest.SystemPermission])
-          this.remove(this.unsure);
-        break;
       case WebViewEventKind.Controlled:
-        // No earlier answer counts in a tab an agent has controlled.
+        // Noldova Desktop lets no agent control a page that holds a device, and no earlier answer counts there afterwards.
         if (event.details["isControlled"] === true)
           this.leave();
         break;
@@ -98,31 +90,36 @@ export class PagePermissions {
     }
   }
 
-  // The person took the site's permission back.
+  // The person takes the site's permission back. The page that is there goes on with the device it has, so the device stays until the tab shows a new document, also when the page keeps
+  // itself from loading again. The person's Escape ends the wait, so that the page gets the next one, and the device then stays until the tab leaves the site.
   public takeBack(origin: string, permission: WebViewPermission): void {
-    if (this.site === origin)
-      this.remove([permission]);
+    const before: number = this.uses;
+    const wait = (): void => {
+      this.view?.watchDismissal(t => {
+        if (t === WebViewDismissal.Click)
+          wait();
+        else if (t === WebViewDismissal.Navigation && this.site === origin)
+          this.removeUnused([permission], before);
+      });
+    };
+    wait();
   }
 
   public async answerAsync(question: PermissionQuestion, answer: WebViewPermissionAnswer): Promise<void> {
     this.end(question.id);
-    // The system's refusal may come before the answer's own result, so the devices count from the press on.
+    // The page may get a device before the answer's own result is known, so it counts from the press on, and stays when the result never comes.
     const added: readonly WebViewPermission[] = answer === WebViewPermissionAnswer.Allow || answer === WebViewPermissionAnswer.AllowOnce
       ? this.use(question.origin, question.permissions) : [];
-    if (added.length > 0)
-      this.unsure = added;
-    let isTaken: boolean = false;
-    try {
-      isTaken = await this.view?.answerPermissionAsync(question.id, answer) === true;
-    }
-    finally {
-      if (!isTaken)
-        this.remove(added);
-    }
+    const before: number = this.uses;
+    if (await this.view?.answerPermissionAsync(question.id, answer) !== true)
+      this.removeUnused(added, before);
   }
 
   // The devices the site didn't have before.
   private use(origin: string, permissions: readonly WebViewPermission[]): readonly WebViewPermission[] {
+    this.uses += 1;
+    for (const permission of permissions)
+      this.lastUses.set(permission, this.uses);
     const kept: readonly WebViewPermission[] = this.site === origin ? this.devices() : [];
     const added: readonly WebViewPermission[] = PagePermissions.DEVICES.filter(t => permissions.includes(t) && !kept.includes(t));
     if (added.length > 0) {
@@ -132,15 +129,15 @@ export class PagePermissions {
     return added;
   }
 
-  private remove(permissions: readonly WebViewPermission[]): void {
-    this.unsure = this.unsure.filter(t => !permissions.includes(t));
-    if (this.devices().some(t => permissions.includes(t)))
-      this.setDevices(this.devices().filter(t => !permissions.includes(t)));
+  // Leaves the devices that were let or used again since.
+  private removeUnused(permissions: readonly WebViewPermission[], since: number): void {
+    const unused: readonly WebViewPermission[] = permissions.filter(t => (this.lastUses.get(t) ?? 0) <= since);
+    if (this.devices().some(t => unused.includes(t)))
+      this.setDevices(this.devices().filter(t => !unused.includes(t)));
   }
 
   private leave(): void {
     this.site = null;
-    this.unsure = [];
     if (this.devices().length > 0)
       this.setDevices([]);
   }

@@ -81,6 +81,11 @@ class PhotosSite {
     await expect.poll(() => this.app.viewPages.runAsync("location.hash"), { message: "The page didn't go back." }).toBe("");
   }
 
+  // Makes the page ask before it is left, or stops it, and notes each time it asked.
+  public async holdAsync(isHeld: boolean): Promise<void> {
+    await this.app.viewPages.runAsync(isHeld ? "window.onbeforeunload = t => { got.push('stayed'); t.preventDefault(); }; \"held\"" : "window.onbeforeunload = null; \"free\"");
+  }
+
   public async pressAsync(left: number): Promise<void> {
     const box = await this.app.window.locator(VIEW).filter({ visible: true }).boundingBox();
     if (Object.isNull(box))
@@ -121,6 +126,27 @@ test.describe("what a page may use", () => {
 
     await site.expectGotAsync("NotAllowedError");
     await expect(site.question, "A blocked site asked.").toHaveCount(0);
+  });
+
+  test("the tab keeps the camera's mark after the person's Block while the page stays, until a new one is there", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
+    await site.pressAsync(50);
+    await PersonAnswer.pressAsync(site.question, "Allow");
+    await site.expectGotAsync("camera");
+    await site.holdAsync(true);
+
+    await app.window.locator(".nol-browser-toolbar-blocking").filter({ visible: true }).click();
+    await app.window.locator("nol-browser-site-details").getByRole("button", { name: /^Camera/u }).click();
+    await app.window.getByRole("option", { name: "Block" }).click();
+    await site.expectGotAsync("camera, stayed");
+    await site.pressAsync(250);
+    await site.expectGotAsync("camera, stayed, pressed");
+    await expect(mark, "The mark went while the page may still use the camera.").toHaveCount(1);
+    await site.holdAsync(false);
+    await site.enterAsync();
+
+    await expect(mark, "The mark stayed in the new page.").toHaveCount(0);
   });
 
   test("no agent acts in a page that used the camera until it loads again, and after an agent used the tab the person is asked again until they type an address", async ({ app, servers }) => {

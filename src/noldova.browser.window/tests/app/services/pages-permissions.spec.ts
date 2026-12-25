@@ -8,6 +8,7 @@
 
 import { BrowserEvents, BrowserMethods, PageRequest } from "@noldova/browser.protocol";
 import { WebViewEventKind, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
+import { WebViewDismissal } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +18,7 @@ import { SiteDetail } from "../../../src/app/models/site-detail.ts";
 import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
-import { type FakeWebView, WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
+import type { FakeWebView } from "../../fixtures/fake-web-views.fixture.ts";
 import { MissingPartError } from "../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
@@ -133,21 +134,20 @@ describe("Pages and what a page may use", () => {
     expect(viewOf(tab).calls.at(-1)).toBe("reload");
   });
 
-  it("takes the tab's mark away once the person takes the choice back and the page loads again, but not while the page stays", async () => {
+  it("takes the tab's mark away once the person took the choice back and the new document is there, but not when the page stays", async () => {
     const tab: PaneTab = await openAsync();
     context.webViews.answer("setPermissionAsync", () => Promise.resolve(true));
     viewOf(tab).emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera", "Microphone"] });
     const used: unknown[] = [];
 
-    for (const [setting, isCrashed] of [[WebViewPermissionSetting.Allow, false], [WebViewPermissionSetting.Block, true], [WebViewPermissionSetting.Block, false]] as const) {
-      const reload = vi.spyOn(tab.controller, "reloadAsync");
-      if (isCrashed)
-        reload.mockResolvedValueOnce(WebViewValues.noHistory);
+    for (const setting of [WebViewPermissionSetting.Allow, WebViewPermissionSetting.Block]) {
       await pages.choosePermissionAsync(tab, new SiteDetail(SITE, WebViewPermission.Camera, setting));
+      used.push(tab.permissions.used());
+      viewOf(tab).raiseDismissal(WebViewDismissal.Navigation);
       used.push(tab.permissions.used());
     }
 
-    expect(used).toEqual([["Camera", "Microphone"], ["Camera", "Microphone"], ["Microphone"]]);
+    expect(used).toEqual([["Camera", "Microphone"], ["Camera", "Microphone"], ["Camera", "Microphone"], ["Microphone"]]);
   });
 
   it("keeps no choice for another site than its row's, and loads the tab's next page neither again nor with a message", async () => {
