@@ -47,7 +47,7 @@ describe("RequestNoticeComponent", () => {
     return [
       element.querySelector(".nol-browser-request-notice-glyph")?.textContent?.trim(),
       element.querySelector(".nol-browser-request-notice-message")?.textContent?.trim(),
-      [...element.querySelectorAll("button")].map(t => t.textContent?.trim())
+      [...element.querySelectorAll("button:not(.nol-browser-request-notice-close)")].map(t => t.textContent?.trim())
     ];
   }
 
@@ -126,7 +126,9 @@ describe("RequestNoticeComponent", () => {
       ["download", "This page can't download files here."],
       ["tab", "This page asked for a new window, and Fixture App's browser didn't open it."],
       ["location_off", "Site permissions, such as the camera or your location, aren't available in Fixture App's browser yet."],
-      ["upload_file", "Opening files from this computer isn't available in Fixture App's browser yet."],
+      ["upload_file", "This page didn't get the file. Only you can add files, and not while an agent uses this tab."],
+      ["folder_off", "You can't drop a folder on a page yet. Use the page's own button to choose it."],
+      ["folder_off", "This page didn't get the folder. The part that asked for it doesn't say which website it belongs to."],
       ["key_off", "Sign-in dialogs aren't available in Fixture App's browser yet."],
       ["gpp_bad", "This page's certificate wasn't accepted, so Fixture App's browser didn't open it."],
       ["web_asset_off", "Pages shown inside other pages aren't available in Fixture App's browser yet."],
@@ -267,6 +269,59 @@ describe("RequestNoticeComponent", () => {
     await fixture.whenStable();
 
     expect([shown()[1], previous.status.refusedRequest]).toEqual(["Pages shown inside other pages aren't available in Fixture App's browser yet.", RefusedRequest.NewWindow]);
+  });
+
+  it("closes a file's line with its own button, and gives no other line one", async () => {
+    const lines: [string | null | undefined, string | undefined, number][] = [];
+    for (const request of Resources.fileRequests) {
+      await refuseAsync(request);
+      const close: HTMLElement = find("button.nol-browser-request-notice-close");
+      const leaves: number = fixture.componentInstance.leaves;
+      close.focus();
+      close.click();
+      await fixture.whenStable();
+      lines.push([close.getAttribute("aria-label"), shown()[1], fixture.componentInstance.leaves - leaves]);
+    }
+    const others: string[] = [];
+    for (const request of Object.values(RefusedRequest).filter(t => !Resources.fileRequests.includes(t))) {
+      await refuseAsync(request);
+      others.push(...[...element.querySelectorAll(".nol-browser-request-notice-close")].map(() => request));
+    }
+
+    expect([lines, others]).toEqual([Resources.fileRequests.map(() => ["Close", undefined, 1]), []]);
+  });
+
+  it("shows a file's line again when the page is refused one after the person closed it", async () => {
+    await refuseAsync(RefusedRequest.DroppedFolder);
+    find("button.nol-browser-request-notice-close").click();
+    await fixture.whenStable();
+    await refuseAsync(RefusedRequest.DroppedFolder);
+
+    expect(shown()[1]).toBe("You can't drop a folder on a page yet. Use the page's own button to choose it.");
+  });
+
+  it("takes the refused file's line away once no agent uses the tab, and keeps a dropped folder's and another tab's", async () => {
+    const lines: (string | undefined)[] = [];
+    for (const request of [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder]) {
+      fixture.componentInstance.isHeld.set(true);
+      await refuseAsync(request);
+      fixture.componentInstance.isHeld.set(false);
+      await fixture.whenStable();
+      lines.push(shown()[1]);
+    }
+    fixture.componentInstance.isHeld.set(true);
+    await fixture.whenStable();
+    const next = new PaneController(new FakeWebViews().open("workspace-1"));
+    next.refuseRequest(RefusedRequest.FileChooser);
+    fixture.componentInstance.controller.set(next);
+    fixture.componentInstance.isHeld.set(false);
+    await fixture.whenStable();
+
+    expect([...lines, shown()[1]]).toEqual([
+      undefined,
+      "You can't drop a folder on a page yet. Use the page's own button to choose it.",
+      "This page didn't get the file. Only you can add files, and not while an agent uses this tab."
+    ]);
   });
 
   for (const zoom of [1, 2]) {

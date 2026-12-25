@@ -322,6 +322,7 @@ export class Resources {
   public static readonly nextMatchGlyph: IconName = "keyboard_arrow_down";
   public static readonly closeFind: string = "Close find";
   public static readonly closeGlyph: IconName = "close";
+  public static readonly closeNotice: string = "Close";
   public static readonly downloads: string = "Downloads";
   public static readonly downloadsGlyph: IconName = "download";
   public static readonly closeDownloads: string = "Close downloads";
@@ -410,6 +411,8 @@ export class Resources {
     [RefusedRequest.NewWindow]: "newWindow",
     [RefusedRequest.Permission]: "permission",
     [RefusedRequest.FileChooser]: "fileChooser",
+    [RefusedRequest.DroppedFolder]: "droppedFolder",
+    [RefusedRequest.FolderWithoutSite]: "folderWithoutSite",
     [RefusedRequest.Authentication]: "authentication",
     [RefusedRequest.Certificate]: "certificate",
     [RefusedRequest.NestedView]: "nestedView"
@@ -419,6 +422,8 @@ export class Resources {
     [RefusedRequest.NewWindow]: "tab",
     [RefusedRequest.Permission]: "location_off",
     [RefusedRequest.FileChooser]: "upload_file",
+    [RefusedRequest.DroppedFolder]: "folder_off",
+    [RefusedRequest.FolderWithoutSite]: "folder_off",
     [RefusedRequest.Authentication]: "key_off",
     [RefusedRequest.Certificate]: "gpp_bad",
     [RefusedRequest.NestedView]: "web_asset_off",
@@ -427,6 +432,7 @@ export class Resources {
     [RefusedRequest.TrackingSites]: "shield"
   };
   public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites, RefusedRequest.TrackingSites];
+  public static readonly fileRequests: readonly RefusedRequest[] = [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder, RefusedRequest.FolderWithoutSite];
   public static readonly refusedAddressGlyph: IconName = "error";
   public static readonly popupBlocked: string = "Pop-up blocked";
   public static readonly popupBlockedGlyph: IconName = "open_in_new_off";
@@ -505,7 +511,9 @@ export class Resources {
     [RefusedRequest.Download]: () => "This page can't download files here.",
     [RefusedRequest.NewWindow]: t => `This page asked for a new window, and ${t} didn't open it.`,
     [RefusedRequest.Permission]: t => `Site permissions, such as the camera or your location, aren't available in ${t} yet.`,
-    [RefusedRequest.FileChooser]: t => `Opening files from this computer isn't available in ${t} yet.`,
+    [RefusedRequest.FileChooser]: () => "This page didn't get the file. Only you can add files, and not while an agent uses this tab.",
+    [RefusedRequest.DroppedFolder]: () => "You can't drop a folder on a page yet. Use the page's own button to choose it.",
+    [RefusedRequest.FolderWithoutSite]: () => "This page didn't get the folder. The part that asked for it doesn't say which website it belongs to.",
     [RefusedRequest.Authentication]: t => `Sign-in dialogs aren't available in ${t} yet.`,
     [RefusedRequest.Certificate]: t => `This page's certificate wasn't accepted, so ${t} didn't open it.`,
     [RefusedRequest.NestedView]: t => `Pages shown inside other pages aren't available in ${t} yet.`,

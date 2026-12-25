@@ -11,6 +11,8 @@ export const RefusedRequest = {
   NewWindow: "NewWindow",
   Permission: "Permission",
   FileChooser: "FileChooser",
+  DroppedFolder: "DroppedFolder",
+  FolderWithoutSite: "FolderWithoutSite",
   Authentication: "Authentication",
   Certificate: "Certificate",
   NestedView: "NestedView",

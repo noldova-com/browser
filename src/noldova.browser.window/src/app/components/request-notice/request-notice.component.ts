@@ -6,17 +6,18 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ElementRef, type Signal, type WritableSignal, computed, effect, inject, input, output, signal } from "@angular/core";
-import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
+import { Component, ElementRef, type Signal, type WritableSignal, computed, effect, inject, input, output, signal, untracked } from "@angular/core";
+import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ToolbarButtonComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { RefusedRequest } from "../../enums/refused-request.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
 import { RequestNotice } from "../../models/request-notice.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
 
 @Component({
   selector: "nol-browser-request-notice",
-  imports: [ButtonComponent],
+  imports: [ButtonComponent, ToolbarButtonComponent],
   templateUrl: "./request-notice.component.html",
   styleUrl: "./request-notice.component.css",
   host: {
@@ -41,6 +42,8 @@ export class RequestNoticeComponent {
       : new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
         Resources.settingRequests.includes(status.refusedRequest) ? null : this.externalTitle());
   });
+  // A file's line may stop being true while the page stays, so the person can close it.
+  protected readonly canClose: Signal<boolean> = computed(() => Resources.fileRequests.some(t => t === this.current().refusedRequest));
 
   public readonly controller = input.required<PaneController>();
   public readonly browserName = input<string | null>(null);
@@ -63,6 +66,19 @@ export class RequestNoticeComponent {
       else if (this.host.contains(document.activeElement))
         this.focusLeaving.emit();
     });
+    let held: PaneController | null = null;
+    // Once no agent uses the tab, the person can give the page the file.
+    effect(() => {
+      const controller = this.controller();
+      const isHeld = this.isHeld();
+      if (held === controller && !isHeld && controller.status.refusedRequest === RefusedRequest.FileChooser)
+        untracked(() => controller.dismissRequest());
+      held = isHeld ? controller : null;
+    });
+  }
+
+  protected close(): void {
+    this.controller().dismissRequest();
   }
 
   protected act(): void {

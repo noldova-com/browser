@@ -30,7 +30,7 @@ const ACTING: PageActivity = PageActivity.fromJson({
   template: `<div class="frame" [style.width.px]="width()"><nol-browser-agent-bar [activity]="activity()" [share]="share()" [isHeld]="isHeld()" [site]="site()"
       (tookOver)="answers.push('take over')" (stopped)="answers.push('stop')"
       (sharingStopped)="answers.push('stop sharing')" /></div>
-    <div class="probe" style="background: var(--nol-hover-widget); border-top: var(--nol-border-width) solid var(--nol-accent); color: var(--nol-accent);
+    <div class="probe" style="background: var(--nol-hover-widget); color: var(--nol-accent);
       outline-color: var(--nol-text); font-weight: var(--nol-weight-strong)"></div>`
 })
 class HostComponent {
@@ -242,7 +242,7 @@ describe("AgentBarComponent", () => {
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
-    it(`lays out the agent bar in rem, the document's full width, its buttons compact, tinted with the accent and its glyph in the accent, in the ${mode} theme`, async () => {
+    it(`lays out the agent bar in rem, the document's full width, without a line above it, its buttons compact, tinted with the accent and its glyph in the accent, in the ${mode} theme`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       await fixture.whenStable();
       const frame: DOMRect = find(".frame").getBoundingClientRect();
@@ -258,11 +258,11 @@ describe("AgentBarComponent", () => {
       expect([rem(box.left - frame.left), rem(frame.right - box.right), rem(mark.left - box.left), rem(box.right - (stop?.right ?? 0))]).toEqual([0, 0, 0.75, 0.5]);
       const button: number = 1.5;
       expect([rem(message.left - mark.right), rem((stop?.left ?? 0) - (takeOver?.right ?? 0)), rem(takeOver?.height ?? 0), rem(stop?.height ?? 0)]).toEqual([0.5, 0.5, button, button]);
-      expect([rem(Number.parseFloat(style.paddingTop)), rem(Number.parseFloat(style.paddingBottom)), rem(Number.parseFloat(style.borderTopWidth))])
-        .toEqual([0.25, 0.25, rem(1)]);
-      expect([rem(box.height - 1) - button, rem((takeOver?.top ?? 0) - box.top - 1), rem(box.bottom - (takeOver?.bottom ?? 0))]).toEqual([0.5, 0.25, 0.25]);
-      expect([style.backgroundColor, style.borderTopColor, getComputedStyle(glyph).color, style.color, getComputedStyle(find(".nol-browser-agent-bar-name")).fontWeight])
-        .toEqual([probe.backgroundColor, probe.borderTopColor, probe.color, probe.outlineColor, probe.fontWeight]);
+      expect([rem(Number.parseFloat(style.paddingTop)), rem(Number.parseFloat(style.paddingBottom)), Number.parseFloat(style.borderTopWidth)])
+        .toEqual([0.25, 0.25, 0]);
+      expect([rem(box.height) - button, rem((takeOver?.top ?? 0) - box.top), rem(box.bottom - (takeOver?.bottom ?? 0))]).toEqual([0.5, 0.25, 0.25]);
+      expect([style.backgroundColor, getComputedStyle(glyph).color, style.color, getComputedStyle(find(".nol-browser-agent-bar-name")).fontWeight])
+        .toEqual([probe.backgroundColor, probe.color, probe.outlineColor, probe.fontWeight]);
     });
   }
 });

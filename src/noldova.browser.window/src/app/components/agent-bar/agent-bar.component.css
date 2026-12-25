@@ -20,7 +20,6 @@
   gap: var(--nol-space-2);
   box-sizing: border-box;
   padding: var(--nol-space-1) var(--nol-space-2) var(--nol-space-1) var(--nol-space-3);
-  border-top: var(--nol-border-width) solid var(--nol-accent);
   background: var(--nol-hover-widget);
   color: var(--nol-text);
 }
