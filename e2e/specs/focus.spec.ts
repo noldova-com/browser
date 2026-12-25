@@ -143,8 +143,8 @@ test.describe("focus between the page and the pane", () => {
   test("An address that can't open leaves the focus and the person's typing in the address field", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": longPageOf(TITLE) });
     const gone = await servers.startAsync("gone.localhost", { "/": longPageOf("Gone") });
-    await app.allowLocalSitesAsync([docs.origin, gone.origin]);
     await openAsync(app, docs);
+    await app.allowLocalSitesAsync([docs.origin, gone.origin]);
     await gone.closeAsync();
     const field = app.window.locator(ADDRESS_FIELD);
     await field.click();
