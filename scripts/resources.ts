@@ -358,6 +358,12 @@ export class Resources {
   public static readonly fixtureNpmMissing: string = "Run it with npm test, which installs the fixture app through npm.";
   public static readonly windowSpecPrefix: string = `${Resources.windowFolder}/`;
   public static readonly lookSpecSuffix: string = ".look.ts";
+  public static readonly windowUnitPattern: string = "tests/**/*.spec.ts";
+  public static readonly windowLookPattern: string = "tests/**/*.look.ts";
+  public static readonly rootTestPatterns: readonly string[] = [
+    `${Resources.moduleFolder}/tests/**/*.test.ts`, `${Resources.protocolFolder}/tests/**/*.test.ts`, "e2e/tests/**/*.test.ts", "scripts/tests/**/*.test.ts"
+  ];
+  public static readonly lineSuffixPattern: RegExp = /:\d+$/;
   public static readonly angularCompilerEntry: readonly string[] = [Resources.modulesFolder, "@angular", "compiler-cli", "bundles", "src", "bin", "ngc.js"];
   public static readonly angularCliEntry: readonly string[] = [Resources.modulesFolder, "@angular", "cli", "bin", "ng.js"];
   public static readonly playwrightEntry: readonly string[] = [Resources.modulesFolder, "playwright", "cli.js"];
@@ -804,6 +810,10 @@ export class Resources {
 
   public static formatTestOptionsRefused(unknown: readonly string[]): string {
     return `npm test takes ${Resources.testOptions.join(" and ")}, then any test files, not ${unknown.join(", ")}.`;
+  }
+
+  public static formatTestPathsUnmatched(unmatched: readonly string[]): string {
+    return `No test ran, since no test file matches ${unmatched.join(", ")}. Name a window test by its whole path from the root, ending in .spec.ts or .look.ts, or by its folder.`;
   }
 
   public static formatTestTimesChecked(files: number, over: number, accepted: number): string {

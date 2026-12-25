@@ -11,6 +11,7 @@ import type { SpawnSyncReturns } from "node:child_process";
 import path from "node:path";
 
 import { Resources } from "./resources.ts";
+import { TestPaths } from "./services/test-paths.ts";
 
 type Stage = readonly [string, readonly (readonly string[])[]];
 
@@ -38,6 +39,11 @@ class Test {
     const noGates: readonly string[] = Resources.coverageMetrics.map(t => Resources.formatNoCoverageGate(t));
     const filters: readonly string[] = values.filter(t => !t.startsWith(Resources.optionPrefix));
     const paths: readonly string[] = filters.map(t => t.replaceAll(Resources.windowsSeparator, Resources.posixSeparator));
+    const unmatched: readonly string[] = new TestPaths(Test.root).findUnmatched(paths);
+    if (unmatched.length > 0) {
+      console.error(Resources.formatTestPathsUnmatched(unmatched));
+      return 1;
+    }
     const rootFilters: readonly string[] = paths.filter(t => !t.startsWith(Resources.windowSpecPrefix));
     const windowSpecs: readonly string[] = paths.filter(t => t.startsWith(Resources.windowSpecPrefix)).map(t => t.slice(Resources.windowSpecPrefix.length));
     const timedTests: readonly string[] = [...rootTests, ...(options.includes(Resources.skipTestDetails) ? [] : [Resources.defaultReporter]), ...Resources.jsonReporter];
