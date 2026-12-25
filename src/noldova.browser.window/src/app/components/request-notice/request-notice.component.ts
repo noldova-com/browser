@@ -6,13 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ElementRef, type Signal, type WritableSignal, computed, effect, inject, input, output, signal } from "@angular/core";
+import { Component, ElementRef, type Signal, type WritableSignal, computed, effect, inject, input, output, signal, untracked } from "@angular/core";
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { RefusedRequest } from "../../enums/refused-request.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
 import { RequestNotice } from "../../models/request-notice.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
+import { RequestRefusals } from "../../services/request-refusals.ts";
 
 @Component({
   selector: "nol-browser-request-notice",
@@ -29,6 +31,8 @@ export class RequestNoticeComponent {
   private readonly current: WritableSignal<PaneStatus> = signal(PaneStatus.unavailable);
   // Each status change makes a new notice, so its text alone decides whether it is announced again.
   private readonly message: Signal<string | null> = computed(() => this.notice()?.message ?? null);
+
+  private readonly fileRequest: Signal<RefusedRequest | null> = computed(() => Resources.fileRequests.find(t => t === this.current().refusedRequest) ?? null);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -61,6 +65,37 @@ export class RequestNoticeComponent {
         this.announcer.announce(message, AnnouncementPoliteness.Polite);
       else if (this.host.contains(document.activeElement))
         this.focusLeaving.emit();
+    });
+    // A file's line may stop being true with the person's next press in the page, such as on its button. The page moves up as the line goes,
+    // so the line waits until the press has ended, and stays when that press was refused too.
+    effect(onCleanup => {
+      const controller = this.controller();
+      if (this.fileRequest() === null)
+        return;
+      let timer: ReturnType<typeof setTimeout> | undefined = undefined;
+      const waitForPress = (): () => void => controller.watchDismissal(() => {
+        timer = setTimeout(() => controller.dismissRequest(), Resources.fileNoticePauseMilliseconds);
+      });
+      let stopWaiting = waitForPress();
+      const stopListening = RequestRefusals.listen(controller, () => {
+        clearTimeout(timer);
+        stopWaiting();
+        stopWaiting = waitForPress();
+      });
+      onCleanup(() => {
+        stopListening();
+        stopWaiting();
+        clearTimeout(timer);
+      });
+    });
+    let held: PaneController | null = null;
+    // Once no agent uses the tab, the person can give the page the file.
+    effect(() => {
+      const controller = this.controller();
+      const isHeld = this.isHeld();
+      if (held === controller && !isHeld && controller.status.refusedRequest === RefusedRequest.FileChooser)
+        untracked(() => controller.dismissRequest());
+      held = isHeld ? controller : null;
     });
   }
 

@@ -243,6 +243,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A file chooser opens only on the person's own press in the page, and a folder is given only after the person's yes to a question that names the folder and the site.
 - While an agent controls the tab, a file chooser and a dropped file are refused, and the page's notice says so.
 - A dropped folder is refused, and the notice says to use the page's own button; so is a folder for a part of the page that belongs to no site.
+- Such a notice goes with the person's next press in the page unless that press is refused too, and a refused file's notice also goes with Take over.
 - A page learns a file's name and content, never where it is on the disk, and no tool gives a page a file or reads which files it got.
 
 ### New windows

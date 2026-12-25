@@ -78,6 +78,10 @@ class FilesPage {
     await this.choices.dropAsync(file, x, y);
   }
 
+  public async expectNoNoticeAsync(): Promise<void> {
+    await expect(this.app.window.locator(NOTICE_MESSAGE).filter({ visible: true }), "The pane still says the page got nothing.").toHaveCount(0);
+  }
+
   public async expectNoticeAsync(text: string): Promise<void> {
     await expect(this.app.window.locator(NOTICE_MESSAGE).filter({ visible: true }), "The pane didn't say why the page got nothing.").toHaveText(text);
   }
@@ -131,6 +135,17 @@ test.describe("files a person gives a page", () => {
     expect(await page.readAsync(), "The page got something.").toBe("");
   });
 
+  test("the notice of a dropped folder goes once the person gives the page a file with its button", async ({ app, servers }, testInfo) => {
+    const page = await FilesPage.openAsync(app, servers, testInfo.outputPath("files"));
+
+    await page.dropAsync(page.folder);
+    await page.expectNoticeAsync(DROPPED_FOLDER);
+    await page.pressAsync(50);
+
+    await expect.poll(() => page.readAsync(), { message: "The page didn't get the chosen file." }).toBe("chosen one.txt=one");
+    await page.expectNoNoticeAsync();
+  });
+
   test("while an agent uses the tab, neither the page's button nor a drop gives the page a file, and after Take over a drop does", async ({ app, servers }, testInfo) => {
     const page = await FilesPage.openAsync(app, servers, testInfo.outputPath("files"));
     const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
@@ -141,8 +156,10 @@ test.describe("files a person gives a page", () => {
     await page.pressAsync(50);
     await takeOver.click();
     await expect(takeOver).toHaveCount(0);
+    await page.expectNoNoticeAsync();
     await page.dropAsync(page.file);
 
     await expect.poll(() => page.readAsync(), { message: "The page got a file while the agent used the tab, or none after." }).toBe("pressed, dropped one.txt=one");
+    await page.expectNoNoticeAsync();
   });
 });

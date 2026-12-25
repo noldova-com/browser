@@ -8,6 +8,7 @@
 
 import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { WebViewDismissal } from "@noldova/desktop.window";
 import { AnnouncementPoliteness, Announcer, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -99,6 +100,7 @@ describe("RequestNoticeComponent", () => {
 
   afterEach(async () => {
     try {
+      vi.useRealTimers();
       vi.restoreAllMocks();
       fixture.destroy();
     }
@@ -269,6 +271,75 @@ describe("RequestNoticeComponent", () => {
     await fixture.whenStable();
 
     expect([shown()[1], previous.status.refusedRequest]).toEqual(["Pages shown inside other pages aren't available in Fixture App's browser yet.", RefusedRequest.NewWindow]);
+  });
+
+  it("takes a file's line away a moment after the person's next press in the page, so the page doesn't move during the press, and waits for none under another line", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const lines: [boolean, string | undefined, string | undefined, number][] = [];
+    for (const request of Resources.fileRequests) {
+      await refuseAsync(request);
+      view.raiseDismissal(WebViewDismissal.Click);
+      vi.advanceTimersByTime(Resources.fileNoticePauseMilliseconds - 1);
+      await fixture.whenStable();
+      const during: string | undefined = shown()[1];
+      vi.advanceTimersByTime(1);
+      await fixture.whenStable();
+      lines.push([during === Resources.formatRefusedRequest(request, "Fixture App"), shown()[1], shown()[0], view.dismissalWatches]);
+    }
+    await refuseAsync(RefusedRequest.Download);
+
+    expect(lines).toEqual(Resources.fileRequests.map(() => [true, undefined, undefined, 0]));
+    expect([shown()[1], view.dismissalWatches]).toEqual(["This page can't download files here.", 0]);
+  });
+
+  it("keeps a file's line when the press was refused as well, until the next one", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await refuseAsync(RefusedRequest.FolderWithoutSite);
+    view.raiseDismissal(WebViewDismissal.Click);
+    await refuseAsync(RefusedRequest.FolderWithoutSite);
+    vi.advanceTimersByTime(Resources.fileNoticePauseMilliseconds);
+    await fixture.whenStable();
+    const after: string | undefined = shown()[1];
+    view.raiseDismissal(WebViewDismissal.Click);
+    vi.advanceTimersByTime(Resources.fileNoticePauseMilliseconds);
+    await fixture.whenStable();
+
+    expect([after, shown()[1]]).toEqual(["This page didn't get the folder. The part that asked for it doesn't say which website it belongs to.", undefined]);
+  });
+
+  it("leaves a newer line alone once the pause after a press ends", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await refuseAsync(RefusedRequest.DroppedFolder);
+    view.raiseDismissal(WebViewDismissal.Click);
+    await refuseAsync(RefusedRequest.Certificate);
+    vi.advanceTimersByTime(Resources.fileNoticePauseMilliseconds);
+    await fixture.whenStable();
+
+    expect(shown()[1]).toBe("This page's certificate wasn't accepted, so Fixture App's browser didn't open it.");
+  });
+
+  it("takes the refused file's line away once no agent uses the tab, and keeps a dropped folder's and another tab's", async () => {
+    const lines: (string | undefined)[] = [];
+    for (const request of [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder]) {
+      fixture.componentInstance.isHeld.set(true);
+      await refuseAsync(request);
+      fixture.componentInstance.isHeld.set(false);
+      await fixture.whenStable();
+      lines.push(shown()[1]);
+    }
+    fixture.componentInstance.isHeld.set(true);
+    await fixture.whenStable();
+    const next = new PaneController(new FakeWebViews().open("workspace-1"));
+    next.refuseRequest(RefusedRequest.FileChooser);
+    fixture.componentInstance.controller.set(next);
+    fixture.componentInstance.isHeld.set(false);
+    await fixture.whenStable();
+
+    expect([...lines, shown()[1]]).toEqual([
+      undefined,
+      "You can't drop a folder on a page yet. Use the page's own button to choose it.",
+      "This page didn't get the file. Only you can add files, and not while an agent uses this tab."
+    ]);
   });
 
   for (const zoom of [1, 2]) {
