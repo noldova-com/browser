@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, type WritableSignal, signal } from "@angular/core";
+import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
 import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageClosingRequest, PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
