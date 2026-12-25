@@ -724,6 +724,16 @@ export class ViewPages {
     }, url);
   }
 
+  // Runs at once also in a page that is still loading, whose end runAsync waits for.
+  public async runLoadingAsync(script: string): Promise<string> {
+    return this.application.evaluate(async ({ webContents }, code: string): Promise<string> => {
+      const [view]: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
+      if (view === undefined)
+        throw new Error("The app has no view.");
+      return String(await view.mainFrame.executeJavaScript(code));
+    }, script);
+  }
+
   public async runAsync(script: string): Promise<string> {
     return this.application.evaluate(async ({ webContents }, code: string): Promise<string> => {
       const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");

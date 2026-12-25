@@ -18,6 +18,7 @@ import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { FolderChanges } from "../fixtures/folder-changes.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
+import { PersonAnswer } from "../fixtures/person-answer.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { TestCertificate } from "../fixtures/test-certificate.ts";
 import { type AppSurfaces, BluetoothChoice, ViewPage } from "../fixtures/view-pages.ts";
@@ -52,7 +53,7 @@ const NOTICE_MESSAGE =".nol-browser-request-notice-message";
 const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 const SECURITY_MODEL = new URL("../../documents/SECURITY-MODEL.md", import.meta.url);
 
-const PERMISSION_NOTICE = /^Site permissions, such as the camera or your location, aren't available in .+ yet\.$/;
+const PERMISSION_NOTICE = "This page asked for something it can't use here.";
 const DOWNLOAD_NOTICE = "This page can't download files here.";
 const FILE_CHOOSER_NOTICE = "This page didn't get the file. Only you can add files, and not while an agent uses this tab.";
 const AUTHENTICATION_NOTICE = /^Sign-in dialogs aren't available in .+ yet\.$/;
@@ -81,8 +82,6 @@ const POSITION = `new Promise((resolve, reject) => navigator.geolocation.getCurr
 const BLUETOOTH = `"bluetooth" in navigator ? navigator.bluetooth.requestDevice({ acceptAllDevices: true }) : Promise.reject({ name: "Absent" })`;
 
 const REFUSED_ASKS: readonly IRefusedAsk[] = [
-  { title: "the camera", attempt: "navigator.mediaDevices.getUserMedia({ video: true })", outcome: NOT_ALLOWED, query: `{ name: "camera" }`, isNoticed: true },
-  { title: "the microphone", attempt: "navigator.mediaDevices.getUserMedia({ audio: true })", outcome: NOT_ALLOWED, query: `{ name: "microphone" }`, isNoticed: true },
   { title: "location", attempt: POSITION, outcome: "rejected PositionError 1", query: `{ name: "geolocation" }`, isNoticed: true },
   { title: "notifications", attempt: "Notification.requestPermission()", outcome: `resolved ${DENIED}`, query: `{ name: "notifications" }`, isNoticed: true },
   { title: "clipboard reading", attempt: "navigator.clipboard.readText()", outcome: NOT_ALLOWED, query: `{ name: "clipboard-read" }`, isNoticed: true },
@@ -94,7 +93,10 @@ const REFUSED_ASKS: readonly IRefusedAsk[] = [
   { title: "screen capture", attempt: "navigator.mediaDevices.getDisplayMedia({ video: true })", outcome: NOT_ALLOWED, query: null, isNoticed: true }
 ];
 
-const OWN_TESTS: readonly string[] = ["Bluetooth devices", "downloads", "new windows", "file choosers", "authentication prompts", "certificate errors", "embedded <webview> elements"];
+// What a page asks the person for, by the constraint it asks with, and the words of the question.
+const PERSON_ASKS: readonly (readonly [string, string])[] = [["camera", "video"], ["microphone", "audio"]];
+
+const OWN_TESTS: readonly string[] = ["the camera", "the microphone", "Bluetooth devices", "downloads", "new windows", "file choosers", "authentication prompts", "certificate errors", "embedded <webview> elements"];
 
 function documentedItems(): readonly string[] {
   const text = readFileSync(SECURITY_MODEL, "utf8");
@@ -156,6 +158,22 @@ test.describe("denied by default", () => {
       if (ask.isNoticed)
         await expect(app.window.locator(NOTICE_MESSAGE), `The pane never said it refused ${ask.title}.`).toHaveText(PERMISSION_NOTICE);
       await expectNothingOpenedAsync(app, before, ask.title);
+    });
+
+  for (const [device, constraint] of PERSON_ASKS)
+    test(`the ${device}`, async ({ app, servers }) => {
+      await openAsync(app, servers);
+      const before = await beforeAsync(app);
+      const question = app.window.getByRole("group", { name: `wants to use your ${device}.` });
+
+      await app.viewPages.runAsync(`window.asked = window.outcomeAsync(() => navigator.mediaDevices.getUserMedia({ ${constraint}: true })); "asked"`);
+      await expect(question, `The pane never asked the person for the ${device}.`).toBeVisible();
+      expect(await app.viewPages.runAsync(`window.permissionAsync({ name: "${device}" })`), `The page reads a yes for the ${device} before the person's.`).toBe(DENIED);
+      await PersonAnswer.pressAsync(question, "Block");
+
+      expect(await app.viewPages.runAsync("window.asked"), `The page got the ${device} after the person's no.`).toBe(NOT_ALLOWED);
+      await expect(app.window.locator(NOTICE_MESSAGE), "The person's own no showed a notice.").toHaveCount(0);
+      await expectNothingOpenedAsync(app, before, `the ${device}`);
     });
 
   test("Bluetooth devices", async ({ app, servers }) => {

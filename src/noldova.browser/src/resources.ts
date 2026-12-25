@@ -222,6 +222,8 @@ export class Resources {
   public static readonly identityFields: readonly string[] = ["session", "sessionId", "targetId", "targetLabel", "shareId", "shareTargetId", "bindings"];
   public static readonly argumentsNotObject: string = "The arguments must be an object.";
   public static readonly refusedWithoutOrigin: string = "Navigation to the address was refused.";
+  public static readonly nameRefused: string = "The site's name wasn't found, or it leads to this computer or its network, which the browser doesn't open by name. "
+    + "The person's Allow can't change that.";
   public static readonly urlInvalid: string = "The URL isn't valid.";
   public static readonly urlScheme: string = "Only http and https URLs can be opened.";
   public static readonly urlCredentials: string = "A URL can't carry a user name or password.";
@@ -370,6 +372,8 @@ export class Resources {
   public static readonly noContentQuads: string = "Could not compute content quads.";
   public static readonly webSchemes: readonly string[] = ["http:", "https:"];
   public static readonly wildcardPattern: RegExp = /[*%]/u;
+  // A host that is an address number, as a parsed URL writes it.
+  public static readonly addressNumberPattern: RegExp = /^(?:\[|[\d.]+$)/u;
   public static readonly localSitesSetting: string = "browser.localSites";
   public static readonly localRefused: string =
     "The address is on this computer or its network, which the browser opens only once the person names its origin in Settings, under Sites on this computer or network (browser.localSites); ask them to, or use another address.";
@@ -587,6 +591,16 @@ export class Resources {
   public static readonly readHeldPagesStatement: string = "SELECT instance FROM held_pages ORDER BY rowid";
   public static readonly insertHeldPageStatement: string = "INSERT OR IGNORE INTO held_pages (instance) VALUES (?)";
   public static readonly deleteHeldPageStatement: string = "DELETE FROM held_pages WHERE instance = ?";
+  public static readonly askingPagesMigrationId: string = "create-asking-pages";
+  public static readonly askingPagesTable: readonly string[] = [
+    "CREATE TABLE asking_pages (instance TEXT NOT NULL PRIMARY KEY) STRICT",
+    "INSERT INTO asking_pages (instance) SELECT instance FROM pages WHERE agent_name IS NOT NULL UNION SELECT instance FROM held_pages"
+  ];
+
+  public static readonly readAskingPagesStatement: string = "SELECT instance FROM asking_pages ORDER BY rowid";
+  public static readonly insertAskingPageStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) VALUES (?)";
+  public static readonly insertAllAskingPagesStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) SELECT instance FROM pages";
+  public static readonly deleteAskingPageStatement: string = "DELETE FROM asking_pages WHERE instance = ?";
   public static readonly instanceColumn: string = "instance";
   public static readonly maximumClosedTabs: number = 25;
   public static readonly bookmarksMigrationId: string = "create-bookmarks";

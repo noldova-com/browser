@@ -197,7 +197,7 @@ describe("Pages for a search", () => {
     const held: PaneTab = await openAsync(null);
     const opened: PaneTab = await openAsync(null);
     const own: PaneTab = await openAsync(null);
-    context.emit(BrowserEvents.listedPages, { held: [held.id], opened: [opened.id] });
+    context.emit(BrowserEvents.listedPages, { held: [held.id], opened: [opened.id], asking: [] });
     const labels = (): (string | undefined)[] => [chat, held, opened, own].map(labelOf);
     const free: (string | undefined)[] = labels();
 

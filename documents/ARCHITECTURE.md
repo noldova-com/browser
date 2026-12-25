@@ -735,13 +735,14 @@ Call the function returned by `subscribe` to remove the listener.
   Each change publishes the whole activity, and its end publishes it once more as ended; a window shows only the page's latest activity, and an end applies only to the activity it names.
   A typed address's redirects and landing treat a page as acted on only while a call runs, not while the agent only keeps control of it.
   A control the person took over in a call ends with `isHandedOver`, and the window that shows the page brings its document forward, so the person types where the call stopped.
-  A navigation the person denied the new origin of rests, or ends, with the address it didn't open and its origin, for the page's state above.
+  A navigation the person denied the new origin of rests, or ends, with the address it didn't open and its origin, for the page's state above; so does one to an allowed site that Noldova Desktop refused, with `cause` `Name`.
 - The person's Stop teammate in a page's bar sends `browser.stopPage`, which aborts every call running on the page with the reason `Stopped`, so each fails as `Stopped`, or as `OutcomeUncertain` past its point of no return; a call that waits for the view's turn when the page is stopped ends as `Stopped` when its turn comes, and runs nothing.
   Take over does the same, and also refuses the later calls on the page as `Unavailable` with `browser.takenOver`: those of the session that last acted on it, and of every session the app opened for the same scope, such as one conversation's agent, until that first session ends.
   An app may hold several sessions in one turn, such as one more as its conversation moves to another workspace, so the refusal also holds for the page once it closed and opened again in that workspace.
   A session of another scope the app binds to the page acts on it, and so does the next turn, however the one before ended.
   When the person shares the page with a session again, that session acts on it, until they take it over once more.
   A stop that lands while the call's permission card asks withdraws the request, so the card goes away, and ends the call as `Stopped` at once; it runs nothing.
+- The time the person takes to answer a request isn't the call's: each call to the page reads the tool call's deadline as it is sent, and Noldova Desktop moves that later by each such wait.
 - A press and its release go out together: once a key or button press is handed to the page, its release is sent whatever the press's answer, with 2 seconds of its own, so neither a stop, a cancel, a failed press nor a deadline the press spent leaves anything held on the page; the press's failure stays the call's result.
 
 ### References to page elements
@@ -901,6 +902,8 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
   A page can't report its changes when the module's world isn't found or doesn't switch on, when the hearing doesn't start in time, or when the engine refuses one of its calls, as when a navigation destroys the world while it starts; the wait then reads the page once more at its limit, while a view that closes, crashes or loses its profile fails the wait at once.
 - **Navigation:** Noldova Desktop checks every load against the view's allowed origins, but its refusal after the point of no return could only end the call as `OutcomeUncertain`, so `browser_navigate` judges its target first, with the typed-address policy.
   A refused address fails as `Refused` with `browser.originRefused` before anything asks; an origin the workspace allows asks as low risk; any other asks the person as medium risk, offering to allow it for good, deny or always deny, joins the workspace on their allow, and only then loads.
+  A name is looked up only after the person allowed the site.
+  When Noldova Desktop then refuses the site, its name wasn't found or leads to this computer or its network, so the call says that, and that the person's Allow can't change it, and the tab says it too, as after an address the person typed.
   Back and forward read the history's next entry for its origin; with none, the call fails as `Refused` with `browser.noHistory` before it asks.
   A reload targets the page's address; on the engine's error page after a failed load, that is the address that failed, the frame's `unreachableUrl`, judged and named on the card as that address, as the person's Reload reloads it.
   After the grant every navigation reads the page's frame again, and fails as `Stale` when its document or URL changed, since the card named the page it leaves; back and forward then read the history again, and fail as `Stale` when the entry's index or URL changed.
@@ -1079,6 +1082,7 @@ The window part sends the runtime part its requests through its context's `reque
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.
 In an app that is a browser and has no agents, which it reads from `ProductInfo`, it keeps none for `links`, and a restored database marks no tab as one an agent acted in.
 It keeps each open page's record in the table `pages` that its migration `create-pages` makes, one row per page instance with its profile key and last address, and the migration `add-page-agent` adds the column `agent_name`, the agent whose call last acted on the page.
+The table `asking_pages`, which its migration `create-asking-pages` makes, keeps the instance of each tab where the person is asked again what a page may use, as [SECURITY-MODEL.md](SECURITY-MODEL.md#camera-microphone-and-what-you-copied) says.
 When it activates, it gives each view already open its workspace's origins, as it gives a view that opens later.
 
 ## 10. Open boundaries

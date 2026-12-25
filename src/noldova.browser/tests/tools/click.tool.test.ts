@@ -460,6 +460,22 @@ describe("ClickTool", () => {
     expect([bench.surface.calls.length, mouseEvents().length]).toEqual([reads, 0]);
   });
 
+  it("clicks when the person takes longer to allow it than the call's own time", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    bench.permissions.automaticDecision = null;
+    const clicking: Promise<ToolResult> = bench.runAsync(tool, bench.call({ reference: reference(ShopPage.LINK) }));
+    await bench.permissions.raised;
+    await vi.advanceTimersByTimeAsync(20_000);
+    bench.permissions.answerNext(PermissionDecision.AllowedOnce);
+    const running: Promise<ToolResult> = clicking;
+    await ToolBench.settleAsync();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await running;
+
+    expect(mouseEvents().map(t => t["type"])).toEqual(["mouseMoved", "mousePressed", "mouseReleased"]);
+  });
+
   it("starts hearing the page's changes in its own world as its card waits, and stops hearing once the card is answered", async () => {
     bench.permissions.automaticDecision = null;
     const clicking: Promise<ToolResult> = bench.runAsync(tool, bench.call({ reference: reference(ShopPage.LINK) }));

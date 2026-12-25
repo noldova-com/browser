@@ -33,11 +33,11 @@ export class ViewCalls {
   public static holding(options: CallOptions): CallOptions {
     if (options.signal.aborted)
       throw ToolFailures.fromAbort(options.signal.reason);
-    return options.withSignal(ViewCalls.UNSTOPPABLE, options.deadline);
+    return options.withSignal(ViewCalls.UNSTOPPABLE);
   }
 
   public static releasing(options: CallOptions): CallOptions {
-    return options.withSignal(ViewCalls.UNSTOPPABLE, Date.now() + Resources.releaseMilliseconds);
+    return options.withSignal(ViewCalls.UNSTOPPABLE).withDeadline(Date.now() + Resources.releaseMilliseconds);
   }
 
   public async sendAsync<TMethod extends AllowedMethod>(viewId: string, method: TMethod, params: CommandParams<TMethod> & JsonObject, options: CallOptions): Promise<JsonObject> {

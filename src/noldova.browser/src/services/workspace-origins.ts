@@ -65,7 +65,7 @@ export class WorkspaceOrigins {
   public get listed(): ListedPages {
     const opening: readonly ListedPages[] = [...this.opening];
     return new ListedPages([...new Set<string>([...this.acting, ...opening.flatMap(t => t.held)])],
-      [...new Set<string>([...this.openedFrom.keys(), ...opening.flatMap(t => t.opened)])]);
+      [...new Set<string>([...this.openedFrom.keys(), ...opening.flatMap(t => t.opened)])], []);
   }
 
   public onListed(publish: (listed: ListedPages) => void): void {
@@ -160,7 +160,7 @@ export class WorkspaceOrigins {
         if (holders.size === 0)
           this.openedFrom.delete(page);
       }
-    await this.openAsync(new ListedPages([instance], freed));
+    await this.openAsync(new ListedPages([instance], freed, []));
   }
 
   // The window names the tabs it has open. After a restore, one that isn't known counts as one an agent acted in, as those with a record do.
@@ -206,7 +206,7 @@ export class WorkspaceOrigins {
     if (this.acting.has(instance))
       return this.releaseAsync(instance);
     if (wasOpened)
-      await this.openAsync(new ListedPages([], [instance]));
+      await this.openAsync(new ListedPages([], [instance], []));
     else if ([...this.opening].some(t => t.held.includes(instance) || t.opened.includes(instance)))
       await this.readyAsync(instance);
   }
@@ -297,6 +297,11 @@ export class WorkspaceOrigins {
 
   public async isAllowedAsync(profileKey: string, origin: string): Promise<boolean> {
     return (await this.originsOfAsync(profileKey)).includes(origin);
+  }
+
+  // Whether the view may open the origin, as one of the workspace's sites or one that passes in this view alone.
+  public async opensAsync(viewId: string, profileKey: string, origin: string): Promise<boolean> {
+    return (await this.originsOfViewAsync(viewId, profileKey)).includes(origin);
   }
 
   public async changeSettingsAsync(settingsOrigins: readonly string[]): Promise<void> {

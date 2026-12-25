@@ -143,7 +143,7 @@ describe("RuntimePart's bookmarks", () => {
     await requestAsync(BrowserMethods.holdPages, { instances: [KEPT, LATER, CHAT, NEW] });
 
     expect([atFirst, reported, marked, context.database.callsOf("settleRestored")]).toEqual([[], ["view-4"], [KEPT, LATER], [[]]]);
-    expect(listed).toMatchObject({ held: [KEPT, LATER], opened: [] });
+    expect(listed).toMatchObject({ held: [KEPT, LATER], opened: [], asking: [KEPT, CHAT, LATER, NEW] });
     expect([...surface.publicViews].sort()).toEqual(["view-1", "view-2", "view-4"]);
   });
 

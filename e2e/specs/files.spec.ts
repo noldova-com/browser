@@ -12,16 +12,14 @@ import path from "node:path";
 import { expect, test } from "../fixtures/app-test.ts";
 import { FileChoices } from "../fixtures/file-choices.ts";
 import type { FixtureServers } from "../fixtures/fixture-servers.ts";
+import { SharedAgent } from "../fixtures/shared-agent.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
-import { ToolReply } from "../fixtures/tool-reply.ts";
 
 const VIEW = ".nol-browser-page-view";
 const NOTICE_MESSAGE = ".nol-browser-request-notice-message";
 const NOTICE_CLOSE = ".nol-browser-request-notice-close";
-const AGENT = "Scout";
+const AGENT = SharedAgent.NAME;
 const AGENT_BAR = "nol-browser-agent-bar";
-const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
-const PRESS_LINE = /button "Press"[^[]*\[(e\d+)\]/u;
 const REFUSED_FILE = "This page didn't get the file. Only you can add files, and not while an agent uses this tab.";
 const DROPPED_FOLDER = "You can't drop a folder on a page yet. Use the page's own button to choose it.";
 const FOLDER_WITHOUT_SITE = "This page didn't get the folder. The part that asked for it doesn't say which website it belongs to.";
@@ -92,17 +90,7 @@ class FilesPage {
 
   // The agent the tab is shared with presses the page's button, so it uses the tab from then on.
   public async clickAsAgentAsync(): Promise<void> {
-    let tab = "";
-    await expect.poll(async () => {
-      tab = TAB_LINE.exec(ToolReply.textOf(await this.app.requestAsync("agent-double.callTool", { name: "browser_tabs", input: {} })))?.[1] ?? "";
-      return tab;
-    }, { message: "browser_tabs never listed the shared tab." }).not.toBe("");
-    await this.app.requestAsync("agent-double.planAnswer", { action: "browser.useSignedInSite", answer: "allowOnce" });
-    const snapshot = ToolReply.textOf(await this.app.requestAsync("agent-double.callTool", { name: "browser_snapshot", input: { tab } }));
-    const reference = PRESS_LINE.exec(snapshot)?.[1] ?? "";
-    expect(reference, `The snapshot has no button Press: ${snapshot}`).not.toBe("");
-    await this.app.requestAsync("agent-double.planAnswer", { action: "browser.clickInSharedTab", answer: "allowOnce" });
-    await this.app.requestAsync("agent-double.callTool", { name: "browser_click", input: { tab, reference } });
+    await (await SharedAgent.meetAsync(this.app)).clickAsync("button \"Press\"");
     await expect.poll(() => this.readAsync(), { message: "The agent's click never reached the page." }).toBe("pressed");
     // The bar changes its text and its buttons after the agent's call, which can move the page below it.
     await expect(this.app.window.locator(AGENT_BAR).filter({ visible: true }), "The bar still shows the agent's call.").toContainText(`Shared with ${AGENT}`);

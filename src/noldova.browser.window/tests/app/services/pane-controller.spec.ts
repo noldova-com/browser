@@ -143,6 +143,20 @@ describe("PaneController", () => {
     expect([view.calls, view.openedLocal, controller.status.state]).toEqual([["navigate http://192.168.1.20/"], ["http://192.168.1.20/"], PaneState.Loaded]);
   });
 
+  it("asks the person again for what the page may use when a reload loads the address anew, as long as its tab says so", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    view.mount(document.createElement("div"));
+    let keepsAsking: boolean = true;
+    const controller: PaneController = new PaneController(view, () => false, () => null, () => keepsAsking);
+    controller.waitForPerson("http://192.168.1.20/");
+    await controller.reloadAsync();
+    keepsAsking = false;
+    controller.waitForPerson("http://192.168.1.21/");
+    await controller.reloadAsync();
+
+    expect([view.openedLocal, view.keptAsking]).toEqual([["http://192.168.1.20/", "http://192.168.1.21/"], ["http://192.168.1.20/"]]);
+  });
+
   it("waits for no person without a view, or once it closed", () => {
     const { controller } = open();
     const without: PaneController = new PaneController(null);

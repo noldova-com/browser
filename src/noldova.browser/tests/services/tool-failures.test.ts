@@ -24,6 +24,7 @@ import { LoadFailedException } from "../../src/exceptions/load-failed.exception.
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
 import { ModuleSwitchedOffException } from "../../src/exceptions/module-switched-off.exception.ts";
 import { NavigationNotOpenedException } from "../../src/exceptions/navigation-not-opened.exception.ts";
+import { NameRefusedException } from "../../src/exceptions/name-refused.exception.ts";
 import { NavigationRefusedException } from "../../src/exceptions/navigation-refused.exception.ts";
 import { NoHistoryException } from "../../src/exceptions/no-history.exception.ts";
 import { NotSubmittedException } from "../../src/exceptions/not-submitted.exception.ts";
@@ -251,6 +252,14 @@ describe("ToolFailures", () => {
       new ToolFailure(ToolFailureCode.OutcomeUncertain, "The action ended (Refused) after its input may have been sent: Navigation to https://other.example was refused. Take a new snapshot to see the page."),
       new ToolFailure(ToolFailureCode.OutcomeUncertain, `The action ended (Refused) after its input may have been sent: ${Resources.refusedWithoutOrigin} Take a new snapshot to see the page.`)
     ]);
+  });
+
+  it("says that an allowed site's name can't be opened in the uncertain outcome of its navigation", () => {
+    const sent: ActionProgress = granted();
+    sent.markInputSent();
+
+    expect(ToolFailures.forCall(new NameRefusedException(), sent, true)).toEqual(new ToolFailure(ToolFailureCode.OutcomeUncertain,
+      `The action ended (Refused) after its input may have been sent: ${Resources.nameRefused} Take a new snapshot to see the page.`));
   });
 
   it("says how a navigation sent ended without its page, as one that opened nothing or failed to load, in the uncertain outcome", () => {

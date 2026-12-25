@@ -42,3 +42,7 @@
   color: var(--nol-text-muted);
   font-size: var(--nol-text-small);
 }
+
+.choice nol-select {
+  width: 7rem;
+}

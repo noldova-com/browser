@@ -18,6 +18,7 @@ import { FakeModuleDatabase, type FakeModuleLog, FakeRuntimePartContext, type Fa
 import { inject, vi } from "vitest";
 
 import { BookmarkStore } from "../../src/services/bookmark-store.ts";
+import { DatabaseAskingStore } from "../../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { DatabasePageStore } from "../../src/services/database-page-store.ts";
@@ -133,7 +134,8 @@ export class BrowserContext extends FakeRuntimePartContext {
   public readonly events: Map<string, JsonValue[]> = new Map<string, JsonValue[]>();
 
   public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
-    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration])) {
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
+    DatabaseAskingStore.migration])) {
     super();
     this.runIn(new ProductFile());
     this.answer("moduleId", ScriptedViews.moduleId);
