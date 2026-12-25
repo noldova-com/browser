@@ -29,8 +29,8 @@ export class ProductFile implements Disposable {
       icons: "assets/fixture-icons",
       windowsPublisher: "CN=Fixtures, O=Fixtures, C=US",
       updateFeed: null,
-      permissionsModule,
-      browserModule,
+      permissionsModule: permissionsModule ?? undefined,
+      browserModule: browserModule ?? undefined,
       version: "9.8.7",
       build: "fixture-build"
     };
