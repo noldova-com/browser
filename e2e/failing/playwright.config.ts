@@ -13,7 +13,7 @@ import { defineConfig } from "playwright/test";
 import { TestAppLayout } from "../fixtures/test-app-layout.ts";
 import config from "../playwright.config.ts";
 
-// Runs shared-app.spec.ts beside this file, one of whose tests fails on purpose, for ../specs/shared-app.spec.ts to read its report.
+// Runs the specs beside this file, which fail on purpose, for ../specs/shared-app.spec.ts to read their reports.
 export default defineConfig({
   ...config,
   testDir: import.meta.dirname,

@@ -25,6 +25,7 @@ export class SharedApp {
 
   public readonly servers: FixtureServers = new FixtureServers();
   public readonly proxy: RecordingProxy;
+  private readonly tests: string[] = [];
   private app: TestApp | null = null;
   private prepared: string | null = null;
 
@@ -38,6 +39,7 @@ export class SharedApp {
 
   // Starts the app for its first test. For each test, it waits until the app is started and answers, and attaches its logs when it doesn't.
   public async startAsync(testInfo: TestInfo): Promise<TestApp> {
+    this.tests.push(testInfo.title);
     if (Object.isNull(this.app))
       this.app = await TestApp.launchAsync(testInfo, {}, LaunchSettings.forRun(this.proxy.address));
     else
@@ -59,14 +61,15 @@ export class SharedApp {
     return this.prepared;
   }
 
-  // Quits the app. No test's report is open by then, so an app that fails here leaves its logs in the run's report folder.
+  // Quits the app after the last of its tests and checks that nothing was sent as it did, which fails the run. No test's report is open by
+  // then, so the error names every test the app had, any of which may have left what spoiled the quit, and the logs go to the report folder.
   public async closeAsync(): Promise<void> {
     try {
       await this.endAsync();
     }
     catch (error: unknown) {
-      await this.keepLogsAsync();
-      throw error;
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`The shared app didn't quit cleanly after its ${this.tests.length} tests, in this order: ${this.tests.join(", ")}. ${reason}${await this.keepLogsAsync()}`, { cause: error });
     }
     finally {
       try {
@@ -82,15 +85,15 @@ export class SharedApp {
     await this.app?.endAsync();
     const late = this.proxy.take();
     if (late.length > 0)
-      throw new Error(`The recording proxy received a request after the last test's guard read it, while the shared app quit: ${late.join(", ")}`);
+      throw new Error(`The recording proxy received a request after the last test's guard read it, while the app quit: ${late.join(", ")}.`);
   }
 
-  private async keepLogsAsync(): Promise<void> {
+  private async keepLogsAsync(): Promise<string> {
     if (Object.isNull(this.app))
-      return;
+      return "";
     const folder = await this.app.keepLogsAsync();
     await writeFile(path.join(folder, SharedApp.REQUESTS_LOG), this.servers.log.join("\n"));
     await writeFile(path.join(folder, SharedApp.PROXY_LOG), this.proxy.log.join("\n"));
-    console.log(`The shared app failed as it quit, so its logs are in ${folder}.`);
+    return ` Its logs are in ${folder}.`;
   }
 }
