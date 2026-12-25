@@ -11,6 +11,7 @@ import path from "node:path";
 
 import { type TestInfo, expect, test } from "playwright/test";
 
+import { AppBrowser } from "../fixtures/app-browser.ts";
 import { HangingStart } from "../fixtures/hanging-start.ts";
 import { MachineState } from "../fixtures/machine-state.ts";
 import { ProcessControl } from "../fixtures/process-control.ts";
@@ -40,15 +41,23 @@ test.describe("what a hanging start of the app waits for", () => {
   test.skip(process.platform === "win32", "The fixture records it on GitHub's hosted Macs only.");
 
   test("keeps the named programs' state, their stacks and their lines in the system log, and nothing of the others", async ({}, testInfo) => {
-    const made = new MadeUpCommands(testInfo, "printf '  1 0 Ss 10:00 0:01.00 launchd\\n 70 1 S 01:00 0:00.20 /opt/tools/Electron\\n 71 1 S 01:00 0:09.00 Mail\\n'",
-      "printf 'Machine: made up\\n\\nProcess:          Electron [70]\\nwaits for trustd\\n\\nProcess:          Mail [71]\\nits stack\\n\\nProcess:          trustd [72]\\nidle\\n'",
+    const app = AppBrowser.productName;
+    const helper = `${app} Helper (Renderer)`;
+    // ps cuts a name to 16 characters.
+    const listed = helper.slice(0, 16);
+    const made = new MadeUpCommands(testInfo,
+      `printf '  1 0 Ss 10:00 0:01.00 launchd\\n 70 1 S 01:00 0:00.20 ${app}\\n 73 70 S 01:00 0:00.10 ${listed}\\n 71 1 S 01:00 0:09.00 Mail\\n'`,
+      `printf 'Machine: made up\\n\\nProcess:          ${app} [70]\\nwaits for trustd\\n\\nProcess:          Mail [71]\\nits stack\\n\\n'
+      printf 'Process:          ${helper} [73]\\nwaits for its page\\n\\nProcess:          trustd [72]\\nidle\\n'`,
       "echo \"trustd: checked $*\"");
 
     expect(await new HangingStart(made.folder, made.ps, made.sudo).recordAsync()).toBe(true);
 
-    expect(made.read(HangingStart.PROCESSES)).toBe(`${HangingStart.PROCESSES_HEADER}\n1 0 Ss 10:00 0:01.00 launchd\n70 1 S 01:00 0:00.20 Electron\n`);
-    expect(made.read(HangingStart.STACKS)).toBe("Process:          Electron [70]\nwaits for trustd\n\nProcess:          trustd [72]\nidle\n\n");
+    expect(made.read(HangingStart.PROCESSES)).toBe(`${HangingStart.PROCESSES_HEADER}\n1 0 Ss 10:00 0:01.00 launchd\n70 1 S 01:00 0:00.20 ${app}\n73 70 S 01:00 0:00.10 ${listed}\n`);
+    expect(made.read(HangingStart.STACKS)).toBe([`Process:          ${app} [70]\nwaits for trustd\n`,
+      `Process:          ${helper} [73]\nwaits for its page\n`, "Process:          trustd [72]\nidle\n\n"].join("\n"));
     expect(made.read(HangingStart.LOG)).toMatch(/^trustd: checked show --last 5m .*process MATCHES ".*syspolicyd\|trustd.*"/u);
+    expect(made.read(HangingStart.LOG)).toContain(`process MATCHES "(${app}|`);
   });
 
   test("says what couldn't be read, and doesn't throw", async ({}, testInfo) => {

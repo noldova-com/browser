@@ -11,6 +11,7 @@ import path from "node:path";
 
 import "@noldova/context.core";
 
+import { AppBrowser } from "./app-browser.ts";
 import { MachineState } from "./machine-state.ts";
 import { TestAppLayout } from "./test-app-layout.ts";
 import { UnfinishedCommand } from "./unfinished-command.ts";
@@ -29,7 +30,8 @@ export class HangingStart {
   private static readonly MARGIN: number = 5;
   private static readonly SECOND: number = 1_000;
   private static readonly MOST: number = 16 * 1024 * 1024;
-  private static readonly NAMES: string = "(Electron|X[Pp]rotect|CacheDelete|mds).*|syspolicyd|trustd|amfid|taskgated|tccd"
+  // On macOS the development app and its helpers carry the product's name, not Electron's.
+  private static readonly NAMES: string = `(${AppBrowser.escape(AppBrowser.productName)}|X[Pp]rotect|CacheDelete|mds).*|syspolicyd|trustd|amfid|taskgated|tccd`
     + "|runningboardd|launchservicesd|lsd|coreservicesd|WindowServer|launchd";
   private static readonly NAMED: RegExp = new RegExp(`^(?:${HangingStart.NAMES})$`, "u");
   private static readonly PS_ARGUMENTS: readonly string[] = ["-A", "-o", "pid=,ppid=,state=,etime=,time=,ucomm="];
