@@ -1160,15 +1160,16 @@ describe("PageComponent", () => {
     const run = vi.spyOn(context, "runCommandAsync");
     const failure: Error = new Error("gone");
     await showAsync(pages.open("links", "https://one.example/"));
-    for (const answer of [Promise.resolve(null), Promise.reject(failure)]) {
-      run.mockReturnValueOnce(answer);
+    run.mockResolvedValueOnce(null).mockRejectedValueOnce(failure);
+    for (let press = 0; press < 2; press++) {
       button("More").click();
       await stableAsync();
       menuItem("Settings")?.click();
       await stableAsync();
     }
 
-    expect([run.mock.calls, errors]).toEqual([[["desktop.openSettings", { page: "Browser" }], ["desktop.openSettings", { page: "Browser" }]], [failure]]);
+    expect(run.mock.calls).toEqual([["desktop.openSettings", { page: "Browser" }], ["desktop.openSettings", { page: "Browser" }]]);
+    expectErrors([failure]);
   });
 
   it("keeps the page the tab shows with its title and icon at a press on the star, and opens the Bookmarks page from More", async () => {
@@ -2189,7 +2190,7 @@ describe("PageComponent colors", () => {
       await actAsync("Ended");
       button("More").click();
       await fixture?.whenStable();
-      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(7));
+      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(8));
       pairs.push(new ContrastPair("Copy address in the menu", ContrastFixture.ofText(find(".nol-browser-toolbar-menu button[nol-menu-item] .nol-menu-item-label")), 4.5));
       pairs.push(new ContrastPair("Zoom's percent in the menu", ContrastFixture.ofText(within(menuItem("Zoom"), ".nol-menu-item-value")), 4.5));
       await userEvent.keyboard("{Escape}");
