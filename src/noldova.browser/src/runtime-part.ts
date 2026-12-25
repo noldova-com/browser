@@ -160,7 +160,8 @@ export class RuntimePart implements IRuntimePart {
           const request: TypedAddressRequest = PageRequests.readTypedAddress(RuntimePart.fromWindow(t).payload);
           const movesOn = (): number | null => Object.isNull(request.instance) ? null : kit.stops.movesOn(request.instance);
           const moves: number | null = movesOn();
-          const answer: TypedAddressAnswer = await origins.allowTypedAsync(request, () => movesOn() !== moves, !RuntimePart.isPressedEngine(request, searches));
+          const answer: TypedAddressAnswer = await origins.allowTypedAsync(request, () => movesOn() !== moves,
+            !RuntimePart.isPressedEngine(request, searches) && RuntimePart.keepsSites(context, request.profileKey));
           if (movesOn() !== moves)
             return new TypedAddressLeft().toJson();
           if (answer.kind === TypedAddressAnswerKind.Allowed && request.profileKey === Resources.linkProfile)
@@ -190,7 +191,8 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.readTypedSites, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          return new TypedSites(await history.completableAsync(await origins.readHostsAsync(Resources.linkProfile))).toJson();
+          return new TypedSites(RuntimePart.keepsSites(context, Resources.linkProfile) ? await history.completableAsync(await origins.readHostsAsync(Resources.linkProfile))
+            : await history.visitedHostsAsync()).toJson();
         }
       });
       context.registerMethod(BrowserMethods.passTypedRedirect, {
@@ -527,7 +529,7 @@ export class RuntimePart implements IRuntimePart {
           blocker.follow(t.view);
           void tracking.applyAsync(String(t.details[Resources.profileKeyField]));
         }
-        RuntimePart.follow(t, sessions, kit, origins, blocker, visits, searches, context.log);
+        RuntimePart.follow(t, context, sessions, kit, origins, blocker, visits, searches);
       });
       for (const view of context.webViews.list()) {
         kit.letGoUnheld(view.id);
@@ -560,10 +562,24 @@ export class RuntimePart implements IRuntimePart {
     return Promise.resolve();
   }
 
-  // Marks every tab of the person's that the restored database knows. Returns whether there was a restore that isn't settled yet.
+  // The list of the person's own tabs says which sites an agent may open there. In an app that is a browser and has no agents it would only tell
+  // where the person went, also with the history off or cleared, so none is kept, and the address field completes the sites in the history.
+  private static keepsSites(context: IRuntimePartContext, profileKey: string): boolean {
+    if (profileKey !== Resources.linkProfile)
+      return true;
+    const { browserModule, permissionsModule }: ProductInfo = ProductInfo.current;
+    return !Object.isNull(permissionsModule) || browserModule !== context.moduleId;
+  }
+
+  // Marks every tab of the person's that the restored database knows. Returns whether there was a restore that isn't settled yet. Without agents
+  // none acted in a tab, so nothing is left to settle.
   private static markRestored(context: IRuntimePartContext, pages: DatabasePageStore, holds: DatabaseHoldStore): boolean {
     if (Object.isNull(context.database.restoredFrom ?? null))
       return false;
+    if (!RuntimePart.keepsSites(context, Resources.linkProfile)) {
+      context.database.settleRestored?.();
+      return false;
+    }
     context.database.transaction(() => {
       for (const instance of pages.readInstancesOf(Resources.linkProfile))
         holds.add(instance);
@@ -613,12 +629,12 @@ export class RuntimePart implements IRuntimePart {
 
   // Noldova Desktop keeps a view's control mark through a restart of the runtime part, whose controls end with it, and lists or reports the
   // views again after it, so each that no control holds stops being marked.
-  private static follow(event: WebViewEvent, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, blocker: AdBlocker, visits: VisitWatch,
-    searches: AddressSearches, log: IModuleLog): void {
+  private static follow(event: WebViewEvent, context: IRuntimePartContext, sessions: SessionStates, kit: ToolKit, origins: WorkspaceOrigins, blocker: AdBlocker,
+    visits: VisitWatch, searches: AddressSearches): void {
     switch (event.kind) {
       case WebViewEventKind.Opened:
         origins.meetView(event.view);
-        RuntimePart.apply(origins, event.view, String(event.details[Resources.profileKeyField]), log);
+        RuntimePart.apply(origins, event.view, String(event.details[Resources.profileKeyField]), context.log);
         kit.letGoUnheld(event.view);
         void RuntimePart.meetAsync(kit, blocker, visits, event.view);
         break;
@@ -631,7 +647,7 @@ export class RuntimePart implements IRuntimePart {
         break;
       case WebViewEventKind.LinkPressed:
         if (!searches.isEngine(String(event.details[Resources.addressField])))
-          RuntimePart.allowPressed(event, kit, origins, log);
+          RuntimePart.allowPressed(event, context, kit, origins);
         RuntimePart.resumePressed(event, kit);
         break;
       case WebViewEventKind.Crashed:
@@ -655,12 +671,13 @@ export class RuntimePart implements IRuntimePart {
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, though the tab needs no
   // leave to go there. Where the link forwards to joins nothing, so
   // neither does a search engine's own address, which its results' links may go through.
-  private static allowPressed(event: WebViewEvent, kit: ToolKit, origins: WorkspaceOrigins, log: IModuleLog): void {
+  private static allowPressed(event: WebViewEvent, context: IRuntimePartContext, kit: ToolKit, origins: WorkspaceOrigins): void {
     const profileKey: string | undefined = kit.webViews.list().find(t => t.id === event.view)?.profileKey;
     if (Object.isUndefined(profileKey))
       return;
-    void origins.allowTypedAsync(new TypedAddressRequest(profileKey, String(event.details[Resources.addressField])))
-      .catch((error: unknown) => log.write(Resources.formatPressNotAllowed(event.view, String(RuntimePart.unapplied(error)))));
+    void origins.allowTypedAsync(new TypedAddressRequest(profileKey, String(event.details[Resources.addressField])), () => false,
+      RuntimePart.keepsSites(context, profileKey))
+      .catch((error: unknown) => context.log.write(Resources.formatPressNotAllowed(event.view, String(RuntimePart.unapplied(error)))));
   }
 
   // The press is also the person's own next step in the tab, wherever its link goes, as Noldova Desktop never reports an agent's click so.

@@ -134,6 +134,11 @@ export class HistoryStore {
     this.database.run(Resources.forgetRemovalStatement);
   }
 
+  // The sites of the person's own entries, so none that only a page went on to.
+  public readVisitedHosts(): readonly string[] {
+    return this.database.readAll(Resources.readVisitedHostsStatement).map(t => String(t[Resources.hostColumn]));
+  }
+
   public readClearedHosts(): readonly string[] {
     return this.database.readAll(Resources.readClearedHostsStatement).map(t => String(t[Resources.hostColumn]));
   }

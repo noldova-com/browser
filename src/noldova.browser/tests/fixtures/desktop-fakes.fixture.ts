@@ -13,15 +13,16 @@ import { DatabaseSync } from "node:sqlite";
 import { BrowserToolNames } from "@noldova/browser.protocol";
 import { QualifiedName, SettingChange, SettingDefinition, SettingKey } from "@noldova/desktop.protocol";
 import { type ClientClosure, EventChannel, EventDeclaredException, type IMethodHandler, type IModuleLog, type Migration, MethodRegisteredException, PermissionCenter,
-  SettingUnknownException, ToolDescriptor, ToolRegistry } from "@noldova/desktop.runtime";
+  ProductInfo, SettingUnknownException, ToolDescriptor, ToolRegistry } from "@noldova/desktop.runtime";
 import { FakeModuleDatabase, type FakeModuleLog, FakeRuntimePartContext, type FakeRuntimeWebViews, type FakeToolsContext } from "@noldova/desktop.runtime/testing";
-import { inject } from "vitest";
+import { inject, vi } from "vitest";
 
 import { BookmarkStore } from "../../src/services/bookmark-store.ts";
 import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { DatabasePageStore } from "../../src/services/database-page-store.ts";
 import type { JsonValue } from "../../src/types/json-value.ts";
+import { ProductFile } from "./product-file.fixture.ts";
 import { ScriptedViews } from "./scripted-views.fixture.ts";
 
 export type DatabaseCall = "read" | "readAll" | "run" | "transaction";
@@ -134,6 +135,8 @@ export class BrowserContext extends FakeRuntimePartContext {
   public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration])) {
     super();
+    this.runIn(new ProductFile());
+    this.answer("moduleId", ScriptedViews.moduleId);
     this.answer("publishService", () => undefined);
     this.answer("moduleFolder", mkdtempSync(path.join(inject("moduleFolders"), "context-")));
     this.permissions.answer("supportsPersonOnly", true);
@@ -160,6 +163,12 @@ export class BrowserContext extends FakeRuntimePartContext {
       this.events.set(name, published);
       return new EventChannel(t => published.push(t), () => this.events.delete(name));
     });
+  }
+
+  // Tests run without an app, so without the product file of one.
+  public runIn(product: ProductFile): void {
+    using file: ProductFile = product;
+    vi.spyOn(ProductInfo, "current", "get").mockReturnValue(ProductInfo.read(file.file));
   }
 
   public changeSetting(name: string, value: JsonValue): void {

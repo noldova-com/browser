@@ -16,7 +16,8 @@ export class ProductFile implements Disposable {
   public readonly file: string = join(this.folder, "product.json");
   public readonly missing: string = join(this.folder, "missing.json");
 
-  public constructor() {
+  // An app with agents has a module that answers their permission requests.
+  public constructor(permissionsModule: string | null = "permissions", browserModule: string | null = "browser") {
     const product: Readonly<Record<string, unknown>> = {
       name: ProductFile.NAME,
       slug: "fixture-app",
@@ -28,6 +29,8 @@ export class ProductFile implements Disposable {
       icons: "assets/fixture-icons",
       windowsPublisher: "CN=Fixtures, O=Fixtures, C=US",
       updateFeed: null,
+      permissionsModule,
+      browserModule,
       version: "9.8.7",
       build: "fixture-build"
     };

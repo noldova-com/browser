@@ -524,16 +524,14 @@ describe("RuntimePart", () => {
 
   it("fails the app's name when the build has no product file", async () => {
     using product: ProductFile = new ProductFile();
-    vi.spyOn(ProductInfo, "current", "get").mockImplementation(() => ProductInfo.read(product.missing));
     const context: BrowserContext = new BrowserContext(viewsOf([]));
+    vi.spyOn(ProductInfo, "current", "get").mockImplementation(() => ProductInfo.read(product.missing));
     await new RuntimePart().activateAsync(context);
 
     await expect(requestAsync(context, BrowserMethods.readAppName, null)).rejects.toThrow(ProductFileException);
   });
 
   it("gives the app's name, as its build's product file names it, to any client", async () => {
-    using product: ProductFile = new ProductFile();
-    vi.spyOn(ProductInfo, "current", "get").mockImplementation(() => ProductInfo.read(product.file));
     const context: BrowserContext = new BrowserContext(viewsOf([]));
     await new RuntimePart().activateAsync(context);
 
