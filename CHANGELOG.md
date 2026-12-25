@@ -4,6 +4,26 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.25
+
+- Browser requires Noldova Desktop 0.0.84 or later, in the range `>=0.0.84 <0.1.0`, and `@noldova/context` from 0.0.24 (#505, #517, #526, #464).
+  An app takes this version, that Desktop and that context together.
+- A page in the person's own tab can ask for the camera, the microphone or what the person copied (#525).
+  The question names the site and has Block, Allow once and Allow; Site details changes the answer later, and the tab shows a camera or a microphone while its page may use one. No agent can answer it or get any of the three.
+  An app that ships this needs macOS's two reasons and entitlements for them, which Noldova Desktop adds to the Mac app.
+- A PDF opens in the tab, in the engine's own viewer (#526).
+  In a tab an agent uses it stays empty, and the tab says why. An agent's call never closes a PDF with changes the person hasn't saved (#504, #526).
+- A right click on a page opens a menu, with rows for what was clicked (#464).
+- A line above the page says when saved sign-ins can't be read or protected, such as with a locked keyring (#526).
+- "Delete what sites saved…" in the settings deletes cookies, sign-ins and stored data, and keeps the history, the bookmarks and the open tabs (#509).
+- The time a person takes to answer no longer counts against an agent's call (#533).
+- An allowed site that can't open says why, to the person and to the agent (#533).
+- A tab whose address is refused shows that address as its name, not the page before (#518).
+- The line about a file a page didn't get goes once the page got one (#505).
+- In an app that is a browser and has no agents, an address on this computer or its network opens when the person types it or opens it from a bookmark, the history or the new tab page (#517).
+  A page, another app's link and the start page never open one.
+- In such an app no list of the person's sites is kept beside the history (#521).
+
 ## 0.0.24
 
 - Browser requires Noldova Desktop 0.0.81 or later, in the range `>=0.0.81 <0.1.0`, `@noldova/context` from 0.0.22, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.125 (#477).
