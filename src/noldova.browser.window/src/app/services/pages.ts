@@ -112,7 +112,10 @@ export class Pages {
   private readonly stopDownloadChoice: () => void;
   private readonly stopZoom: () => void;
   private readonly stopClosing: () => void;
+  private readonly stopListClosings: readonly (() => void)[];
   private isClosed: boolean = false;
+  // The page whose tab closed last in the window, or null when that was the history or the bookmarks.
+  private lastClosed: string | null = null;
   private arriving: PageActivity[] | null = null;
   private starting: PaneTab | null = null;
   private startingFirst: PaneTab | null = null;
@@ -146,7 +149,7 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
-    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t));
+    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync());
     this.start = new WindowStart(context, this);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
@@ -171,7 +174,13 @@ export class Pages {
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
     this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZoom([...this.shown.keys()]));
-    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t, true));
+    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
+      this.lastClosed = t;
+      this.forget(t, true);
+    });
+    this.stopListClosings = [Resources.historyDocument, Resources.bookmarksDocument].map(t => context.onDocumentClosed(t, () => {
+      this.lastClosed = null;
+    }));
     void this.readSharesAsync();
     void this.listings.readAsync();
     void this.downloads.readAsync();
@@ -690,6 +699,27 @@ export class Pages {
     // The runtime part has it no more, so what this window shows of it is out of date.
     if (Object.isNull(page))
       return await this.closedPages.readAsync();
+    this.openClosed(page);
+    if (Object.isNull(empty) || !this.shown.has(empty) || empty.controller.status.state !== PaneState.Empty)
+      return;
+    this.context.closeDocument(Resources.pageDocument, empty.id);
+    this.forget(empty.id);
+  }
+
+  // Keeps the tab that closed last here for the app's next start, since the window closes with it.
+  public async keepLastAsync(): Promise<void> {
+    if (!Object.isNull(this.lastClosed))
+      await this.context.requestAsync(BrowserMethods.keepLastPage, new PageRequest(this.lastClosed).toJson());
+  }
+
+  private async hasReopenedLastAsync(): Promise<boolean> {
+    const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenLastPage, null));
+    if (!Object.isNull(page))
+      this.openClosed(page);
+    return !Object.isNull(page);
+  }
+
+  private openClosed(page: ClosedPage): void {
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.browserName());
@@ -701,10 +731,6 @@ export class Pages {
       this.request(BrowserMethods.forgetPage, new PageClosingRequest(page.instance, page.title).toJson(), Resources.formatNotKept);
       throw error;
     }
-    if (Object.isNull(empty) || !this.shown.has(empty) || empty.controller.status.state !== PaneState.Empty)
-      return;
-    this.context.closeDocument(Resources.pageDocument, empty.id);
-    this.forget(empty.id);
   }
 
   public async clearBrowsingDataAsync(tab: PaneTab): Promise<void> {
@@ -850,6 +876,8 @@ export class Pages {
     this.stopDownloadChoice();
     this.stopZoom();
     this.stopClosing();
+    for (const stop of this.stopListClosings)
+      stop();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
     this.refused.set(new Map<string, RefusedPage>());
@@ -938,7 +966,7 @@ export class Pages {
     this.shownInstances.set(new Set<string>([...this.shown.keys()].filter(t => Pages.showsView(t)).map(t => t.id)));
   }
 
-  // A page with no view, whose controller starts Unavailable, or whose view is gone, opens no page beside it, as ARCHITECTURE.md's New page says.
+  // A page with no view, whose controller starts Unavailable, or whose view is gone, opens no page beside it, as ARCHITECTURE.md's New tab says.
   private static showsView(tab: PaneTab): boolean {
     return tab.controller.status.state !== PaneState.Unavailable;
   }

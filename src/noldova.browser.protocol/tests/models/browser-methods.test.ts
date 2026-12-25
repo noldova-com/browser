@@ -45,6 +45,7 @@ describe("BrowserMethods", () => {
   });
 
   it("names the closed tabs' requests under the module's id", () => {
-    expect([BrowserMethods.readClosedPages, BrowserMethods.reopenClosedPage]).toEqual(["browser.readClosedPages", "browser.reopenClosedPage"]);
+    expect([BrowserMethods.readClosedPages, BrowserMethods.reopenClosedPage, BrowserMethods.keepLastPage, BrowserMethods.reopenLastPage])
+      .toEqual(["browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"]);
   });
 });

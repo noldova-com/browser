@@ -44,7 +44,6 @@ export class Resources {
   public static readonly agentPagesSeparator: string = ", ";
   public static readonly openPageTitle: string = "Open a page";
   public static readonly closePageTitle: string = "Close a page";
-  public static readonly newPageTitle: string = "New page";
   public static readonly searchTitle: string = "Search the web";
   public static readonly newPageGlyph: IconName = "add";
   public static readonly historyDocument: string = "browser.history";
@@ -843,6 +842,14 @@ export class Resources {
 
   public static formatWindowNotClosed(error: unknown): string {
     return `The window didn't close after its last tab: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatLastTabNotReopened(error: unknown): string {
+    return `The tab the last window closed with didn't come back: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatLastTabNotKept(error: unknown): string {
+    return `The window's last tab wasn't kept for the next start: ${Resources.kindOf(error)}.`;
   }
 
   public static formatOpenedFrom(title: string): string {

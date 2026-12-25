@@ -73,6 +73,7 @@ describe("BrowserWindowPart", () => {
     const other: WindowContext = new WindowContext();
     const browser: WindowContext = new WindowContext();
     browser.answer("isBrowserApp", true);
+    const provided = [other, browser].map(t => vi.spyOn(t, "provideSettingOptions"));
 
     await new BrowserWindowPart().activateAsync(other);
     await new BrowserWindowPart().activateAsync(browser);
@@ -80,7 +81,7 @@ describe("BrowserWindowPart", () => {
     expect(other.documents.map(t => t.loadWhenNone)).toEqual([null, null, null]);
     expect(browser.documents.map(t => t.tabRowPlace)).toEqual(["browser.pageTabRow", "browser.pageTabRow", "browser.pageTabRow"]);
     expect(await browser.documents[0]?.loadWhenNone?.()).toBe(NoTabComponent);
-    const choices = [other, browser].map(t => t.callsOf("provideSettingOptions").map(([name, provide]) => [name, provide({})?.map(u => u.value)]));
+    const choices = provided.map(t => t.mock.calls.map(([name, provide]) => [name, provide({})?.map(u => u.value)]));
     expect(choices).toEqual([[["browser.lastTab", ["NoTab", "NewTab"]]], [["browser.lastTab", ["CloseWindow", "NoTab", "NewTab"]]]]);
   });
 
@@ -345,7 +346,7 @@ describe("BrowserWindowPart", () => {
     expect(context.opened.map(t => [t.name, t.instance, t.title, t.imageGlyph])).toEqual([["browser.bookmarks", "bookmarks", "Bookmarks", "bookmarks"], ["browser.bookmarks", "bookmarks", "Bookmarks", "bookmarks"]]);
   });
 
-  it("registers browser.newPage, New page with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {
+  it("registers browser.newPage, New tab with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
     const pages: Pages = Pages.of(context);
@@ -354,7 +355,7 @@ describe("BrowserWindowPart", () => {
     const command: CommandContribution = commandAt(context, 1);
     const row: JsonObject = { tabGroup: "2", document: "browser.page", instance };
 
-    expect([command.name, command.title, command.icon, command.defaultKey?.text]).toEqual(["browser.newPage", "New page", "add", "Mod+T"]);
+    expect([command.name, command.title, command.icon, command.defaultKey?.text]).toEqual(["browser.newPage", "New tab", "add", "Mod+T"]);
     expect([command.isEnabled(row), command.isEnabled({ tabGroup: "2" }), command.isEnabled({ ...row, document: "notes.note" }),
       command.isEnabled({ ...row, instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" }), command.isEnabled({ ...row, instance: 2 }), command.isEnabled([row])])
       .toEqual([true, false, false, false, false, false]);

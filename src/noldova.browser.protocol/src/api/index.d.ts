@@ -782,6 +782,32 @@ export declare class BrowserMethods {
   public static readonly reopenClosedPage: string;
 
   /**
+   * Keeps the closed tab a {@link PageRequest} names for the app's next start, since the window closes with it. It's answered with null.
+   * The tab is kept no more once a window opens a tab, or when the window closed while others stayed open.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.keepLastPage;
+   * ```
+   */
+  public static readonly keepLastPage: string;
+
+  /**
+   * Takes the tab that the app's last window closed with out of the closed ones, so the window opens it again: at the app's next start, or in that window itself once
+   * it opens again. It carries nothing and is answered with the {@link ClosedPage} under a new instance, or null when there is none.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.reopenLastPage;
+   * ```
+   */
+  public static readonly reopenLastPage: string;
+
+  /**
    * Assign an open tab to a registered target at the observed generation.
    *
    * @example

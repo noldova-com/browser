@@ -335,11 +335,13 @@ After a restore, an app that stops between the reports of two windows leaves a t
 
 ### Closed tabs
 
-- The runtime part takes `browser.readClosedPages`, `browser.reopenClosedPage` and `browser.putAwayPages` only from the app's main process, for one of its windows; no tool answers with a closed tab, and `browser.closedPagesChanged` carries nothing.
+- The runtime part takes `browser.readClosedPages`, `browser.reopenClosedPage`, `browser.keepLastPage`, `browser.reopenLastPage` and `browser.putAwayPages` only from the app's main process, for one of its windows; no tool answers with a closed tab, and `browser.closedPagesChanged` carries nothing.
 - Only a tab of the person's own that they closed themself, or that a start without the tabs from last time puts away, is kept, in memory only, with its address, its title, cut and cleaned as in the [history](#history), and its icon.
 - **Opening one again is no step of the person's in its page:** a tab that kept to the allowed origins as it closed, or one the runtime part can't tell after a restore, keeps to them when it comes back.
   It comes back under a new instance, whose mark is written before the window hears of the tab; when the mark can't be kept, the tab stays on the list and doesn't open.
   It allows no site either, unlike a press on a favorite, which counts as a typed address.
+- **One tab outlives the app:** the one its last window closed with, for that window or the next start, in the module's database, with its address, title and icon and whether it was held.
+  It leaves the disk as it leaves the list, so also with what the person clears, and once a window has a tab; read from a restored database, it counts as held.
 - The kept note that a closed tab was held goes with the tab, as it leaves the list.
 - **What the person clears doesn't come back:** Clear browsing data and clearing the history empty the list as they start and again once they are done, since a tab closed in between still shows what is being cleared.
   Removing a site from the history does the same for its tabs.

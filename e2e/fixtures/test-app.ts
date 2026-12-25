@@ -184,6 +184,15 @@ export class TestApp {
     await this.waitForStartAsync();
   }
 
+  // Starts the app again once it has quit by itself, as with its last window's close.
+  public async startAgainAsync(): Promise<void> {
+    await this.closedAsync();
+    await this.attachLogsAsync();
+    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, this.settings, []);
+    this.listen(this.run);
+    await this.waitForStartAsync();
+  }
+
   private listen(run: AppRun): void {
     const child = run.process;
     child.stdout?.setEncoding("utf8").on("data", (chunk: string) => this.output.push(chunk));

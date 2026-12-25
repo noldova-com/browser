@@ -43,7 +43,7 @@ export class BrowserWindowPart implements IWindowPart {
       const { profileKey, url, instance } = OpenPageArguments.read(commandArguments);
       return pages.openAsync(profileKey, url, instance);
     }, () => true, null, t => OpenPageArguments.isValid(t), true));
-    context.registerCommand(new CommandContribution(Resources.newPageCommand, Resources.newPageTitle, Resources.newPageGlyph, Resources.newPageChord, (commandArguments: JsonValue) => {
+    context.registerCommand(new CommandContribution(Resources.newPageCommand, Resources.newTab, Resources.newPageGlyph, Resources.newPageChord, (commandArguments: JsonValue) => {
       pages.openBeside(commandArguments);
       return Promise.resolve(null);
     }, t => pages.canOpenBeside(t)));

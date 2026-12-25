@@ -241,6 +241,28 @@ describe("Pages", () => {
       [BrowserMethods.rememberPage, { instance, profileKey: "links", url, image }], [BrowserMethods.forgetPage, { instance, title }]], []]);
   });
 
+  it("brings the tab the last window closed with back at the start of an app that is a browser, and opens a new one when there is none", async () => {
+    context.answer("isBrowserApp", true);
+    context.openDocuments = [];
+    await pages.startTabs.startAsync();
+    const before: readonly string[] = context.opened.map(t => t.title);
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenLastPage ? Promise.resolve(REOPENED.toJson()) : declared(method, parameters);
+    await pages.startTabs.startAsync();
+
+    expect([before, context.opened.map(t => t.instance).slice(1)]).toEqual([["New tab"], [REOPENED.instance]]);
+  });
+
+  it("names the tab that closed last in the window to keep for the next start, and none before one closed or after the history did", async () => {
+    await pages.keepLastAsync();
+    context.closeByPerson("page-1", "browser.page");
+    context.closeByPerson("page-2", "browser.page");
+    await pages.keepLastAsync();
+    context.closeByPerson("history", "browser.history");
+    await pages.keepLastAsync();
+
+    expect(requestsOf(BrowserMethods.keepLastPage)).toEqual([{ instance: "page-2" }]);
+  });
+
   it("gives a closed tab back when the part closed before the answer", async () => {
     const answer: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     context.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage ? answer.promise : declared(method, parameters);
@@ -1181,7 +1203,7 @@ describe("Pages", () => {
     await vi.waitFor(() => expect(viewOf(tab).calls).toEqual(["navigate https://docs.example.com/pricing"]));
   });
 
-  it("opens no page beside a page with no view, from New page or its key, and none beside a page once its view is gone, which a computed follows", async () => {
+  it("opens no page beside a page with no view, from New tab or its key, and none beside a page once its view is gone, which a computed follows", async () => {
     surface().refuseNextOpen(new Error("No views here."));
     const viewless: PaneTab = await openAsync();
     const shown: PaneTab = await openAsync();

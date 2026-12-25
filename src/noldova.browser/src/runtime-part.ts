@@ -35,6 +35,7 @@ import { ClosedTabs } from "./services/closed-tabs.ts";
 import { AskingPages } from "./services/asking-pages.ts";
 import { DatabaseAskingStore } from "./services/database-asking-store.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
+import { DatabaseLastTabStore } from "./services/database-last-tab-store.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
 import { DownloadWork } from "./services/download-work.ts";
@@ -44,6 +45,7 @@ import { FilterUpdates } from "./services/filter-updates.ts";
 import { History } from "./services/history.ts";
 import { KeptFilterTexts } from "./services/kept-filter-texts.ts";
 import { LastPages } from "./services/last-pages.ts";
+import { LastTab } from "./services/last-tab.ts";
 import { PageRequests } from "./services/page-requests.ts";
 import { ScriptletArchive } from "./services/scriptlet-archive.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
@@ -60,7 +62,7 @@ export class RuntimePart implements IRuntimePart {
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
-    DatabaseAskingStore.migration];
+    DatabaseAskingStore.migration, DatabaseLastTabStore.migration];
   // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
   public readonly settlesRestore: boolean = true;
 
@@ -159,7 +161,13 @@ export class RuntimePart implements IRuntimePart {
       const bookmarks: BookmarkStore = new BookmarkStore(context.database);
       const closedPagesChanged: EventChannel = context.declareEvent(BrowserEvents.closedPagesChanged);
       registrations.push(closedPagesChanged);
-      const closedTabs: ClosedTabs = new ClosedTabs(() => closedPagesChanged.publish(null));
+      const lastTab: LastTab = new LastTab(new DatabaseLastTabStore(context.database), isRestored);
+      const closedTabs: ClosedTabs = new ClosedTabs(t => {
+        lastTab.follow(t);
+        closedPagesChanged.publish(null);
+      });
+      if (!Object.isNull(lastTab.fromLastTime))
+        closedTabs.add(lastTab.fromLastTime);
       const tellBookmarks = (isChanged: boolean): boolean => {
         if (isChanged)
           bookmarksChanged.publish(null);
@@ -278,6 +286,8 @@ export class RuntimePart implements IRuntimePart {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
           const { isClaimed, isHere } = holders.claim(instance, t);
           lastPages.take([instance]);
+          if (isClaimed)
+            lastTab.drop();
           const record: PageRecord | null = isClaimed ? pages.read(instance) : null;
           if (!Object.isNull(record))
             visits.expectKept(instance, record.url);
@@ -311,6 +321,8 @@ export class RuntimePart implements IRuntimePart {
           const instances: readonly string[] = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload).instances;
           const held: readonly string[] = instances.filter(u => holders.claim(u, t).isClaimed);
           lastPages.take(instances);
+          if (held.length > 0)
+            lastTab.drop();
           if (isRestored)
             asking.note(held);
           for (const view of origins.meetTabs(held))
@@ -342,21 +354,34 @@ export class RuntimePart implements IRuntimePart {
       });
       // The first window that asks gets the tab. It comes back under a new instance, so nothing left of the closed one, such as its share or its place in Back, is taken for
       // it, and with its mark written before the window hears of it. This is no step of the person's in the page: it allows no site and ends no hold.
+      const reopen = (tab: ClosedTab | null, window: RequestContext): JsonValue => {
+        if (Object.isNull(tab))
+          return null;
+        const { url, title, image }: ClosedPage = tab.page;
+        const instance: string = randomUUID();
+        if (tab.isHeld)
+          origins.holdAgain(instance);
+        if (tab.isAsking)
+          asking.note([instance]);
+        closedTabs.remove(tab);
+        holders.claim(instance, window);
+        visits.expectKept(instance, url);
+        return new ClosedPage(instance, url, title, image).toJson();
+      };
       context.registerMethod(BrowserMethods.reopenClosedPage, {
+        handleAsync: t => RuntimePart.answer(() => reopen(closedTabs.find(PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload).instance), t))
+      });
+      context.registerMethod(BrowserMethods.keepLastPage, {
         handleAsync: t => RuntimePart.answer(() => {
-          const tab: ClosedTab | null = closedTabs.find(PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload).instance);
-          if (Object.isNull(tab))
-            return null;
-          const { url, title, image }: ClosedPage = tab.page;
-          const instance: string = randomUUID();
-          if (tab.isHeld)
-            origins.holdAgain(instance);
-          if (tab.isAsking)
-            asking.note([instance]);
-          closedTabs.remove(tab);
-          holders.claim(instance, t);
-          visits.expectKept(instance, url);
-          return new ClosedPage(instance, url, title, image).toJson();
+          const tab: ClosedTab | null = closedTabs.find(PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance);
+          if (!Object.isNull(tab))
+            lastTab.keep(tab, t);
+          return null;
+        })
+      });
+      context.registerMethod(BrowserMethods.reopenLastPage, {
+        handleAsync: t => RuntimePart.answer(() => {
+          return reopen(lastTab.tabFor(RuntimePart.fromWindow(t)), t);
         })
       });
       // A tab the person closes while the data is still being cleared shows what is cleared, so the closed tabs go once it is done.
@@ -533,6 +558,7 @@ export class RuntimePart implements IRuntimePart {
       context.onClientClosed(t => {
         for (const instance of holders.close(t))
           targets.release(instance);
+        lastTab.closeWindow(t);
       });
       this.stopEvents = context.webViews.onViewEvent(t => {
         targets.follow(t);

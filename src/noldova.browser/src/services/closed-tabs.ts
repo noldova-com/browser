@@ -12,13 +12,13 @@ import type { ClosedTab } from "../models/closed-tab.ts";
 import { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
 
-// The tabs of their own that the person closed, the last one first. Only in memory, so none outlives the app, and what a tab was held to goes with it.
+// The tabs of their own that the person closed, the last one first. Only in memory, so none but LastTab's outlives the app, and what a tab was held to goes with it.
 export class ClosedTabs {
-  private readonly tell: () => void;
+  private readonly tell: (tabs: readonly ClosedTab[]) => void;
   private tabs: readonly ClosedTab[] = [];
   private limit: number = Resources.maximumClosedTabs;
 
-  public constructor(tell: () => void) {
+  public constructor(tell: (tabs: readonly ClosedTab[]) => void) {
     this.tell = tell;
   }
 
@@ -62,6 +62,6 @@ export class ClosedTabs {
     const isChanged: boolean = tabs.length !== this.tabs.length || tabs.some((t, index) => t !== this.tabs[index]);
     this.tabs = tabs;
     if (isChanged)
-      this.tell();
+      this.tell(tabs);
   }
 }

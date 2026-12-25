@@ -8,6 +8,7 @@
 
 import { signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { BrowserMethods } from "@noldova/browser.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -89,6 +90,25 @@ describe("NoTabComponent", () => {
     render();
 
     expect(context.callsOf("closeWindowAsync")).toEqual([]);
+  });
+
+  it("has the last tab kept for the next start before the window closes, and closes it all the same when that fails, which it logs", async () => {
+    context.settings.set("browser.lastTab", "CloseWindow");
+    context.openDocuments = ["page-1"];
+    await pages.start.startAsync();
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    let closedBefore: number = -1;
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.keepLastPage)
+        return declared(method, parameters);
+      closedBefore = context.callsOf("closeWindowAsync").length;
+      return Promise.reject(new TypeError("gone"));
+    };
+    context.closeByPerson("page-1", "browser.page");
+    render();
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect([closedBefore, context.callsOf("closeWindowAsync").length, context.logs]).toEqual([0, 1, ["The window's last tab wasn't kept for the next start: TypeError."]]);
   });
 
   it("logs a window that didn't close", async () => {

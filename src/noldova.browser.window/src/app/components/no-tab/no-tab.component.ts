@@ -48,6 +48,12 @@ export class NoTabComponent {
   private async closeWindowAsync(): Promise<void> {
     this.isClosing.set(true);
     try {
+      await this.pages.keepLastAsync();
+    }
+    catch (error) {
+      this.context.log(Resources.formatLastTabNotKept(error));
+    }
+    try {
       await this.context.closeWindowAsync();
     }
     catch (error) {

@@ -6,9 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, HistoryListing, PageRecord } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, HistoryListing, ListedPages, PageRecord } from "@noldova/browser.protocol";
 import { ShellClients } from "@noldova/desktop.protocol";
-import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
+import { ClientClosure, type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
@@ -44,11 +44,11 @@ describe("RuntimePart's closed tabs", () => {
 
   afterEach(() => part.deactivateAsync());
 
-  function requestAsync(method: string, payload: JsonValue, client: string = ShellClients.mainProcess): Promise<JsonValue> {
+  function requestAsync(method: string, payload: JsonValue, client: string = ShellClients.mainProcess, windowKey: string | null = null): Promise<JsonValue> {
     const handler: IMethodHandler | undefined = context.methods.get(method);
     if (Object.isUndefined(handler))
       throw new MissingPartError(`method ${method} the part registered`);
-    return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, 1));
+    return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, 1, null, windowKey));
   }
 
   async function listAsync(): Promise<ClosedPageListing> {
@@ -58,6 +58,23 @@ describe("RuntimePart's closed tabs", () => {
   async function closeAsync(instance: string, url: string, profileKey: string = "links"): Promise<void> {
     await requestAsync(BrowserMethods.rememberPage, { instance, profileKey, url, image: ICON });
     await requestAsync(BrowserMethods.forgetPage, { instance, title: "Example" });
+  }
+
+  // Closes a tab, which is its window's last one, and the window with it, unless the window stays.
+  async function closeLastAsync(instance: string, url: string, closure: ClientClosure | null): Promise<void> {
+    await closeAsync(instance, url);
+    await requestAsync(BrowserMethods.keepLastPage, { instance }, ShellClients.mainProcess, "main");
+    if (!Object.isNull(closure))
+      await context.close(closure);
+  }
+
+  function closureOf(isForgotten: boolean, window: number = 1): ClientClosure {
+    return new ClientClosure(1, window, "main", isForgotten);
+  }
+
+  async function reopenLastAsync(windowKey: string = "window-2"): Promise<ClosedPage | null> {
+    const answer: JsonValue = await requestAsync(BrowserMethods.reopenLastPage, null, ShellClients.mainProcess, windowKey);
+    return Object.isNull(answer) ? null : ClosedPage.fromJson(answer);
   }
 
   function marks(): readonly string[] {
@@ -236,6 +253,73 @@ describe("RuntimePart's closed tabs", () => {
     expect(await requestAsync(BrowserMethods.reopenClosedPage, { instance: FIRST })).toBeNull();
   });
 
+  it("gives the tab the last window closed with once at the next start, under a new instance and as held as it was, and is among the closed ones until then", async () => {
+    await closeAsync(FIRST, "https://example.com/a");
+    await closeLastAsync(HELD, "https://example.com/b", closureOf(false));
+    const sameRun: ClosedPage | null = await reopenLastAsync();
+    await startAgainAsync([]);
+    const listed: readonly string[] = (await listAsync()).pages.map(t => t.url);
+    const page: ClosedPage | null = await reopenLastAsync();
+    const again: ClosedPage | null = await reopenLastAsync();
+    const { held, asking }: ListedPages = ListedPages.fromJson(await requestAsync(BrowserMethods.readListedPages, null));
+
+    expect([sameRun, listed, page?.url, page?.title, page?.image, again]).toEqual([null, ["https://example.com/b"], "https://example.com/b", "Example", ICON, null]);
+    expect([held, asking, (await listAsync()).pages]).toEqual([[page?.instance], [page?.instance], []]);
+    await startAgainAsync([]);
+    expect(await reopenLastAsync()).toBeNull();
+  });
+
+  it("gives the tab the last window closed with back to that window once it opens again in the same run, and to no other", async () => {
+    await closeLastAsync(FIRST, "https://example.com/a", closureOf(false));
+    const other: ClosedPage | null = await reopenLastAsync();
+    const same: ClosedPage | null = await reopenLastAsync("main");
+    const again: ClosedPage | null = await reopenLastAsync("main");
+
+    expect([other, same?.url, again]).toEqual([null, "https://example.com/a", null]);
+    await startAgainAsync([]);
+    expect(await reopenLastAsync("main")).toBeNull();
+  });
+
+  it("keeps no tab of a window that closed while others stay, and the one of the window that closed last", async () => {
+    await closeLastAsync(FIRST, "https://example.com/a", closureOf(true));
+    await startAgainAsync([]);
+    const forgotten: ClosedPage | null = await reopenLastAsync();
+    await closeLastAsync(SECOND, "https://example.com/b", closureOf(true, 2));
+    await startAgainAsync([]);
+
+    expect([forgotten, (await reopenLastAsync())?.url]).toEqual([null, "https://example.com/b"]);
+  });
+
+  it.each([
+    ["a window opens a tab", BrowserMethods.claimPage, { instance: SECOND }], ["a window has a tab", BrowserMethods.holdPages, { instances: [SECOND] }],
+    ["the person opens it again", BrowserMethods.reopenClosedPage, { instance: null }], ["the person clears the history", BrowserMethods.clearHistory, null],
+    ["the person clears the browsing data", BrowserMethods.clearBrowsingData, { profileKey: "links" }], ["the person removes its site", BrowserMethods.removeSiteVisits, { host: "example.com" }]
+  ] as const)("keeps the last tab for the next start no more once %s", async (_name, method, payload) => {
+    await closeLastAsync(FIRST, "https://example.com/a", closureOf(false));
+    await requestAsync(method, payload);
+    await startAgainAsync([]);
+
+    expect(await reopenLastAsync()).toBeNull();
+  });
+
+  it("keeps the last tab while a window without a tab says so, keeps none that isn't among the closed ones, and holds one from a restored database", async () => {
+    await requestAsync(BrowserMethods.keepLastPage, { instance: UNKNOWN });
+    await startAgainAsync([]);
+    const unknown: ClosedPage | null = await reopenLastAsync();
+    await closeLastAsync(FIRST, "https://example.com/a", closureOf(false));
+    await requestAsync(BrowserMethods.holdPages, { instances: [] });
+    await part.deactivateAsync();
+    context = new BrowserContext(new ScriptedViews([]), context.database);
+    context.database.answer("restoredFrom", new Date());
+    context.database.answer("settleRestored", () => undefined);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+    const page: ClosedPage | null = await reopenLastAsync();
+
+    expect([unknown, page?.url]).toEqual([null, "https://example.com/a"]);
+    expect(marks()).toContain(page?.instance);
+  });
+
   it("takes back a reopened tab the window couldn't open, still held, and keeps no mark for it", async () => {
     await closeAsync(HELD, "https://example.com/a");
     const { instance }: ClosedPage = ClosedPage.fromJson(await requestAsync(BrowserMethods.reopenClosedPage, { instance: null }));
@@ -298,7 +382,8 @@ describe("RuntimePart's closed tabs", () => {
   });
 
   it("answers only the app's windows, and refuses requests it can't read", async () => {
-    for (const [method, payload] of [[BrowserMethods.readClosedPages, null], [BrowserMethods.reopenClosedPage, { instance: null }], [BrowserMethods.putAwayPages, { instances: [] }]] as const)
+    for (const [method, payload] of [[BrowserMethods.readClosedPages, null], [BrowserMethods.reopenClosedPage, { instance: null }], [BrowserMethods.putAwayPages, { instances: [] }],
+      [BrowserMethods.keepLastPage, { instance: FIRST }], [BrowserMethods.reopenLastPage, null]] as const)
       await expect(requestAsync(method, payload, "command-line"), method).rejects.toThrow("Only the app's main process");
 
     await expect(requestAsync(BrowserMethods.reopenClosedPage, { other: 1 })).rejects.toThrow(WindowRequestUnreadException);

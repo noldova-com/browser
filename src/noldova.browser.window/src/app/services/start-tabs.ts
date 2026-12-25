@@ -17,16 +17,19 @@ export class StartTabs {
   private readonly context: IWindowPartContext;
   private readonly openTab: () => void;
   private readonly showUnusedAsync: (pages: readonly string[]) => Promise<boolean>;
+  private readonly reopenLastAsync: () => Promise<boolean>;
   private readonly stopHistory: () => void;
   private readonly stopBookmarks: () => void;
   private isClosed: boolean = false;
   private checks: Promise<void> = Promise.resolve();
 
-  // The second function brings a page's tab that never went anywhere to the front, and answers whether one came back.
-  public constructor(context: IWindowPartContext, openTab: () => void, showUnusedAsync: (pages: readonly string[]) => Promise<boolean>) {
+  // The second function brings a page's tab that never went anywhere to the front, and the third the tab the app's last window closed with last time; each
+  // answers whether one came back.
+  public constructor(context: IWindowPartContext, openTab: () => void, showUnusedAsync: (pages: readonly string[]) => Promise<boolean>, reopenLastAsync: () => Promise<boolean>) {
     this.context = context;
     this.openTab = openTab;
     this.showUnusedAsync = showUnusedAsync;
+    this.reopenLastAsync = reopenLastAsync;
     this.stopHistory = context.onDocumentClosed(Resources.historyDocument, () => void this.keepAsync());
     this.stopBookmarks = context.onDocumentClosed(Resources.bookmarksDocument, () => void this.keepAsync());
   }
@@ -34,12 +37,12 @@ export class StartTabs {
   // A window of an app that is a browser never starts without a tab, whatever the person chose for the last one's close.
   public startAsync(): Promise<void> {
     if (this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabsAndNewTab)
-      return this.checkAsync(true);
-    return this.context.isBrowserApp ? this.checkAsync(false) : this.keepAsync();
+      return this.checkAsync(true, true);
+    return this.context.isBrowserApp ? this.checkAsync(false, true) : this.keepAsync();
   }
 
   public keepAsync(): Promise<void> {
-    return this.context.readSetting(Resources.lastTabSetting) === LastTabChoice.NewTab ? this.checkAsync(false) : Promise.resolve();
+    return this.context.readSetting(Resources.lastTabSetting) === LastTabChoice.NewTab ? this.checkAsync(false, false) : Promise.resolve();
   }
 
   public close(): void {
@@ -49,13 +52,13 @@ export class StartTabs {
   }
 
   // One check after another, so several tabs that close at once bring one new tab.
-  private checkAsync(isAlways: boolean): Promise<void> {
-    this.checks = this.checks.then(() => this.checkOnceAsync(isAlways));
+  private checkAsync(isAlways: boolean, isStart: boolean): Promise<void> {
+    this.checks = this.checks.then(() => this.checkOnceAsync(isAlways, isStart));
     return this.checks;
   }
 
   // The saved tabs are known only once the window has read its layout, so even a tab that opens beside them waits for that.
-  private async checkOnceAsync(isAlways: boolean): Promise<void> {
+  private async checkOnceAsync(isAlways: boolean, isStart: boolean): Promise<void> {
     let pages: readonly string[] | null;
     let history: readonly string[] | null;
     let bookmarks: readonly string[] | null;
@@ -70,7 +73,10 @@ export class StartTabs {
       this.context.log(Resources.formatOpenTabsNotCounted(error));
       return;
     }
-    if (this.isClosed || Object.isNull(pages) || Object.isNull(history) || Object.isNull(bookmarks) || (!isAlways && pages.length + history.length + bookmarks.length > 0))
+    if (this.isClosed || Object.isNull(pages) || Object.isNull(history) || Object.isNull(bookmarks))
+      return;
+    const hasTabs: boolean = pages.length + history.length + bookmarks.length > 0 || (isStart && await this.hasReopenedLastAsync());
+    if (this.isClosed || (hasTabs && !isAlways))
       return;
     // A new tab left unused comes back at the next start, so it is used again instead of one more opening each time.
     if (await this.hasShownUnusedAsync(pages) || this.isClosed)
@@ -80,6 +86,16 @@ export class StartTabs {
     }
     catch (error) {
       this.context.log(Resources.formatNewPageNotOpened(error));
+    }
+  }
+
+  private async hasReopenedLastAsync(): Promise<boolean> {
+    try {
+      return await this.reopenLastAsync();
+    }
+    catch (error) {
+      this.context.log(Resources.formatLastTabNotReopened(error));
+      return false;
     }
   }
 
