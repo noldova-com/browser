@@ -634,6 +634,19 @@ The module keeps sites from following a person to other sites, on the person's p
   A sign-in in a [pop-up](#5-page-documents) that reports back to its page works too, since the other site is the pop-up's own; a new window that opens as a tab gives the page that opened it no window, with or without this protection.
 - **What it can't stop:** a site the person signs in to knows them, and so does anyone who shares data with it, and the person's IP address stays visible.
 
+### What sites see
+
+Every page, the person's and the teammates', tells sites the same browser in every app that has the module:
+
+`Mozilla/5.0 (<system>) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/<major>.0.0.0 Safari/537.36 NoldovaBrowser/<version>`
+
+- **`<version>`** is the module's own, not the app's.
+  `webViews.json` names it under `browser`, and a test fails when it isn't the package's, so each version's pull request moves both.
+- **The rest** is Noldova Desktop's, whose `WEB-VIEWS.md` says what each part holds and what the client hints beside it say.
+  Neither names the app or Electron.
+- **Where:** in the request header and `navigator.userAgent` alike, in frames, workers, downloads and [sign-in pop-ups](#5-page-documents) too.
+- **Not in the module's own requests:** those for [search suggestions](#searches) and [filter lists](#ad-blocking) say `node`, and nothing of the browser.
+
 ## 7. Agent tools
 
 The runtime part registers nine tools by default, which `module.json` declares under `contributes.tools`: `browser_navigate`, `browser_snapshot`, `browser_click`, `browser_type`, `browser_press_key`, `browser_screenshot`, `browser_console`, `browser_wait_for` and `browser_tabs`.

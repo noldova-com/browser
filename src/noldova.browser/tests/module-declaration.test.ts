@@ -9,6 +9,7 @@
 import { readFile } from "node:fs/promises";
 
 import { ElementFactsScript, PageChangeScript } from "@noldova/browser.protocol";
+import { JsonReader } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
 
 import { FieldSelectScript } from "../src/models/field-select-script.ts";
@@ -121,6 +122,12 @@ describe("webViews.json", () => {
 
   it("declares Escape as the loading key that stops a loading page, which reaches the page once it has loaded", async () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ loadingKeys: [{ name: "stop", keys: ["Escape"] }] });
+  });
+
+  it("names the browser that sites see, NoldovaBrowser, at the package's own version", async () => {
+    const version = JsonReader.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).readString("version");
+
+    expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ browser: { name: "NoldovaBrowser", version } });
   });
 
   it("declares the debugging calls and the events the built tools send and take, and takes its views' new windows", async () => {

@@ -85,6 +85,15 @@ describe("FixtureServers", () => {
     expect([await answered.text(), server.hosts]).toEqual(["<p>Range</p>", [`127.0.0.2:${server.port}`, `${address}:${server.port}`]]);
   });
 
+  it("keeps every request's User-Agent header, and a dash for a request without one", async () => {
+    const server = await servers.startAsync("allowed.localhost", { "/": "<p>Named</p>" });
+
+    await getAsync(`http://127.0.0.1:${server.port}/`, { "user-agent": "Sample/1.2.3" });
+    await getAsync(`http://127.0.0.1:${server.port}/missing`);
+
+    expect(server.userAgents).toEqual(["Sample/1.2.3", "-"]);
+  });
+
   it("logs every server's requests in time order, each with its server, path, client port and the headers that say what kind of request it is", async () => {
     const first = await servers.startAsync("first.localhost", { "/": "<p>First</p>" });
     const second = await servers.startAsync("second.localhost", { "/": "<p>Second</p>" });
