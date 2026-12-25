@@ -1,7 +1,7 @@
 # Privacy
 
-Noldova Browser keeps what you do on your computer.
-It sends Noldova nothing but its requests for updates.
+What you do in Noldova Browser stays on your computer.
+The app sends Noldova nothing but its requests for updates.
 
 ## What stays on your computer
 
