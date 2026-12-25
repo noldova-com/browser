@@ -30,12 +30,13 @@ Browser is one module, `browser`, delivered in two forms from this repository.
 | Form | What it is | Who gives the identity and the agents |
 |---|---|---|
 | The module | The packages of section 3 and the module's declaration, which an app on Noldova Desktop lists among its modules | The app that includes it |
-| The Browser app | An app on Noldova Desktop whose only module is `browser`, built, packaged and released from this repository | This repository's root `package.json`, under `desktop` |
+| The Browser app | An app on Noldova Desktop whose only module is `browser`, built, packaged and released from this repository | `app/package.json`, under `desktop` |
 
 - Both forms run the same packages; the app form adds no code to the module and the module never knows which form it runs in.
 - The module declares itself in `src/noldova.browser/module.json` with the fields Noldova Desktop's module contract sets: `id` is `browser`, its `parts` are `runtime` and `window`, and it has no module dependencies, an empty `dependencies` object.
-- The app form's root `package.json` gives the app's identity and lists `browser` as its one module, as Noldova Desktop's build reads them.
-  **Not yet:** the root `package.json` has no `desktop` section; the app's identity isn't chosen yet, and the app needs Noldova Desktop's packages and app tooling published.
+- The app form's `app/package.json` gives the app's identity and lists `browser` as its one module, as Noldova Desktop's build reads them, and it has a version of its own.
+  It runs the module of its own commit: `npm run app:prepare` adds the module's packages from the build, as the fixture host app's preparation does, and [its README](../app/README.md) says how to build it.
+  **Not yet:** no workflow packages or releases the app.
 - An app includes the module by listing it in `desktop.modules` as `{ "id": "browser", "package": "@noldova/browser" }` and pinning that package to an exact version, as Noldova Desktop's MODULES.md says under "Modules from packages"; the package exports its parts as `@noldova/browser/runtime` and `@noldova/browser/window`.
 
 ## 3. Packages
