@@ -15,6 +15,7 @@ export const AddressRefusal = {
   Credentials: TypedAddressRefusal.Credentials,
   Local: TypedAddressRefusal.Local,
   NeverAllowed: TypedAddressRefusal.NeverAllowed,
+  LocalFromPage: "LocalFromPage",
   Failed: "Failed",
   SearchFailed: "SearchFailed",
   SearchTooLong: "SearchTooLong"

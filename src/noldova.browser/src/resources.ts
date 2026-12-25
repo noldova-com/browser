@@ -647,6 +647,7 @@ export class Resources {
   public static readonly writeIconStatement: string = "INSERT INTO visit_icons (host, image) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM visits WHERE host = ?1) "
     + "ON CONFLICT (host) DO UPDATE SET image = excluded.image WHERE image <> excluded.image";
   public static readonly readIconStatement: string = "SELECT image FROM visit_icons WHERE host = ?";
+  public static readonly readVisitedHostsStatement: string = "SELECT DISTINCT host FROM visits WHERE by_page = 0 ORDER BY host";
   public static readonly readClearedHostsStatement: string = "SELECT host FROM cleared_hosts";
   public static readonly addClearedHostStatement: string = "INSERT OR IGNORE INTO cleared_hosts (host) VALUES (?)";
   public static readonly removeClearedHostsStatement: string = "DELETE FROM cleared_hosts";

@@ -2613,6 +2613,87 @@ describe("Pages", () => {
     });
   });
 
+  describe("an address on this computer or its network, in an app that is a browser", () => {
+    const ROUTER: string = "http://192.168.1.20/status";
+
+    beforeEach(() => {
+      context.answer("isBrowserApp", true);
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: "http://192.168.1.20" }) : declared(method, parameters);
+    });
+
+    it("opens once the person types it, chooses a bookmark, a visit or a site, and tells both the runtime part and Noldova Desktop", async () => {
+      const typed: PaneTab = await openAsync(null, "links");
+      await pages.goToAsync(typed, ROUTER);
+      await pages.openLinkAsync(ROUTER, true, true);
+      const chosen: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+      place(chosen);
+      await vi.waitFor(() => expect(viewOf(chosen).openedLocal).toEqual([ROUTER]));
+
+      expect(viewOf(typed).openedLocal).toEqual([ROUTER]);
+      expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([{ profileKey: "links", url: ROUTER, instance: typed.id, opensLocal: true }, { profileKey: "links", url: ROUTER, opensLocal: true }]);
+    });
+
+    it("opens as any other address when Settings names its site, in a workspace's tab, for a public site, and in an app that is no browser", async () => {
+      const own: PaneTab = await openAsync(null, "links");
+      const chat: PaneTab = await openAsync(null);
+      await pages.goToAsync(chat, ROUTER);
+      await pages.goToAsync(own, "https://example.com/");
+      context.settings.set("browser.localSites", "http://192.168.1.20");
+      await pages.goToAsync(own, ROUTER);
+      context.settings.set("browser.localSites", "");
+      context.answer("isBrowserApp", false);
+      await pages.goToAsync(own, ROUTER);
+
+      expect([viewOf(own).openedLocal, viewOf(chat).openedLocal, JSON.stringify(requestsOf(BrowserMethods.allowTypedAddress)).includes("opensLocal")]).toEqual([[], [], false]);
+    });
+
+    it("isn't opened for another app's link or the start page, whose address the person didn't choose here", async () => {
+      await pages.openLinkAsync(ROUTER);
+      const tab: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+      place(tab);
+      await vi.waitFor(() => expect(viewOf(tab).calls).toEqual([`navigate ${ROUTER}`]));
+
+      expect([requestsOf(BrowserMethods.allowTypedAddress), viewOf(tab).openedLocal]).toEqual([[{ profileKey: "links", url: ROUTER }], []]);
+    });
+
+    it("stays closed to a page: a link the person presses, one they open in a new tab and a pop-up open nothing, and the notice names the site alone", async () => {
+      const notices: unknown[] = [];
+      const events: readonly (ViewRefusalEvent | ViewNewWindowEvent)[] = [
+        new ViewRefusalEvent(ROUTER, "http://192.168.1.20", false, true),
+        new ViewNewWindowEvent(ROUTER, true, null, true, true, true),
+        new ViewNewWindowEvent(ROUTER, false, null, false, true)
+      ];
+      for (const event of events) {
+        const tab: PaneTab = await openAsync(null, "links");
+        const before: number = context.opened.length;
+        viewOf(tab).emit(event);
+        await vi.waitFor(() => expect(tab.controller.status.refusedAddress).toBe(AddressRefusal.LocalFromPage));
+        notices.push([tab.controller.status.refusedTarget, viewOf(tab).calls, context.opened.length - before]);
+      }
+
+      expect(notices).toEqual(new Array(3).fill(["http://192.168.1.20", [], 0]));
+    });
+
+    it("waits in a tab that comes back, restored or reopened, with its title, and opens on Reload", async () => {
+      const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+      const allow: WindowContext["answerRequest"] = context.answerRequest;
+      context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+        ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: { instance, profileKey: "links", url: ROUTER, title: "Router" } }) : allow(method, parameters);
+      const restored: PaneTab = shownOf(await pages.showAsync(instance));
+      place(restored);
+      answerReopening(new ClosedPage(REOPENED.instance, ROUTER, "Router", null));
+      await pages.reopenAsync(null);
+      const reopened: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+      place(reopened);
+      const waiting: readonly unknown[] = [restored, reopened].map(t => [t.controller.status.isWaiting, t.controller.status.title, [...viewOf(t).calls]]);
+
+      await restored.controller.reloadAsync();
+
+      expect(waiting).toEqual([[true, "Router", []], [true, "Router", []]]);
+      expect([viewOf(restored).calls, viewOf(restored).openedLocal]).toEqual([[`navigate ${ROUTER}`], [ROUTER]]);
+    });
+  });
+
   describe("openLinkAsync", () => {
     let answer: JsonValue;
 

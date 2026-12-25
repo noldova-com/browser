@@ -154,6 +154,17 @@ describe("HistoryComponent", () => {
     expect([requestsOf(BrowserMethods.allowTypedAddress)[0], scrolls]).toEqual([{ profileKey: "links", url: "https://garden.example/roses" }, [false, true]]);
   });
 
+  it("opens a page on this computer or its network as the person's own choice, in an app that is a browser itself", async () => {
+    context.answer("isBrowserApp", true);
+    kept = [visitOf(1, "http://192.168.1.20/", "Router", 0)];
+    await openAsync();
+
+    row(1).click();
+    await vi.waitFor(() => expect(context.opened).toHaveLength(1));
+
+    expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([{ profileKey: "links", url: "http://192.168.1.20/", opensLocal: true }]);
+  });
+
   it("is one Tab stop that the arrow keys, Home and End move, and leaves other keys", async () => {
     await openAsync();
     const stops = (): string[] => [...host().querySelectorAll<HTMLElement>(".open")].filter(t => t.tabIndex === 0).map(t => t.getAttribute("data-visit") ?? "");

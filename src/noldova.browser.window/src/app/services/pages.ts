@@ -92,6 +92,8 @@ export class Pages {
   private readonly blank: Set<string> = new Set<string>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
+  // The new tabs whose address on this computer or its network the person chose themself, until they go there.
+  private readonly chosen: Set<string> = new Set<string>();
   // The tabs that opened for the person's press on a link and haven't shown a page yet, by the page the press was on: one whose link is a file
   // closes again, unless the person typed in its address field.
   private readonly fileTabs: Map<string, string> = new Map<string, string>();
@@ -265,13 +267,18 @@ export class Pages {
     return true;
   }
 
-  public async openLinkAsync(url: string, isBehind: boolean = false): Promise<void> {
-    const answer: TypedAddressAnswer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(Resources.linkProfile, url).toJson()));
+  // The person chose the address when it is one of their bookmarks, visits or sites, rather than a link of another app's or the start page.
+  public async openLinkAsync(url: string, isBehind: boolean = false, isChosen: boolean = false): Promise<void> {
+    const opensLocal: boolean = isChosen && this.waitsForPerson(Resources.linkProfile, url);
+    const answer: TypedAddressAnswer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress,
+      new TypedAddressRequest(Resources.linkProfile, url, null, false, opensLocal).toJson()));
     if (answer.kind === TypedAddressAnswerKind.Refused)
       throw new LinkRefusedException(answer.reason);
     if (this.isClosed)
       throw new PagesInactiveException(this.browserName());
-    this.open(Resources.linkProfile, url, null, null, isBehind);
+    const instance: string = this.open(Resources.linkProfile, url, null, null, isBehind);
+    if (opensLocal)
+      this.chosen.add(instance);
   }
 
   public showHistory(): void {
@@ -501,6 +508,12 @@ export class Pages {
     return LocalSites.read(String(this.context.readSetting(Resources.localSitesSetting))).origins;
   }
 
+  // In an app that is a browser, an address on this computer or its network opens only when the person asks for it themself, unless Settings
+  // names its site. Noldova Desktop holds to that as well, and to the address's own origin.
+  private waitsForPerson(profileKey: string, url: string): boolean {
+    return this.context.isBrowserApp && profileKey === Resources.linkProfile && Resources.isLocalAddress(url) && !this.localOrigins.includes(new URL(url).origin);
+  }
+
   // Whether the runtime part answers a search in the tab with a new one: a tab of an app's workspace, or one held to its sites by an agent that
   // still has it, or has the tab it came from.
   private searchesBeside(tab: PaneTab): boolean {
@@ -517,9 +530,11 @@ export class Pages {
       tab.controller.refuseAddress(reading.refusal);
       return EntryAnswer.Stayed;
     }
+    const opensLocal: boolean = !isPressed && this.waitsForPerson(place.profileKey, reading.address);
     let answer: TypedAddressAnswer;
     try {
-      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, reading.address, tab.id, isPressed).toJson()));
+      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress,
+        new TypedAddressRequest(place.profileKey, reading.address, tab.id, isPressed, opensLocal).toJson()));
     } catch (error: unknown) {
       if (isLatest())
         tab.controller.refuseAddress(AddressRefusal.Failed);
@@ -539,7 +554,7 @@ export class Pages {
     this.typing.set(tab, typing);
     let navigation: WebViewNavigation;
     try {
-      navigation = await this.navigateOwnAsync(tab, reading.address);
+      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal);
     }
     finally {
       this.endGoing(tab, place, typing);
@@ -630,7 +645,7 @@ export class Pages {
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.browserName());
-      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title), page.instance, null, false);
+      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true), page.instance, null, false);
     }
     catch (error) {
       // The runtime part has the tab as open by now, so it closes again, which puts it back into the list and drops its mark.
@@ -976,6 +991,7 @@ export class Pages {
     this.searched.delete(instance);
     this.blank.delete(instance);
     this.asked.delete(instance);
+    this.chosen.delete(instance);
     this.fileTabs.delete(instance);
     if (this.current().has(instance))
       this.closed.add(instance);
@@ -1029,10 +1045,10 @@ export class Pages {
     await this.navigateOwnAsync(tab, event.address);
   }
 
-  private navigateOwnAsync(tab: PaneTab, url: string): Promise<WebViewNavigation> {
+  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean = false): Promise<WebViewNavigation> {
     this.starting = tab;
     try {
-      return tab.controller.navigateAsync(url, true);
+      return tab.controller.navigateAsync(url, true, opensLocal);
     }
     finally {
       this.starting = null;
@@ -1091,7 +1107,9 @@ export class Pages {
     if (place.profileKey === Resources.linkProfile)
       void this.targets.refreshAsync();
     this.noteShown();
-    if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
+    if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
+      tab.controller.waitForPerson(place.url, place.title);
+    else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place.url);
     return tab;
   }
@@ -1200,7 +1218,7 @@ export class Pages {
   private startFirstAsync(tab: PaneTab, url: string): Promise<WebViewNavigation> {
     this.startingFirst = tab;
     try {
-      return tab.controller.navigateAsync(url, this.asked.delete(tab.id));
+      return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id));
     }
     finally {
       this.startingFirst = null;
@@ -1255,7 +1273,7 @@ export class Pages {
   }
 
   private static placeOf(record: PageRecord | null, showing: PageShowing): PagePlace | null {
-    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title);
+    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true);
   }
 
   private follow(tab: PaneTab, place: PagePlace): () => void {
@@ -1337,7 +1355,7 @@ export class Pages {
         tab.controller.offerPopup(event.address, event.origin);
     });
     const stopRedirects: () => void = tab.controller.onRefusedRedirect(event => this.followRedirect(tab, place, event));
-    const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, event));
+    const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, place, event));
     showImage();
     const stopImage: () => void = tab.controller.onFavicon(next => {
       if (next === place.image || (Object.isNull(next) && tab.controller.status.state === PaneState.Failed))
@@ -1365,7 +1383,17 @@ export class Pages {
     };
   }
 
+  // A page never opens an address on this computer or its network, neither by a link the person presses nor in a tab of its own.
+  private refuseLocal(tab: PaneTab, place: PagePlace, url: string): boolean {
+    if (!this.waitsForPerson(place.profileKey, url))
+      return false;
+    tab.controller.refuseAddress(AddressRefusal.LocalFromPage, new URL(url).origin);
+    return true;
+  }
+
   private openWindow(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean = false, isAsked: boolean = false): void {
+    if (this.refuseLocal(tab, place, url))
+      return;
     const refuse = (error: unknown): void => {
       this.context.log(Resources.formatNewWindowNotOpened(error));
       tab.controller.refuseRequest(RefusedRequest.NewWindow, url);
@@ -1406,7 +1434,9 @@ export class Pages {
   }
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.
-  private followPress(tab: PaneTab, event: ViewRefusalEvent): boolean {
+  private followPress(tab: PaneTab, place: PagePlace, event: ViewRefusalEvent): boolean {
+    if (this.refuseLocal(tab, place, event.address))
+      return true;
     this.goToAsync(tab, event.address, true).catch((error: unknown) => this.context.log(Resources.formatPressNotFollowed(error)));
     return true;
   }
