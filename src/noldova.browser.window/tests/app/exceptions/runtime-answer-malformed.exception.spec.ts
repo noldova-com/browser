@@ -15,6 +15,7 @@ import { PageActivitiesAnswerMalformedException } from "../../../src/app/excepti
 import { PageActivityEventMalformedException } from "../../../src/app/exceptions/page-activity-event-malformed.exception.ts";
 import { PageClaimAnswerMalformedException } from "../../../src/app/exceptions/page-claim-answer-malformed.exception.ts";
 import { PageRecordAnswerMalformedException } from "../../../src/app/exceptions/page-record-answer-malformed.exception.ts";
+import { PutAwayPagesAnswerMalformedException } from "../../../src/app/exceptions/put-away-pages-answer-malformed.exception.ts";
 import { RuntimeAnswerMalformedException } from "../../../src/app/exceptions/runtime-answer-malformed.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../../../src/app/exceptions/typed-address-answer-malformed.exception.ts";
 
@@ -22,8 +23,8 @@ describe("RuntimeAnswerMalformedException", () => {
   it("is the window exception of every runtime part's answer that isn't its shape", () => {
     const errors: readonly Error[] = [new AppNameAnswerMalformedException("$"), new HeldPagesAnswerMalformedException("$"), new PageActivitiesAnswerMalformedException("$"),
       new PageActivityEventMalformedException("$"), new PageClaimAnswerMalformedException("$"), new PageRecordAnswerMalformedException("$"),
-      new TypedAddressAnswerMalformedException("$")];
+      new PutAwayPagesAnswerMalformedException("$"), new TypedAddressAnswerMalformedException("$")];
 
-    expect(errors.map(t => t instanceof RuntimeAnswerMalformedException && t instanceof BrowserWindowException)).toEqual([true, true, true, true, true, true, true]);
+    expect(errors.map(t => t instanceof RuntimeAnswerMalformedException && t instanceof BrowserWindowException)).toEqual(errors.map(() => true));
   });
 });

@@ -59,7 +59,7 @@ describe("StartTabs", () => {
   });
 
   it("opens a new tab beside the ones that came back when the start asks for one, and one alone when it keeps a tab open too", async () => {
-    context.settings.set("browser.startTabs", "NewTab");
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
     context.openDocuments = ["page-0"];
     await tabs.startAsync();
     const beside: number = openTab.mock.calls.length;
@@ -71,7 +71,7 @@ describe("StartTabs", () => {
   });
 
   it("brings an unused new tab that came back to the front instead of opening another, and opens one when that can't be told, which it logs", async () => {
-    context.settings.set("browser.startTabs", "NewTab");
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
     context.openDocuments = ["page-0", "page-1"];
     showUnusedAsync.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("gone"));
     await tabs.startAsync();
@@ -83,7 +83,7 @@ describe("StartTabs", () => {
   });
 
   it("opens nothing once the part closed while it looked for an unused new tab", async () => {
-    context.settings.set("browser.startTabs", "NewTab");
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
     showUnusedAsync.mockImplementationOnce(() => {
       tabs.close();
       return Promise.resolve(false);

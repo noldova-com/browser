@@ -95,7 +95,7 @@ export class PageComponent {
   protected readonly isNewPage: Signal<boolean> = computed(() => {
     const tab = this.tab();
     this.version();
-    return this.showsNewPage() && !Object.isNull(tab) && tab.controller.status.state === PaneState.Empty && this.pages.isOwn(tab) && Object.isNull(this.refusal())
+    return this.showsNewPage() && !Object.isNull(tab) && !this.pages.isBlank(tab.id) && tab.controller.status.state === PaneState.Empty && this.pages.isOwn(tab) && Object.isNull(this.refusal())
       && this.favorites().length + this.closedPages().length > 0;
   });
   protected readonly hint: Signal<string | null> = computed(() => this.isNewPage() ? Resources.emptyPageHint : null);

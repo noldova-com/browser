@@ -508,9 +508,19 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
 
 The window's layout brings the tabs from last time back, and `StartTabs` adds a new tab of the person's own where a setting of the Browser page's Tabs group asks for one.
 
-- **When the app starts**, `browser.startTabs`: the tabs from last time, by default, or those and a new tab in front of them.
-  A new tab that never went anywhere comes back too, and then it goes to the front instead of another one opening.
+- **When the app starts**, `browser.startTabs`: the tabs from last time, by default, those and a new tab in front of them, or one tab alone: a new tab, an empty tab, or the page in `browser.startPage`.
+  A new tab that never went anywhere comes back with the tabs from last time, and then it goes to the front instead of another one opening.
   It counts at each window's start alone, so another window the person opens begins with a new tab too, and not when the part activates again.
+- **One tab alone:** `WindowStart` opens it and puts the person's own tabs from last time among the [closed tabs](#new-tab-page), first to last, however many there are.
+  The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close with the app's start.
+  - `browser.putAwayPages` names the window's open pages to the runtime part, which answers with the ones the window closes.
+    Those are the pages of the person's own that `LastPages` read from the database as the runtime part started and no window has taken up since, so a window that loads again keeps its tabs and opens none.
+  - A page that came back with the layout waits for that answer before it claims its record, so none loads only to be closed.
+    When the answer fails, the tabs from last time stay beside the new one.
+  - The tab opens before the others close, so the window always has one, whatever `browser.lastTab` says.
+  - **An empty tab** never shows the [new tab page](#new-tab-page), and the address field has the focus.
+  - **A page I choose** opens as a link does and holds nothing up; a site that doesn't answer shows the ordinary error page.
+    `StartPage` reads the address as the address field does and checks it before it is saved, and while there is none, or the runtime part refuses it, a new tab opens.
 - **When the last tab closes**, `browser.lastTab`: no tab, by default, or a new tab, however the last one closed, and then also when the window starts without one.
   A page, the history and the bookmarks count as tabs; another module's document doesn't.
   An app that shows only Browser asks for the new tab through its manifest's `settingDefaults`.
@@ -531,6 +541,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
 - **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart.
+  The tabs a start [puts away](#tabs-at-the-start) come on top of those.
   The window part sends the tab's title with `browser.forgetPage` only when the person closed the tab, so one that an app closes isn't on the list, nor is a tab without an address.
   Where the window has no title, since the tab's content was already gone or never came back after a restart, the title and icon of the page's record stand in.
   `browser.closedPagesChanged`, which carries nothing, has each window ask `browser.readClosedPages` again.
@@ -959,7 +970,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | An engine's suggestions | At most 64 KB, within 3 seconds, with no redirect followed, and of them at most 4 phrases of at most 120 characters |
 | An entry of the history | An address of at most 2,048 characters and the first 512 of its title; at most 50,000 entries, for 90 days |
 | A bookmark | An address of at most 2,048 characters and a name of at most 512; at most 5,000 bookmarks and folders together, with folders at most 8 deep |
-| The closed tabs | The last 25 the person closed, in memory until the runtime part stops |
+| The closed tabs | The last 25 the person closed and all that a start puts away, in memory until the runtime part stops |
 | The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |

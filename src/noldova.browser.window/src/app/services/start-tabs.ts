@@ -9,6 +9,7 @@
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
+import { StartChoice } from "../enums/start-choice.ts";
 
 // Opens the person's new tab at the window's start, and after its last tab closed, where the settings ask for one.
 export class StartTabs {
@@ -30,7 +31,7 @@ export class StartTabs {
   }
 
   public startAsync(): Promise<void> {
-    return this.context.readSetting(Resources.startTabsSetting) === Resources.newTabChoice ? this.checkAsync(true) : this.keepAsync();
+    return this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabsAndNewTab ? this.checkAsync(true) : this.keepAsync();
   }
 
   public keepAsync(): Promise<void> {

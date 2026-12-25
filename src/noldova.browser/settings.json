@@ -235,15 +235,33 @@
     {
       "name": "browser.startTabs",
       "title": "When the app starts",
-      "description": "Choose which tabs open in the browser.",
+      "description": "Choose which tabs open in the browser. With the last three choices, your tabs from last time are under Recently closed on a new tab, and {key:Mod+Shift+T} opens them again one by one. That list is kept until you quit the app.",
       "type": {
         "kind": "Choice",
         "options": [
-          { "value": "LastTabs", "title": "The tabs from last time" },
-          { "value": "NewTab", "title": "The tabs from last time and a new tab" }
+          { "value": "LastTabs", "title": "My tabs from last time" },
+          { "value": "LastTabsAndNewTab", "title": "My tabs from last time and a new tab" },
+          { "value": "NewTab", "title": "A new tab" },
+          { "value": "EmptyTab", "title": "An empty tab" },
+          { "value": "ChosenPage", "title": "A page I choose" }
         ]
       },
       "default": "LastTabs",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
+      "name": "browser.startPage",
+      "title": "Page to start with",
+      "description": "The address that opens with \"A page I choose\", such as example.com. While it's empty, the app starts with a new tab.",
+      "type": {
+        "kind": "Text",
+        "maxLength": 4000,
+        "checked": true
+      },
+      "default": "",
       "locality": "Shared",
       "scopes": [],
       "page": "Browser",

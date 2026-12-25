@@ -5,7 +5,7 @@
  * This source code is licensed under the license found in the
  * LICENSE file in the root directory of this source tree.
  */
-import { HeldPages, PageActivity, PageAgent, PageClaim, PageRecord, TypedAddressAllowed, TypedAddressRefused } from "@noldova/browser.protocol";
+import { HeldPages, PageActivity, PageAgent, PageClaim, PageRecord, PutAwayPages, TypedAddressAllowed, TypedAddressRefused } from "@noldova/browser.protocol";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 import { describe, expect, it, vi } from "vitest";
 
@@ -16,6 +16,7 @@ import { PageActivityEventMalformedException } from "../../../src/app/exceptions
 import { PageClaimAnswerMalformedException } from "../../../src/app/exceptions/page-claim-answer-malformed.exception.ts";
 import { PageRecordAnswerMalformedException } from "../../../src/app/exceptions/page-record-answer-malformed.exception.ts";
 import { PageSharesMalformedException } from "../../../src/app/exceptions/page-shares-malformed.exception.ts";
+import { PutAwayPagesAnswerMalformedException } from "../../../src/app/exceptions/put-away-pages-answer-malformed.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../../../src/app/exceptions/typed-address-answer-malformed.exception.ts";
 import { PageAnswers } from "../../../src/app/services/page-answers.ts";
 
@@ -118,6 +119,14 @@ describe("PageAnswers", () => {
       [true, true, { refused: [], agents: [] }],
       [true, true, { refused: [INSTANCE], agents: [{ instance: "5b1c2a7e-3d4f-4e8a-9b0c-1d2e3f4a5b6c", agentName: "Scout" }] }]
     ]);
+  });
+
+  it("reads the tabs put away from the answer to a start without the ones from last time, and fails one that isn't it", () => {
+    const pages: PutAwayPages = PageAnswers.readPutAwayPages({ instances: [INSTANCE], isStart: true });
+
+    expect([pages instanceof PutAwayPages, pages.toJson()]).toEqual([true, { instances: [INSTANCE], isStart: true }]);
+    expect(factsOf(failureOf(() => PageAnswers.readPutAwayPages({ instances: [] })))).toEqual(["PutAwayPagesAnswerMalformedException", "$.isStart", true]);
+    expect(() => PageAnswers.readPutAwayPages(null)).toThrow(PutAwayPagesAnswerMalformedException);
   });
 
   it.each<[JsonValue, string]>([

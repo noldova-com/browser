@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, HistoryListing, PageRecord } from "@noldova/browser.protocol";
 import { ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
+import { DatabasePageStore } from "../src/services/database-page-store.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
 import { BrowserContext } from "./fixtures/desktop-fakes.fixture.ts";
 import { MissingPartError } from "./fixtures/missing-part.error.ts";
@@ -22,6 +23,9 @@ import { ScriptedViews } from "./fixtures/scripted-views.fixture.ts";
 const FIRST: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const SECOND: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
 const HELD: string = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
+const CHAT: string = "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b";
+const EMPTY: string = "6fa459ea-ee8a-4ca4-894e-db77e160355e";
+const UNKNOWN: string = "9b2d7a40-51c6-4f0e-b1d3-2a7c8e5f6011";
 const ICON: string = "data:image/png;base64,iVBORw0KGgo=";
 
 describe("RuntimePart's closed tabs", () => {
@@ -142,6 +146,61 @@ describe("RuntimePart's closed tabs", () => {
     expect(marks()).toContain(instance);
   });
 
+  // Starts the part on a database that holds the pages from last time.
+  async function startAgainAsync(pages: readonly PageRecord[]): Promise<void> {
+    await part.deactivateAsync();
+    const store: DatabasePageStore = new DatabasePageStore(context.database);
+    for (const page of pages)
+      store.write(page);
+    context = new BrowserContext(new ScriptedViews([]), context.database);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+  }
+
+  it("puts the person's own tabs from last time among the closed ones at a start, in their order and once, and leaves a chat's, a new and an unknown one", async () => {
+    await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a", ICON, "First"), new PageRecord(HELD, "links", "https://example.com/b"),
+      new PageRecord(EMPTY, "links", ""), new PageRecord(CHAT, "workspace-1", "https://example.com/c")]);
+    await requestAsync(BrowserMethods.rememberPage, { instance: SECOND, profileKey: "links", url: "https://example.com/d" });
+    const instances: readonly string[] = [FIRST, CHAT, HELD, EMPTY, SECOND, UNKNOWN];
+    const answers: readonly JsonValue[] = [await requestAsync(BrowserMethods.putAwayPages, { instances }), await requestAsync(BrowserMethods.putAwayPages, { instances })];
+    const store: DatabasePageStore = new DatabasePageStore(context.database);
+
+    expect(answers).toEqual([{ instances: [FIRST, HELD, EMPTY], isStart: true }, { instances: [], isStart: false }]);
+    expect(await listAsync()).toEqual(new ClosedPageListing([new ClosedPage(FIRST, "https://example.com/a", "First", ICON), new ClosedPage(HELD, "https://example.com/b", "", null)]));
+    expect([instances.filter(t => !Object.isNull(store.read(t))), marks()]).toEqual([[CHAT, SECOND], []]);
+    const { instance }: ClosedPage = ClosedPage.fromJson(await requestAsync(BrowserMethods.reopenClosedPage, { instance: HELD }));
+    expect(marks()).toEqual([instance]);
+  });
+
+  it("keeps the tabs a window took up, as when it loads again, and drops one that closed", async () => {
+    await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a"), new PageRecord(SECOND, "links", "https://example.com/b"), new PageRecord(HELD, "links", "https://example.com/c")]);
+    await requestAsync(BrowserMethods.claimPage, { instance: FIRST });
+    await requestAsync(BrowserMethods.holdPages, { instances: [SECOND] });
+    await requestAsync(BrowserMethods.forgetPage, { instance: HELD });
+
+    expect(await requestAsync(BrowserMethods.putAwayPages, { instances: [FIRST, SECOND, HELD] })).toEqual({ instances: [], isStart: false });
+    expect(await listAsync()).toEqual(new ClosedPageListing([]));
+  });
+
+  it.each([[[FIRST, HELD], 1], [[FIRST, CHAT], 0]] as const)("holds a restored database's tabs it puts away, and is done with the restore once none stays, %j", async (instances, settled) => {
+    let count: number = 0;
+    const store: DatabasePageStore = new DatabasePageStore(context.database);
+    store.write(new PageRecord(FIRST, "links", "https://example.com/a"));
+    store.write(new PageRecord(HELD, "links", "https://example.com/b"));
+    store.write(new PageRecord(CHAT, "workspace-1", "https://example.com/c"));
+    await part.deactivateAsync();
+    context = new BrowserContext(new ScriptedViews([]), context.database);
+    context.database.answer("restoredFrom", new Date());
+    context.database.answer("settleRestored", () => void count++);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+    await requestAsync(BrowserMethods.putAwayPages, { instances });
+    const before: number = count;
+    const { instance }: ClosedPage = ClosedPage.fromJson(await requestAsync(BrowserMethods.reopenClosedPage, { instance: FIRST }));
+
+    expect([before, marks().includes(instance)]).toEqual([settled, true]);
+  });
+
   it("allows no site and gives the tab to the window that asked", async () => {
     await closeAsync(FIRST, "https://example.com/a");
     const { instance }: ClosedPage = ClosedPage.fromJson(await requestAsync(BrowserMethods.reopenClosedPage, { instance: null }));
@@ -224,7 +283,7 @@ describe("RuntimePart's closed tabs", () => {
   });
 
   it("answers only the app's windows, and refuses requests it can't read", async () => {
-    for (const [method, payload] of [[BrowserMethods.readClosedPages, null], [BrowserMethods.reopenClosedPage, { instance: null }]] as const)
+    for (const [method, payload] of [[BrowserMethods.readClosedPages, null], [BrowserMethods.reopenClosedPage, { instance: null }], [BrowserMethods.putAwayPages, { instances: [] }]] as const)
       await expect(requestAsync(method, payload, "command-line"), method).rejects.toThrow("Only the app's main process");
 
     await expect(requestAsync(BrowserMethods.reopenClosedPage, { other: 1 })).rejects.toThrow(WindowRequestUnreadException);
