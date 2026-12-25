@@ -253,7 +253,7 @@ describe("PageStateComponent", () => {
 
     expect([local, shown()]).toEqual([
       ["block", "Fixture Browser didn't open http://192.168.1.20", ["It is on this computer or its network, so a page can't open it. Type its address to open it."], []],
-      ["block", "Fixture Browser doesn't open https://nas.home",
+      ["block", "Fixture Browser can't open https://nas.home",
         ["The site's name wasn't found, or it leads to this computer or its network. To open a device on your network, type its number, such as 192.168.1.1."], []]
     ]);
   });

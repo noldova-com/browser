@@ -16,6 +16,7 @@ import type { TestApp } from "../fixtures/test-app.ts";
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const VIEW = ".nol-browser-page-view";
 const STATE_HEADING = ".nol-browser-page-state-heading";
+const NOTICE_CLOSE = ".nol-browser-request-notice-close";
 const ROUTER = "Router";
 const SHOP = "Shop";
 
@@ -58,6 +59,8 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       await pressLinkAsync(app, shop.url("/"));
       await expect(app.window.getByText(`${router.origin} is on this computer or its network, so a page can't open it. Type its address to open it.`), "The tab doesn't say why the link opened nothing.").toBeVisible();
       await expect(tabOf(app, SHOP), "The page didn't stay.").toHaveCount(1);
+      await app.window.locator(NOTICE_CLOSE).filter({ visible: true }).click();
+      await expect(app.window.locator("nol-browser-request-notice").getByText(router.origin), "The line didn't close.").toHaveCount(0);
       expect(router.requests, "The link reached the address on this computer.").toEqual([]);
     });
 

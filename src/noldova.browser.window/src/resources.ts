@@ -591,7 +591,7 @@ export class Resources {
         if (isBrowserApp && Resources.isLocalAddress(`${status.refusedOrigin}`))
           return new PageStateText("block", `${browser} didn't open ${status.refusedOrigin}`, "It is on this computer or its network, so a page can't open it. Type its address to open it.");
         if (isBrowserApp && isPublic && status.refusalCause === RefusalCause.Name)
-          return new PageStateText("block", `${browser} doesn't open ${status.refusedOrigin}`,
+          return new PageStateText("block", `${browser} can't open ${status.refusedOrigin}`,
             "The site's name wasn't found, or it leads to this computer or its network. To open a device on your network, type its number, such as 192.168.1.1.");
         return new PageStateText("block", status.refusedOrigin === Resources.opaqueOrigin ? `${browser} doesn't open this page` : `${browser} doesn't open ${status.refusedOrigin}`,
           isPublic && status.refusalCause === RefusalCause.Name ? "The site's name wasn't found, or it leads to this computer or its network."
