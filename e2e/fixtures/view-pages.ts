@@ -449,6 +449,18 @@ export class ViewPages {
     return sessions.map(t => new ViewSession(t.url, t.storagePath, t.isDefault, t.isWindows));
   }
 
+  // Has the engine refuse to clear what the sites of these views' sessions saved, as a locked file would.
+  public async refuseClearingAsync(refuses: boolean): Promise<void> {
+    await this.application.evaluate(({ webContents }, isRefused: boolean): void => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
+      for (const view of views)
+        if (isRefused)
+          Object.defineProperty(view.session, "clearStorageData", { configurable: true, value: () => Promise.reject(new Error("The test refuses the clearing.")) });
+        else
+          Reflect.deleteProperty(view.session, "clearStorageData");
+    }, refuses);
+  }
+
   public async viewCookiesAsync(pageUrl: string, url: string): Promise<readonly string[]> {
     return this.application.evaluate(async ({ webContents }, request: ICookieRequest): Promise<string[]> => {
       const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.pageUrl);

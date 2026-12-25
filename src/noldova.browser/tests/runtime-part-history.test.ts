@@ -142,6 +142,31 @@ describe("RuntimePart's history", () => {
     expect([afterChat, await urlsAsync()]).toEqual([["https://example.com/a"], []]);
   });
 
+  it("deletes what sites saved in the person's own tabs alone, and keeps the history, the bookmarks, the closed tabs and the open tabs with their icons", async () => {
+    load("https://example.com/a");
+    const closed: string = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    await requestAsync(BrowserMethods.addBookmark, { url: "https://example.com/a", name: "Garden", image: ICON });
+    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a", image: ICON });
+    await requestAsync(BrowserMethods.rememberPage, { instance: closed, profileKey: "links", url: "https://example.com/closed" });
+    await requestAsync(BrowserMethods.forgetPage, { instance: closed, title: "Closed" });
+    const kept = (): Promise<readonly JsonValue[]> => Promise.all([requestAsync(BrowserMethods.readHistory, { text: "", before: null }), requestAsync(BrowserMethods.readBookmarks, null),
+      requestAsync(BrowserMethods.readClosedPages, null), requestAsync(BrowserMethods.readPage, { instance: OWN })]);
+    const before: readonly JsonValue[] = await kept();
+
+    expect(await requestAsync(BrowserMethods.clearSiteData, null)).toBeNull();
+
+    expect(JSON.stringify(before)).toContain("https://example.com/closed");
+    expect(await kept()).toEqual(before);
+    expect([surface.clearedProfiles, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([["links"], []]);
+  });
+
+  it("fails to delete what sites saved when Noldova Desktop couldn't", async () => {
+    const failure: Error = new Error("The profile wasn't cleared.");
+    surface.webViews.answer("clearProfileAsync", () => Promise.reject(failure));
+
+    await expect(requestAsync(BrowserMethods.clearSiteData, null)).rejects.toBe(failure);
+  });
+
   it("refuses requests it can't read", async () => {
     for (const method of [BrowserMethods.readHistory, BrowserMethods.suggestVisits, BrowserMethods.removeVisit, BrowserMethods.removeSiteVisits])
       await expect(requestAsync(method, { other: 1 }), method).rejects.toThrow(WindowRequestUnreadException);
