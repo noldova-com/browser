@@ -15,6 +15,7 @@ import { CallFailureException } from "../exceptions/call-failure.exception.ts";
 import type { CallInterruptedException } from "../exceptions/call-interrupted.exception.ts";
 import { CallRefusedException } from "../exceptions/call-refused.exception.ts";
 import { CallStoppedException } from "../exceptions/call-stopped.exception.ts";
+import { ClipboardRefusedException } from "../exceptions/clipboard-refused.exception.ts";
 import { HandedOverException } from "../exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../exceptions/internal-failure.exception.ts";
 import { LoadFailedException } from "../exceptions/load-failed.exception.ts";
@@ -71,6 +72,8 @@ export class ToolFailures {
         return new CallRefusedException(error);
       case WebViewFailureKind.ShortcutRefused:
         return new ShortcutRefusedException(error);
+      case WebViewFailureKind.ClipboardRefused:
+        return new ClipboardRefusedException(error);
       case WebViewFailureKind.TimedOut:
         return new PageAnswerTimedOutException(error);
       case WebViewFailureKind.TooLarge:
@@ -137,11 +140,12 @@ export class ToolFailures {
   }
 
   // Whether the call failed with none of the action's own input reaching the page: Noldova Desktop refuses a key that is one of the app's
-  // shortcuts before the page gets it, and a page can replace an element as it takes the focus, as some search fields do, so an element or
-  // page that changed when only the focus was sent got nothing either.
+  // shortcuts, and input that would paste, copy or cut, before the page gets it. A refused click has moved the pointer by then, and may have
+  // scrolled the page, but it pressed nothing. A page can also replace an element as it takes the focus, as some search fields do, so an
+  // element or page that changed when only the focus was sent got nothing either.
   public static isNothingSent(cause: unknown, progress: ActionProgress): boolean {
     const plain: CallFailureException = ToolFailures.toException(cause, false);
-    return plain instanceof ShortcutRefusedException
+    return plain instanceof ShortcutRefusedException || plain instanceof ClipboardRefusedException
       || (progress.isOnlyFocusSent && (plain instanceof StaleReferenceException || plain instanceof PageChangedAfterGrantException));
   }
 

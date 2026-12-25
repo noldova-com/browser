@@ -188,6 +188,7 @@ export class Resources {
   public static readonly pageCrashed: string = "The page crashed; reload the pane.";
   public static readonly profileCleared: string = "The pane's profile was cleared.";
   public static readonly shortcutRefused: string = "The key is one of the app's shortcuts, which a page never gets.";
+  public static readonly clipboardRefused: string = "An agent's key or click doesn't use the person's clipboard. Type the text instead, or click with the left button.";
   public static readonly viewsUnavailable: string = "The app's window can't reach the page now.";
   public static readonly callRefused: string = "The module made a call Noldova Desktop refused.";
   public static readonly protocolFailed: string = "The page engine refused the call.";
@@ -238,6 +239,7 @@ export class Resources {
   public static readonly viewClosedCode: string = "browser.viewClosed";
   public static readonly pageClosedCode: string = "browser.pageClosed";
   public static readonly shortcutRefusedCode: string = "browser.shortcutRefused";
+  public static readonly clipboardRefusedCode: string = "browser.clipboardRefused";
   public static readonly viewsUnavailableCode: string = "browser.viewsUnavailable";
   public static readonly unboundCode: string = "browser.unbound";
   public static readonly notSharedCode: string = "browser.notShared";
@@ -337,7 +339,7 @@ export class Resources {
   public static readonly typeTitle: string = "Type into a field";
   public static readonly typeDescription: string = "Replaces what a field holds with the text, by the field's reference, and optionally presses Enter. An empty text clears the field. Secret fields and submitting ask the person first.";
   public static readonly pressKeyTitle: string = "Press a key";
-  public static readonly pressKeyDescription: string = "Presses a key, with optional modifiers, in the focused element. Shift gives a letter its capital; a digit or a sign goes as given. Keys that submit a form ask the person first.";
+  public static readonly pressKeyDescription: string = "Presses a key, with optional modifiers, in the focused element. Shift gives a letter its capital; a digit or a sign goes as given. Keys that submit a form ask the person first. Keys that paste, copy or cut are refused; type the text instead.";
   public static readonly screenshotTitle: string = "Take a screenshot";
   public static readonly screenshotDescription: string = "Returns an image of the visible page, the full page or one element.";
   public static readonly consoleTitle: string = "Read the console";

@@ -16,6 +16,7 @@ import { CallDeadlineReachedException } from "../../src/exceptions/call-deadline
 import type { CallFailureException } from "../../src/exceptions/call-failure.exception.ts";
 import { CallRefusedException } from "../../src/exceptions/call-refused.exception.ts";
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
+import { ClipboardRefusedException } from "../../src/exceptions/clipboard-refused.exception.ts";
 import { HandedOverException } from "../../src/exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../../src/exceptions/internal-failure.exception.ts";
 import { LoadFailedException } from "../../src/exceptions/load-failed.exception.ts";
@@ -94,10 +95,10 @@ function fromKind(kind: WebViewFailureKind): CallFailureException {
 describe("ToolFailures", () => {
   it("maps each relay failure to its own exception", () => {
     expect([
-      WebViewFailureKind.NotOwned, WebViewFailureKind.NotAllowed, WebViewFailureKind.ShortcutRefused, WebViewFailureKind.TimedOut, WebViewFailureKind.TooLarge,
+      WebViewFailureKind.NotOwned, WebViewFailureKind.NotAllowed, WebViewFailureKind.ShortcutRefused, WebViewFailureKind.ClipboardRefused, WebViewFailureKind.TimedOut, WebViewFailureKind.TooLarge,
       WebViewFailureKind.ViewClosed, WebViewFailureKind.Crashed, WebViewFailureKind.ProfileCleared, WebViewFailureKind.Unavailable
     ].map(t => fromKind(t).constructor)).toEqual([
-      CallRefusedException, CallRefusedException, ShortcutRefusedException, PageAnswerTimedOutException, ReplyTooLargeException, ViewClosedException,
+      CallRefusedException, CallRefusedException, ShortcutRefusedException, ClipboardRefusedException, PageAnswerTimedOutException, ReplyTooLargeException, ViewClosedException,
       PageCrashedException, ProfileClearedException, ViewsUnavailableException
     ]);
     expect([
@@ -116,6 +117,10 @@ describe("ToolFailures", () => {
   it("refuses a key that is one of the app's shortcuts", () => {
     expect(fromKind(WebViewFailureKind.ShortcutRefused).toFailure())
       .toEqual(new ToolFailure(ToolFailureCode.Refused, "The key is one of the app's shortcuts, which a page never gets.", "browser.shortcutRefused"));
+  });
+
+  it("refuses a key that pastes, copies or cuts, and says to type the text instead", () => {
+    expect(fromKind(WebViewFailureKind.ClipboardRefused).toFailure()).toEqual(new ToolFailure(ToolFailureCode.Refused, "An agent's key or click doesn't use the person's clipboard. Type the text instead, or click with the left button.", "browser.clipboardRefused"));
   });
 
   it("keeps Noldova Desktop's time and size failures", () => {
@@ -286,6 +291,14 @@ describe("ToolFailures", () => {
       expect(after.code, failure.kind).toBe(ToolFailureCode.OutcomeUncertain);
       expect(after.message, failure.kind).toContain(`(${Object.isNull(before.moduleCode) ? before.code : before.moduleCode})`);
     }
+  });
+
+  it("keeps a key that pastes, copies or cuts refused after the action sent its input, since the page never got it", () => {
+    const sent: ActionProgress = granted();
+    sent.markInputSent();
+
+    expect(ToolFailures.forCall(relayed(new WebViewFailure(WebViewFailureKind.ClipboardRefused)), sent, true))
+      .toEqual(new ToolFailure(ToolFailureCode.Refused, "An agent's key or click doesn't use the person's clipboard. Type the text instead, or click with the left button.", "browser.clipboardRefused"));
   });
 
   it("keeps a key refused as one of the app's shortcuts refused after the action sent its input, since the page never got it", () => {
