@@ -11,12 +11,13 @@ import path from "node:path";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import { LaunchSettings } from "../fixtures/launch-settings.ts";
+import { TestAppLayout } from "../fixtures/test-app-layout.ts";
 import { TestApp } from "../fixtures/test-app.ts";
 import { DownloadSession } from "../fixtures/view-pages.ts";
 
 test.describe("the test app", () => {
   test("a quit after the app has closed doesn't ask Playwright for the closed app", async ({ loopbackProxy }, testInfo) => {
-    const app = await TestApp.launchAsync(testInfo, {}, LaunchSettings.forRun(loopbackProxy.address));
+    const app = await TestApp.launchAsync(TestAppLayout.FIXTURE_APP, testInfo, {}, LaunchSettings.forRun(loopbackProxy.address));
     // The command line's quit finds the app only once its runtime is running, which the start's end shows.
     await app.waitForStartAsync();
     await app.quitAsync();

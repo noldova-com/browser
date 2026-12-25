@@ -10,6 +10,7 @@ import { Component, ElementRef, type Signal, type WritableSignal, computed, effe
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ToolbarButtonComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { AddressRefusal } from "../../enums/address-refusal.ts";
 import { RefusedRequest } from "../../enums/refused-request.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
 import { RequestNotice } from "../../models/request-notice.ts";
@@ -36,14 +37,15 @@ export class RequestNoticeComponent {
   protected readonly notice: Signal<RequestNotice | null> = computed(() => {
     const status = this.current();
     if (status.refusedAddress !== null)
-      return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.browserName()), null);
+      return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.browserName(), status.refusedTarget), null);
     return status.refusedRequest === null
       ? null
       : new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
         Resources.settingRequests.includes(status.refusedRequest) ? null : this.externalTitle());
   });
-  // A file's line may stop being true while the page stays, so the person can close it.
-  protected readonly canClose: Signal<boolean> = computed(() => Resources.fileRequests.some(t => t === this.current().refusedRequest));
+  // The person can close a line that stays above the page: a file's, which may stop being true, and the one about an address a page asked for.
+  // An address they typed keeps its line until they change it.
+  protected readonly canClose: Signal<boolean> = computed(() => this.isPageAddress() || Resources.fileRequests.some(t => t === this.current().refusedRequest));
 
   public readonly controller = input.required<PaneController>();
   public readonly browserName = input<string | null>(null);
@@ -78,11 +80,18 @@ export class RequestNoticeComponent {
   }
 
   protected close(): void {
-    this.controller().dismissRequest();
+    if (this.isPageAddress())
+      this.controller().dismissAddress();
+    else
+      this.controller().dismissRequest();
   }
 
   protected act(): void {
     const status = this.current();
     this.externalOpened.emit(status.refusedTarget ?? status.url);
+  }
+
+  private isPageAddress(): boolean {
+    return this.current().refusedAddress === AddressRefusal.LocalFromPage;
   }
 }

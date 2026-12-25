@@ -1736,12 +1736,19 @@ export declare class TypedAddressRequest {
   public readonly isPressed: boolean;
 
   /**
+   * Whether the person opened an address on this computer or its network themselves, in an app that is a browser.
+   * Such an address opens for that one load and never joins the workspace's sites.
+   */
+  public readonly opensLocal: boolean;
+
+  /**
    * Creates the request.
    *
    * @param profileKey The pane's profile key.
    * @param url The whole address the person typed.
    * @param instance The instance of the page document the pane shows; `null` by default.
    * @param isPressed Whether the person pressed a link to the address rather than typed it; `false` by default.
+   * @param opensLocal Whether the person opened an address on this computer or its network themselves; `false` by default.
    *
    * @example
    * ```ts
@@ -1750,16 +1757,16 @@ export declare class TypedAddressRequest {
    * const request: TypedAddressRequest = new TypedAddressRequest("folder-1", "https://example.com/docs", "page-1");
    * ```
    */
-  public constructor(profileKey: string, url: string, instance?: string | null, isPressed?: boolean);
+  public constructor(profileKey: string, url: string, instance?: string | null, isPressed?: boolean, opensLocal?: boolean);
 
   /**
-   * Reads the request from its wire form, `{ profileKey, url, instance?, isPressed? }`.
+   * Reads the request from its wire form, `{ profileKey, url, instance?, isPressed?, opensLocal? }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
-   * @returns The request, its instance `null` and `isPressed` `false` when the wire form has none.
+   * @returns The request, its instance `null`, and `isPressed` and `opensLocal` `false`, when the wire form has none.
    * @throws JsonException synchronously when the value isn't an object, `profileKey` or `url` is missing, a field has another type or
-   * isn't one of these four, with the path of the field.
+   * isn't one of these five, with the path of the field.
    *
    * @example
    * ```ts
@@ -1773,7 +1780,7 @@ export declare class TypedAddressRequest {
   /**
    * Writes the request in its wire form.
    *
-   * @returns A new JSON object with `profileKey` and `url`, `instance` when it isn't `null`, and `isPressed` when it is `true`.
+   * @returns A new JSON object with `profileKey` and `url`, `instance` when it isn't `null`, and `isPressed` and `opensLocal` when they are `true`.
    *
    * @example
    * ```ts

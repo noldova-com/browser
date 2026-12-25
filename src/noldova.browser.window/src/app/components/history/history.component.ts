@@ -85,7 +85,7 @@ export class HistoryComponent {
   }
 
   protected open(entry: HistoryEntry, isBehind: boolean = false): void {
-    this.run(this.pages.openLinkAsync(entry.url, isBehind));
+    this.run(this.pages.openLinkAsync(entry.url, isBehind, true));
   }
 
   protected pressKey(entry: HistoryEntry, event: KeyboardEvent): void {

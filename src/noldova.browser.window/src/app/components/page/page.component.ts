@@ -387,7 +387,7 @@ export class PageComponent {
   }
 
   protected openBehind(entry: NewPageEntry): void {
-    this.pages.openLinkAsync(entry.url, true).catch((error: unknown) => this.errors.handleError(error));
+    this.pages.openLinkAsync(entry.url, true, true).catch((error: unknown) => this.errors.handleError(error));
   }
 
   protected answerRefusal(tab: PaneTab, url: string | null): void {

@@ -101,7 +101,7 @@
     {
       "name": "browser.localSites",
       "title": "Sites on this computer or network",
-      "description": "Sites on this computer or its network that this browser may open, such as a development server: their addresses with http:// or https://, as localhost or an IP address, and no path, separated by commas, such as http://127.0.0.1:4173. No other address on this computer or network opens.",
+      "description": "Sites on this computer or its network, such as a development server, that every page here may open and use, pages from the internet too: their addresses with http:// or https://, as localhost or an IP address, and no path, separated by commas, such as http://127.0.0.1:4173.",
       "type": {
         "kind": "Text",
         "maxLength": 4000,

@@ -11,6 +11,7 @@ import type { IWebViewFound, IWebViewHandle, WebViewDismissal } from "@noldova/d
 
 import { Resources } from "../../resources.ts";
 import type { AddressRefusal } from "../enums/address-refusal.ts";
+import { PaneState } from "../enums/pane-state.ts";
 import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
 import { PaneUnavailableException } from "../exceptions/pane-unavailable.exception.ts";
@@ -19,7 +20,7 @@ import { PopupOffer } from "../models/popup-offer.ts";
 import type { ViewEvent } from "../models/view-event.ts";
 import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
-import type { ViewRefusalEvent } from "../models/view-refusal-event.ts";
+import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { PaneHearing } from "./pane-hearing.ts";
 import { WebViewEventReader } from "./web-view-event-reader.ts";
@@ -35,6 +36,8 @@ export class PaneController {
   private isClosed: boolean = false;
   private usualZoom: number = 1;
   private isZoomed: boolean = false;
+  // The origin on this computer or its network the person last opened here, whose page they may bring back after it crashed.
+  private openedLocal: string | null = null;
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
 
@@ -113,8 +116,17 @@ export class PaneController {
   }
 
   // An address the person asked for counts as their press, so a file it leads to is saved without asking again.
-  public async navigateAsync(url: string, isAsked: boolean = false): Promise<WebViewNavigation> {
-    return this.followAnswer(await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked }), url);
+  // Noldova Desktop opens an address on this computer or its network for this load alone, when the person asked for it themself.
+  public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false): Promise<WebViewNavigation> {
+    if (opensLocal)
+      this.openedLocal = new URL(url).origin;
+    return this.followAnswer(await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked, ...opensLocal ? { opensLocal } : {} }), url);
+  }
+
+  // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
+  public waitForPerson(url: string, title: string = ""): void {
+    if (!this.isClosed && this.current !== PaneStatus.unavailable)
+      this.update(this.current.wait(url, title));
   }
 
   // The history entry back or forward goes to isn't known here, so a refusal of one names its origin alone.
@@ -133,14 +145,18 @@ export class PaneController {
   }
 
   // Noldova Desktop brings a crashed page back only by a navigation, and answers its reload with no history, as it does after a refused
-  // navigation leaves the page crashed under the refusal; so a reload that finds no history loads the page's address again.
+  // navigation leaves the page crashed under the refusal; so a reload that finds no history loads the page's address again. The person asks for
+  // an address on this computer or its network by it only where the tab waits for that, or where the page they opened there crashed.
   public async reloadAsync(): Promise<WebViewNavigation> {
     const resuming: Promise<void> | null = this.resume();
     if (resuming !== null)
       await resuming;
     const address: string = this.current.url;
+    if (this.current.isWaiting)
+      return this.navigateAsync(address, false, true);
+    const isOpened: boolean = this.current.state === PaneState.Crashed && this.openedLocal !== null && URL.parse(address)?.origin === this.openedLocal;
     const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
-    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address) : answer;
+    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isOpened) : answer;
   }
 
   public async stopAsync(): Promise<WebViewNavigation> {
@@ -237,7 +253,10 @@ export class PaneController {
     }
   }
 
+  // A redirect chose its address, not the person, so a page left there by a refused one isn't brought back as theirs.
   private follow(event: ViewEvent | null): void {
+    if (event instanceof ViewRefusalEvent && event.isRedirect)
+      this.openedLocal = null;
     if (event !== null)
       event.followIn(this.hearing);
   }

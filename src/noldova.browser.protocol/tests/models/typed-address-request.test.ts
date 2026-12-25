@@ -17,7 +17,7 @@ describe("TypedAddressRequest", () => {
 
     expect([request, request.profileKey, request.url, request.toJson()])
       .toEqual([expect.any(TypedAddressRequest), "folder-1", "https://example.com/docs", { profileKey: "folder-1", url: "https://example.com/docs" }]);
-    expect([request.instance, request.isPressed]).toEqual([null, false]);
+    expect([request.instance, request.isPressed, request.opensLocal]).toEqual([null, false, false]);
   });
 
   it("reads and writes the pane's page instance when it has one", () => {
@@ -37,6 +37,13 @@ describe("TypedAddressRequest", () => {
       .toEqual([true, { profileKey: "links", url: "https://example.com/docs", isPressed: true }, { profileKey: "links", url: "https://example.com/", isPressed: true }]);
   });
 
+  it("reads and writes that the person opened an address on this computer or its network themself", () => {
+    const request: TypedAddressRequest = TypedAddressRequest.fromJson({ profileKey: "links", url: "http://192.168.1.20/", opensLocal: true });
+
+    expect([request.opensLocal, request.isPressed, request.toJson(), new TypedAddressRequest("links", "http://192.168.1.20/", null, false, true).toJson()])
+      .toEqual([true, false, { profileKey: "links", url: "http://192.168.1.20/", opensLocal: true }, { profileKey: "links", url: "http://192.168.1.20/", opensLocal: true }]);
+  });
+
   it.each([
     ["profileKey", { url: "https://example.com/" }],
     ["url", { profileKey: "folder-1" }],
@@ -44,6 +51,7 @@ describe("TypedAddressRequest", () => {
     ["url", { profileKey: "folder-1", url: null }],
     ["instance", { profileKey: "folder-1", url: "https://example.com/", instance: 1 }],
     ["isPressed", { profileKey: "folder-1", url: "https://example.com/", isPressed: "yes" }],
+    ["opensLocal", { profileKey: "folder-1", url: "https://example.com/", opensLocal: 1 }],
     ["origin", { profileKey: "folder-1", url: "https://example.com/", origin: "https://example.com" }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, value) => {
     expect(() => TypedAddressRequest.fromJson(value)).toThrow(JsonException);

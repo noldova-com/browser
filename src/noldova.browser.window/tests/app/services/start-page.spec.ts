@@ -31,8 +31,8 @@ describe("StartPage", () => {
     ["https://:secret@example.com", "TeamRun's browser doesn't open addresses with a user name or password."],
     ["http://169.254.1.1", "TeamRun's browser never opens this address."],
     ["http://0.0.0.0", "TeamRun's browser never opens this address."],
-    ["localhost:5000", "TeamRun's browser opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network."]
-  ])("refuses %j with the address field's words, and doesn't read it", (text, reason) => {
+    ["localhost:5000", "The start page can be on this computer or its network only once Settings names its site, under Sites on this computer or network."]
+  ])("refuses %j with a reason, and doesn't read it", (text, reason) => {
     expect([StartPage.read(text, LOCAL), StartPage.check(text, LOCAL, "TeamRun's browser")]).toEqual([null, reason]);
   });
 });
