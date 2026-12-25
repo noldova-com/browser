@@ -367,7 +367,7 @@ export declare class ViewKeyEvent extends ViewEvent {
   public readonly kind: typeof ViewEventKind.Key;
 
   /**
-   * The key's name in `webViews.json`: `reload`, `newPage`, `focusAddress` or `find`.
+   * The key's name in `webViews.json`: `reload`, `newPage`, `reopen`, `focusAddress`, `find` or `resetZoom`.
    */
   public readonly name: string;
 
