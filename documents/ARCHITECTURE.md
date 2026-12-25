@@ -309,6 +309,12 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The module invents only one, `links`, the person's own browsing, for the pages that links open and those `browser.openPage` opens with no key, as [Links](#links) says.
 - **One partition per key:** Noldova Desktop builds the persistent partition's name from the module's id and the key; the module never names a partition itself.
 - **Clearing:** Noldova Desktop offers a call that clears a key's partition; a page's Clear browsing data… asks the runtime part to make it for the page's workspace.
+- **Deleting what sites saved:** the button Delete what sites saved… of the setting `browser.siteData`, on the Browser page's Site data group, runs the command `browser.deleteSiteData`, which asks first, in Noldova Desktop's own question with the focus on Cancel.
+  Delete has the runtime part clear the partition of `links` with the request `browser.clearSiteData`, with which Noldova Desktop also forgets what the person allowed those sites, such as the camera.
+  Nothing else goes: the history, the bookmarks, the closed tabs, the ended downloads and the open tabs with their icons stay.
+  An open page stays as it is, and shows the person signed out the next time it loads.
+  The line under the setting says Deleting… until the answer comes, then when it was deleted, or that not everything was and what to do.
+  In a start in which the saved sign-ins can't be opened, Noldova Desktop clears both the session that start uses and the saved one, so the next start opens the sites as usual.
 - What the isolation guarantees, and what Noldova Desktop refuses for the page by default, are in [SECURITY-MODEL.md](SECURITY-MODEL.md#isolation) and [its defaults](SECURITY-MODEL.md#denied-by-default).
 
 ### Origins

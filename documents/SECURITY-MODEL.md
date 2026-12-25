@@ -338,6 +338,9 @@ After a restore, an app that stops between the reports of two windows leaves a t
   The kept titles of open tabs stay, as their addresses do.
 - In a tab of the person's own it removes the whole [history](#history) too, as its dialog says, and the [closed tabs](#closed-tabs).
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
+- Delete what sites saved…, in Settings, clears only the partition of the person's own tabs, and keeps their history.
+  Only the person can do it: no tool reaches it, the runtime part answers its request only for the app's windows, and the command deletes nothing before the person presses Delete in its question.
+  A failure is said under the setting, with what to do, and nothing says that the data is deleted before it is.
 
 ### Ad blocking
 

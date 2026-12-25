@@ -16,6 +16,7 @@ export class BrowserMethods {
   public static readonly readPage: string = "browser.readPage";
   public static readonly forgetPage: string = "browser.forgetPage";
   public static readonly clearBrowsingData: string = "browser.clearBrowsingData";
+  public static readonly clearSiteData: string = "browser.clearSiteData";
   public static readonly readAppName: string = "browser.readAppName";
   public static readonly stopPage: string = "browser.stopPage";
   public static readonly readActivities: string = "browser.readActivities";
