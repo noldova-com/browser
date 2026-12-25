@@ -9,7 +9,7 @@
 import { BrowserMethods } from "@noldova/browser.protocol";
 import { ShellClients } from "@noldova/desktop.protocol";
 import { type IMethodHandler, PermissionDecision, RequestContext, type ToolFailure, type ToolResult, type ToolSession } from "@noldova/desktop.runtime";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { RuntimePart } from "../src/runtime-part.ts";
 import type { JsonObject, JsonValue } from "../src/types/json-value.ts";
@@ -91,20 +91,30 @@ describe("A page that closes during a call", () => {
   afterEach(() => part.deactivateAsync());
 
   // The engine never answers the page's calls, not even as its view closes, so only the close itself can end one.
-  function silence(): () => number {
+  // Resolves with the given call from now on.
+  function silence(calls: number = 1): Promise<void> {
+    const reached: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     let count: number = 0;
     context.views.relay.answer("sendAsync", () => {
       count += 1;
+      if (count === calls)
+        reached.resolve();
       return new Promise<JsonValue>(() => undefined);
     });
-    return () => count;
+    return reached.promise;
+  }
+
+  // Waits until the call got there, then one turn of the event loop more, so everything that needs no answer from the page has happened.
+  async function untilAsync(reached: Promise<void>): Promise<void> {
+    await reached;
+    await new Promise<void>(resolve => setImmediate(resolve));
   }
 
   describe.each(CloseWay.all)("with $name", ({ closeAsync }) => {
     it.each(TOOLS)("ends $tool at once, before the page answered anything", async ({ tool, input }) => {
-      const sent: () => number = silence();
+      const sent: Promise<void> = silence();
       const calling: Promise<ToolResult | ToolFailure> = session.callAsync(tool, input);
-      await vi.waitFor(() => expect(sent()).toBeGreaterThan(0));
+      await untilAsync(sent);
 
       await closeAsync(context);
 
@@ -124,8 +134,10 @@ describe("A page that closes during a call", () => {
 
     it("ends a navigation at once while its page loads, as uncertain, saying that the page closed", async () => {
       answers.automaticDecision = PermissionDecision.AllowedAlways;
+      const loading: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      context.views.afterNavigation = () => loading.resolve();
       const calling: Promise<ToolResult | ToolFailure> = session.callAsync("browser_navigate", { url: URL_NEW });
-      await vi.waitFor(() => expect(context.views.navigations).toHaveLength(1));
+      await untilAsync(loading.promise);
 
       await closeAsync(context);
 
@@ -135,8 +147,13 @@ describe("A page that closes during a call", () => {
 
     it("ends a wait for a text at once while the page shows nothing new", async () => {
       context.views.answer("Accessibility.getFullAXTree", { nodes: [{ nodeId: "1", role: { value: "RootWebArea" }, name: { value: "Shop" } }] });
+      const watching: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      context.views.answerWith("Runtime.addBinding", () => {
+        watching.resolve();
+        return {};
+      });
       const calling: Promise<ToolResult | ToolFailure> = session.callAsync("browser_wait_for", { text: "Paid", timeoutMilliseconds: 30_000 });
-      await vi.waitFor(() => expect(context.views.calls.map(t => t.method)).toContain("Runtime.addBinding"));
+      await untilAsync(watching.promise);
 
       await closeAsync(context);
 
@@ -145,15 +162,15 @@ describe("A page that closes during a call", () => {
   });
 
   it("ends a call that waited for its turn on the page too, and leaves another page's call alone", async () => {
-    const sent: () => number = silence();
+    void silence();
     context.views.instances.set("view-2", "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d");
     context.views.open("view-2", "workspace-1");
     const other: ToolSession = context.tools.openSession("conversation-2", { page: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", profileKey: "workspace-1", agentName: "Helper" });
-    const before: number = sent();
+    const sent: Promise<void> = silence(2);
     const calls: readonly Promise<ToolResult | ToolFailure>[] = [session.callAsync("browser_snapshot", {}), session.callAsync("browser_console", {})];
     let isOtherOver: boolean = false;
     const others: Promise<unknown> = other.callAsync("browser_snapshot", {}).then(() => isOtherOver = true);
-    await vi.waitFor(() => expect(sent()).toBeGreaterThan(before + 1));
+    await untilAsync(sent);
 
     context.views.close(VIEW);
     const ended: readonly (ToolResult | ToolFailure)[] = await Promise.all(calls);
