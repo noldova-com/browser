@@ -28,7 +28,13 @@
         "package": "@noldova/brand",
         "app": "browser"
       },
-      "releaseRepository": "noldova-com/browser",
+      "releaseRepository": "noldova-com/downloads",
+      "updateFeed": "https://updates.browser.noldova.com/",
+      "windowsSigning": {
+        "endpoint": "https://wus3.codesigning.azure.net/",
+        "account": "noldova-signing",
+        "profile": "noldova"
+      },
       "categories": {
         "macos": "public.app-category.productivity",
         "linux": "Network"
@@ -69,9 +75,10 @@
     "settingDefaults": {
       "browser.lastTab": "NewTab"
     },
-    "supportedTargets": [],
     "signedPlatforms": [
-      "macos"
+      "windows",
+      "macos",
+      "linux"
     ],
     "packaging": {
       "description": "Shows web pages in tabs, blocks ads and trackers on them, and keeps the person's history and bookmarks on this computer.",

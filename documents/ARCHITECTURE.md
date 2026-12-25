@@ -36,7 +36,8 @@ Browser is one module, `browser`, delivered in two forms from this repository.
 - The module declares itself in `src/noldova.browser/module.json` with the fields Noldova Desktop's module contract sets: `id` is `browser`, its `parts` are `runtime` and `window`, and it has no module dependencies, an empty `dependencies` object.
 - The app form's `app/package.json` gives the app's identity and lists `browser` as its one module, as Noldova Desktop's build reads them, and it has a version of its own.
   It runs the module of its own commit: `npm run app:prepare` adds the module's packages from the build, as the fixture host app's preparation does, and [its README](../app/README.md) says how to build it.
-  **Not yet:** no workflow packages or releases the app.
+  "Build and test" packages and starts it on Linux x64.
+  **Not yet:** it has no release.
 - An app includes the module by listing it in `desktop.modules` as `{ "id": "browser", "package": "@noldova/browser" }` and pinning that package to an exact version, as Noldova Desktop's MODULES.md says under "Modules from packages"; the package exports its parts as `@noldova/browser/runtime` and `@noldova/browser/window`.
 
 ## 3. Packages

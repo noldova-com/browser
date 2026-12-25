@@ -13,11 +13,17 @@ That's why `package.json` and `package-lock.json` leave Browser's packages out: 
 Every other package is pinned exactly, at the versions the module's own tests use.
 A pull request that gives the module a new outside dependency, or moves one, therefore changes `app/package.json` and its lock file too, as it does for the test app; a version pull request of the module changes nothing here.
 
-The app names no update feed, so it looks for updates in this repository's releases, where there are none.
-An app that releases into a repository it shares with other apps names a feed of its own, since it could otherwise take another app's newest release for its update.
+Its official build runs in another repository, which signs it, from a commit on `main` that passed "Build and test".
+It looks for updates only at the address that `updateFeed` names, since `noldova-com/downloads`, where it releases, also holds other apps' releases.
+`desktop.supportedTargets` is left out until a target's build has been tried on that system, so a build makes every target and names none as supported.
 
 The icon comes from `@noldova/brand`.
 `assets/dictionaries` holds the spelling dictionary: the en-US Hunspell dictionary from SCOWL, under the terms in `en-US-SCOWL.txt` and `HUNSPELL-DICTIONARIES-COPYING.txt` beside it.
+
+## Its check
+
+The job "Package unsigned" of `.github/workflows/build-and-test.yml` prepares the app with `--in-place`, packages it for Linux x64, starts it and quits it, on every pull request and on `main`.
+"All targets" requires it, so a change that breaks the app holds its own merge.
 
 ## Commands
 
