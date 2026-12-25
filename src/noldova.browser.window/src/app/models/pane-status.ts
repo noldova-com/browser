@@ -160,8 +160,8 @@ export class PaneStatus {
       return this.replaced.dismissAddress().dismissRequest().withPopup(this.popup);
     return this.refusedAddress === null
       ? this
-      : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, this.refusedRequest,
-        this.refusedRequest === null ? null : this.refusedTarget, null, this.popup, null, false, this.refusalCause);
+      : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, null, null, this.popup,
+        null, false, this.refusalCause);
   }
 
   public refuseRequest(request: RefusedRequest, target: string | null = null): PaneStatus {
