@@ -107,7 +107,7 @@ export class SnapshotTool implements IBrowserTool {
   private async readDocumentAsync(session: string, viewId: string, isInteractive: boolean, depth: number | null, part: string | null,
     options: CallOptions): Promise<SnapshotRead> {
     for (let attempt: number = 1; attempt <= Resources.readAttempts; attempt++) {
-      const frame: FrameFacts = await this.kit.readFrameAsync(viewId, options);
+      const frame: FrameFacts = await this.kit.readPageFrameAsync(viewId, options);
       const snapshot: PageSnapshot = await this.readPartAsync(session, viewId, frame.documentId, isInteractive, depth, part, options);
       if ((await this.kit.readFrameAsync(viewId, options)).documentId === frame.documentId)
         return new SnapshotRead(frame, snapshot);

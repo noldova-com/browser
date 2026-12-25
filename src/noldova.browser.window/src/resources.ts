@@ -458,6 +458,10 @@ export class Resources {
     RefusedRequest.SystemPermission];
   public static readonly fileRequests: readonly RefusedRequest[] = [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder, RefusedRequest.FolderWithoutSite];
   public static readonly refusedAddressGlyph: IconName = "error";
+  public static readonly pdfGlyph: IconName = "picture_as_pdf";
+  public static readonly pdfWaiting: string = "This page is a PDF. You can see it once the agent stops using this tab.";
+  public static readonly pdfReady: string = "This page is a PDF.";
+  public static readonly showPdf: string = "Show it";
   public static readonly popupBlocked: string = "Pop-up blocked";
   public static readonly popupBlockedGlyph: IconName = "open_in_new_off";
   public static readonly openPopup: string = "Open the pop-up";

@@ -1198,6 +1198,22 @@ describe("PageComponent", () => {
     expect([waiting, loading, field().value]).toEqual([["http://one.example/pricing", false], "http://one.example/pricing", "https://one.example/plans"]);
   });
 
+  it("says that a PDF waits for the agent to stop using the tab, and loads it at a press on Show it once the agent is done", async () => {
+    const view: FakeWebView = await placeAsync();
+    await actAsync("Idle");
+    view.emit(new ViewStateEvent("https://one.example/plan.pdf", "", true, false, false));
+    view.emit(new ViewStateEvent("https://one.example/plan.pdf", "", false, false, false, true));
+    await stableAsync();
+    const message = (): string | undefined => element.querySelector(".nol-browser-request-notice-message")?.textContent?.trim();
+    const waiting: string | undefined = message();
+    await actAsync("Ended");
+    const ready: string | undefined = message();
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+    await stableAsync();
+
+    expect([waiting, ready, view.calls.at(-1)]).toEqual(["This page is a PDF. You can see it once the agent stops using this tab.", "This page is a PDF.", "reload"]);
+  });
+
   it("opens Settings on the Browser page from More, and tells of a failure", async () => {
     const run = vi.spyOn(context, "runCommandAsync");
     const failure: Error = new Error("gone");

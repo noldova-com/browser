@@ -26,16 +26,18 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
 @Component({
   imports: [RequestNoticeComponent],
-  template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [browserName]="browserName()" [isHeld]="isHeld()" (focusLeaving)="leaves = leaves + 1"
-    (externalOpened)="links.push($event)" /></div>
+  template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [browserName]="browserName()" [isHeld]="isHeld()" [isAgents]="isAgents()" (focusLeaving)="leaves = leaves + 1"
+    (externalOpened)="links.push($event)" (pdfAsked)="asks = asks + 1" /></div>
     <div class="probe" style="background: var(--nol-raised); border: 1px solid var(--nol-card-border); color: var(--nol-warning)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController> = signal(new PaneController(null));
   public readonly browserName: WritableSignal<string | null> = signal("Fixture App's browser");
   public readonly isHeld: WritableSignal<boolean> = signal(false);
+  public readonly isAgents: WritableSignal<boolean> = signal(false);
   public readonly links: string[] = [];
   public leaves: number = 0;
+  public asks: number = 0;
 }
 
 describe("RequestNoticeComponent", () => {
@@ -223,6 +225,39 @@ describe("RequestNoticeComponent", () => {
       "This text is too long to search for."
     ]);
     expect([controller.status.refusedRequest, said.at(-1)]).toEqual([null, ["This text is too long to search for.", AnnouncementPoliteness.Polite]]);
+  });
+
+  it("says that the page is a PDF while an agent keeps it hidden, offers to show it once the agent is done, and goes with the next page", async () => {
+    const pdf = (isLoading: boolean, isPdfHidden: boolean): ViewStateEvent => new ViewStateEvent("https://docs.example.com/plan.pdf", "", isLoading, false, false, isPdfHidden);
+    fixture.componentInstance.isAgents.set(true);
+    view.emit(pdf(true, true));
+    await fixture.whenStable();
+    const loading: ReturnType<typeof shown> = shown();
+    view.emit(pdf(false, true));
+    await fixture.whenStable();
+    const waiting: ReturnType<typeof shown> = shown();
+    fixture.componentInstance.isAgents.set(false);
+    await fixture.whenStable();
+    const ready: ReturnType<typeof shown> = shown();
+    find("button").click();
+    view.emit(pdf(false, false));
+    await fixture.whenStable();
+
+    expect([loading, waiting, ready, shown()]).toEqual([
+      [undefined, undefined, []],
+      ["picture_as_pdf", "This page is a PDF. You can see it once the agent stops using this tab.", []],
+      ["picture_as_pdf", "This page is a PDF.", ["Show it"]],
+      [undefined, undefined, []]
+    ]);
+    expect([fixture.componentInstance.asks, fixture.componentInstance.links]).toEqual([1, []]);
+  });
+
+  it("shows a refused request before the PDF's line", async () => {
+    view.emit(new ViewStateEvent("https://docs.example.com/plan.pdf", "", true, false, false));
+    view.emit(new ViewStateEvent("https://docs.example.com/plan.pdf", "", false, false, false, true));
+    await refuseAsync(RefusedRequest.Download);
+
+    expect(shown()[1]).toBe("This page can't download files here.");
   });
 
   it("goes with the tab's next load, and tells the page only while it holds the focus", async () => {

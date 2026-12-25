@@ -32,10 +32,10 @@ export class WebViewEventReader {
       case WebViewEventKind.Crashed:
         return new ViewCrashEvent();
       case WebViewEventKind.State: {
-        const { address, title, isLoading, canGoBack, canGoForward } = event.details;
+        const { address, title, isLoading, canGoBack, canGoForward, isPdfHidden } = event.details;
         return Object.isString(address) && Object.isString(title) && Object.isBoolean(isLoading) && Object.isBoolean(canGoBack)
-          && Object.isBoolean(canGoForward)
-          ? new ViewStateEvent(address, title, isLoading, canGoBack, canGoForward)
+          && Object.isBoolean(canGoForward) && (Object.isBoolean(isPdfHidden) || Object.isUndefined(isPdfHidden))
+          ? new ViewStateEvent(address, title, isLoading, canGoBack, canGoForward, isPdfHidden === true)
           : null;
       }
       case WebViewEventKind.LoadFailed: {

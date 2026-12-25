@@ -29,8 +29,8 @@ LICENSE file in the root directory of this source tree.
 <div class="nol-browser-page-area" [id]="pageId" [attr.aria-busy]="isLoading() || null">
   @if (tab(); as tab) {
     <nol-browser-permission-question [permissions]="tab.permissions" (focusLeaving)="focusToolbar()" (failed)="report($event)" />
-    <nol-browser-request-notice [controller]="tab.controller" [messageId]="noticeId" [browserName]="browserName()" [externalTitle]="externalTitle" [isHeld]="isHeld()" (focusLeaving)="focusToolbar()"
-      (externalOpened)="openExternal($event)" />
+    <nol-browser-request-notice [controller]="tab.controller" [messageId]="noticeId" [browserName]="browserName()" [externalTitle]="externalTitle" [isHeld]="isHeld()"
+      [isAgents]="activity() !== null" (focusLeaving)="focusToolbar()" (externalOpened)="openExternal($event)" (pdfAsked)="reloadPage()" />
   }
   <div #view class="nol-browser-page-view">
     @if (isElsewhere()) {

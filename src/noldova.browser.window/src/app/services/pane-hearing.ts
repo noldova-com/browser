@@ -24,6 +24,7 @@ export class PaneHearing {
   private cancelled: string | null = null;
   private factor: number = 1;
   private image: string | null = null;
+  private hidesPdf: boolean = false;
 
   public constructor(changeStatus: (event: ViewEvent) => void) {
     this.changeStatus = changeStatus;
@@ -35,6 +36,11 @@ export class PaneHearing {
 
   public get favicon(): string | null {
     return this.image;
+  }
+
+  // Whether the page is a PDF that shows nothing, as Noldova Desktop gives a view an agent uses no viewer for it.
+  public get isPdfHidden(): boolean {
+    return this.hidesPdf;
   }
 
   public onNewWindow(listener: (event: ViewNewWindowEvent) => void): () => void {
@@ -113,6 +119,7 @@ export class PaneHearing {
   public show(event: ViewStateEvent): void {
     if (!event.isLoading)
       this.cancelled = null;
+    this.hidesPdf = event.isPdfHidden;
     this.changeStatus(event);
   }
 

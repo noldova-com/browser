@@ -545,6 +545,7 @@ export class RuntimePart implements IRuntimePart {
           blocker.follow(t.view);
           void tracking.applyAsync(String(t.details[Resources.profileKeyField]));
         }
+        kit.pdfs.follow(t);
         RuntimePart.follow(t, context, sessions, kit, origins, blocker, visits, searches);
       });
       for (const view of context.webViews.list()) {

@@ -51,6 +51,12 @@ describe("FrameTreeReader", () => {
     expect([facts.url, facts.origin, facts.failedUrl]).toEqual(["chrome-error://chromewebdata/", "browser:opaque", "https://docs.example/guide"]);
   });
 
+  it("reads whether the top frame shows a PDF", () => {
+    const facts = (mimeType: string): FrameFacts => FrameTreeReader.read({ frameTree: { frame: { id: "F1", loaderId: "L1", url: "https://docs.example/plan", securityOrigin: "https://docs.example", mimeType } } });
+
+    expect([facts("application/pdf").isPdf, facts("text/html").isPdf]).toEqual([true, false]);
+  });
+
   it("reads the top frame's URL with its fragment, which the protocol gives apart", () => {
     const reply: JsonObject = { frameTree: { frame: { id: "F1", loaderId: "L1", url: "https://docs.example/guide", urlFragment: "#setup", securityOrigin: "https://docs.example" } } };
 

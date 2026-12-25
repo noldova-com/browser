@@ -18,6 +18,7 @@ import { PageClosedException } from "../exceptions/page-closed.exception.ts";
 import { PageLoadingException } from "../exceptions/page-loading.exception.ts";
 import { DevicesInUseException } from "../exceptions/devices-in-use.exception.ts";
 import { PageNotControlledException } from "../exceptions/page-not-controlled.exception.ts";
+import { PagePdfException } from "../exceptions/page-pdf.exception.ts";
 import { ProtocolFailedException } from "../exceptions/protocol-failed.exception.ts";
 import { PageChangedAfterGrantException } from "../exceptions/page-changed-after-grant.exception.ts";
 import { FocusMovedException } from "../exceptions/focus-moved.exception.ts";
@@ -34,6 +35,7 @@ import { ClosedRootReader } from "../services/closed-root-reader.ts";
 import { ConsoleBuffers } from "../services/console-buffers.ts";
 import { ContentQuads } from "../services/content-quads.ts";
 import { FrameTreeReader } from "../services/frame-tree.reader.ts";
+import { HiddenPdfs } from "../services/hidden-pdfs.ts";
 import { HistoryPageReader } from "../services/history-page.reader.ts";
 import { JsonShapes } from "../services/json-shapes.ts";
 import { NavigationWatch } from "../services/navigation-watch.ts";
@@ -101,6 +103,7 @@ export class ToolKit {
   public readonly gate: PermissionGate = new PermissionGate();
   public readonly stops: PageStops;
   public readonly shares: TabShares;
+  public readonly pdfs: HiddenPdfs;
   public readonly log: IModuleLog;
 
   public constructor(
@@ -115,7 +118,7 @@ export class ToolKit {
     this.sessions = sessions;
     this.origins = origins;
     this.shares = shares;
-    this.stops = new PageStops(publish, t => this.letGo(t), t => void this.openAsync(t, this.origins.releaseAsync(t)));
+    this.stops = new PageStops(publish, t => this.letGo(t), t => void this.giveBackAsync(t));
     this.recordAgent = recordAgent;
     this.log = log;
     this.pages = new SessionPages(webViews, shares);
@@ -125,6 +128,7 @@ export class ToolKit {
     this.changes = new PageChanges(webViews.relay, this.calls, this.domains, log);
     this.names = new ClosedRootReader(this.calls, log);
     this.navigations = new PendingNavigations(webViews);
+    this.pdfs = new HiddenPdfs(webViews, log);
   }
 
   public static optionsFor(activity: PageActivity, call: ToolCall, progress: ActionProgress, isReferenced: boolean): CallOptions {
@@ -351,6 +355,14 @@ export class ToolKit {
     return frame;
   }
 
+  // The frame of a page an agent reads or acts in. A PDF has neither elements nor text for it, also where the person had it open before.
+  public async readPageFrameAsync(viewId: string, options: CallOptions): Promise<FrameFacts> {
+    const frame: FrameFacts = await this.readFrameAsync(viewId, options);
+    if (frame.isPdf)
+      throw new PagePdfException();
+    return frame;
+  }
+
   // The page the view shows, also while its main frame waits for the next document: the one read every tool that names a page then uses.
   public async readShownPageAsync(viewId: string, options: CallOptions): Promise<OriginPage> {
     return HistoryPageReader.readAsync(this.calls, this.navigations, viewId, options);
@@ -375,9 +387,17 @@ export class ToolKit {
     }
   }
 
-  // The frame an input goes to, read once no navigation of the view's main frame waits for its next document. One still waiting by the
-  // call's read margin fails the call before any input, as every call the page answers would wait for that document past the deadline.
+  // The frame an input goes to, which a PDF takes none of.
   public async readActingFrameAsync(viewId: string, options: CallOptions): Promise<FrameFacts> {
+    const frame: FrameFacts = await this.readNextFrameAsync(viewId, options);
+    if (frame.isPdf)
+      throw new PagePdfException();
+    return frame;
+  }
+
+  // The frame an input or a navigation finds, read once no navigation of the view's main frame waits for its next document. One still waiting by the
+  // call's read margin fails the call before any input, as every call the page answers would wait for that document past the deadline.
+  private async readNextFrameAsync(viewId: string, options: CallOptions): Promise<FrameFacts> {
     const frame: FrameFacts | null = await this.readSettledAsync(viewId, options.deadline - Resources.readMarginMilliseconds, options.signal,
       () => this.readFrameAsync(viewId, options));
     if (Object.isNull(frame))
@@ -412,7 +432,7 @@ export class ToolKit {
       return new LeftPage(frame);
     const load: PendingLoad | null = this.navigations.pendingOf(page.viewId);
     if (Object.isNull(load) || Date.now() >= latest || (page.isShared && load.share !== this.findShare(call, page)))
-      return new LeftPage(await this.readActingFrameAsync(page.viewId, options));
+      return new LeftPage(await this.readNextFrameAsync(page.viewId, options));
     const { id, address }: MainFrame = load.frame;
     return new LeftPage(new FrameFacts(address, PageOrigin.ofAddress(address), "", id, null), load);
   }
@@ -671,6 +691,13 @@ export class ToolKit {
       if (!(error instanceof WebViewFailureException && error.failure.kind === WebViewFailureKind.ViewClosed))
         this.log.write(Resources.formatControlNotCleared(viewId, String(error)));
     });
+  }
+
+  // An agent whose call runs there meanwhile keeps the PDF hidden, as the page is its own again.
+  private async giveBackAsync(instance: string): Promise<void> {
+    await this.openAsync(instance, this.origins.releaseAsync(instance));
+    if (!this.stops.isCalled(instance))
+      await this.pdfs.showAsync(instance);
   }
 
   // A page that can't be opened to any website again keeps to the list, so its failure is only logged.

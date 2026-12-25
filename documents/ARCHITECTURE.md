@@ -226,6 +226,14 @@ Its look follows the app's design, whose rules this section writes out.
   The latest notice replaces the one before, and the page's next load removes it, moving the focus it held to the toolbar's Reload, or Stop in its place.
   A notice that comes while a page loads, a refused request's, such as a refused sign-in or certificate, or a refused address's, and the toolbar's Pop-up blocked, stay through that load's states, such as its commit, a same-document move and its title, its stop and its failure, and only a load that starts after it removes it.
   A navigation the person or an agent starts removes it too; one the page starts itself before its load ends reaches the pane only as more loading states, so the notice stays until that navigation's load ends and a later one starts.
+- **PDF files:** a PDF shows in the engine's own viewer, but Noldova Desktop gives a view an agent uses no viewer, since a PDF can open the system's print dialog by itself, so the page stays empty and Desktop's state says `isPdfHidden`.
+  While an agent uses the tab, a notice above the page says "This page is a PDF. You can see it once the agent stops using this tab."
+  Take over, Stop teammate and Stop sharing load the PDF again, now with its viewer; an agent's call that already runs on the page again keeps it hidden.
+  When the agent stops by itself, the page doesn't change without the person, so the notice says "This page is a PDF." with the button Show it, which loads the PDF.
+  A PDF that a form's `POST` brought stays empty through each of these, since Noldova Desktop reloads no such page ([desktop#1345](https://github.com/noldova-com/desktop/issues/1345)); the person goes back and sends the form themselves.
+  A refused request's or address's notice shows in its place until it goes.
+  A PDF the person had open goes as the agent's first call comes, with the same notice.
+  With changes the person hasn't saved it stays, and the call is refused with `browser.unsavedPdf` and Desktop's reason.
 - **Teammate's bar:** while an agent controls the page, a row between the toolbar and the page area names the agent, by the session's `agentName` or else "A teammate", and says it "is using this page", or "is waiting for your answer" while its permission card asks; the page's view sits under it, and the page says politely each change of what it says.
   The bar sits on the kit's hover-widget surface under an edge in the accent, its glyph in the accent, and keeps an edge and its glyph in forced colours; it stays while the module's own menu or dialog lies over the page, and goes when the control ends.
   The agent's control starts with its first call on the page and goes on between its calls, until it closes the page, the person takes over or stops it, or its session ends, so the page area moves only as control starts and ends, never as a call ends.
@@ -937,6 +945,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.notVisible` | `Refused` | The clicked or captured element has no box on the page, a screenshot's area has no size, or the engine doesn't lay out the field `browser_type` types into |
 | `browser.pageClosed` | `Unavailable` | The page's view closed while the call ran or waited; past the point of no return, the call's result is `OutcomeUncertain`, and its message says the page was closed |
 | `browser.pageLoading` | `Unavailable` | The page still waited for its next document 2 seconds before the call's deadline, so nothing was done; wait for it with `browser_wait_for` |
+| `browser.pagePdf` | `Refused` | The page is a PDF, which an agent can't read, capture, click or type in, so nothing was done; `browser_navigate` that lands on one succeeds and says so |
 | `browser.notOpened` | `Unavailable` | The navigation stopped loading without a new page, as for a download or an answer with no content, so the view still shows the page it left; past the point of no return, the call's result is `OutcomeUncertain` with this code and its message in its message |
 | `browser.loadFailed` | `Unavailable` | The navigation landed on the engine's error page, named with the engine's reason when Noldova Desktop gave it; past the point of no return, the call's result is `OutcomeUncertain` with this code and its message in its message |
 | `browser.pageHidden` | `Refused` | The page has no size even when laid out for a screenshot, as when its tab is hidden, so nothing was captured |

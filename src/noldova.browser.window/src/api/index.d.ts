@@ -1011,6 +1011,11 @@ export declare class ViewStateEvent extends ViewEvent {
   public readonly canGoForward: boolean;
 
   /**
+   * Whether the page is a PDF that shows nothing, since an agent used the view when it loaded.
+   */
+  public readonly isPdfHidden: boolean;
+
+  /**
    * Makes the event.
    *
    * @param address The page's address; empty before the first load.
@@ -1018,6 +1023,7 @@ export declare class ViewStateEvent extends ViewEvent {
    * @param isLoading Whether the page is loading.
    * @param canGoBack Whether the history has an entry to go back to.
    * @param canGoForward Whether the history has an entry to go forward to.
+   * @param isPdfHidden Whether the page is a PDF that shows nothing, since an agent used the view when it loaded; false when left out.
    * @example
    * ```ts
    * import { ViewStateEvent } from "@noldova/browser.window";
@@ -1025,7 +1031,7 @@ export declare class ViewStateEvent extends ViewEvent {
    * const loaded: ViewStateEvent = new ViewStateEvent("https://www.example.com/", "Example", false, true, false);
    * ```
    */
-  public constructor(address: string, title: string, isLoading: boolean, canGoBack: boolean, canGoForward: boolean);
+  public constructor(address: string, title: string, isLoading: boolean, canGoBack: boolean, canGoForward: boolean, isPdfHidden?: boolean);
 
   /**
    * Gives the status the page's state shows, as {@link PaneStatus.show} does.
@@ -1626,6 +1632,11 @@ export declare class PaneController {
   public get favicon(): string | null;
 
   /**
+   * Whether the page is a PDF that shows nothing, since an agent used the view when it loaded.
+   */
+  public get isPdfHidden(): boolean;
+
+  /**
    * Listens to each change of {@link PaneController.status}.
    *
    * @param listener Called with each new status, in order; it must not throw.
@@ -2167,6 +2178,11 @@ export declare class PaneHearing {
    * The page's icon as a `data:image` URL, null for none, which follows {@link PaneHearing.showFavicon}.
    */
   public get favicon(): string | null;
+
+  /**
+   * Whether the page is a PDF that shows nothing, since an agent used the view when it loaded.
+   */
+  public get isPdfHidden(): boolean;
 
   /**
    * Tells the listener of each new window the page asks for, until it stops listening or the hearing is cleared.
