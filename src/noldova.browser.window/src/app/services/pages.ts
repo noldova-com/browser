@@ -655,14 +655,28 @@ export class Pages {
 
   public canOpenBeside(commandArguments: JsonValue): boolean {
     const instance: string | null = Pages.besideOf(commandArguments);
-    return !Object.isNull(instance) && this.shownInstances().has(instance);
+    return Object.isNull(instance) ? this.context.isBrowserApp : this.shownInstances().has(instance);
   }
 
+  // In an app that is a browser, a new tab needs no page to stand beside, as in a window without a tab or from the history.
   public openBeside(commandArguments: JsonValue): void {
     const instance: string | null = Pages.besideOf(commandArguments);
+    if (Object.isNull(instance) && this.context.isBrowserApp) {
+      this.openOwn();
+      return;
+    }
     const tab: PaneTab | undefined = [...this.shown.keys()].find(t => t.id === instance);
     if (!Object.isUndefined(tab))
       this.openNew(tab);
+  }
+
+  private openOwn(): void {
+    try {
+      this.open(Resources.linkProfile, null);
+    }
+    catch (error) {
+      this.context.log(Resources.formatNewPageNotOpened(error));
+    }
   }
 
   // The key works in a tab of any workspace, though only the person's own tabs come back.

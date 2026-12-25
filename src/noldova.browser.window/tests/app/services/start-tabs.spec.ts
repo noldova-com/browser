@@ -48,6 +48,18 @@ describe("StartTabs", () => {
     expect([alone, openTab.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it("opens a new tab at the start of a window without one in an app that is a browser, though the person wants none after the last one closed", async () => {
+    context.answer("isBrowserApp", true);
+    context.settings.set("browser.lastTab", "NoTab");
+    await tabs.startAsync();
+    const atStart: number = openTab.mock.calls.length;
+    await tabs.startAsync();
+    context.openDocuments = [];
+    await tabs.keepAsync();
+
+    expect([atStart, openTab.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it("opens one new tab once every tab is closed, however many close at once, the history and the bookmarks among them", async () => {
     context.settings.set("browser.lastTab", "NewTab");
 
