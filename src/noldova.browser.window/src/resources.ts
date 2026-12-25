@@ -497,7 +497,7 @@ export class Resources {
     [AddressRefusal.Credentials]: t => `${t} doesn't open addresses with a user name or password.`,
     [AddressRefusal.Local]: t => `${t} opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.`,
     [AddressRefusal.NeverAllowed]: t => `${t} never opens this address.`,
-    [AddressRefusal.Failed]: t => `${t} couldn't allow this address's site in the workspace. Try again.`,
+    [AddressRefusal.Failed]: t => `${t} couldn't open this address. Try again.`,
     [AddressRefusal.SearchFailed]: t => `${t} couldn't start the search. Try again.`,
     [AddressRefusal.SearchTooLong]: () => "This text is too long to search for."
   };
@@ -533,7 +533,7 @@ export class Resources {
 
   public static formatForgottenPage(browserName: string | null): PageStateText {
     return new PageStateText("history", "This page can't open again",
-      `${Resources.formatBrowserStart(browserName)} no longer knows which workspace it belonged to. Close it, and open the page again from where you found it.`);
+      `${Resources.formatBrowserStart(browserName)} no longer knows where it belonged. Close it, and open the page again from where you found it.`);
   }
 
   public static formatRefusedAddress(refusal: AddressRefusal, browserName: string | null): string {
@@ -548,8 +548,9 @@ export class Resources {
     return keepsToList ? RefusalCause.Sites : RefusalCause.Name;
   }
 
-  // The agent is the one a tab is shared with while the tab keeps to the workspace's sites because of it, or null.
-  public static formatPageStateText(status: PaneStatus, browserName: string | null, agentName: string | null = null): PageStateText {
+  // The agent is the one a tab is shared with while the tab keeps to the workspace's sites because of it, or null. An app that is a browser
+  // itself shows its person no workspace, so a refusal there doesn't name one.
+  public static formatPageStateText(status: PaneStatus, browserName: string | null, agentName: string | null = null, isBrowserApp: boolean = false): PageStateText {
     const browser: string = Resources.formatBrowserStart(browserName);
     switch (status.state) {
       case PaneState.Empty:
@@ -563,6 +564,8 @@ export class Resources {
         if (status.refusedAddress === TypedAddressRefusal.Credentials || status.refusedAddress === TypedAddressRefusal.TooLong)
           return new PageStateText("block", `${browser} doesn't open this address`, "Edit the address in the field to open its site.");
         const isPublic: boolean = Object.isNull(status.refusedAddress) && !Object.isNull(status.refusedOrigin) && Resources.isPublicWebOrigin(status.refusedOrigin);
+        if (isPublic && status.refusalCause === RefusalCause.Sites && isBrowserApp)
+          return new PageStateText("block", `${browser} didn't open ${status.refusedOrigin}`, "Type its address in the address field to open it.");
         if (isPublic && status.refusalCause === RefusalCause.Sites)
           return new PageStateText("block", `This workspace doesn't allow ${status.refusedOrigin}`,
             Object.isNull(agentName) ? "This address isn't among the sites this workspace allows. Type it in the address field to open it."

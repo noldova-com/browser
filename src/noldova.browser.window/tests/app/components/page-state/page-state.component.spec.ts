@@ -29,7 +29,7 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 @Component({
   imports: [PageStateComponent],
   template: `<div class="frame" style="width: 640px; height: 400px"><nol-browser-page-state [controller]="controller()" [isForgotten]="isForgotten()"
-    [isElsewhere]="isElsewhere()" [refusal]="refusal()" [browserName]="browserName()" [agentName]="agentName()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
+    [isElsewhere]="isElsewhere()" [refusal]="refusal()" [browserName]="browserName()" [agentName]="agentName()" [isBrowserApp]="isBrowserApp()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController | null> = signal(new PaneController(null));
@@ -38,6 +38,7 @@ class HostComponent {
   public readonly refusal: WritableSignal<RefusedPage | null> = signal(null);
   public readonly browserName: WritableSignal<string | null> = signal(null);
   public readonly agentName: WritableSignal<string | null> = signal(null);
+  public readonly isBrowserApp: WritableSignal<boolean> = signal(false);
   public readonly answers: (string | null)[] = [];
   public leaves: number = 0;
   public closes: number = 0;
@@ -231,6 +232,15 @@ describe("PageStateComponent", () => {
     expect(fixture.componentInstance.leaves).toBe(1);
   });
 
+  it("names no workspace when an app that is a browser itself refuses a site that isn't on the list", async () => {
+    fixture.componentInstance.isBrowserApp.set(true);
+    fixture.componentInstance.browserName.set("Fixture Browser");
+
+    await showAsync(state(false), new ViewRefusalEvent("https://blocked.example/page", "https://blocked.example", false));
+
+    expect(shown()).toEqual(["block", "Fixture Browser didn't open https://blocked.example", ["Type its address in the address field to open it."], []]);
+  });
+
   it("names the app's browser in its refusal and in a page that can't open again, once the app has a name", async () => {
     fixture.componentInstance.browserName.set("Fixture App's browser");
     await showAsync(state(false), new ViewRefusalEvent("about:srcdoc", "null", false));
@@ -239,7 +249,7 @@ describe("PageStateComponent", () => {
     await fixture.whenStable();
 
     expect([...refused, ...shown()[2]]).toEqual(["Fixture App's browser doesn't open about:srcdoc", "Its address isn't one Fixture App's browser opens.",
-      "Fixture App's browser no longer knows which workspace it belonged to. Close it, and open the page again from where you found it."]);
+      "Fixture App's browser no longer knows where it belonged. Close it, and open the page again from where you found it."]);
   });
 
   it("names a refused address whose origin is opaque, and calls one with no address this page", async () => {
@@ -307,7 +317,7 @@ describe("PageStateComponent", () => {
     await fixture.whenStable();
 
     expect(shown()).toEqual(["history", "This page can't open again",
-      ["This browser no longer knows which workspace it belonged to. Close it, and open the page again from where you found it."], ["Close"]]);
+      ["This browser no longer knows where it belonged. Close it, and open the page again from where you found it."], ["Close"]]);
     button().focus();
     button().click();
     await fixture.whenStable();

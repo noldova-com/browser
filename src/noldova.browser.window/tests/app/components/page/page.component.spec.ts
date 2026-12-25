@@ -1401,7 +1401,7 @@ describe("PageComponent", () => {
 
     await vi.waitFor(() => expectErrors([allowed]));
     expect([notice(), field().value, field().getAttribute("aria-invalid"), view.calls]).toEqual([
-      `${WindowContext.appName}'s browser couldn't allow this address's site in the workspace. Try again.`, "example.com", "true", ["mount"]
+      `${WindowContext.appName}'s browser couldn't open this address. Try again.`, "example.com", "true", ["mount"]
     ]);
   });
 
@@ -1480,6 +1480,15 @@ describe("PageComponent", () => {
       "paragraph",
       `  StaticText "Its address isn't one ${WindowContext.appName}'s browser opens."`
     ]]);
+  });
+
+  it("names no workspace in a refused page's heading and its tab's mark in an app that is a browser itself", async () => {
+    context.answer("isBrowserApp", true);
+    await stateAsync(PaneState.Refused);
+
+    const heard: string | undefined = context.titles.findLast(t => !Object.isUndefined(t.update.status))?.update.status?.description;
+
+    expect([heading(), heard]).toEqual(Array.from({ length: 2 }, () => `${WindowContext.appName} didn't open https://blocked.example`));
   });
 
   it("puts a refused address's state for another origin in place of a refused navigation's, and Escape brings the navigation's back", async () => {

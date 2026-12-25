@@ -75,7 +75,8 @@ export class PageComponent {
   protected readonly downloads: Downloads = this.pages.downloads;
   protected readonly bookmarks: Bookmarks = this.pages.bookmarks;
   protected readonly browserName: Signal<string | null> = this.pages.browserName;
-  protected readonly externalTitle: string = this.context.isBrowserApp ? Resources.openDefaultBrowser : Resources.openExternal;
+  protected readonly isBrowserApp: boolean = this.context.isBrowserApp;
+  protected readonly externalTitle: string = this.isBrowserApp ? Resources.openDefaultBrowser : Resources.openExternal;
   protected readonly noticeId: string = `${this.pageId}${Resources.noticeId}`;
   protected readonly stateHeadingId: string = `${this.pageId}${Resources.stateHeadingId}`;
   protected readonly tab: WritableSignal<PaneTab | null> = signal(null);

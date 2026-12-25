@@ -1243,12 +1243,12 @@ export class Pages {
     return PageAnswers.readRecord(await this.context.requestAsync(BrowserMethods.readPage, new PageRequest(instance).toJson()));
   }
 
-  private static statusOf(state: PaneStatus, browserName: string | null): IDocumentStatus | null {
+  private static statusOf(state: PaneStatus, browserName: string | null, isBrowserApp: boolean): IDocumentStatus | null {
     switch (state.state) {
       case PaneState.Failed:
         return { glyph: Resources.pageErrorGlyph, description: Resources.formatPageStateText(state, browserName).heading, tone: DocumentTone.Failed };
       case PaneState.Refused:
-        return { glyph: Resources.pageBlockedGlyph, description: Resources.formatPageStateText(state, browserName).heading, tone: DocumentTone.Neutral };
+        return { glyph: Resources.pageBlockedGlyph, description: Resources.formatPageStateText(state, browserName, null, isBrowserApp).heading, tone: DocumentTone.Neutral };
       default:
         return null;
     }
@@ -1272,7 +1272,7 @@ export class Pages {
     };
     remember();
     const showStatus = (status: PaneStatus): void => {
-      const next: IDocumentStatus | null = Pages.statusOf(status, this.browserName());
+      const next: IDocumentStatus | null = Pages.statusOf(status, this.browserName(), this.context.isBrowserApp);
       if (next?.description !== shownStatus?.description) {
         shownStatus = next;
         this.context.updateDocument(Resources.pageDocument, tab.id, { status: next });
