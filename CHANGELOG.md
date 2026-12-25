@@ -4,6 +4,17 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.23
+
+- The Browser page in Settings has four new settings; each one's default keeps an app as it is (#461).
+  "When the app starts" chooses the tabs from last time, a new tab, an empty tab or a page of the person's own, given in "Page to start with"; "When the last tab closes" can open a new tab; "Zoom" sets the zoom every page opens at.
+  Reset, and Ctrl+0 or Cmd+0 in a page, go back to the zoom from Settings.
+  An app that shows only Browser sets its own defaults through `settingDefaults` in its manifest.
+- A page opened by typing its address in a new tab is in the history also when the computer is busy (#489).
+- An agent reads why Noldova Desktop refused a call when Desktop gives a reason (#480).
+- The window package pins the UI kit, `@noldova/ui.components.angular`, to 0.0.123 (#450, #485).
+  Browser still requires Noldova Desktop 0.0.77 or later in the range `>=0.0.77 <0.1.0`.
+
 ## 0.0.22
 
 - A key or click of an agent that Noldova Desktop refuses, because it would paste, copy or cut, fails as `Refused` with a message that says what to do: type the text, or click with the left button. `browser_press_key` says so in its description (#469, #468).
