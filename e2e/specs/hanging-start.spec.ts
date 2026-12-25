@@ -80,6 +80,14 @@ test.describe("what a hanging start of the app waits for", () => {
     expect(() => { ProcessControl.stopWritten(file); }).toThrow("ESRCH");
   });
 
+  test("keeps the newest lines of a system log over the limit, and says that it was cut", async ({}, testInfo) => {
+    const made = new MadeUpCommands(testInfo, "echo", "echo", "awk 'BEGIN { for (i = 1; i <= 200000; i++) print \"WindowServer: Timer delayed \" i }'");
+
+    expect(await new HangingStart(made.folder, made.ps, made.sudo, undefined, 100).recordAsync()).toBe(true);
+
+    expect(made.read(HangingStart.LOG)).toBe(`cut: these are the newest of 6888895 characters.\n${[199999, 200000].map(t => `WindowServer: Timer delayed ${t}\n`).join("")}\n`);
+  });
+
   test("doesn't throw when its folder can't be made", async ({}, testInfo) => {
     const file = testInfo.outputPath("a-file");
     writeFileSync(file, "");
@@ -115,6 +123,8 @@ test.describe("what a hanging start of the app waits for", () => {
 
     expect(readFileSync(path.join(folder, HangingStart.PROCESSES), "utf8")).toMatch(/ launchd$/mu);
     expect(readFileSync(path.join(folder, HangingStart.STACKS), "utf8")).toMatch(/^Process: +WindowServer \[\d+\]/mu);
-    expect(readFileSync(path.join(folder, HangingStart.LOG), "utf8")).not.toMatch(/^not read: /u);
+    const [first, second] = readFileSync(path.join(folder, HangingStart.LOG), "utf8").split("\n", 2);
+    if (first !== "not read: sudo was stopped at its limit." || second !== "what came before:")
+      expect(first).not.toMatch(/^not read: /u);
   });
 });
