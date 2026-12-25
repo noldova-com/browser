@@ -47,6 +47,11 @@ export declare const AddressRefusal: {
   readonly NeverAllowed: "NeverAllowed";
 
   /**
+   * A page, not the person, asked for an address on this computer or its network, in an app that is a browser, value `"LocalFromPage"`.
+   */
+  readonly LocalFromPage: "LocalFromPage";
+
+  /**
    * The runtime part's request to allow the address failed, such as when the module's storage failed, value `"Failed"`.
    */
   readonly Failed: "Failed";
@@ -130,6 +135,11 @@ export declare const RefusalCause: {
    * The tab opens any public site, so the site's name wasn't found or leads to this computer or its network, value `"Name"`.
    */
   readonly Name: "Name";
+
+  /**
+   * The tab came back with an address on this computer or its network, which opens once the person asks for it, value `"Waiting"`.
+   */
+  readonly Waiting: "Waiting";
 };
 
 /**
@@ -1404,6 +1414,26 @@ export declare class PaneStatus {
   public refuseAddress(reason: AddressRefusal, origin?: string | null): PaneStatus;
 
   /**
+   * Gives the status of a tab that came back with an address on this computer or its network, which opens once the person asks for it.
+   *
+   * @param url The address the tab came back with.
+   * @param title The title the tab had there; empty by default.
+   * @returns The status, `Refused` with the cause `Waiting`.
+   * @example
+   * ```ts
+   * import { PaneStatus } from "@noldova/browser.window";
+   *
+   * const waiting: PaneStatus = PaneStatus.empty.wait("http://192.168.1.20/");
+   * ```
+   */
+  public wait(url: string, title?: string): PaneStatus;
+
+  /**
+   * Whether the tab came back with an address on this computer or its network and waits for the person to ask for it.
+   */
+  public get isWaiting(): boolean;
+
+  /**
    * Gives the status once the person dismissed or acted on the notice of a refused request, with everything else kept.
    *
    * @returns The new status, with no refused request; this same status when it had none.
@@ -1787,6 +1817,8 @@ export declare class PaneController {
    *
    * @param url The address to load.
    * @param isAsked Whether the person asked for this address, as by typing it: a file it leads to is then saved without asking again. False by default.
+   * @param opensLocal Whether the person asked themselves for an address on this computer or its network, which an app that is a browser opens
+   * for this load alone. False by default.
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
@@ -1799,7 +1831,23 @@ export declare class PaneController {
    * }
    * ```
    */
-  public navigateAsync(url: string, isAsked?: boolean): Promise<WebViewNavigation>;
+  public navigateAsync(url: string, isAsked?: boolean, opensLocal?: boolean): Promise<WebViewNavigation>;
+
+  /**
+   * Shows that the tab came back with an address on this computer or its network, which its Reload then opens; nothing loads until then.
+   *
+   * @param url The address the tab came back with.
+   * @param title The title the tab had there; empty by default.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function restore(controller: PaneController): void {
+   *   controller.waitForPerson("http://192.168.1.20/");
+   * }
+   * ```
+   */
+  public waitForPerson(url: string, title?: string): void;
 
   /**
    * Goes back one history entry, for the pane's back control; a refusal also turns the status `Refused`.

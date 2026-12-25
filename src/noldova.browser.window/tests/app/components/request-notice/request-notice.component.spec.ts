@@ -201,7 +201,7 @@ describe("RequestNoticeComponent", () => {
     await refuseAsync(RefusedRequest.Download);
     const texts: (string | undefined)[] = [];
     for (const reason of Object.values(AddressRefusal)) {
-      controller.refuseAddress(reason);
+      controller.refuseAddress(reason, "http://192.168.1.20");
       await fixture.whenStable();
       const [glyph, message, buttons] = shown();
       expect([glyph, buttons]).toEqual(["error", []]);
@@ -215,6 +215,7 @@ describe("RequestNoticeComponent", () => {
       "Fixture App's browser doesn't open addresses with a user name or password.",
       "Fixture App's browser opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.",
       "Fixture App's browser never opens this address.",
+      "http://192.168.1.20 is on this computer or its network, so a page can't open it. Type its address to open it.",
       "Fixture App's browser couldn't open this address. Try again.",
       "Fixture App's browser couldn't start the search. Try again.",
       "This text is too long to search for."

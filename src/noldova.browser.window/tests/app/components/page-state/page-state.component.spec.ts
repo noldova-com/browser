@@ -14,6 +14,7 @@ import { AppearanceFixture, ClipboardWriterFixture, PointerFixture } from "@nold
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PageStateComponent } from "../../../../src/app/components/page-state/page-state.component.ts";
+import { RefusalCause } from "../../../../src/app/enums/refusal-cause.ts";
 import { RefusedPage } from "../../../../src/app/models/refused-page.ts";
 import { ViewCrashEvent } from "../../../../src/app/models/view-crash-event.ts";
 import type { ViewEvent } from "../../../../src/app/models/view-event.ts";
@@ -239,6 +240,32 @@ describe("PageStateComponent", () => {
     await showAsync(state(false), new ViewRefusalEvent("https://blocked.example/page", "https://blocked.example", false));
 
     expect(shown()).toEqual(["block", "Fixture Browser didn't open https://blocked.example", ["Type its address in the address field to open it."], []]);
+  });
+
+  it("says in an app that is a browser what opens an address on this computer or its network, and a device whose name doesn't", async () => {
+    fixture.componentInstance.isBrowserApp.set(true);
+    fixture.componentInstance.browserName.set("Fixture Browser");
+
+    await showAsync(state(false), new ViewRefusalEvent("http://192.168.1.20/admin", "http://192.168.1.20", false));
+    const local: unknown = shown();
+    fixture.componentInstance.controller()?.refuseNavigation("https://nas.home", "https://nas.home/", RefusalCause.Name);
+    await fixture.whenStable();
+
+    expect([local, shown()]).toEqual([
+      ["block", "Fixture Browser didn't open http://192.168.1.20", ["It is on this computer or its network, so a page can't open it. Type its address to open it."], []],
+      ["block", "Fixture Browser doesn't open https://nas.home",
+        ["The site's name wasn't found, or it leads to this computer or its network. To open a device on your network, type its number, such as 192.168.1.1."], []]
+    ]);
+  });
+
+  it("offers Reload for the address on this computer or its network a tab came back with", async () => {
+    fixture.componentInstance.controller()?.waitForPerson("http://192.168.1.20/status");
+    await fixture.whenStable();
+    const waiting: unknown = shown();
+    button().click();
+
+    await vi.waitFor(() => expect(view.openedLocal).toEqual(["http://192.168.1.20/status"]));
+    expect(waiting).toEqual(["lan", "http://192.168.1.20 is on this computer or its network", ["Reload to open it again."], ["Reload"]]);
   });
 
   it("names the app's browser in its refusal and in a page that can't open again, once the app has a name", async () => {

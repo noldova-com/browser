@@ -161,6 +161,19 @@ describe("BookmarksComponent", () => {
     expect(shown()).toEqual(closed);
   });
 
+  it("opens a page on this computer or its network as the person's own choice, alone and with its folder, in an app that is a browser itself", async () => {
+    context.answer("isBrowserApp", true);
+    runtime.bookmarks = [new Bookmark(1, null, "Home", null, false), new Bookmark(2, 1, "Router", "http://192.168.1.20/", false), new Bookmark(3, null, "Server", "http://localhost:3000/", false)];
+    await pages.bookmarks.readAsync();
+    await openAsync();
+    row(3).click();
+    await chooseAsync(1, "Open all");
+    await vi.waitFor(() => expect(context.opened).toHaveLength(2));
+
+    expect(context.requests.filter(t => t.method === BrowserMethods.allowTypedAddress).map(t => t.parameters))
+      .toEqual([{ profileKey: "links", url: "http://localhost:3000/", opensLocal: true }, { profileKey: "links", url: "http://192.168.1.20/", opensLocal: true }]);
+  });
+
   it("opens a page in a new tab, behind with Ctrl or the middle button", async () => {
     await openAsync();
     row(5).click();

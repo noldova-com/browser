@@ -90,6 +90,8 @@ export class FakeWebView implements IWebViewHandle {
   public readonly calls: string[] = [];
   // The addresses the person asked for, whose navigation counts as their press.
   public readonly asked: string[] = [];
+  // The addresses on this computer or its network the person asked for themself.
+  public readonly openedLocal: string[] = [];
   public readonly downloadChoices: WebViewDownloads[] = [];
   public downloadChoiceFailure: Error | null = null;
   public readonly element: HTMLElement = FakeWebView.createElement();
@@ -276,6 +278,8 @@ export class FakeWebView implements IWebViewHandle {
     this.record(`navigate ${url}`);
     if (options?.countsAsPress === true)
       this.asked.push(url);
+    if (!Object.isUndefined(options) && "opensLocal" in options)
+      this.openedLocal.push(url);
     if (this.host === null)
       await new Promise<void>(resolve => this.unmountedNavigations.push(resolve));
     if (this.isClosed)

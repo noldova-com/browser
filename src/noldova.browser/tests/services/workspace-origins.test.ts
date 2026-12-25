@@ -99,6 +99,20 @@ describe("WorkspaceOrigins", () => {
     expect(surface.allowedOrigins.get("view-1")).toEqual(["https://docs.example", "http://localhost:3000", "https://example.com"]);
   });
 
+  it("allows an address on this computer or its network the person opened in a tab of their own, and never keeps it or gives it to a view", async () => {
+    surface.profileKeys.set("view-1", "links");
+
+    const answers = [
+      await origins.allowTypedAsync(new TypedAddressRequest("links", "http://192.168.1.20/", null, false, true)),
+      await origins.allowTypedAsync(new TypedAddressRequest("workspace-1", "http://192.168.1.20/", null, false, true)),
+      await origins.allowTypedAsync(new TypedAddressRequest("links", "http://192.168.1.20/"))
+    ];
+
+    expect(answers).toEqual([{ kind: "Allowed", origin: "http://192.168.1.20" }, { kind: "Refused", reason: "Local" }, { kind: "Refused", reason: "Local" }]);
+    expect([keptOrigins("links"), keptOrigins("workspace-1")]).toEqual([[], []]);
+    expect(JSON.stringify([...surface.allowedOrigins])).not.toContain("192.168.1.20");
+  });
+
   it("refuses an address the policy refuses, and keeps and gives nothing", async () => {
     expect(await origins.allowTypedAsync(new TypedAddressRequest("workspace-1", "http://192.168.1.2/"))).toEqual({ kind: "Refused", reason: "Local" });
     expect(await origins.allowTypedAsync(new TypedAddressRequest("workspace-1", "file:///etc/hosts"))).toEqual({ kind: "Refused", reason: "NotWeb" });

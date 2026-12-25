@@ -7,7 +7,7 @@
  */
 
 import { Resources } from "../../resources.ts";
-import type { AddressRefusal } from "../enums/address-refusal.ts";
+import { AddressRefusal } from "../enums/address-refusal.ts";
 import { PaneState } from "../enums/pane-state.ts";
 import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
@@ -76,6 +76,8 @@ export class PaneStatus {
   // about:blank is no address, and its title no title, whichever comes first.
   public show(state: ViewStateEvent): PaneStatus {
     const isBlank: boolean = state.address === Resources.blankPage;
+    if (isBlank && this.isWaiting)
+      return this;
     const address: string = isBlank ? "" : state.address;
     const title: string = isBlank && state.title === state.address ? "" : state.title;
     if (state.isLoading && this.holdsRefusedLoad && address === this.url)
@@ -107,30 +109,41 @@ export class PaneStatus {
         null, holdsRefusedLoad, refusalCause);
   }
 
+  // A tab that came back with an address on this computer or its network, which opens only once the person asks for it.
+  public wait(url: string, title: string = ""): PaneStatus {
+    return new PaneStatus(PaneState.Refused, url, title, false, false, null, new URL(url).origin, null, null, null, null, null, false, RefusalCause.Waiting);
+  }
+
+  public get isWaiting(): boolean {
+    return this.state === PaneState.Refused && this.refusalCause === RefusalCause.Waiting;
+  }
+
   public navigate(): PaneStatus {
     const isLoading: boolean = this.state === PaneState.Loading;
     if (!this.holdsRefusedLoad && this.refusedRequest === null && (!isLoading || (this.refusedAddress === null && this.popup === null)))
       return this;
-    return new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, null,
-      isLoading ? null : this.refusedAddress, isLoading ? null : this.popup, this.replaced, false, this.refusalCause);
+    return new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null,
+      isLoading ? null : this.addressTarget(), isLoading ? null : this.refusedAddress, isLoading ? null : this.popup, this.replaced, false, this.refusalCause);
   }
 
+  // The notice about an address a page asked for names its origin, since no address field shows it.
   public refuseAddress(reason: AddressRefusal, origin: string | null = null): PaneStatus {
+    const target: string | null = reason === AddressRefusal.LocalFromPage ? origin : null;
     if (origin !== null && PaneStatus.NAMING_STATES.includes(this.state))
       return this.state === PaneState.Refused && this.refusedOrigin === origin && this.refusedAddress === reason
         ? this
-        : new PaneStatus(PaneState.Refused, this.url, this.title, this.canGoBack, this.canGoForward, null, origin, null, null, reason, this.popup, this.replaced ?? this);
-    return this.refusedAddress === reason
+        : new PaneStatus(PaneState.Refused, this.url, this.title, this.canGoBack, this.canGoForward, null, origin, null, target, reason, this.popup, this.replaced ?? this);
+    return this.refusedAddress === reason && this.addressTarget() === target
       ? this
-      : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, null, reason, this.popup,
+      : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, target, reason, this.popup,
         this.replaced, false, this.refusalCause);
   }
 
   public dismissRequest(): PaneStatus {
     return this.refusedRequest === null
       ? this
-      : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, null, this.refusedAddress, this.popup,
-        this.replaced, false, this.refusalCause);
+      : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, null, this.addressTarget(),
+        this.refusedAddress, this.popup, this.replaced, false, this.refusalCause);
   }
 
   // Once the page got a file or a folder, a line that says it didn't is no longer true.
@@ -147,8 +160,8 @@ export class PaneStatus {
       return this.replaced.dismissAddress().dismissRequest().withPopup(this.popup);
     return this.refusedAddress === null
       ? this
-      : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, this.refusedRequest, this.refusedTarget, null,
-        this.popup, null, false, this.refusalCause);
+      : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, this.refusedRequest,
+        this.refusedRequest === null ? null : this.refusedTarget, null, this.popup, null, false, this.refusalCause);
   }
 
   public refuseRequest(request: RefusedRequest, target: string | null = null): PaneStatus {
@@ -168,6 +181,10 @@ export class PaneStatus {
       ? this
       : new PaneStatus(this.state, this.url, this.title, this.canGoBack, this.canGoForward, this.failureReason, this.refusedOrigin, this.refusedRequest, this.refusedTarget,
         this.refusedAddress, popup, this.replaced, this.holdsRefusedLoad, this.refusalCause);
+  }
+
+  private addressTarget(): string | null {
+    return this.refusedAddress === AddressRefusal.LocalFromPage ? this.refusedTarget : null;
   }
 
   private loadRequest(): RefusedRequest | null {
