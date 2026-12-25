@@ -1131,6 +1131,18 @@ export declare const RefusedRequest: {
    * `RequestRefused` event names; value `"TrackingSites"`.
    */
   readonly TrackingSites: "TrackingSites";
+
+  /**
+   * What the person chose for the page's site in Site details, when it couldn't be kept; the pane's own, which no `RequestRefused` event names;
+   * value `"SitePermissions"`.
+   */
+  readonly SitePermissions: "SitePermissions";
+
+  /**
+   * The camera or the microphone, which the person allowed the page and the system doesn't let the app use, named `systemPermission`; value
+   * `"SystemPermission"`.
+   */
+  readonly SystemPermission: "SystemPermission";
 };
 
 /**
@@ -1440,6 +1452,12 @@ export declare class PaneStatus {
   public get isWaiting(): boolean;
 
   /**
+   * The refused address the pane shows in the page's place, or null while it shows none, waits for the person, or knows no address to name.
+   * {@link PaneStatus.url} and {@link PaneStatus.title} stay those of the page before.
+   */
+  public get refusedName(): string | null;
+
+  /**
    * Gives the status once the person dismissed or acted on the notice of a refused request, with everything else kept.
    *
    * @returns The new status, with no refused request; this same status when it had none.
@@ -1578,6 +1596,8 @@ export declare class PaneController {
    * `null` when Noldova Desktop has no view to give, and the pane stays {@link PaneStatus.unavailable}.
    * @param keepsToList Tells whether the pane's page opens only its workspace's sites at that moment, asked at each refusal; always, by default.
    * @param resume Hears that the person goes back, forward or reloads, before the page does, and gives what to wait for first, or null, the default.
+   * @param keepsAsking Tells whether a reload that loads the address anew asks the person again for what the page may use, such as the camera, also when
+   * they allowed its site before; never, by default.
    * @example
    * ```ts
    * import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";
@@ -1595,7 +1615,7 @@ export declare class PaneController {
    * const unavailable: PaneController = new PaneController(null);
    * ```
    */
-  public constructor(view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null);
+  public constructor(view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean);
 
   /**
    * What the pane shows now; {@link PaneStatus.empty} until the first event, or {@link PaneStatus.unavailable} with no view or once the host closed it.
@@ -1830,6 +1850,7 @@ export declare class PaneController {
    * @param isAsked Whether the person asked for this address, as by typing it: a file it leads to is then saved without asking again. False by default.
    * @param opensLocal Whether the person asked themselves for an address on this computer or its network, which an app that is a browser opens
    * for this load alone. False by default.
+   * @param keepsAsking Whether the page asks the person again for what it may use, such as the camera, also when they allowed its site before. False by default.
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
@@ -1842,7 +1863,7 @@ export declare class PaneController {
    * }
    * ```
    */
-  public navigateAsync(url: string, isAsked?: boolean, opensLocal?: boolean): Promise<WebViewNavigation>;
+  public navigateAsync(url: string, isAsked?: boolean, opensLocal?: boolean, keepsAsking?: boolean): Promise<WebViewNavigation>;
 
   /**
    * Shows that the tab came back with an address on this computer or its network, which its Reload then opens; nothing loads until then.

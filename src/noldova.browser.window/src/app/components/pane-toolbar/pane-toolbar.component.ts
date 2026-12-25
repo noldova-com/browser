@@ -28,7 +28,9 @@ import { PaneStatus } from "../../models/pane-status.ts";
 import type { PopupOffer } from "../../models/popup-offer.ts";
 import type { Bookmarks } from "../../services/bookmarks.ts";
 import type { EntrySuggester } from "../../services/entry-suggester.ts";
+import type { SiteDetail } from "../../models/site-detail.ts";
 import { PageBlockings } from "../../services/page-blockings.ts";
+import { SitePermissions } from "../../services/site-permissions.ts";
 import type { Downloads } from "../../services/downloads.ts";
 import { PageKeys } from "../../services/page-keys.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
@@ -107,15 +109,18 @@ export class PaneToolbarComponent {
   protected readonly popup: Signal<PopupOffer | null> = computed(() => this.status().popup);
   protected readonly popupSite: Signal<string | null> = computed(() => SiteList.siteOf(this.status().url));
   protected readonly status: Signal<PaneStatus> = this.current.asReadonly();
-  // The site the shield speaks of: none while Settings turns blocking and tracking protection off everywhere, or for a page neither reaches.
+  // The site the shield speaks of: none for a page that neither blocking nor tracking protection reaches, or while Settings turns both off
+  // everywhere, unless its pages can ask the person for something.
   protected readonly blockedSite: Signal<string | null> = computed(() => {
-    const blocking: PageBlocking | null = this.blocking();
-    const isOff: boolean = Object.isNull(blocking) || blocking.state === BlockingState.Off && blocking.tracking === BlockingState.Off && !blocking.isTrackingPending;
-    return isOff || !this.hasPage() ? null : PageBlockings.siteOf(this.status().url);
+    const isOff: boolean = Resources.isShieldOff(this.blocking());
+    return (isOff && !SitePermissions.canAsk(this.status().url)) || !this.hasPage() ? null : PageBlockings.siteOf(this.status().url);
   });
   protected readonly blockingGlyph: Signal<IconName> = computed(() => {
     const blocking: PageBlocking | null = this.blocking();
     const isTrackingStopped: boolean = blocking?.tracking === BlockingState.On && !blocking.isTrackingPending;
+    // With both turned off everywhere, the shield only opens what the site's pages may use.
+    if (Resources.isShieldOff(blocking))
+      return Resources.siteDetailsGlyph;
     return (blocking?.state === BlockingState.Off ? isTrackingStopped : blocking?.state === BlockingState.On) ? Resources.blockingGlyph : Resources.blockingOffGlyph;
   });
   protected readonly blockingTitle: Signal<string> = computed(() => Resources.formatShield(this.blocking()));
@@ -196,6 +201,11 @@ export class PaneToolbarComponent {
   public readonly blocking = input<PageBlocking | null>(null);
   public readonly blockingTurned = output<boolean>();
   public readonly trackingTurned = output<boolean>();
+  public readonly readPermissions = input<() => Promise<readonly SiteDetail[]>>(() => Promise.resolve([]));
+  public readonly choosePermission = input<(detail: SiteDetail) => Promise<void>>(() => Promise.resolve());
+  public readonly isHeld = input<boolean>(false);
+  public readonly keepsAsking = input<boolean>(false);
+  public readonly failed = output<unknown>();
   public readonly downloads = input<Downloads | null>(null);
   public readonly viewId = input<string | null>(null);
   public readonly downloadPageOpened = output<string>();

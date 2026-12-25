@@ -8,9 +8,9 @@
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
 import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
-  PageClosingRequest, PageOpeningRequest, PageRecord, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
+  PageClosingRequest, PageOpeningRequest, PageRecord, type PageRefusal, PageRefusalCause, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
-import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
   type IWindowPartContext } from "@noldova/desktop.window";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -20,6 +20,7 @@ import { AddressRefusal } from "../enums/address-refusal.ts";
 import { EntryAnswer } from "../enums/entry-answer.ts";
 import { EntryKind } from "../enums/entry-kind.ts";
 import { PaneState } from "../enums/pane-state.ts";
+import { RefusalCause } from "../enums/refusal-cause.ts";
 import { RefusedRequest } from "../enums/refused-request.ts";
 import { LinkRefusedException } from "../exceptions/link-refused.exception.ts";
 import { PageActivityEventMalformedException } from "../exceptions/page-activity-event-malformed.exception.ts";
@@ -39,6 +40,7 @@ import { OpeningPage } from "../models/opening-page.ts";
 import { PagePlace } from "../models/page-place.ts";
 import { PageShowing } from "../models/page-showing.ts";
 import type { PaneStatus } from "../models/pane-status.ts";
+import type { SiteDetail } from "../models/site-detail.ts";
 import { PaneTab } from "../models/pane-tab.ts";
 import { RefusedPage } from "../models/refused-page.ts";
 import { ShownPage } from "../models/shown-page.ts";
@@ -59,6 +61,7 @@ import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
 import { PageListings } from "./page-listings.ts";
 import { PopupSites } from "./popup-sites.ts";
+import { SitePermissions } from "./site-permissions.ts";
 import { StartTabs } from "./start-tabs.ts";
 import { WindowStart } from "./window-start.ts";
 
@@ -101,6 +104,7 @@ export class Pages {
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
   private readonly popupSites: PopupSites;
+  private readonly sitePermissions: SitePermissions;
   private readonly stopActivities: () => void;
   private readonly images: Map<string, PagePlace> = new Map<string, PagePlace>();
   private readonly stopClearing: () => void;
@@ -147,6 +151,7 @@ export class Pages {
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
+    this.sitePermissions = new SitePermissions(context);
     this.stopActivities = context.onEvent(BrowserEvents.pageActivity, t => this.receiveActivity(t));
     this.stopShares = context.onEvent(BrowserEvents.pageShares, t => this.receiveShares(t));
     this.stopClearing = context.onEvent(BrowserEvents.iconsCleared, profile => {
@@ -486,7 +491,7 @@ export class Pages {
       tab.controller.refuseAddress(AddressRefusal.SearchTooLong);
       return EntryAnswer.Stayed;
     }
-    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url)).kind === WebViewNavigationKind.Started)
+    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url, false, false)).kind === WebViewNavigationKind.Started)
       return EntryAnswer.Gone;
     if (!this.isLatest(tab, entry))
       return EntryAnswer.Stayed;
@@ -550,11 +555,12 @@ export class Pages {
       tab.controller.refuseAddress(answer.reason, new URL(reading.address).origin);
       return EntryAnswer.Stayed;
     }
-    const typing: TypedLoad = new TypedLoad(entry);
+    // A link on a page an agent has controlled is no address of the person's own.
+    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey));
     this.typing.set(tab, typing);
     let navigation: WebViewNavigation;
     try {
-      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal);
+      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal, typing.keepsAsking);
     }
     finally {
       this.endGoing(tab, place, typing);
@@ -606,6 +612,34 @@ export class Pages {
     await this.context.requestAsync(BrowserMethods.readyPage, new PageRequest(tab.id).toJson())
       .catch((error: unknown) => this.context.log(Resources.formatTrackingNotReady(error)));
     await tab.controller.reloadAsync();
+  }
+
+  public readPermissionsAsync(tab: PaneTab | null): Promise<readonly SiteDetail[]> {
+    const place: PagePlace | undefined = Object.isNull(tab) ? undefined : this.shown.get(tab)?.place;
+    const url: string = tab?.controller.status.url ?? "";
+    return Object.isUndefined(place) || !SitePermissions.canAsk(url) ? Promise.resolve([]) : this.sitePermissions.readAsync(place.profileKey, url);
+  }
+
+  // A page sees a new choice once it loads again. The choice is for the site its row was read for, so nothing is kept once the tab shows another one.
+  public async choosePermissionAsync(tab: PaneTab | null, detail: SiteDetail): Promise<void> {
+    const place: PagePlace | undefined = Object.isNull(tab) ? undefined : this.shown.get(tab)?.place;
+    if (Object.isNull(tab) || Object.isUndefined(place) || this.isCalledOn(tab.id) || !Pages.shows(tab, detail.origin))
+      return;
+    const isKept: boolean = await this.sitePermissions.setAsync(place.profileKey, detail);
+    if (!Pages.shows(tab, detail.origin))
+      return;
+    if (!isKept) {
+      tab.controller.refuseRequest(RefusedRequest.SitePermissions);
+      return;
+    }
+    if (detail.setting !== WebViewPermissionSetting.Allow)
+      tab.permissions.takeBack(detail.origin, detail.permission);
+    await tab.controller.reloadAsync();
+  }
+
+  public keepsAsking(tab: PaneTab): boolean {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    return !Object.isUndefined(place) && this.listings.keepsAsking(tab.id, place.profileKey);
   }
 
   public openNew(tab: PaneTab): void {
@@ -868,13 +902,22 @@ export class Pages {
       for (const tab of this.shown.keys())
         if (tab.id === activity.instance)
           tab.controller.followNavigation();
-    if (!Object.isNull(activity.refusal) && !this.closed.has(activity.instance))
+    if (activity.refusal?.cause === PageRefusalCause.Name)
+      this.showNameRefusal(activity.instance, activity.refusal);
+    else if (!Object.isNull(activity.refusal) && !this.closed.has(activity.instance))
       this.refused.set(new Map<string, RefusedPage>(this.refused()).set(activity.instance, new RefusedPage(activity.agentName, activity.refusal.url, activity.refusal.origin)));
     if (activity.state === PageActivityState.Ended)
       this.closed.delete(activity.instance);
     const held: PaneTab | undefined = activity.state === PageActivityState.Ended && activity.isHandedOver ? [...this.shown.keys()].find(t => t.id === activity.instance) : undefined;
     if (!Object.isUndefined(held))
       this.context.openDocument(Resources.pageDocument, activity.instance, held.title, Pages.pageOptions);
+  }
+
+  // The site is allowed, so its tab says why it didn't open, as after an address the person typed, and offers no site to allow.
+  private showNameRefusal(instance: string, refusal: PageRefusal): void {
+    for (const tab of this.shown.keys())
+      if (tab.id === instance)
+        tab.controller.refuseNavigation(refusal.origin, refusal.url, RefusalCause.Name);
   }
 
   private noteShown(): void {
@@ -884,6 +927,10 @@ export class Pages {
   // A page with no view, whose controller starts Unavailable, or whose view is gone, opens no page beside it, as ARCHITECTURE.md's New page says.
   private static showsView(tab: PaneTab): boolean {
     return tab.controller.status.state !== PaneState.Unavailable;
+  }
+
+  private static shows(tab: PaneTab, origin: string): boolean {
+    return URL.parse(tab.controller.status.url)?.origin === origin;
   }
 
   private static besideOf(commandArguments: JsonValue): string | null {
@@ -905,7 +952,7 @@ export class Pages {
     if (!Object.isNull(opener)) {
       const last: string | undefined = this.lastAsked.get(opener.id);
       const after: string = !Object.isUndefined(last) && this.holds(last) ? last : opener.id;
-      const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.title) };
+      const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.pageTitle) };
       return isBehind ? { ...Pages.pageOptions, after, marker, activate: false } : { ...Pages.pageOptions, after, marker };
     }
     return isBehind ? { ...Pages.pageOptions, activate: false } : Pages.pageOptions;
@@ -1042,13 +1089,13 @@ export class Pages {
       this.refuseRedirect(tab, place, event);
       return;
     }
-    await this.navigateOwnAsync(tab, event.address);
+    await this.navigateOwnAsync(tab, event.address, false, typing.keepsAsking);
   }
 
-  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean = false): Promise<WebViewNavigation> {
+  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
     this.starting = tab;
     try {
-      return tab.controller.navigateAsync(url, true, opensLocal);
+      return tab.controller.navigateAsync(url, true, opensLocal, keepsAsking);
     }
     finally {
       this.starting = null;
@@ -1092,7 +1139,8 @@ export class Pages {
     const isTaken: boolean = opening.isTaken;
     if (this.opening.get(instance) === opening)
       this.opening.delete(instance);
-    const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance));
+    const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance),
+      () => this.listings.keepsAsking(instance, place.profileKey));
     if (this.isClosed || isTaken || showing.isClosedMeanwhile) {
       tab.controller.close();
       if (isTaken && !showing.isClosedMeanwhile)
@@ -1110,7 +1158,7 @@ export class Pages {
     if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
       tab.controller.waitForPerson(place.url, place.title);
     else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
-      this.goFirst(tab, place.url);
+      this.goFirst(tab, place);
     return tab;
   }
 
@@ -1167,7 +1215,8 @@ export class Pages {
     }
   }
 
-  private goFirst(tab: PaneTab, url: string): void {
+  private goFirst(tab: PaneTab, place: PagePlace): void {
+    const { url }: PagePlace = place;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const cancel = (): void => clearTimeout(timer);
     const isWaiting = (): boolean => this.firstLoads.get(tab) === cancel;
@@ -1190,7 +1239,7 @@ export class Pages {
           return undefined;
         cancel();
         this.firstLoads.delete(tab);
-        return this.loadFirstAsync(tab, url);
+        return this.loadFirstAsync(tab, place, url);
       })
       .catch((error: unknown) => {
         tab.startAddress.set(null);
@@ -1200,7 +1249,7 @@ export class Pages {
 
   // The answer to a refused navigation doesn't say why it was refused, but a page that keeps to the workspace's sites because of an
   // agent, such as one opened from its tab or restored after a restart, was most likely refused for them, so its state says what helps.
-  private async loadFirstAsync(tab: PaneTab, url: string): Promise<void> {
+  private async loadFirstAsync(tab: PaneTab, place: PagePlace, url: string): Promise<void> {
     const isListed: boolean = this.listed.delete(tab.id) || this.listings.isListed(tab.id);
     // The answer comes as the load starts, so the start address stays until the page has one of its own, or the load ends without one, as a
     // stopped one or a file's does. The view's own start at about:blank leaves the pane empty.
@@ -1210,15 +1259,16 @@ export class Pages {
       unsubscribe();
       tab.startAddress.set(null);
     });
-    const answer: WebViewNavigation = await this.startFirstAsync(tab, url);
+    const answer: WebViewNavigation = await this.startFirstAsync(tab, place, url);
     if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
       tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, true));
   }
 
-  private startFirstAsync(tab: PaneTab, url: string): Promise<WebViewNavigation> {
+  private startFirstAsync(tab: PaneTab, place: PagePlace, url: string): Promise<WebViewNavigation> {
     this.startingFirst = tab;
     try {
-      return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id));
+      return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id),
+        this.listings.keepsAsking(tab.id, place.profileKey));
     }
     finally {
       this.startingFirst = null;
@@ -1243,11 +1293,15 @@ export class Pages {
     this.showing.add(showing);
     try {
       const record: PageRecord | null = await this.readAsync(instance);
-      if (record?.instance === instance && !Object.isUndefined(record.image) && !showing.clearedProfiles.has(record.profileKey)
-        && !showing.isClosedMeanwhile && !this.isClosed && !this.holds(instance)) {
+      if (record?.instance !== instance || showing.clearedProfiles.has(record.profileKey) || showing.isClosedMeanwhile || this.isClosed || this.holds(instance))
+        return;
+      if (!Object.isUndefined(record.image)) {
         this.trackImage(instance, new PagePlace(record.profileKey, record.url, record.image));
         this.context.updateDocument(Resources.pageDocument, instance, { image: record.image });
       }
+      // The layout kept the name the tab showed last, which is the refused address's when the app closed on a refusal; the tab holds the page before.
+      if (!Object.isUndefined(record.title))
+        this.context.updateDocument(Resources.pageDocument, instance, { title: record.title });
     }
     catch (error) {
       this.context.log(Resources.formatImageNotRead(error));
@@ -1278,6 +1332,7 @@ export class Pages {
 
   private follow(tab: PaneTab, place: PagePlace): () => void {
     let title: string = "";
+    let refused: string | null = null;
     let url: string = place.url;
     let clearWorking: (() => void) | null = null;
     let shownStatus: IDocumentStatus | null = null;
@@ -1323,8 +1378,12 @@ export class Pages {
         clearWorking = null;
       }
       const settled: string | null = tab.settledTitle;
-      if (!Object.isNull(settled) && settled !== title) {
-        title = settled;
+      refused = status.refusedName ?? refused;
+      // A download, for one, ends a load without a page, and then the refusal before it no longer names the tab.
+      const isRefusalOver: boolean = title === refused && status.state !== PaneState.Loading;
+      const shown: string | null = status.refusedName ?? settled ?? (isRefusalOver ? tab.title : null);
+      if (!Object.isNull(shown) && shown !== title) {
+        title = shown;
         this.context.updateDocument(Resources.pageDocument, tab.id, { title });
       }
       const isMoved: boolean = status.url !== url && !String.isNullOrEmpty(status.url);
@@ -1355,6 +1414,7 @@ export class Pages {
         tab.controller.offerPopup(event.address, event.origin);
     });
     const stopRedirects: () => void = tab.controller.onRefusedRedirect(event => this.followRedirect(tab, place, event));
+    const stopDevices: () => void = tab.permissions.onUsedChanged(() => this.showMarker(tab));
     const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, place, event));
     showImage();
     const stopImage: () => void = tab.controller.onFavicon(next => {
@@ -1377,6 +1437,7 @@ export class Pages {
       stopWindows();
       stopRedirects();
       stopPresses();
+      stopDevices();
       stopImage();
       stopStarts();
       clearWorking?.();
@@ -1467,9 +1528,17 @@ export class Pages {
       const was = targets.get(tab.id)?.recipient?.agentName ?? before.get(tab.id)?.agentName;
       const now = this.targets.tabs().get(tab.id)?.recipient?.agentName ?? this.sharing().get(tab.id)?.agentName;
       if (was !== now)
-        this.context.updateDocument(Resources.pageDocument, tab.id,
-          { marker: Object.isUndefined(now) ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(now) } });
+        this.showMarker(tab);
     }
+  }
+
+  // A device the person let the page use matters more than who shares the tab, which the bar over the page says too.
+  private showMarker(tab: PaneTab): void {
+    const devices: readonly WebViewPermission[] = tab.permissions.used();
+    const agentName: string | undefined = this.targets.tabs().get(tab.id)?.recipient?.agentName ?? this.sharing().get(tab.id)?.agentName;
+    const marker: IDocumentMarker | null = devices.length > 0 ? { glyph: Resources.glyphOfPermissions(devices), label: Resources.formatDevicesMarker(devices) }
+      : Object.isUndefined(agentName) ? null : { glyph: Resources.sharedGlyph, label: Resources.formatSharedMarker(agentName) };
+    this.context.updateDocument(Resources.pageDocument, tab.id, { marker });
   }
 
   private request(method: string, parameters: JsonValue, formatFailure: (error: unknown) => string): void {

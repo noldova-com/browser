@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
+import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { DatabasePageStore } from "../src/services/database-page-store.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
@@ -36,6 +37,7 @@ describe("RuntimePart's closed tabs", () => {
   beforeEach(async () => {
     context = new BrowserContext(new ScriptedViews([]));
     new DatabaseHoldStore(context.database).add(HELD);
+    new DatabaseAskingStore(context.database).add(HELD);
     part = new RuntimePart();
     await part.activateAsync(context);
   });
@@ -130,7 +132,7 @@ describe("RuntimePart's closed tabs", () => {
     const { instance }: ClosedPage = ClosedPage.fromJson(await reopening);
 
     expect([closed, other, reopened]).toEqual([[], [], [instance]]);
-    expect(await requestAsync(BrowserMethods.readListedPages, null)).toEqual({ held: [instance], opened: [] });
+    expect(await requestAsync(BrowserMethods.readListedPages, null)).toEqual({ held: [instance], opened: [], asking: [instance] });
   });
 
   it("holds a tab a restored database says nothing about", async () => {
@@ -144,6 +146,19 @@ describe("RuntimePart's closed tabs", () => {
     const { instance }: ClosedPage = ClosedPage.fromJson(await requestAsync(BrowserMethods.reopenClosedPage, { instance: null }));
 
     expect(marks()).toContain(instance);
+  });
+
+  it("asks the person again in every tab a window still has open after a restore", async () => {
+    await part.deactivateAsync();
+    context = new BrowserContext(new ScriptedViews([]));
+    context.database.answer("restoredFrom", new Date());
+    context.database.answer("settleRestored", () => undefined);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+
+    await requestAsync(BrowserMethods.holdPages, { instances: [FIRST, SECOND] });
+
+    expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [FIRST, SECOND] });
   });
 
   // Starts the part on a database that holds the pages from last time.

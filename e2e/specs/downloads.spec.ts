@@ -13,19 +13,17 @@ import path from "node:path";
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
+import { SharedAgent } from "../fixtures/shared-agent.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
-import { ToolReply } from "../fixtures/tool-reply.ts";
 
 const VIEW = ".nol-browser-page-view";
 const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
 const DOWNLOADS = "nol-browser-downloads";
 const ROW = `${DOWNLOADS} .row`;
-const AGENT = "Scout";
+const AGENT = SharedAgent.NAME;
 const AGENT_BAR = "nol-browser-agent-bar";
 const NOTICE = "nol-browser-request-notice";
 const SPOKEN = ".cdk-live-announcer-element";
-const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
-const ATTACHMENT_LINE = /- link "Attachment"[^[]*\[(e\d+)\]/u;
 const LINK_BOX = "display:inline-block;width:100px;height:40px";
 const PAGE = `<!doctype html><title>Files</title><body style="margin:0"><a href="/attachment" style="${LINK_BOX}">Attachment</a>`
   + `<a href="/linked" download="linked.txt" style="${LINK_BOX}">Linked</a>`
@@ -75,35 +73,6 @@ class FilesSite {
   // Every file under the downloads folder, in the folders of downloads that wait too.
   public async namesAsync(): Promise<readonly string[]> {
     return (await LiveFolder.entriesAsync(this.folder)).filter(t => t.isFile()).map(t => t.name).sort();
-  }
-}
-
-// The agent the person's tab is shared with. Its calls go without bindings, so they keep the double's one session, which the share is for.
-class SharedAgent {
-  private readonly app: TestApp;
-  private readonly tab: string;
-
-  private constructor(app: TestApp, tab: string) {
-    this.app = app;
-    this.tab = tab;
-  }
-
-  public static async meetAsync(app: TestApp): Promise<SharedAgent> {
-    let tab = "";
-    await expect.poll(async () => {
-      tab = TAB_LINE.exec(ToolReply.textOf(await app.requestAsync("agent-double.callTool", { name: "browser_tabs", input: {} })))?.[1] ?? "";
-      return tab;
-    }, { message: "browser_tabs never listed the shared tab." }).not.toBe("");
-    return new SharedAgent(app, tab);
-  }
-
-  public async clickAttachmentAsync(): Promise<void> {
-    await this.app.requestAsync("agent-double.planAnswer", { action: "browser.useSignedInSite", answer: "allowOnce" });
-    const snapshot = ToolReply.textOf(await this.app.requestAsync("agent-double.callTool", { name: "browser_snapshot", input: { tab: this.tab } }));
-    const reference = ATTACHMENT_LINE.exec(snapshot)?.[1] ?? "";
-    expect(reference, `The snapshot has no link Attachment: ${snapshot}`).not.toBe("");
-    await this.app.requestAsync("agent-double.planAnswer", { action: "browser.clickInSharedTab", answer: "allowOnce" });
-    await this.app.requestAsync("agent-double.callTool", { name: "browser_click", input: { tab: this.tab, reference } });
   }
 }
 
@@ -213,7 +182,7 @@ test.describe("downloads in the person's own tab", () => {
     const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
     const detail = app.window.locator(`${ROW} .detail`);
 
-    await agent.clickAttachmentAsync();
+    await agent.clickAsync("link \"Attachment\"");
     await expect(notice, "The agent's click showed no refusal.").toContainText("Take over the tab to download here.");
     // The bar changes its text and its buttons after the agent's call, which can move the page below it.
     await expect(app.window.locator(AGENT_BAR).filter({ visible: true }), "The bar still shows the agent's call.").toContainText(`Shared with ${AGENT}`);

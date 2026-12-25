@@ -100,7 +100,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.sharePageWithTarget", null],
     ["browser.stopTargetShare", { outcome: "stopped", revision: 2 }],
     ["browser.readShares", { shares: [] }],
-    ["browser.readListedPages", { held: [], opened: [] }],
+    ["browser.readListedPages", { held: [], opened: [], asking: [] }],
     ["browser.resumePage", null],
     ["browser.sharePage", null],
     ["browser.stopSharing", null],

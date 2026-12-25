@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
-  BrowserMethods, ClosedPage, HeldPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
+  BrowserMethods, ClosedPage, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
@@ -32,6 +32,8 @@ import { AdBlocker } from "./services/ad-blocker.ts";
 import { AddressSearches } from "./services/address-searches.ts";
 import { BookmarkStore } from "./services/bookmark-store.ts";
 import { ClosedTabs } from "./services/closed-tabs.ts";
+import { AskingPages } from "./services/asking-pages.ts";
+import { DatabaseAskingStore } from "./services/database-asking-store.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseOriginStore } from "./services/database-origin-store.ts";
 import { DatabasePageStore } from "./services/database-page-store.ts";
@@ -57,7 +59,8 @@ export class RuntimePart implements IRuntimePart {
   private stopEvents: (() => void) | null = null;
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
-    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration];
+    DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
+    DatabaseAskingStore.migration];
   // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
   public readonly settlesRestore: boolean = true;
 
@@ -67,7 +70,9 @@ export class RuntimePart implements IRuntimePart {
     const pages: DatabasePageStore = new DatabasePageStore(context.database);
     const lastPages: LastPages = new LastPages(pages);
     const holds: DatabaseHoldStore = new DatabaseHoldStore(context.database);
-    const isRestored: boolean = RuntimePart.markRestored(context, pages, holds);
+    const askingStore: DatabaseAskingStore = new DatabaseAskingStore(context.database);
+    const isRestored: boolean = RuntimePart.markRestored(context, pages, holds, askingStore);
+    const asking: AskingPages = new AskingPages(askingStore);
     let isUnsettled: boolean = isRestored;
     const origins: WorkspaceOrigins = new WorkspaceOrigins(context.webViews, new DatabaseOriginStore(context.database), holds, RuntimePart.readLocalSites(context), isRestored);
     context.dailyBackup.turn(true);
@@ -82,7 +87,9 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(shared);
       const listed: EventChannel = context.declareEvent(BrowserEvents.listedPages);
       registrations.push(listed);
-      origins.onListed(t => listed.publish(t.toJson()));
+      const readListed = (): ListedPages => new ListedPages(origins.listed.held, origins.listed.opened, asking.instances);
+      origins.onListed(() => listed.publish(readListed().toJson()));
+      asking.onChanged(() => listed.publish(readListed().toJson()));
       const cleared: EventChannel = context.declareEvent(BrowserEvents.iconsCleared);
       registrations.push(cleared);
       const changed: EventChannel = context.declareEvent(BrowserEvents.targetSharesChanged);
@@ -126,7 +133,10 @@ export class RuntimePart implements IRuntimePart {
         () => changed.publish({ version: 1, epoch: shares.epoch, revision: shares.revision }), id => context.tools.isSessionActive(id));
       const targets: TargetTabs = new TargetTabs(context.webViews, holders, shares, t => kit.stops.free(t), context.log);
       const kit: ToolKit = new ToolKit(context.webViews, sessions, origins, shares, t => activities.publish(t),
-        t => RuntimePart.recordAgent(pages, t, context.log), context.log);
+        t => {
+          asking.note([t.instance]);
+          RuntimePart.recordAgent(pages, t, context.log);
+        }, context.log);
       registrations.unshift(shares);
       context.publishService(Resources.shareTargetsService, shares.service);
       registrations.push(context.tools.onSessionEnded(t => {
@@ -216,6 +226,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.openFromPage, {
         handleAsync: t => RuntimePart.answer(() => {
           const request: PageOpeningRequest = PageRequests.readOpening(RuntimePart.fromWindow(t).payload);
+          asking.noteOpening(request.instance, request.opener);
           return origins.noteOpening(request.instance, request.opener);
         })
       });
@@ -240,13 +251,14 @@ export class RuntimePart implements IRuntimePart {
       });
       // The window has no title for a tab whose content is gone or never came back after a restart, so the kept one stands in.
       const closedTabOf = ({ instance, url, title, image }: PageRecord, shownTitle: string): ClosedTab =>
-        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null), origins.keepsToList(instance));
+        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null), origins.keepsToList(instance), asking.has(instance));
       const forget = (instance: string): void => {
         pages.delete(instance);
         holders.letGo(instance);
         targets.release(instance);
         kit.stops.close(instance);
         origins.forgetPage(instance);
+        asking.forget(instance);
         visits.forgetPage(instance);
       };
       context.registerMethod(BrowserMethods.forgetPage, {
@@ -299,6 +311,8 @@ export class RuntimePart implements IRuntimePart {
           const instances: readonly string[] = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload).instances;
           const held: readonly string[] = instances.filter(u => holders.claim(u, t).isClaimed);
           lastPages.take(instances);
+          if (isRestored)
+            asking.note(held);
           for (const view of origins.meetTabs(held))
             RuntimePart.apply(origins, view.id, view.profileKey, context.log);
           if (held.length > 0)
@@ -337,6 +351,8 @@ export class RuntimePart implements IRuntimePart {
           const instance: string = randomUUID();
           if (tab.isHeld)
             origins.holdAgain(instance);
+          if (tab.isAsking)
+            asking.note([instance]);
           closedTabs.remove(tab);
           holders.claim(instance, t);
           visits.expectKept(instance, url);
@@ -487,7 +503,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.readListedPages, {
         handleAsync: t => RuntimePart.answer(() => {
           RuntimePart.fromWindow(t);
-          return origins.listed.toJson();
+          return readListed().toJson();
         })
       });
       context.registerMethod(BrowserMethods.resumePage, {
@@ -582,7 +598,7 @@ export class RuntimePart implements IRuntimePart {
 
   // Marks every tab of the person's that the restored database knows. Returns whether there was a restore that isn't settled yet. Without agents
   // none acted in a tab, so nothing is left to settle.
-  private static markRestored(context: IRuntimePartContext, pages: DatabasePageStore, holds: DatabaseHoldStore): boolean {
+  private static markRestored(context: IRuntimePartContext, pages: DatabasePageStore, holds: DatabaseHoldStore, asking: DatabaseAskingStore): boolean {
     if (Object.isNull(context.database.restoredFrom ?? null))
       return false;
     if (!RuntimePart.keepsSites(context, Resources.linkProfile)) {
@@ -592,6 +608,7 @@ export class RuntimePart implements IRuntimePart {
     context.database.transaction(() => {
       for (const instance of pages.readInstancesOf(Resources.linkProfile))
         holds.add(instance);
+      asking.addAll();
     });
     return true;
   }

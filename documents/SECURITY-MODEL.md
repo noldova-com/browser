@@ -39,11 +39,11 @@ Page content, page text, console messages and screenshots never go to a file.
 
 The base refuses these for a page's session:
 
-- the camera;
-- the microphone;
+- the camera, which a page gets only after the person's yes, as [Camera, microphone and what you copied](#camera-microphone-and-what-you-copied) says;
+- the microphone, which it gets the same way;
 - location;
 - notifications;
-- clipboard reading;
+- clipboard reading, which needs the person's press and their yes, as the same section says;
 - USB devices;
 - serial ports;
 - HID devices;
@@ -223,7 +223,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A record allows nothing: a restored page goes to its address through the bridge, and the origin check of [Where the checks run](#where-the-checks-run) applies as to any navigation.
 - A restored page with no record opens no view, so it never opens in a workspace it guessed.
 - `browser.stopPage` only ends calls: Stop teammate aborts the calls running on the page, and Take over also keeps the session that last acted on it, and every other session of its scope, off the page until that session ends, so a stop from a window can't make any call act.
-- `browser.pageActivity` tells every window what an agent does on a page: the page's instance, the agent's name, the action, its state, and an element's box and point; it carries no text the agent types and nothing the page holds, and an address only in the end of a navigation whose new origin the person denied.
+- `browser.pageActivity` tells every window what an agent does on a page: the page's instance, the agent's name, the action, its state, and an element's box and point; it carries no text the agent types and nothing the page holds, and an address only in the end of a navigation whose new origin the person denied, or whose allowed site's name Noldova Desktop refused.
 - That address only offers the person a choice: the window reads it only as an `http:` or `https:` address on its own origin, and its Allow goes there as the person's typed address, through every check of [Typed addresses](#typed-addresses), so an agent's denied navigation never allows a site by itself.
 - `browser.readAppName` gives only the app's name from the build's product file, which is no one's own, so the runtime part answers it for any client.
 
@@ -246,6 +246,20 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A dropped folder is refused, and the notice says to use the page's own button; so is a folder for a part of the page that belongs to no site.
 - The person can close such a notice, and it goes when another page loads or the page got a file or a folder; a refused file's notice also goes with Take over.
 - A page learns a file's name and content, never where it is on the disk, and no tool gives a page a file or reads which files it got.
+
+### Camera, microphone and what you copied
+
+- A page can ask the person for the camera, the microphone, or to read what they copied: `webViews.json` names the three under `permissions`, and Noldova Desktop holds the rules, as its [PERMISSIONS.md](https://github.com/noldova-com/desktop/blob/main/documents/PERMISSIONS.md) says.
+  Everything else a page may ask for, location among it, is refused without a question.
+- The question is a row above the page that names its site. It holds Block, Allow once, Allow and Cancel, and takes no press until it has been in view for half a second.
+  Only the page itself can ask, never a frame in it.
+- Allow and Block are kept for the site in the person's own browsing. Site details shows and changes them, except while an agent acts in the tab.
+- No agent answers a question, changes a choice or gets any of the three.
+  While an agent acts in a tab, its page is refused, and the notice says so.
+  An earlier answer doesn't count in a page an agent has controlled: the person is asked again there, and the question then offers no Allow.
+- A page the person let use the camera or the microphone takes no agent until it loads again: the agent's call fails with `browser.devicesInUse`, and Browser never loads the page by itself.
+- The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or a new page has loaded after the person took the choice back in Site details.
+  When Browser can't tell, the mark stays: a page that keeps itself from loading again after Block keeps it, and so does one whose request the system refused.
 
 ### New windows
 

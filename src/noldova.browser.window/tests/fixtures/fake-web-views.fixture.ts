@@ -8,7 +8,7 @@
 
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
+import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
@@ -92,6 +92,10 @@ export class FakeWebView implements IWebViewHandle {
   public readonly asked: string[] = [];
   // The addresses on this computer or its network the person asked for themself.
   public readonly openedLocal: string[] = [];
+  // The addresses after which an earlier answer to what a page may use still doesn't count.
+  public readonly keptAsking: string[] = [];
+  public readonly answers: string[] = [];
+  public answersPermission: () => Promise<boolean> = () => Promise.resolve(true);
   public readonly downloadChoices: WebViewDownloads[] = [];
   public downloadChoiceFailure: Error | null = null;
   public readonly element: HTMLElement = FakeWebView.createElement();
@@ -267,8 +271,9 @@ export class FakeWebView implements IWebViewHandle {
     this.setShown(false);
   }
 
-  public answerPermissionAsync(): Promise<boolean> {
-    return Promise.resolve(false);
+  public answerPermissionAsync(question: string, answer: WebViewPermissionAnswer): Promise<boolean> {
+    this.answers.push(`${question} ${answer}`);
+    return this.answersPermission();
   }
 
   public async setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
@@ -283,6 +288,8 @@ export class FakeWebView implements IWebViewHandle {
       this.asked.push(url);
     if (!Object.isUndefined(options) && "opensLocal" in options)
       this.openedLocal.push(url);
+    if (options?.keepsAsking === true)
+      this.keptAsking.push(url);
     if (this.host === null)
       await new Promise<void>(resolve => this.unmountedNavigations.push(resolve));
     if (this.isClosed)
@@ -484,6 +491,7 @@ export class FakeWebViews {
   public constructor() {
     this.webViews.allow("onDownload");
     this.webViews.answer("downloadsAsync", () => Promise.resolve([]));
+    this.webViews.answer("permissionsAsync", () => Promise.resolve([]));
     this.webViews.answer("openAsync", (pane, profileKey, options) => {
       this.names.push(options?.name ?? null);
       this.options.push(options);

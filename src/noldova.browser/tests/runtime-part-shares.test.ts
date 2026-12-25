@@ -467,8 +467,10 @@ describe("RuntimePart's shared tabs", () => {
     await given;
 
     expect([...isOpen, surface.publicViews.has("view-2")]).toEqual([true, false, false, false, true]);
-    expect(listed).toEqual({ held: [SHARED], opened: [] });
-    await vi.waitFor(() => expect(context.events.get(BrowserEvents.listedPages)).toEqual([{ held: [SHARED], opened: [] }, { held: [], opened: [] }]));
+    expect(listed).toEqual({ held: [SHARED], opened: [], asking: [SHARED] });
+    await vi.waitFor(() => expect(context.events.get(BrowserEvents.listedPages)).toEqual([
+      { held: [], opened: [], asking: [SHARED] }, { held: [SHARED], opened: [], asking: [SHARED] }, { held: [], opened: [], asking: [SHARED] }
+    ]));
   });
 
   it("keeps a tab an agent acted in to the allowed sites as its share ends without the person, until the person types an address, goes back or presses a link there", async () => {
@@ -517,7 +519,7 @@ describe("RuntimePart's shared tabs", () => {
     surface.emitViewEvent("view-2", WebViewEventKind.LinkPressed, { address: `${MAIL}/next` });
     await requestAsync(context, BrowserMethods.readyPage, { instance: SHARED });
 
-    expect([surface.publicViews.has("view-2"), await requestAsync(context, BrowserMethods.readListedPages, null)]).toEqual([false, { held: [SHARED], opened: [] }]);
+    expect([surface.publicViews.has("view-2"), await requestAsync(context, BrowserMethods.readListedPages, null)]).toEqual([false, { held: [SHARED], opened: [], asking: [SHARED] }]);
   });
 
   it("keeps a tab an agent acted in to the allowed sites after the runtime part starts again, for the view still there and for the restored one, until the person goes on there", async () => {
@@ -547,8 +549,8 @@ describe("RuntimePart's shared tabs", () => {
       const kept: boolean = later.publicViews.has(view);
       await requestAsync(again, BrowserMethods.resumePage, { instance: SHARED });
 
-      expect([listed, kept, later.publicViews.has(view)], `restored ${isRestored}`).toEqual([{ held: [SHARED], opened: [] }, false, true]);
-      expect(await requestAsync(again, BrowserMethods.readListedPages, null)).toEqual({ held: [], opened: [] });
+      expect([listed, kept, later.publicViews.has(view)], `restored ${isRestored}`).toEqual([{ held: [SHARED], opened: [], asking: [SHARED] }, false, true]);
+      expect(await requestAsync(again, BrowserMethods.readListedPages, null)).toEqual({ held: [], opened: [], asking: [SHARED] });
     }
   });
 

@@ -21,6 +21,7 @@ import { NewPageEntry } from "../../models/new-page-entry.ts";
 import type { OpenedPage } from "../../models/opened-page.ts";
 import type { PaneTab } from "../../models/pane-tab.ts";
 import type { RefusedPage } from "../../models/refused-page.ts";
+import type { SiteDetail } from "../../models/site-detail.ts";
 import { TargetRecipient } from "../../models/target-recipient.ts";
 import type { Bookmarks } from "../../services/bookmarks.ts";
 import type { EntrySuggester } from "../../services/entry-suggester.ts";
@@ -35,11 +36,12 @@ import { FindBarComponent } from "../find-bar/find-bar.component.ts";
 import { NewPageComponent } from "../new-page/new-page.component.ts";
 import { PageStateComponent } from "../page-state/page-state.component.ts";
 import { PaneToolbarComponent } from "../pane-toolbar/pane-toolbar.component.ts";
+import { PermissionQuestionComponent } from "../permission-question/permission-question.component.ts";
 import { RequestNoticeComponent } from "../request-notice/request-notice.component.ts";
 
 @Component({
   selector: "nol-browser-page",
-  imports: [AgentBarComponent, FindBarComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, RequestNoticeComponent],
+  imports: [AgentBarComponent, FindBarComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent],
   templateUrl: "./page.component.html",
   styleUrl: "./page.component.css",
   host: {
@@ -120,6 +122,13 @@ export class PageComponent {
     return Object.isNull(tab) || Object.isUndefined(activity) ? null : activity;
   });
   protected readonly blocking: Signal<PageBlocking | null> = computed(() => this.pages.blockings.pages().get(this.instance()) ?? null);
+  protected readonly readPermissions: () => Promise<readonly SiteDetail[]> = () => this.pages.readPermissionsAsync(this.tab());
+  protected readonly choosePermission: (detail: SiteDetail) => Promise<void> = t => this.pages.choosePermissionAsync(this.tab(), t);
+  // Whether an earlier answer to what a page may use doesn't count in the tab until the person opens an address there.
+  protected readonly keepsAsking: Signal<boolean> = computed(() => {
+    const tab = this.tab();
+    return !Object.isNull(tab) && this.pages.keepsAsking(tab);
+  });
   protected readonly stopFailure = Resources.stopFailure;
   protected readonly stopFailureGlyph = Resources.pageErrorGlyph;
   protected readonly share: Signal<PageShare | TargetRecipient | null> = computed(() => {
@@ -351,6 +360,10 @@ export class PageComponent {
 
   protected turnTracking(tab: PaneTab, isOn: boolean): void {
     this.pages.turnTrackingAsync(tab, isOn).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  protected report(error: unknown): void {
+    this.errors.handleError(error);
   }
 
   protected keepTab(tab: PaneTab): void {

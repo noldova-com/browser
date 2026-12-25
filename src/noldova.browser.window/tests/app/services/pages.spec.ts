@@ -631,6 +631,18 @@ describe("Pages", () => {
     expect([reloading, tab.controller.status.state, tab.controller.status.refusedOrigin]).toEqual([PaneState.Loading, PaneState.Loaded, null]);
   });
 
+  it("says in its tab that an allowed site's name can't be opened, and offers the person no site to allow", async () => {
+    const tab = await openAsync();
+    const other = await openAsync();
+    const navigating: JsonObject = { instance: tab.id, activity: "call-1", agentName: "Scout", action: "Navigating", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false };
+    context.emit(BrowserEvents.pageActivity, navigating);
+
+    context.emit(BrowserEvents.pageActivity, { ...navigating, state: "Idle", refusal: { url: "https://docs.example.com/pricing", origin: "https://docs.example.com", cause: "Name" } });
+
+    expect([tab.controller.status.state, tab.controller.status.refusedOrigin, tab.controller.status.refusalCause]).toEqual(["Refused", "https://docs.example.com", "Name"]);
+    expect([pages.refusals().size, other.controller.status.state === PaneState.Refused]).toEqual([0, false]);
+  });
+
   it("drops the refusal of a tab the person closes, so its page opened again under the same instance shows none", async () => {
     const tab = await openAsync();
     const navigating: JsonObject = { instance: tab.id, activity: "call-1", agentName: "Scout", action: "Navigating", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false };
@@ -1218,6 +1230,63 @@ describe("Pages", () => {
     loading(view, "https://docs.example.com/next", true, "Next steps");
 
     expect([whileLoading, context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)]).toEqual([0, ["https://docs.example.com/", "Next steps"]]);
+  });
+
+  it("names a tab by its refused address, its first one too, and by its page again once that's back, while its record keeps the page's own title", async () => {
+    const tab = await openAsync(null, "links");
+    const view = viewOf(tab);
+
+    tab.controller.refuseNavigation("http://first.example", "http://first.example/");
+    loading(view, "https://docs.example.com/", true);
+    loading(view, "https://docs.example.com/", false, "Docs");
+    tab.controller.refuseNavigation("http://intranet.example", "http://intranet.example/start");
+    loading(view, "https://docs.example.com/", true, "Docs");
+
+    const record = { instance: tab.id, profileKey: "links", url: "https://docs.example.com/" };
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)).toEqual(["http://first.example", "Docs", "http://intranet.example", "Docs"]);
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ ...record, url: "" }, record, { ...record, title: "Docs" }]);
+  });
+
+  it("marks a new window with the name of the page that asked, also while that page's tab shows a refusal", async () => {
+    const tab = await openAsync(null, "workspace-2");
+    loading(viewOf(tab), "https://docs.example.com/", false, "Plans and pricing");
+    tab.controller.refuseNavigation("http://intranet.example", "http://intranet.example/start");
+
+    viewOf(tab).emit(new ViewNewWindowEvent("https://status.example.com/", true, "https://docs.example.com", false, true));
+
+    expect(tab.title).toBe("http://intranet.example");
+    expect(context.opened.slice(1).map(t => t.marker)).toEqual([{ glyph: "subdirectory_arrow_right", label: "Opened from Plans and pricing" }]);
+  });
+
+  it("names a new tab as one again when the address after its refused first one ends without a page", async () => {
+    const tab = await openAsync(null, "links");
+    const view = viewOf(tab);
+
+    tab.controller.refuseNavigation("http://first.example", "http://first.example/");
+    loading(view, "", true);
+    const whileLoading: number = context.titles.filter(t => !Object.isUndefined(t.update.title)).length;
+    loading(view, "", false);
+
+    expect(whileLoading).toBe(1);
+    expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)).toEqual(["http://first.example", "New tab"]);
+  });
+
+  it("names a tab that comes back in the background by the page its record keeps, with an icon or without one", async () => {
+    const first: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const other: string = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    const image: string = "data:image/png;base64,iVBORw0KGgo=";
+    context.openDocuments = [first, other];
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.readPage)
+        return declared(method, parameters);
+      const instance: string = PageRequest.fromJson(parameters).instance;
+      return Promise.resolve({ instance, profileKey: "links", url: "https://docs.example.com/", ...(instance === first ? { image, title: "Docs" } : { title: "Pricing" }) });
+    };
+
+    await pages.reportOpenAsync();
+
+    expect(context.titles.filter(t => t.instance === first).map(t => t.update)).toEqual([{ imageGlyph: "public" }, { image }, { title: "Docs" }]);
+    expect(context.titles.filter(t => t.instance === other).map(t => t.update)).toEqual([{ imageGlyph: "public" }, { title: "Pricing" }]);
   });
 
   it("opens a restored page in the workspace its record keeps, at the address it last showed", async () => {
@@ -1826,7 +1895,7 @@ describe("Pages", () => {
     const other: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
     const url: string = "https://shop.example.com/";
     surface().script(url, { kind: "refuse" });
-    context.emit(BrowserEvents.listedPages, { held: [restored], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [restored], opened: [], asking: [] });
     context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
       ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: { instance: PageRequest.fromJson(parameters).instance, profileKey: "links", url } }) : declared(method, parameters);
     const causes: string[] = [];
@@ -1845,7 +1914,7 @@ describe("Pages", () => {
     const tab: PaneTab = await openAsync("https://docs.example.com/", "links");
     await tab.controller.reloadAsync();
     const before: number = requestsOf(BrowserMethods.resumePage).length;
-    context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [], asking: [] });
 
     await tab.controller.reloadAsync();
     const reloaded: number = requestsOf(BrowserMethods.resumePage).length;

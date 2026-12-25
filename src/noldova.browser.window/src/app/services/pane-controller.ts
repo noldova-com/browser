@@ -22,6 +22,7 @@ import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
+import { PagePermissions } from "./page-permissions.ts";
 import { PaneHearing } from "./pane-hearing.ts";
 import { WebViewEventReader } from "./web-view-event-reader.ts";
 
@@ -32,6 +33,7 @@ export class PaneController {
   private readonly unsubscribe: () => void;
   private readonly keepsToList: () => boolean;
   private readonly resume: () => Promise<void> | null;
+  private readonly keepsAsking: () => boolean;
   private current: PaneStatus;
   private isClosed: boolean = false;
   private usualZoom: number = 1;
@@ -40,18 +42,25 @@ export class PaneController {
   private openedLocal: string | null = null;
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
+  private readonly permissions: PagePermissions;
 
-  public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null) {
+  public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
+    keepsAsking: () => boolean = () => false) {
     this.view = view;
+    this.permissions = PagePermissions.of(this, view);
     this.keepsToList = keepsToList;
     this.resume = resume;
+    this.keepsAsking = keepsAsking;
     this.current = view === null ? PaneStatus.unavailable : PaneStatus.empty;
     this.hearing = new PaneHearing(t => this.update(this.current.apply(t, this.keepsToList())));
     this.hearing.onZoom(t => {
       if (!this.ownZooms.includes(t))
         this.isZoomed = true;
     });
-    this.unsubscribe = view === null ? () => undefined : view.subscribe(t => this.follow(WebViewEventReader.read(t)));
+    this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
+      this.permissions.hear(t);
+      this.follow(WebViewEventReader.read(t));
+    });
   }
 
   public get status(): PaneStatus {
@@ -119,12 +128,13 @@ export class PaneController {
       this.update(this.current.refuse(origin, false, address, cause));
   }
 
-  // An address the person asked for counts as their press, so a file it leads to is saved without asking again.
+  // An address the person asked for counts as their press, so a file it leads to is saved without asking again. One that keeps asking makes no
+  // earlier answer to what a page may use count, as in a tab an agent has controlled.
   // Noldova Desktop opens an address on this computer or its network for this load alone, when the person asked for it themself.
-  public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false): Promise<WebViewNavigation> {
+  public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false, keepsAsking: boolean = false): Promise<WebViewNavigation> {
     if (opensLocal)
       this.openedLocal = new URL(url).origin;
-    return this.followAnswer(await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked, ...opensLocal ? { opensLocal } : {} }), url);
+    return this.followAnswer(await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked, keepsAsking, ...opensLocal ? { opensLocal } : {} }), url);
   }
 
   // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
@@ -157,10 +167,10 @@ export class PaneController {
       await resuming;
     const address: string = this.current.url;
     if (this.current.isWaiting)
-      return this.navigateAsync(address, false, true);
+      return this.navigateAsync(address, false, true, this.keepsAsking());
     const isOpened: boolean = this.current.state === PaneState.Crashed && this.openedLocal !== null && URL.parse(address)?.origin === this.openedLocal;
     const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
-    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isOpened) : answer;
+    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isOpened, this.keepsAsking()) : answer;
   }
 
   public async stopAsync(): Promise<WebViewNavigation> {

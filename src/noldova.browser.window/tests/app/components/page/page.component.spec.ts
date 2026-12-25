@@ -8,11 +8,12 @@
 
 import { ChangeDetectorRef, Component, ErrorHandler, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { WebViewEventKind } from "@noldova/desktop.protocol";
+import { WebViewEventKind, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
-import { Announcer, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { Announcer, DefaultTheme, SelectComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -354,11 +355,34 @@ describe("PageComponent", () => {
     expect(errors.slice(checkedErrors)).toEqual([]);
   });
 
-  it("puts the toolbar above the page area, and the notice above the view's place in it", async () => {
+  it("puts the toolbar above the page area, and the page's question and the notice above the view's place in it", async () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-request-notice", "div"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div"]]);
+  });
+
+  it("keeps what the person chooses in Site details, and reports a choice that failed", async () => {
+    const view: FakeWebView = await placeAsync();
+    const kept: unknown[] = [];
+    context.webViews.answer("permissionsAsync", () => Promise.resolve([]));
+    context.webViews.answer("setPermissionAsync", (_profileKey, choice) => {
+      kept.push(choice.toJson());
+      return Promise.resolve(true);
+    });
+    const selects = (): readonly SelectComponent[] => fixture?.debugElement.queryAll(By.directive(SelectComponent)).map(t => t.componentInstance as SelectComponent) ?? [];
+    button("Site details").click();
+    await vi.waitFor(() => expect(selects()).toHaveLength(3));
+
+    selects()[0]?.valueChange.emit(WebViewPermissionSetting.Block);
+    await vi.waitFor(() => expect(view.calls.at(-1)).toBe("reload"));
+    const unkept: Error = new Error("The choice can't be kept.");
+    context.webViews.answer("setPermissionAsync", () => Promise.reject(unkept));
+    selects()[1]?.valueChange.emit(WebViewPermissionSetting.Block);
+    await vi.waitFor(() => expect(errors).toHaveLength(1));
+
+    expect(kept).toEqual([{ origin: "https://one.example", permission: "Camera", setting: "Block" }]);
+    expectErrors([unkept]);
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
@@ -545,11 +569,11 @@ describe("PageComponent", () => {
     expect(document.activeElement).toBe(button("Reload", "Stop"));
   });
 
-  it("takes the Tab key through the toolbar, the address field, More, the notice and the message, one stop each", async () => {
+  it("takes the Tab key through the toolbar, the address field, Site details, More, the notice and the message, one stop each", async () => {
     const view: FakeWebView = await stateAsync(PaneState.Failed);
     view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://gone.example"));
     await stableAsync();
-    const stops = [button("Back"), field(), button("Add to bookmarks"), button("More"), find("button.nol-browser-request-notice-action"), find("button.nol-browser-page-state-action")];
+    const stops = [button("Back"), field(), button("Add to bookmarks"), button("Site details"), button("More"), find("button.nol-browser-request-notice-action"), find("button.nol-browser-page-state-action")];
     find<HTMLButtonElement>("button.before").focus();
     const forward: (Element | null)[] = [];
     const backward: (Element | null)[] = [];
@@ -831,15 +855,15 @@ describe("PageComponent", () => {
     await actAsync("Idle", instance);
     const read: (string | undefined)[] = [detail(), ...takeOvers().map(t => t.textContent?.trim())];
 
-    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [], asking: [] });
     await actAsync("Ended", instance);
     const held: string | undefined = detail();
     takeOvers()[0]?.click();
-    context.emit(BrowserEvents.listedPages, { held: [], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [], opened: [], asking: [] });
     await stableAsync();
 
     const open: (string | number | undefined)[] = [detail(), takeOvers().length];
-    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [] });
+    context.emit(BrowserEvents.listedPages, { held: [instance], opened: [], asking: [] });
     context.emit(BrowserEvents.pageShares, { shares: [] });
     await stableAsync();
 

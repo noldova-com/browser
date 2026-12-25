@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type Signal, computed } from "@angular/core";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
@@ -23,7 +24,7 @@ describe("PageListings", () => {
     const context: WindowContext = new WindowContext();
     const listings: PageListings = new PageListings(context);
 
-    context.emit(BrowserEvents.listedPages, { held: [HELD], opened: [OPENED] });
+    context.emit(BrowserEvents.listedPages, { held: [HELD], opened: [OPENED], asking: [] });
 
     expect([HELD, OPENED, OTHER].map(t => [listings.isHeld(t), listings.keepsToList(t, "links"), listings.keepsToList(t, "workspace-1")]))
       .toEqual([[true, true, true], [false, true, true], [false, false, true]]);
@@ -34,7 +35,7 @@ describe("PageListings", () => {
   it("tells the runtime part that the person goes on in a listed page, logs a failure, and has nothing to wait for in any other", async () => {
     const context: WindowContext = new WindowContext();
     const listings: PageListings = new PageListings(context);
-    context.emit(BrowserEvents.listedPages, { held: [HELD], opened: [OPENED] });
+    context.emit(BrowserEvents.listedPages, { held: [HELD], opened: [OPENED], asking: [] });
 
     await listings.resume(HELD);
     context.answerRequest = () => Promise.reject(new TypeError("Disconnected."));
@@ -49,11 +50,11 @@ describe("PageListings", () => {
   it("reads the tabs, keeps a change that came meanwhile, and logs an answer it can't read", async () => {
     const context: WindowContext = new WindowContext();
     const listings: PageListings = new PageListings(context);
-    const answers: JsonValue[] = [{ held: [HELD], opened: [] }, { held: [], opened: [] }, null];
+    const answers: JsonValue[] = [{ held: [HELD], opened: [], asking: [] }, { held: [], opened: [], asking: [] }, null];
     context.answerRequest = async method => {
       const answer: JsonValue | undefined = method === BrowserMethods.readListedPages ? answers.shift() : undefined;
       if (answers.length === 1)
-        context.emit(BrowserEvents.listedPages, { held: [OTHER], opened: [] });
+        context.emit(BrowserEvents.listedPages, { held: [OTHER], opened: [], asking: [] });
       return answer ?? null;
     };
 
@@ -63,6 +64,30 @@ describe("PageListings", () => {
 
     expect([first, second, third]).toEqual([[true, true], [true, false, true], [false, true]]);
     expect(context.logs).toEqual([`The tabs that keep to the workspace's sites weren't read, so a refused page there may give another reason until the next change: ${ListedPagesMalformedException.name}.`]);
+    listings.close();
+  });
+
+  it("tells who shows it once the first read says that no tab asks again", async () => {
+    const context: WindowContext = new WindowContext();
+    const listings: PageListings = new PageListings(context);
+    context.answerRequest = () => Promise.resolve({ held: [], opened: [], asking: [] });
+    const asks: Signal<boolean> = computed(() => listings.keepsAsking(OTHER, "links"));
+
+    const before: boolean = asks();
+    await listings.readAsync();
+
+    expect([before, asks()]).toEqual([true, false]);
+    listings.close();
+  });
+
+  it("asks again in the tabs the runtime part names, in every page of an app's workspace, and in each tab until the runtime part said", () => {
+    const context: WindowContext = new WindowContext();
+    const listings: PageListings = new PageListings(context);
+
+    const before: boolean = listings.keepsAsking(OTHER, "links");
+    context.emit(BrowserEvents.listedPages, { held: [], opened: [], asking: [HELD] });
+
+    expect([before, listings.keepsAsking(HELD, "links"), listings.keepsAsking(OTHER, "links"), listings.keepsAsking(OTHER, "workspace-1")]).toEqual([true, true, false, true]);
     listings.close();
   });
 });

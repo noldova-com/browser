@@ -146,13 +146,13 @@ export declare class BrowserEvents {
 
   /**
    * The event that tells every window which of the person's tabs open only the workspace's sites because of an agent, sent after each change.
-   * It carries a {@link ListedPages} in its wire form, with every such tab.
+   * It carries a {@link ListedPages} in its wire form, with every such tab, and with those where the person is asked again what a page may use.
    *
    * @example
    * ```ts
    * import { BrowserEvents, ListedPages } from "@noldova/browser.protocol";
    *
-   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], []);
+   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], [], ["0f8fad5b-d9cb-469f-a165-70867728950e"]);
    * const event: string = BrowserEvents.listedPages;
    * ```
    */
@@ -1364,22 +1364,30 @@ export declare class ListedPages {
   public readonly opened: readonly string[];
 
   /**
+   * The page document instances of the tabs where the person is asked again whether a page may use something, whatever they answered before: those
+   * an agent has controlled and those opened from one, for as long as the tab is there, and as a closed tab when it comes back.
+   */
+  public readonly asking: readonly string[];
+
+  /**
    * Creates the lists.
    *
    * @param held The shared tabs an agent acted in; the object keeps the array it is given.
    * @param opened The pages opened from them; the object keeps the array it is given.
+   * @param asking The tabs where the person is asked again; the object keeps the array it is given.
    *
    * @example
    * ```ts
    * import { ListedPages } from "@noldova/browser.protocol";
    *
-   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], ["7c9e6679-7425-40de-944b-e07fc1f90ae7"]);
+   * const listed: ListedPages = new ListedPages(["0f8fad5b-d9cb-469f-a165-70867728950e"], ["7c9e6679-7425-40de-944b-e07fc1f90ae7"],
+   *   ["0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40de-944b-e07fc1f90ae7"]);
    * ```
    */
-  public constructor(held: readonly string[], opened: readonly string[]);
+  public constructor(held: readonly string[], opened: readonly string[], asking: readonly string[]);
 
   /**
-   * Reads the lists from their wire form, `{ held, opened }`, each an array of instances.
+   * Reads the lists from their wire form, `{ held, opened, asking }`, each an array of instances.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -1391,7 +1399,7 @@ export declare class ListedPages {
    * ```ts
    * import { ListedPages } from "@noldova/browser.protocol";
    *
-   * const listed: ListedPages = ListedPages.fromJson({ held: [], opened: [] });
+   * const listed: ListedPages = ListedPages.fromJson({ held: [], opened: [], asking: [] });
    * ```
    */
   public static fromJson(value: unknown, path?: string): ListedPages;
@@ -1399,14 +1407,14 @@ export declare class ListedPages {
   /**
    * Writes the lists in their wire form.
    *
-   * @returns A new JSON object with `held` and `opened`.
+   * @returns A new JSON object with `held`, `opened` and `asking`.
    *
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
    * import { ListedPages } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new ListedPages([], []).toJson();
+   * const json: JsonObject = new ListedPages([], [], []).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -2418,7 +2426,7 @@ export declare class PageActivity {
   public readonly point: PagePoint | null;
 
   /**
-   * In a navigation's end, the address it didn't open because the person denied its site, or null.
+   * In a navigation's end, the address it didn't open and why, or null.
    */
   public readonly refusal: PageRefusal | null;
 
@@ -2500,7 +2508,36 @@ export declare class PageActivity {
 }
 
 /**
- * An address an agent's navigation didn't open because the person denied its site; the page offers the person to allow it.
+ * Why an agent's navigation didn't open its address.
+ *
+ * @example
+ * ```ts
+ * import { PageRefusalCause, type PageRefusal } from "@noldova/browser.protocol";
+ *
+ * function canAllow(refusal: PageRefusal): boolean {
+ *   return refusal.cause === PageRefusalCause.Denied;
+ * }
+ * ```
+ */
+export declare const PageRefusalCause: {
+  /**
+   * The person denied its site, wire value `"Denied"`.
+   */
+  readonly Denied: "Denied";
+
+  /**
+   * The site is allowed, but its name wasn't found or leads to this computer or its network, wire value `"Name"`.
+   */
+  readonly Name: "Name";
+};
+
+/**
+ * One of {@link PageRefusalCause}'s wire values: `"Denied"` or `"Name"`.
+ */
+export type PageRefusalCause = (typeof PageRefusalCause)[keyof typeof PageRefusalCause];
+
+/**
+ * An address an agent's navigation didn't open: the person denied its site, which the page then offers to allow, or its name can't be opened.
  */
 export declare class PageRefusal {
   /**
@@ -2509,15 +2546,21 @@ export declare class PageRefusal {
   public readonly url: string;
 
   /**
-   * Its origin, which the person denied.
+   * Its origin.
    */
   public readonly origin: string;
+
+  /**
+   * Why it didn't open.
+   */
+  public readonly cause: PageRefusalCause;
 
   /**
    * Creates the refusal.
    *
    * @param url The address, an `http:` or `https:` address.
    * @param origin The address's origin, exactly as `URL` gives it.
+   * @param cause Why it didn't open; `Denied` by default.
    * @throws ArgumentException synchronously when the address isn't an `http:` or `https:` address, naming `url`, or the origin isn't its
    * origin, naming `origin`.
    *
@@ -2528,16 +2571,16 @@ export declare class PageRefusal {
    * const refusal: PageRefusal = new PageRefusal("https://docs.example.com/pricing", "https://docs.example.com");
    * ```
    */
-  public constructor(url: string, origin: string);
+  public constructor(url: string, origin: string, cause?: PageRefusalCause);
 
   /**
-   * Reads the refusal from its wire form, `{ url, origin }`.
+   * Reads the refusal from its wire form, `{ url, origin }`, with `cause` when the person didn't deny the site.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
    * @returns The refusal.
-   * @throws JsonException synchronously when the value isn't an object, a field is missing, isn't a string or isn't one of these two,
-   * the address isn't a web address or the origin isn't its origin, with the path of the field.
+   * @throws JsonException synchronously when the value isn't an object, `url` or `origin` is missing or isn't a string, a field isn't one of
+   * these three, the address isn't a web address, the origin isn't its origin or the cause isn't one of the enum's values, with the path of the field.
    *
    * @example
    * ```ts
@@ -2551,7 +2594,7 @@ export declare class PageRefusal {
   /**
    * Writes the refusal in its wire form.
    *
-   * @returns A new JSON object with `url` and `origin`.
+   * @returns A new JSON object with `url` and `origin`, and `cause` unless it is `Denied`.
    *
    * @example
    * ```ts

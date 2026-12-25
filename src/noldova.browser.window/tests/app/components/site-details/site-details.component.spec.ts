@@ -7,10 +7,14 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { BlockedHost, BlockingState, PageBlocking } from "@noldova/browser.protocol";
+import { WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
+import { SelectComponent } from "@noldova/ui.components.angular";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { SiteDetailsComponent } from "../../../../src/app/components/site-details/site-details.component.ts";
+import { SiteDetail } from "../../../../src/app/models/site-detail.ts";
 
 describe("SiteDetailsComponent", () => {
   let fixture: ComponentFixture<SiteDetailsComponent>;
@@ -95,5 +99,110 @@ describe("SiteDetailsComponent", () => {
 
     expect([element.querySelector(".tracking input")?.getAttribute("aria-disabled"), turned, element.querySelector(".tracking .detail")?.textContent])
       .toEqual(["true", [], "Other sites' cookies are blocked here. This can't be turned off for an address written like this one."]);
+  });
+
+  function selects(): readonly SelectComponent[] {
+    return fixture.debugElement.queryAll(By.directive(SelectComponent)).map(t => t.componentInstance as SelectComponent);
+  }
+
+  function rows(): readonly unknown[] {
+    return selects().map(t => [t.label(), t.value(), t.disabled()]);
+  }
+
+  it("shows what the person chose for each thing a page may use, and keeps a new choice", async () => {
+    let kept: readonly SiteDetail[] = [new SiteDetail("https://news.example", WebViewPermission.Camera, WebViewPermissionSetting.Ask), new SiteDetail("https://news.example", WebViewPermission.Microphone, WebViewPermissionSetting.Block)];
+    fixture.componentRef.setInput("readPermissions", () => Promise.resolve(kept));
+    fixture.componentRef.setInput("choosePermission", (detail: SiteDetail) => {
+      kept = kept.map(t => t.permission === detail.permission ? detail : t);
+      return Promise.resolve();
+    });
+    await showAsync("https://news.example/", null);
+    fixture.detectChanges();
+    const before: readonly unknown[] = rows();
+
+    selects()[0]?.valueChange.emit("Unknown");
+    selects()[0]?.valueChange.emit(WebViewPermissionSetting.Allow);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(before).toEqual([["Camera", "Ask", false], ["Microphone", "Block", false]]);
+    expect(rows()).toEqual([["Camera", "Allow", false], ["Microphone", "Block", false]]);
+    expect(element.textContent).not.toContain("an agent may have used this tab");
+  });
+
+  it("changes nothing while an agent acts in the tab, and says when an earlier Allow doesn't count there", async () => {
+    fixture.componentRef.setInput("readPermissions", () => Promise.resolve([new SiteDetail("https://news.example", WebViewPermission.ClipboardRead, WebViewPermissionSetting.Allow)]));
+    fixture.componentRef.setInput("isHeld", true);
+    fixture.componentRef.setInput("keepsAsking", true);
+
+    await showAsync("https://news.example/", null);
+    fixture.detectChanges();
+
+    expect(rows()).toEqual([["Read what you copied", "Allow", true]]);
+    expect(element.textContent).toContain("“Allow” counts only in a page you open from the address field, since an agent may have used this tab.");
+  });
+
+  it("shows no row for a page that can't ask, nor what an earlier page's site has", async () => {
+    let answer: (details: readonly SiteDetail[]) => void = () => undefined;
+    fixture.componentRef.setInput("keepsAsking", true);
+    fixture.componentRef.setInput("readPermissions", () => new Promise<readonly SiteDetail[]>(resolve => {
+      answer = resolve;
+    }));
+    fixture.componentRef.setInput("url", "https://news.example/");
+    fixture.componentRef.setInput("blocking", null);
+    fixture.detectChanges();
+    const answerEarlier: (details: readonly SiteDetail[]) => void = answer;
+    fixture.componentRef.setInput("url", "http://news.example/");
+    fixture.detectChanges();
+
+    answer([]);
+    answerEarlier([new SiteDetail("https://news.example", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(rows()).toEqual([]);
+    expect(element.textContent).not.toContain("an agent may have used this tab");
+  });
+
+  it("shows an earlier site's rows no more while the next site's are read, and keeps them on the same site", async () => {
+    fixture.componentRef.setInput("readPermissions", () => Promise.resolve([new SiteDetail("https://news.example", WebViewPermission.Camera, WebViewPermissionSetting.Allow)]));
+    await showAsync("https://news.example/", null);
+    fixture.detectChanges();
+    fixture.componentRef.setInput("readPermissions", () => new Promise<readonly SiteDetail[]>(() => undefined));
+    fixture.componentRef.setInput("url", "https://news.example/a");
+    fixture.detectChanges();
+    const same: readonly unknown[] = rows();
+
+    fixture.componentRef.setInput("url", "https://other.example/");
+    fixture.detectChanges();
+
+    expect([same, rows()]).toEqual([[["Camera", "Allow", false]], []]);
+  });
+
+  it("has no rows, and nothing to keep, where nobody gives it any", async () => {
+    await showAsync("https://news.example/", null);
+    fixture.detectChanges();
+
+    expect(rows()).toEqual([]);
+    await expect(fixture.componentInstance.choosePermission()(new SiteDetail("https://news.example", WebViewPermission.Camera, WebViewPermissionSetting.Block))).resolves.toBeUndefined();
+  });
+
+  it("tells of choices that can't be read or kept", async () => {
+    const failures: unknown[] = [];
+    const unread: Error = new Error("The choices can't be read.");
+    const unkept: Error = new Error("The choice can't be kept.");
+    fixture.componentInstance.failed.subscribe(t => failures.push(t));
+    fixture.componentRef.setInput("choosePermission", () => Promise.reject(unkept));
+    fixture.componentRef.setInput("readPermissions", () => Promise.resolve([new SiteDetail("https://news.example", WebViewPermission.Camera, WebViewPermissionSetting.Ask)]));
+    await showAsync("https://news.example/", null);
+    fixture.detectChanges();
+
+    selects()[0]?.valueChange.emit(WebViewPermissionSetting.Block);
+    await fixture.whenStable();
+    fixture.componentRef.setInput("readPermissions", () => Promise.reject(unread));
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(failures).toEqual([unkept, unread]);
   });
 });
