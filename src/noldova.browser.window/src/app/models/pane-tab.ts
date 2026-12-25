@@ -20,7 +20,7 @@ export class PaneTab {
   public readonly id: string;
   public readonly view: IWebViewHandle | null;
   public readonly controller: PaneController;
-  // The address the tab opens with, until its first load is answered.
+  // The address the tab opens with, until its page has an address of its own or the first load ends without one.
   public readonly startAddress: WritableSignal<string | null> = signal(null);
 
   public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null) {

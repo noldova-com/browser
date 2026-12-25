@@ -28,6 +28,8 @@ export type NavigationScript =
   | { readonly kind: "load"; readonly title: string }
   | { readonly kind: "redirect"; readonly to: string; readonly title: string; readonly isRefused?: boolean }
   | { readonly kind: "pending" }
+  // The site hasn't answered, so the view still tells of the page it shows.
+  | { readonly kind: "awaited" }
   | { readonly kind: "refuse" }
   | { readonly kind: "fail"; readonly code: number; readonly description: string };
 
@@ -282,6 +284,9 @@ export class FakeWebView implements IWebViewHandle {
       case "pending":
         this.push(url);
         this.change({ ...this.place(url), title: "", isLoading: true });
+        return WebViewValues.started;
+      case "awaited":
+        this.change({ isLoading: true });
         return WebViewValues.started;
       case "load":
         this.commit(url, script.title);

@@ -216,13 +216,18 @@ export class PaneToolbarComponent {
     });
     // The binding writes only an address that differs from the one it rendered last, so a text that something else wrote into the field since then
     // would stay. The draft is read by itself, since one that came and went between two renders leaves the address as it was. What the person types
-    // is the draft at once, so it's never written over.
+    // is the draft at once, so it's never written over. A new address in a field the person is in, but hasn't typed in, is selected as a whole again,
+    // since the write leaves the caret at its end, where their text would go behind it.
+    let written: string = "";
     afterRenderEffect(() => {
-      this.draft();
+      const isDraft: boolean = !Object.isNull(this.draft());
       const address: string = this.address();
       const field: HTMLInputElement = this.field().nativeElement;
       if (field.value !== address)
         field.value = address;
+      if (address !== written && !isDraft && untracked(this.isEditing))
+        field.select();
+      written = address;
     });
     inject(DestroyRef).onDestroy(() => {
       resizes.disconnect();

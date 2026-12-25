@@ -434,6 +434,18 @@ describe("PaneToolbarComponent", () => {
     expect([glyph(), drawn(), field().value, element.querySelector(".nol-browser-toolbar-security")]).toEqual([undefined, [undefined, undefined], "about:srcdoc", null]);
   });
 
+  it("selects the whole address again when the page's own comes into a field the person is in, and leaves a text they already typed", async () => {
+    await showAsync(state("https://one.example/"));
+    await userEvent.click(field());
+    await showAsync(state("https://two.example/page"));
+
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(["https://two.example/page", 0, "https://two.example/page".length]);
+    await userEvent.keyboard("rust book");
+    await showAsync(state("https://three.example/"));
+
+    expect([field().value, field().selectionStart, field().selectionEnd]).toEqual(["rust book", 9, 9]);
+  });
+
   it("leaves the field empty for a new view's start at about:blank, as when it never heard that start", async () => {
     const unheard: string = field().value;
     await showAsync(new ViewStateEvent("about:blank", "about:blank", false, false, false));

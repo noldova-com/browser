@@ -25,6 +25,8 @@ test.describe("a search from the address field", () => {
     await app.openPageAsync(docs.url("/"));
     const tabs = app.window.locator("nol-tab-group", { has: app.window.locator(NEW_PAGE) }).getByRole("tab");
     const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    // The field shows the address before the page is there.
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The chat's page never loaded." }).toEqual(["Docs"]);
     await expect(field).toHaveValue(docs.url("/"));
 
     await field.click();

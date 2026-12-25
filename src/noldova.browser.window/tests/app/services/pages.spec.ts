@@ -1295,7 +1295,33 @@ describe("Pages", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect([before, viewOf(tab).calls, tab.startAddress(), context.logs])
-      .toEqual([[[], "https://docs.example.com/pricing"], ["navigate https://docs.example.com/pricing"], null, []]);
+      .toEqual([[[], "https://docs.example.com/pricing"], ["navigate https://docs.example.com/pricing"], "https://docs.example.com/pricing", []]);
+  });
+
+  it.each([
+    ["its page has an address", new ViewStateEvent("https://docs.example.com/plans", "Plans", true, false, false)],
+    ["its load ends without one, as a stopped one or a file's does", new ViewStateEvent("about:blank", "about:blank", false, false, false)],
+    ["its load fails", new ViewLoadFailureEvent("https://docs.example.com/pricing", -102, "ERR_CONNECTION_REFUSED")]
+  ])("keeps a tab's start address while its site is awaited, until %s", async (_when, event) => {
+    const tab = await openAsync("https://docs.example.com/pricing");
+    await vi.waitFor(() => expect(viewOf(tab).calls).toContain("navigate https://docs.example.com/pricing"));
+    viewOf(tab).emit(new ViewStateEvent("about:blank", "about:blank", false, false, false));
+    viewOf(tab).emit(new ViewStateEvent("about:blank", "about:blank", true, false, false));
+    const awaited: string | null = tab.startAddress();
+
+    viewOf(tab).emit(event);
+
+    expect([awaited, tab.startAddress()]).toEqual(["https://docs.example.com/pricing", null]);
+  });
+
+  it("lets a tab's start address go once another navigation takes the place of the one whose site is awaited", async () => {
+    const tab = await openAsync("https://docs.example.com/pricing");
+    await vi.waitFor(() => expect(viewOf(tab).calls).toContain("navigate https://docs.example.com/pricing"));
+    const awaited: string | null = tab.startAddress();
+
+    void tab.controller.navigateAsync("https://docs.example.com/plans");
+
+    expect([awaited, tab.startAddress()]).toEqual(["https://docs.example.com/pricing", null]);
   });
 
   it("logs a failed answer to a new view's origins by the failure's kind alone and sends the view to its first address anyway", async () => {
