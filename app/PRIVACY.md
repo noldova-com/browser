@@ -1,7 +1,7 @@
 # Privacy
 
-What you do in Noldova Browser stays on your computer.
-The app sends Noldova nothing but its requests for updates.
+Noldova Browser keeps your history, bookmarks and tabs on your computer.
+It sends Noldova nothing but its requests for updates.
 
 ## What stays on your computer
 
@@ -22,13 +22,14 @@ A bookmark or tab you removed can stay in these copies as long as they are kept,
 
 ## What goes to Noldova
 
-Update checks and the requests for an update's files, to `updates.browser.noldova.com`.
-They name the app's version, your system and your processor, such as `noldova-browser/0.0.1 (win32; x64)`.
-The first check of each day adds `daily`, so Noldova can count how many copies are in use.
+Update checks and the requests for an update's files.
+They name the app's version, your system and your processor.
+The first check of each day says that it's the first, so Noldova can count how many copies are in use.
 They carry no cookie, account, install number or address of a page.
 Like every request on the internet, each one shows your internet address.
 Noldova's own update service doesn't store it.
-The requests go through Cloudflare, and the update's files come from GitHub: both see your internet address and handle it under their own privacy policies.
+The requests go through a network provider, and the update's files come from a file host: both see your internet address and handle it under their own privacy policies.
+The network provider keeps a log of these requests for a while, and Noldova can see it there.
 **Check for updates** in Settings decides when the app checks: automatically, only at start, or only when you ask.
 
 There are no crash reports, and nothing else is counted.
@@ -38,13 +39,13 @@ There are no crash reports, and nothing else is counted.
 | When | The app connects to |
 |---|---|
 | You open a page | that site, and the sites the page loads from |
-| You search from the address field | the search engine chosen in Settings: DuckDuckGo unless you change it |
+| You search from the address field | the search engine chosen in Settings |
 | You type in the address field while **Suggestions from the search engine** is on; it's off until you turn it on | the same search engine, with what you typed so far and no cookies |
-| **Block ads and trackers** is on, as it is by default: at the first start, then once a day | `easylist.to`, `ublockorigin.github.io` and `raw.githubusercontent.com`, for the filter lists |
-| **Run scriptlets on pages** is on, as it is by default: with the first lists, again each hour until they came, and when a new version of the app uses newer ones | `addons.mozilla.org`, or GitHub if that fails |
-| An update downloads | `updates.browser.noldova.com`, which leads on to GitHub's file hosts |
+| **Block ads and trackers** is on, as it is by default: at the first start, then once a day | the sites that publish the filter lists |
+| **Run scriptlets on pages** is on, as it is by default: with the first lists, again each hour until they came, and when a new version of the app uses newer ones | the sites that publish the scriptlets |
+| An update downloads | Noldova's update service, which leads on to the file host |
 
 Every site you open gets the browser's name and version and your kind of system, such as Windows, as it does from other browsers.
-A site that asks for it also gets your processor and the version of your system, as from other Chromium browsers.
-The filter lists are compared with a page's requests on your computer, so those hosts don't learn which pages you open.
+A site that asks for it also gets your processor and the version of your system, as from many other browsers.
+The filter lists are compared with a page's requests on your computer, so the sites that publish them don't learn which pages you open.
 While suggestions are on, the beginning of an address or a password can be sent before it's recognized.
