@@ -637,8 +637,10 @@ export class ViewPages {
 
   // How many frames of the views show the engine's own PDF viewer.
   public async pdfViewerCountAsync(): Promise<number> {
-    return this.application.evaluate(({ webContents }): number => webContents.getAllWebContents().filter(t => !t.isDestroyed())
-      .flatMap(t => t.mainFrame.framesInSubtree).filter(t => t.url.startsWith("chrome-extension://")).length);
+    return this.application.evaluate(({ webContents }): number => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
+      return views.flatMap(t => t.mainFrame.framesInSubtree).filter(t => t.url.startsWith("chrome-extension://")).length;
+    });
   }
 
   // The role and name of each node the engine's own accessibility tree of the view at the URL keeps, in its order.
