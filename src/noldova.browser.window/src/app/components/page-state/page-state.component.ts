@@ -43,8 +43,8 @@ export class PageStateComponent {
     if (this.isElsewhere())
       return Resources.elsewherePage;
     if (this.isForgotten())
-      return Resources.formatForgottenPage(this.appName());
-    return refusal === null ? Resources.formatPageStateText(this.status(), this.appName(), this.agentName()) : Resources.formatRefusalText(refusal);
+      return Resources.formatForgottenPage(this.browserName());
+    return refusal === null ? Resources.formatPageStateText(this.status(), this.browserName(), this.agentName()) : Resources.formatRefusalText(refusal);
   });
   protected readonly actions: Signal<readonly Exclude<PageStateAction,
     typeof PageStateAction.Close | typeof PageStateAction.AllowSite | typeof PageStateAction.NotNow>[]> = computed(() => {
@@ -68,7 +68,7 @@ export class PageStateComponent {
   public readonly isElsewhere = input<boolean>(false);
   public readonly refusal = input<RefusedPage | null>(null);
   public readonly headingId = input<string | null>(null);
-  public readonly appName = input<string | null>(null);
+  public readonly browserName = input<string | null>(null);
   // The agent that acts in the person's shared tab, which keeps the tab to the workspace's sites, or null.
   public readonly agentName = input<string | null>(null);
   public readonly focusLeaving = output<void>();

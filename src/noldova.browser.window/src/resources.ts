@@ -295,6 +295,7 @@ export class Resources {
   public static readonly addressCopied: string = "Address copied.";
   public static readonly addressNotCopied: string = "The address wasn't copied.";
   public static readonly openExternal: string = "Open in external browser";
+  public static readonly openDefaultBrowser: string = "Open in your default browser";
   public static readonly zoom: string = "Zoom";
   public static readonly zoomGlyph: IconName = "zoom_in";
   public static readonly zoomIn: string = "Zoom in";
@@ -512,26 +513,30 @@ export class Resources {
     [RefusedRequest.TrackingSites]: () => "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed."
   };
 
-  // The pane names the module as the app's browser wherever it speaks of it, or as this browser while the app's name is unknown.
-  public static formatBrowser(appName: string | null): string {
-    return Object.isNull(appName) ? Resources.thisBrowser : `${appName}'s browser`;
+  // The pane names the module by this wherever it speaks of it, or as this browser while the app's name is unknown.
+  public static formatBrowserName(appName: string, isBrowserApp: boolean): string {
+    return isBrowserApp ? appName : `${appName}'s browser`;
   }
 
-  public static formatPagesInactive(appName: string | null): string {
-    return `${Resources.formatBrowserStart(appName)} can't show a page here, since its window part isn't active.`;
+  public static formatBrowser(browserName: string | null): string {
+    return browserName ?? Resources.thisBrowser;
   }
 
-  public static formatBrowserStart(appName: string | null): string {
-    return Object.isNull(appName) ? Resources.thisBrowserStart : `${appName}'s browser`;
+  public static formatPagesInactive(browserName: string | null): string {
+    return `${Resources.formatBrowserStart(browserName)} can't show a page here, since its window part isn't active.`;
   }
 
-  public static formatForgottenPage(appName: string | null): PageStateText {
+  public static formatBrowserStart(browserName: string | null): string {
+    return browserName ?? Resources.thisBrowserStart;
+  }
+
+  public static formatForgottenPage(browserName: string | null): PageStateText {
     return new PageStateText("history", "This page can't open again",
-      `${Resources.formatBrowserStart(appName)} no longer knows which workspace it belonged to. Close it, and open the page again from where you found it.`);
+      `${Resources.formatBrowserStart(browserName)} no longer knows which workspace it belonged to. Close it, and open the page again from where you found it.`);
   }
 
-  public static formatRefusedAddress(refusal: AddressRefusal, appName: string | null): string {
-    return Resources.refusedAddresses[refusal](Resources.formatBrowserStart(appName));
+  public static formatRefusedAddress(refusal: AddressRefusal, browserName: string | null): string {
+    return Resources.refusedAddresses[refusal](Resources.formatBrowserStart(browserName));
   }
 
   // Noldova Desktop also refuses a page's address with a username or password, or past the address limit, in every tab.
@@ -543,8 +548,8 @@ export class Resources {
   }
 
   // The agent is the one a tab is shared with while the tab keeps to the workspace's sites because of it, or null.
-  public static formatPageStateText(status: PaneStatus, appName: string | null, agentName: string | null = null): PageStateText {
-    const browser: string = Resources.formatBrowserStart(appName);
+  public static formatPageStateText(status: PaneStatus, browserName: string | null, agentName: string | null = null): PageStateText {
+    const browser: string = Resources.formatBrowserStart(browserName);
     switch (status.state) {
       case PaneState.Empty:
         return new PageStateText("travel_explore", Resources.emptyPageHint, null);
@@ -563,7 +568,7 @@ export class Resources {
               : `This tab is shared with ${Resources.formatSharedName(agentName)}, so it opens only the sites this workspace allows. Take over to open any site.`);
         return new PageStateText("block", status.refusedOrigin === Resources.opaqueOrigin ? `${browser} doesn't open this page` : `${browser} doesn't open ${status.refusedOrigin}`,
           isPublic && status.refusalCause === RefusalCause.Name ? "The site's name wasn't found, or it leads to this computer or its network."
-            : `Its address isn't one ${Resources.formatBrowser(appName)} opens.`);
+            : `Its address isn't one ${Resources.formatBrowser(browserName)} opens.`);
       }
       case PaneState.Crashed:
         return new PageStateText("sentiment_dissatisfied", "This page stopped working", "Its content process ended. Reload to open it again; anything typed into it is lost.");
@@ -673,8 +678,8 @@ export class Resources {
   }
 
   // A tab an agent acted in downloads nothing until the person takes it over, their own press included.
-  public static formatRefusedRequest(request: RefusedRequest, appName: string | null, isHeld: boolean = false): string {
-    return isHeld && request === RefusedRequest.Download ? Resources.takeOverToDownload : Resources.refusedRequests[request](Resources.formatBrowser(appName));
+  public static formatRefusedRequest(request: RefusedRequest, browserName: string | null, isHeld: boolean = false): string {
+    return isHeld && request === RefusedRequest.Download ? Resources.takeOverToDownload : Resources.refusedRequests[request](Resources.formatBrowser(browserName));
   }
 
   public static formatSearch(words: string, opensTab: boolean): string {

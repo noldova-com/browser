@@ -28,6 +28,9 @@ export class LinkPlaces {
   }
 
   public placeFor(url: string, gesture: LinkGesture): LinkPlace {
+    // A browser app hides the Links settings, and the person is in a browser already.
+    if (this.context.isBrowserApp)
+      return LinkPlace.InApp;
     if (this.sites.read().matches(url))
       return LinkPlace.System;
     const click: LinkPlace = this.context.readSetting(Resources.linkClickSetting) === LinkPlace.System ? LinkPlace.System : LinkPlace.InApp;

@@ -25,13 +25,13 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
 @Component({
   imports: [RequestNoticeComponent],
-  template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [appName]="appName()" [isHeld]="isHeld()" (focusLeaving)="leaves = leaves + 1"
+  template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [browserName]="browserName()" [isHeld]="isHeld()" (focusLeaving)="leaves = leaves + 1"
     (externalOpened)="links.push($event)" /></div>
     <div class="probe" style="background: var(--nol-raised); border: 1px solid var(--nol-card-border); color: var(--nol-warning)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController> = signal(new PaneController(null));
-  public readonly appName: WritableSignal<string | null> = signal("Fixture App");
+  public readonly browserName: WritableSignal<string | null> = signal("Fixture App's browser");
   public readonly isHeld: WritableSignal<boolean> = signal(false);
   public readonly links: string[] = [];
   public leaves: number = 0;
@@ -151,11 +151,11 @@ describe("RequestNoticeComponent", () => {
   });
 
   it("names the browser the person is in while the app's name is unknown, and the app once it is known", async () => {
-    fixture.componentInstance.appName.set(null);
+    fixture.componentInstance.browserName.set(null);
     await refuseAsync(RefusedRequest.Authentication);
 
     expect(shown()[1]).toBe("Sign-in dialogs aren't available in this browser yet.");
-    fixture.componentInstance.appName.set("Fixture App");
+    fixture.componentInstance.browserName.set("Fixture App's browser");
     await fixture.whenStable();
     expect(shown()[1]).toBe("Sign-in dialogs aren't available in Fixture App's browser yet.");
   });
@@ -171,7 +171,7 @@ describe("RequestNoticeComponent", () => {
 
   it("starts every refused request's notice with a capital while the app's name is unknown", async () => {
     const starts: string[] = [];
-    fixture.componentInstance.appName.set(null);
+    fixture.componentInstance.browserName.set(null);
     await loadAsync();
     for (const request of Object.values(RefusedRequest)) {
       await refuseAsync(request);

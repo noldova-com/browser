@@ -52,11 +52,11 @@ describe("settings.json", () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
       "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory", "browser.newTabPage", "browser.startTabs", "browser.startPage", "browser.lastTab", "browser.pageZoom"], settingsPages: ["browser.filterLists"] } });
     expect(await readDeclarationAsync("../settings.json")).toMatchObject({ settings: [
-      expect.objectContaining({ name: "browser.linkClick", default: "InApp", page: "Browser", group: "Links",
+      expect.objectContaining({ name: "browser.linkClick", default: "InApp", shownWith: "NoBrowserModule", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "InApp", title: "In the app's browser" }, { value: "System", title: "In your browser" }] } }),
-      expect.objectContaining({ name: "browser.linkMiddleClick", default: "Modified", page: "Browser", group: "Links",
+      expect.objectContaining({ name: "browser.linkMiddleClick", default: "Modified", shownWith: "NoBrowserModule", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "Modified", title: "Like Ctrl+click" }, { value: "Plain", title: "Like a click" }] } }),
-      expect.objectContaining({ name: "browser.systemSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Links" }),
+      expect.objectContaining({ name: "browser.systemSites", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", shownWith: "NoBrowserModule", page: "Browser", group: "Links" }),
       expect.objectContaining({ name: "browser.agentTools", type: { kind: "Boolean" }, default: true, shownWith: "PermissionsModule", page: "Browser", group: "Agents" }),
       expect.objectContaining({ name: "browser.searchEngine", default: "DuckDuckGo", page: "Browser", group: "Search", type: { kind: "Choice",
         options: [{ value: "DuckDuckGo", title: "DuckDuckGo" }, { value: "Bing", title: "Bing" }, { value: "Google", title: "Google" }, { value: "Brave", title: "Brave Search" }] } }),

@@ -14,6 +14,7 @@
       "default": "InApp",
       "locality": "Shared",
       "scopes": [],
+      "shownWith": "NoBrowserModule",
       "page": "Browser",
       "group": "Links"
     },
@@ -31,6 +32,7 @@
       "default": "Modified",
       "locality": "Shared",
       "scopes": [],
+      "shownWith": "NoBrowserModule",
       "page": "Browser",
       "group": "Links"
     },
@@ -46,6 +48,7 @@
       "default": "",
       "locality": "Shared",
       "scopes": [],
+      "shownWith": "NoBrowserModule",
       "page": "Browser",
       "group": "Links"
     },

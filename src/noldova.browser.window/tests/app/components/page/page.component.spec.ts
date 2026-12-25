@@ -758,6 +758,21 @@ describe("PageComponent", () => {
     expect(errors).toEqual([]);
   });
 
+  it("offers the page to the person's default browser, in More and on a notice, in an app that is a browser itself", async () => {
+    context.answer("isBrowserApp", true);
+    const view: FakeWebView = await placeAsync();
+    view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example"));
+    await stableAsync();
+    const offered = find("button.nol-browser-request-notice-action").textContent?.trim();
+
+    button("More").click();
+    await stableAsync();
+    menuItem("Open in your default browser")?.click();
+
+    await vi.waitFor(() => expect(context.links).toEqual(["https://one.example/"]));
+    expect([offered, menuItem("Open in external browser"), context.linkPlaces]).toEqual(["Open in your default browser", undefined, [LinkPlace.System]]);
+  });
+
   async function actAsync(state: "Acting" | "Asking" | "Idle" | "Ended", instance: string = openedInstance(), aimed: JsonObject = {}): Promise<void> {
     context.emit(BrowserEvents.pageActivity, { instance, activity: "call-1", agentName: "Scout", action: "Clicking", state, box: null, point: null, refusal: null, isHandedOver: false, ...aimed });
     await stableAsync();

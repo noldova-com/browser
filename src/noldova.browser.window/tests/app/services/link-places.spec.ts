@@ -65,6 +65,15 @@ describe("LinkPlaces", () => {
     ]);
   });
 
+  it("opens every gesture here in an app that is a browser itself, whatever its hidden settings say", () => {
+    context.answer("isBrowserApp", true);
+    const plain = placesOf();
+    context.settings.set("browser.linkClick", "System");
+    context.settings.set("browser.systemSites", "example.com");
+
+    expect([plain, placesOf()]).toEqual([[LinkPlace.InApp, LinkPlace.InApp, LinkPlace.InApp], [LinkPlace.InApp, LinkPlace.InApp, LinkPlace.InApp]]);
+  });
+
   it("follows a change to the site list, and reads a value that isn't text as no sites", () => {
     context.settings.set("browser.systemSites", "example.com");
     const listed = places.placeFor(ADDRESS, LinkGesture.Plain);

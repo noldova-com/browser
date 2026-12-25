@@ -29,14 +29,14 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 @Component({
   imports: [PageStateComponent],
   template: `<div class="frame" style="width: 640px; height: 400px"><nol-browser-page-state [controller]="controller()" [isForgotten]="isForgotten()"
-    [isElsewhere]="isElsewhere()" [refusal]="refusal()" [appName]="appName()" [agentName]="agentName()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
+    [isElsewhere]="isElsewhere()" [refusal]="refusal()" [browserName]="browserName()" [agentName]="agentName()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController | null> = signal(new PaneController(null));
   public readonly isForgotten: WritableSignal<boolean> = signal(false);
   public readonly isElsewhere: WritableSignal<boolean> = signal(false);
   public readonly refusal: WritableSignal<RefusedPage | null> = signal(null);
-  public readonly appName: WritableSignal<string | null> = signal(null);
+  public readonly browserName: WritableSignal<string | null> = signal(null);
   public readonly agentName: WritableSignal<string | null> = signal(null);
   public readonly answers: (string | null)[] = [];
   public leaves: number = 0;
@@ -208,7 +208,7 @@ describe("PageStateComponent", () => {
   it("says in a tab that opens any public site that the site's name wasn't found or leads inside, whoever it is shared with, and nothing of a list", async () => {
     fixture.componentInstance.controller.set(new PaneController(view, () => false));
     fixture.componentInstance.agentName.set("Scout");
-    fixture.componentInstance.appName.set("Fixture App");
+    fixture.componentInstance.browserName.set("Fixture App's browser");
     await showAsync(state(false), new ViewRefusalEvent("https://gone.example/page", "https://gone.example", false));
     const named: unknown = shown();
     await showAsync(new ViewRefusalEvent("http://192.168.1.2/", "http://192.168.1.2", false));
@@ -232,7 +232,7 @@ describe("PageStateComponent", () => {
   });
 
   it("names the app's browser in its refusal and in a page that can't open again, once the app has a name", async () => {
-    fixture.componentInstance.appName.set("Fixture App");
+    fixture.componentInstance.browserName.set("Fixture App's browser");
     await showAsync(state(false), new ViewRefusalEvent("about:srcdoc", "null", false));
     const refused: (string | undefined)[] = [shown()[1], ...shown()[2]];
     fixture.componentInstance.isForgotten.set(true);

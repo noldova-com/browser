@@ -174,6 +174,7 @@ export class PaneToolbarComponent {
 
   public readonly controller = input.required<PaneController>();
   public readonly openLink = input<((url: string) => Promise<void>) | null>(null);
+  public readonly externalTitle = input<string>(Resources.openExternal);
   public readonly noticeId = input<string | null>(null);
   public readonly refusalId = input<string | null>(null);
   public readonly shownAddress = input<string | null>(null);

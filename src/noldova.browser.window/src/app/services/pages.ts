@@ -119,7 +119,10 @@ export class Pages {
   public readonly listings: PageListings;
   public readonly startTabs: StartTabs;
   public readonly start: WindowStart;
-  public readonly appName: Signal<string | null> = this.name.asReadonly();
+  public readonly browserName: Signal<string | null> = computed(() => {
+    const name: string | null = this.name();
+    return Object.isNull(name) ? null : Resources.formatBrowserName(name, this.context.isBrowserApp);
+  });
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
   public readonly elsewhere: Signal<ReadonlySet<string>> = this.heldElsewhere.asReadonly();
@@ -192,7 +195,7 @@ export class Pages {
     if (this.isClosed) {
       if (!claim.isHere)
         this.request(BrowserMethods.letGoPage, new PageRequest(picked).toJson(), Resources.formatNotLetGo);
-      throw new PagesInactiveException(this.appName());
+      throw new PagesInactiveException(this.browserName());
     }
     const kept: PageRecord | null = claim.record;
     if (claim.isHere && !Object.isNull(kept) && kept.profileKey !== profileKey)
@@ -221,7 +224,7 @@ export class Pages {
       return;
     const workspace: string | undefined = this.heldPlace(instance)?.profileKey ?? (await this.readAsync(instance))?.profileKey;
     if (this.isClosed)
-      throw new PagesInactiveException(this.appName());
+      throw new PagesInactiveException(this.browserName());
     if (!Object.isUndefined(workspace) && workspace !== profileKey)
       throw new PageOnOtherWorkspaceException(instance, profileKey);
     this.context.closeDocument(Resources.pageDocument, instance);
@@ -266,7 +269,7 @@ export class Pages {
     if (answer.kind === TypedAddressAnswerKind.Refused)
       throw new LinkRefusedException(answer.reason);
     if (this.isClosed)
-      throw new PagesInactiveException(this.appName());
+      throw new PagesInactiveException(this.browserName());
     this.open(Resources.linkProfile, url, null, null, isBehind);
   }
 
@@ -418,7 +421,7 @@ export class Pages {
     const instance: string = crypto.randomUUID();
     const { url }: SearchOpening = PageAnswers.readSearchOpening(await this.context.requestAsync(BrowserMethods.openSearch, new SearchRequest(words, instance).toJson()));
     if (this.isClosed)
-      throw new PagesInactiveException(this.appName());
+      throw new PagesInactiveException(this.browserName());
     if (Object.isNull(url))
       throw new SearchTooLongException();
     this.open(Resources.linkProfile, url, instance);
@@ -625,7 +628,7 @@ export class Pages {
       return await this.closedPages.readAsync();
     try {
       if (this.isClosed)
-        throw new PagesInactiveException(this.appName());
+        throw new PagesInactiveException(this.browserName());
       this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title), page.instance, null, false);
     }
     catch (error) {
@@ -1094,7 +1097,7 @@ export class Pages {
 
   // Only the person's own tabs download files, and the runtime part may still refuse, as while an agent acts there.
   private viewOptions(profileKey: string): IWebViewOpenOptions {
-    const name: string = Resources.formatBrowserStart(this.appName());
+    const name: string = Resources.formatBrowserStart(this.browserName());
     return profileKey === Resources.linkProfile ? { name, downloads: this.downloadChoice, downloadsWait: true, downloadsNeedPermit: true } : { name };
   }
 
@@ -1218,12 +1221,12 @@ export class Pages {
     return PageAnswers.readRecord(await this.context.requestAsync(BrowserMethods.readPage, new PageRequest(instance).toJson()));
   }
 
-  private static statusOf(state: PaneStatus, appName: string | null): IDocumentStatus | null {
+  private static statusOf(state: PaneStatus, browserName: string | null): IDocumentStatus | null {
     switch (state.state) {
       case PaneState.Failed:
-        return { glyph: Resources.pageErrorGlyph, description: Resources.formatPageStateText(state, appName).heading, tone: DocumentTone.Failed };
+        return { glyph: Resources.pageErrorGlyph, description: Resources.formatPageStateText(state, browserName).heading, tone: DocumentTone.Failed };
       case PaneState.Refused:
-        return { glyph: Resources.pageBlockedGlyph, description: Resources.formatPageStateText(state, appName).heading, tone: DocumentTone.Neutral };
+        return { glyph: Resources.pageBlockedGlyph, description: Resources.formatPageStateText(state, browserName).heading, tone: DocumentTone.Neutral };
       default:
         return null;
     }
@@ -1247,7 +1250,7 @@ export class Pages {
     };
     remember();
     const showStatus = (status: PaneStatus): void => {
-      const next: IDocumentStatus | null = Pages.statusOf(status, this.appName());
+      const next: IDocumentStatus | null = Pages.statusOf(status, this.browserName());
       if (next?.description !== shownStatus?.description) {
         shownStatus = next;
         this.context.updateDocument(Resources.pageDocument, tab.id, { status: next });
