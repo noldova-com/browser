@@ -163,6 +163,22 @@ test.describe("files a person gives a page", () => {
     await page.expectNoNoticeAsync();
   });
 
+  test("the notice of a dropped folder goes once the page got a file, dropped or chosen", async ({ app, servers }, testInfo) => {
+    const page = await FilesPage.openAsync(app, servers, testInfo.outputPath("files"));
+
+    await page.dropAsync(page.folder);
+    await page.expectNoticeAsync(DROPPED_FOLDER);
+    await page.dropAsync(page.file);
+    await expect.poll(() => page.readAsync(), { message: "The page didn't get the dropped file." }).toBe("dropped one.txt=one");
+    await page.expectNoNoticeAsync();
+    await page.dropAsync(page.folder);
+    await page.expectNoticeAsync(DROPPED_FOLDER);
+    await page.pressAsync(50);
+
+    await expect.poll(() => page.readAsync(), { message: "The page didn't get the chosen file." }).toBe("dropped one.txt=one, chosen one.txt=one");
+    await page.expectNoNoticeAsync();
+  });
+
   test("while an agent uses the tab, neither the page's button nor a drop gives the page a file, and after Take over a drop does", async ({ app, servers }, testInfo) => {
     const page = await FilesPage.openAsync(app, servers, testInfo.outputPath("files"));
     const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });

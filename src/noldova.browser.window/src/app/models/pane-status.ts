@@ -133,6 +133,11 @@ export class PaneStatus {
         this.replaced, false, this.refusalCause);
   }
 
+  // Once the page got a file or a folder, a line that says it didn't is no longer true.
+  public takeFiles(): PaneStatus {
+    return Resources.fileRequests.some(t => t === this.refusedRequest) ? this.dismissRequest() : this;
+  }
+
   public dismissPopup(): PaneStatus {
     return this.withPopup(null);
   }

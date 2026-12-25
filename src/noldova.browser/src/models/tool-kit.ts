@@ -16,6 +16,7 @@ import { HandedOverException } from "../exceptions/handed-over.exception.ts";
 import { MalformedReplyException } from "../exceptions/malformed-reply.exception.ts";
 import { PageClosedException } from "../exceptions/page-closed.exception.ts";
 import { PageLoadingException } from "../exceptions/page-loading.exception.ts";
+import { DevicesInUseException } from "../exceptions/devices-in-use.exception.ts";
 import { PageNotControlledException } from "../exceptions/page-not-controlled.exception.ts";
 import { ProtocolFailedException } from "../exceptions/protocol-failed.exception.ts";
 import { PageChangedAfterGrantException } from "../exceptions/page-changed-after-grant.exception.ts";
@@ -655,6 +656,8 @@ export class ToolKit {
     }
     catch (error) {
       activity.mark(null);
+      if (error instanceof WebViewFailureException && error.failure.kind === WebViewFailureKind.DevicesInUse)
+        throw new DevicesInUseException(error);
       throw new PageNotControlledException(viewId, error);
     }
   }

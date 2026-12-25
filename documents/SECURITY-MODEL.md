@@ -243,7 +243,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A file chooser opens only on the person's own press in the page, and a folder is given only after the person's yes to a question that names the folder and the site.
 - While an agent controls the tab, a file chooser and a dropped file are refused, and the page's notice says so.
 - A dropped folder is refused, and the notice says to use the page's own button; so is a folder for a part of the page that belongs to no site.
-- The person can close such a notice, and it goes when another page loads; a refused file's notice also goes with Take over.
+- The person can close such a notice, and it goes when another page loads or the page got a file or a folder; a refused file's notice also goes with Take over.
 - A page learns a file's name and content, never where it is on the disk, and no tool gives a page a file or reads which files it got.
 
 ### New windows
@@ -671,7 +671,7 @@ Every failure ends the tool call with an error result whose code is one of the s
 | `Unavailable` | The view is gone, crashed or switched off. |
 
 The module's own failures carry its module code, `browser.<name>`, beside one of these codes.
-What the module refuses even with permission fails as `Refused`, with `browser.originRefused` for an origin, scheme or address the base refuses, `browser.shortcutRefused` for agent input that matches one of the app's shortcuts, `browser.clipboardRefused` for agent input that pastes, copies or cuts, and `browser.previewRefused` for an action refused in the preview; a fault in the module fails as `Unavailable`, with its code.
+What the module refuses even with permission fails as `Refused`, with `browser.originRefused` for an origin, scheme or address the base refuses, `browser.shortcutRefused` for agent input that matches one of the app's shortcuts, `browser.clipboardRefused` for agent input that pastes, copies or cuts, `browser.devicesInUse` for a page the person let use the camera or the microphone, and `browser.previewRefused` for an action refused in the preview; a fault in the module fails as `Unavailable`, with its code.
 The other module codes are in [ARCHITECTURE.md](ARCHITECTURE.md#errors-and-interrupted-actions).
 
 - A permission request that can't be raised, that expires or that is withdrawn is a refusal, and nothing runs.

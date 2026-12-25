@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RequestNoticeComponent } from "../../../../src/app/components/request-notice/request-notice.component.ts";
 import { AddressRefusal } from "../../../../src/app/enums/address-refusal.ts";
 import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
+import { ViewFilesEvent } from "../../../../src/app/models/view-files-event.ts";
 import { ViewRequestRefusalEvent } from "../../../../src/app/models/view-request-refusal-event.ts";
 import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
@@ -289,6 +290,30 @@ describe("RequestNoticeComponent", () => {
     }
 
     expect([lines, others]).toEqual([Resources.fileRequests.map(() => ["Close", undefined, 1]), []]);
+  });
+
+  it("takes a file's line away once its page got a file, keeps another tab's line, and tells the page when the button had the focus", async () => {
+    const other = new FakeWebViews().open("workspace-1");
+    const next: PaneController = new PaneController(other);
+    other.emit(new ViewRequestRefusalEvent(RefusedRequest.DroppedFolder, "https://two.example"));
+    const lines: [string | undefined, number][] = [];
+    for (const request of Resources.fileRequests) {
+      await refuseAsync(request);
+      const leaves: number = fixture.componentInstance.leaves;
+      find("button.nol-browser-request-notice-close").focus();
+      view.emit(new ViewFilesEvent());
+      await fixture.whenStable();
+      lines.push([shown()[1], fixture.componentInstance.leaves - leaves]);
+    }
+    await refuseAsync(RefusedRequest.Download);
+    view.emit(new ViewFilesEvent());
+    await fixture.whenStable();
+    const download: string | undefined = shown()[1];
+    fixture.componentInstance.controller.set(next);
+    await fixture.whenStable();
+
+    expect(lines).toEqual(Resources.fileRequests.map(() => [undefined, 1]));
+    expect([download, shown()[1]]).toEqual(["This page can't download files here.", "You can't drop a folder on a page yet. Use the page's own button to choose it."]);
   });
 
   it("shows a file's line again when the page is refused one after the person closed it", async () => {

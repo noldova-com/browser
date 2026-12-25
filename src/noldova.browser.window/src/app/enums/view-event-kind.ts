@@ -17,7 +17,8 @@ export const ViewEventKind = {
   NewWindowRequested: "NewWindowRequested",
   Key: "Key",
   Zoom: "Zoom",
-  Favicon: "Favicon"
+  Favicon: "Favicon",
+  FilesGiven: "FilesGiven"
 } as const;
 
 export type ViewEventKind = (typeof ViewEventKind)[keyof typeof ViewEventKind];

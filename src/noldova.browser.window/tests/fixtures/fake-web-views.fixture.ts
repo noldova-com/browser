@@ -16,6 +16,7 @@ import { ViewEventKind } from "../../src/app/enums/view-event-kind.ts";
 import { ViewCloseEvent } from "../../src/app/models/view-close-event.ts";
 import { ViewCrashEvent } from "../../src/app/models/view-crash-event.ts";
 import type { ViewEvent } from "../../src/app/models/view-event.ts";
+import { ViewFilesEvent } from "../../src/app/models/view-files-event.ts";
 import { ViewLoadFailureEvent } from "../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../src/app/models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../../src/app/models/view-refusal-event.ts";
@@ -52,6 +53,7 @@ export class WebViewValues {
 export class FakeWebView implements IWebViewHandle {
   private static readonly MODULE: string = "browser";
   private static readonly FOREGROUND_TAB: string = "foreground-tab";
+  private static readonly GIVEN_ORIGIN: string = "https://one.example";
   private static readonly CLOSED: string = "The web view is closed.";
   private static readonly KINDS: Readonly<Record<ViewEvent["kind"], WebViewEventKind>> = {
     [ViewEventKind.Closed]: WebViewEventKind.Closed,
@@ -64,7 +66,8 @@ export class FakeWebView implements IWebViewHandle {
     [ViewEventKind.NewWindowRequested]: WebViewEventKind.NewWindowRequested,
     [ViewEventKind.Key]: WebViewEventKind.Key,
     [ViewEventKind.Zoom]: WebViewEventKind.Zoom,
-    [ViewEventKind.Favicon]: WebViewEventKind.Favicon
+    [ViewEventKind.Favicon]: WebViewEventKind.Favicon,
+    [ViewEventKind.FilesGiven]: WebViewEventKind.FilesGiven
   };
   private static readonly LEAST_ZOOM: number = 0.25;
   private static readonly GREATEST_ZOOM: number = 5;
@@ -184,6 +187,8 @@ export class FakeWebView implements IWebViewHandle {
     if (event instanceof ViewNewWindowEvent)
       return { address: event.address, hadRecentInput: event.hadRecentInput, origin: event.origin,
         disposition: event.isBackgroundTab ? Resources.backgroundTabDisposition : FakeWebView.FOREGROUND_TAB, fromPress: event.isFromPress, fromLink: event.isFromLink };
+    if (event instanceof ViewFilesEvent)
+      return { origin: FakeWebView.GIVEN_ORIGIN };
     if (event instanceof ViewRefusalEvent)
       return { address: event.address, origin: event.origin, isRedirect: event.isRedirect, fromPress: event.isFromPress };
     return details;
@@ -255,6 +260,10 @@ export class FakeWebView implements IWebViewHandle {
 
   public hide(): void {
     this.setShown(false);
+  }
+
+  public answerPermissionAsync(): Promise<boolean> {
+    return Promise.resolve(false);
   }
 
   public async setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
