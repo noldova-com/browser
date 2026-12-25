@@ -57,6 +57,7 @@ export class VisitWatch implements Disposable {
       return;
     tab.frameId = shown.frameId;
     this.show(tab, Object.isNull(shown.failedUrl) ? Visit.read(shown.url, Date.now()) : null, null);
+    this.kept.delete(tab.instance);
   }
 
   public forget(viewId: string): void {
@@ -146,17 +147,22 @@ export class VisitWatch implements Disposable {
     tab.pressed = null;
   }
 
-  // Whether the tab's first load shows again what it showed before. Only its first one can.
+  // Whether the address is the one the restored tab shows again, which then is no more. Another one leaves it, since the first load may have gone unseen.
   private takeKept(tab: WatchedTab, url: string): boolean {
     const kept: string | undefined = this.kept.get(tab.instance);
-    this.kept.delete(tab.instance);
-    return !Object.isUndefined(kept) && Visit.read(kept, Date.now())?.url === Visit.read(url, Date.now())?.url;
+    const isKept: boolean = !Object.isUndefined(kept) && Visit.read(kept, Date.now())?.url === Visit.read(url, Date.now())?.url;
+    if (isKept)
+      this.kept.delete(tab.instance);
+    return isKept;
   }
 
   private commit(tab: WatchedTab, event: WebViewProtocolEvent): void {
     const { start }: WatchedTab = tab;
     tab.start = null;
     this.show(tab, VisitWatch.visitOf(event), start);
+    // Whatever page came, no later one is the restored tab's first. A new view's own empty page comes before that one.
+    if (NavigationEvents.committedAddressOf(event) !== Resources.blank)
+      this.kept.delete(tab.instance);
   }
 
   // The tab shows another document, whose visit is null when the history doesn't keep it, and whose start is null when it went unseen.

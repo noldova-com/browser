@@ -252,6 +252,34 @@ describe("VisitWatch", () => {
     expect([before, done]).toEqual([[], [`add ${TWO}`, `add ${ONE}`]]);
   });
 
+  it("keeps a restored tab's address for the page that came unseen when another load began since, and drops it with whatever page came first but an empty one", () => {
+    watch.expectKept("page-1", ONE);
+    begin(TWO);
+    watch.meet("view-1", shownAt(ONE));
+    commit(TWO);
+    const unseen: readonly string[] = [...done];
+    watch.forget("view-1");
+    watch.follow("view-1", "page-1", true);
+    watch.expectKept("page-1", ONE);
+    load("about:blank");
+    load(ONE);
+    const empty: readonly string[] = [...done];
+    load(ONE);
+    watch.expectKept("page-1", ONE);
+    load(TWO);
+    load(ONE);
+
+    expect([unseen, empty, done]).toEqual([[`add ${TWO}`], [`add ${TWO}`], [`add ${TWO}`, `add ${ONE}`, `add ${TWO}`, `add ${ONE}`]]);
+  });
+
+  it("adds the address of a restored tab's page that failed unseen, once the person opens it again", () => {
+    watch.expectKept("page-1", ONE);
+    watch.meet("view-1", shownAt("chrome-error://chromewebdata/", ONE));
+    load(ONE);
+
+    expect(done).toEqual([`add ${ONE}`]);
+  });
+
   it("follows a view that was open before by the main frame its frame tree named", () => {
     watch.follow("view-2", "page-2", false);
     for (const frameId of ["inner", "main"])
