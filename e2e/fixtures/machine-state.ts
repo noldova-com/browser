@@ -13,6 +13,8 @@ import path from "node:path";
 import "@noldova/context.core";
 import type { TestInfo } from "playwright/test";
 
+import { UnfinishedCommand } from "./unfinished-command.ts";
+
 // What takes the machine when a test fails: its load, memory and busiest programs, by name only, since the reports are public.
 export class MachineState {
   public static readonly FILE: string = "machine.txt";
@@ -23,9 +25,14 @@ export class MachineState {
   private static readonly PS_ARGUMENTS: readonly string[] = ["-A", "-o", "pid=,ppid=,pcpu=,time=,etime=,rss=,ucomm="];
   private static readonly PS_LINE: RegExp = /^\s*(\d+)\s+(\d+)\s+([\d.]+)\s+(\S+)\s+(\S+)\s+(\d+)\s+(.*?)\s*$/u;
   private static readonly KERNEL_THREADS: string = "2";
+  private static readonly ALARM: string = "SIGALRM";
   private static readonly BUFFER: number = 64 * 1024 * 1024;
   private static readonly KILOBYTES: number = 1024;
   private static readonly MEGABYTES: number = 1024 * 1024;
+
+  public static get isHostedMac(): boolean {
+    return process.platform === "darwin" && process.env["RUNNER_ENVIRONMENT"] === "github-hosted";
+  }
 
   public static async attachAsync(testInfo: TestInfo): Promise<void> {
     if (process.platform === "win32")
@@ -81,14 +88,14 @@ export class MachineState {
     }
   }
 
-  private static outputAsync(command: string, args: readonly string[], limit: number): Promise<string> {
+  public static outputAsync(command: string, args: readonly string[], limit: number): Promise<string> {
     return new Promise<string>((resolve, reject) => {
       const child = execFile(command, args, { encoding: "utf8", env: { ...process.env, LC_ALL: "C" }, maxBuffer: MachineState.BUFFER }, (error, stdout) => {
         clearTimeout(timer);
         if (Object.isNull(error))
           resolve(stdout);
         else
-          reject(error);
+          reject(new UnfinishedCommand(error.signal === MachineState.ALARM ? `${path.basename(command)} was stopped at its limit.` : error.message, stdout));
       });
       const timer = setTimeout(() => {
         reject(new Error(`${path.basename(command)} ran past its ${limit} ms and was stopped.`));
@@ -100,7 +107,7 @@ export class MachineState {
     });
   }
 
-  private static unreadOf(error: unknown): string {
+  public static unreadOf(error: unknown): string {
     return `not read: ${error instanceof Error ? error.message.trim() : String(error)}`;
   }
 

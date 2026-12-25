@@ -21,6 +21,7 @@ import { type ElectronApplication, type Page, type TestInfo, _electron, expect }
 
 import { AnswerLimit } from "./answer-limit.ts";
 import { HangLimits } from "./hang-limits.ts";
+import { HangingStart } from "./hanging-start.ts";
 import { type LaunchSetting, LaunchSettings } from "./launch-settings.ts";
 import { TestAppLayout } from "./test-app-layout.ts";
 import { ViewPages } from "./view-pages.ts";
@@ -144,11 +145,11 @@ export class TestApp {
   }
 
   private static async startAsync(dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], carried: readonly ViewRequest[]): Promise<AppRun> {
-    const application = await _electron.launch({
+    const application = await new HangingStart().watchAsync(_electron.launch({
       executablePath: (await readFile(TestAppLayout.EXECUTABLE_RECORD, "utf8")).trim(),
       args: [TestAppLayout.DEVELOPMENT_PACKAGE, `--data-dir=${dataDirectory}`, `--device-dir=${deviceDirectory}`, ...settings.flatMap(t => t.arguments)],
       cwd: TestAppLayout.APP_FOLDER
-    });
+    }));
     // Electron gives a session its downloads folder when the session is made, and a restart may restore a page, and make its session,
     // before this runs, even before its web contents exist; so every session there is gets the folder, every one made after, and the
     // session of every web contents made after.

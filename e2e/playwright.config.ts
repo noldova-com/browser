@@ -30,7 +30,8 @@ export default defineConfig({
   // A failed test keeps the trace of its steps and Playwright calls, so a hang names where it waited; a passed test's trace is dropped.
   use: { trace: "retain-on-failure" },
   outputDir: path.join(TestAppLayout.REPORT_FOLDER, "results"),
-  reporter: [["list", { printFailuresInline: true }], ["json", { outputFile: path.join(TestAppLayout.REPORT_FOLDER, "report.json") }]],
+  reporter: [["list", { printFailuresInline: true }], ["json", { outputFile: path.join(TestAppLayout.REPORT_FOLDER, "report.json") }],
+    [path.join(import.meta.dirname, "fixtures", "machine-reporter.ts")]],
   projects: [
     { name: "others", testIgnore: FOREGROUND_FOCUS },
     { name: "foreground focus", testMatch: FOREGROUND_FOCUS }
