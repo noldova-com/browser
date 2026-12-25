@@ -133,7 +133,10 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.searchEngine", "DuckDuckGo"],
     ["browser.searchSuggestions", false],
     ["browser.saveHistory", true],
-    ["browser.newTabPage", true]
+    ["browser.newTabPage", true],
+    ["browser.startTabs", "LastTabs"],
+    ["browser.lastTab", "NoTab"],
+    ["browser.pageZoom", "100"]
   ]);
   public override readonly webViews: FakeWindowWebViews;
   public readonly views: FakeWebViews = new FakeWebViews();
@@ -149,6 +152,7 @@ export class WindowContext extends FakeWindowPartContext {
   public readonly linkPlaces: (LinkPlace | undefined)[] = [];
   public readonly settings: Map<string, JsonValue> = new Map<string, JsonValue>();
   public openDocuments: readonly string[] | null | Error = [];
+  public readonly openLists: Map<string, readonly string[]> = new Map<string, readonly string[]>();
   public settingFailure: Error | null = null;
   public answerRequest: (method: string, parameters: JsonValue) => Promise<JsonValue> = t => WindowContext.answerDeclared(t);
   public inAppBrowser: Parameters<IWindowPartContext["registerInAppBrowser"]>[0] | null = null;
@@ -181,7 +185,7 @@ export class WindowContext extends FakeWindowPartContext {
         options?.imageGlyph)));
     this.answer("closeDocument", (_name, instance) => void this.closed.push(instance));
     this.answer("updateDocument", (_name, instance, update) => void this.titles.push(new TitleUpdate(instance, update)));
-    this.answer("listOpenDocumentsAsync", () => this.openDocuments instanceof Error ? Promise.reject(this.openDocuments) : Promise.resolve(this.openDocuments));
+    this.answer("listOpenDocumentsAsync", name => name !== Resources.pageDocument ? Promise.resolve(this.openLists.get(name) ?? []) : this.openDocuments instanceof Error ? Promise.reject(this.openDocuments) : Promise.resolve(this.openDocuments));
     this.answer("log", t => void this.logs.push(t));
     this.answer("openLinkAsync", (t, options) => {
       this.links.push(t);
@@ -250,9 +254,9 @@ export class WindowContext extends FakeWindowPartContext {
     return this.activeCallsOf("onDocumentClosed").length;
   }
 
-  public closeByPerson(instance: string): void {
+  public closeByPerson(instance: string, name: string = Resources.pageDocument): void {
     const before: number = this.errors.length;
-    this.raiseDocumentClosed(Resources.pageDocument, instance);
+    this.raiseDocumentClosed(name, instance);
     const thrown: readonly unknown[] = this.errors.slice(before);
     if (thrown.length > 0)
       throw new AggregateError(thrown, `A listener threw when the person closed ${instance}.`);

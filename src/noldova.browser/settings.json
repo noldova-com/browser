@@ -231,6 +231,66 @@
       "scopes": [],
       "page": "Browser",
       "group": "New tab"
+    },
+    {
+      "name": "browser.startTabs",
+      "title": "When the app starts",
+      "description": "Which of the browser's tabs open.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "LastTabs", "title": "The tabs from last time" },
+          { "value": "NewTab", "title": "The tabs from last time and a new tab" }
+        ]
+      },
+      "default": "LastTabs",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
+      "name": "browser.lastTab",
+      "title": "When the last tab closes",
+      "description": "\"Open a new tab\" also opens one when the app starts without any.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "NoTab", "title": "Show no tab" },
+          { "value": "NewTab", "title": "Open a new tab" }
+        ]
+      },
+      "default": "NoTab",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
+      "name": "browser.pageZoom",
+      "title": "Zoom",
+      "description": "The size pages open at, and the one a page goes back to when you reset its zoom. A page you zoomed yourself keeps its own.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "50", "title": "50%" },
+          { "value": "67", "title": "67%" },
+          { "value": "75", "title": "75%" },
+          { "value": "80", "title": "80%" },
+          { "value": "90", "title": "90%" },
+          { "value": "100", "title": "100%" },
+          { "value": "110", "title": "110%" },
+          { "value": "125", "title": "125%" },
+          { "value": "150", "title": "150%" },
+          { "value": "175", "title": "175%" },
+          { "value": "200", "title": "200%" }
+        ]
+      },
+      "default": "100",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Pages"
     }
   ],
   "pages": [

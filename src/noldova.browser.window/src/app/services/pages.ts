@@ -59,6 +59,7 @@ import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
 import { PageListings } from "./page-listings.ts";
 import { PopupSites } from "./popup-sites.ts";
+import { StartTabs } from "./start-tabs.ts";
 
 export class Pages {
   private static readonly registry: WeakMap<IWindowPartContext, Pages> = new WeakMap<IWindowPartContext, Pages>();
@@ -100,6 +101,7 @@ export class Pages {
   private readonly stopClearing: () => void;
   private readonly stopShares: () => void;
   private readonly stopDownloadChoice: () => void;
+  private readonly stopZoom: () => void;
   private readonly stopClosing: () => void;
   private isClosed: boolean = false;
   private arriving: PageActivity[] | null = null;
@@ -112,6 +114,7 @@ export class Pages {
   public readonly bookmarks: Bookmarks;
   public readonly closedPages: ClosedPages;
   public readonly listings: PageListings;
+  public readonly startTabs: StartTabs;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly activities: Signal<ReadonlyMap<string, PageActivity>> = this.current.asReadonly();
   public readonly refusals: Signal<ReadonlyMap<string, RefusedPage>> = this.refused.asReadonly();
@@ -129,6 +132,7 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
+    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null));
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -150,6 +154,7 @@ export class Pages {
       }
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
+    this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZoom([...this.shown.keys()]));
     this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t, true));
     void this.readSharesAsync();
     void this.listings.readAsync();
@@ -739,8 +744,10 @@ export class Pages {
     this.downloads.close();
     this.bookmarks.close();
     this.closedPages.close();
+    this.startTabs.close();
     this.fileTabs.clear();
     this.stopDownloadChoice();
+    this.stopZoom();
     this.stopClosing();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
@@ -936,6 +943,7 @@ export class Pages {
     this.agentPages.closeTab(instance);
     this.blockings.forget(instance);
     this.request(BrowserMethods.forgetPage, new PageClosingRequest(instance, isPersons ? title : undefined).toJson(), Resources.formatNotKept);
+    void this.startTabs.keepAsync();
   }
 
   private markElsewhere(instance: string, isElsewhere: boolean): void {
@@ -1037,6 +1045,7 @@ export class Pages {
       return null;
     }
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
+    this.applyZoom([tab]);
     // Settings may have changed while the view opened.
     if (!Object.isUndefined(options.downloads) && options.downloads !== this.downloadChoice)
       this.chooseDownloads(tab);
@@ -1056,6 +1065,12 @@ export class Pages {
 
   private get downloadChoice(): WebViewDownloads {
     return this.context.readSetting(Resources.askWhereToSaveSetting) === true ? WebViewDownloads.Ask : WebViewDownloads.ToDownloads;
+  }
+
+  private applyZoom(tabs: readonly PaneTab[]): void {
+    const factor: number = Number(this.context.readSetting(Resources.pageZoomSetting)) / 100;
+    for (const tab of tabs)
+      tab.controller.useZoomAsync(factor).catch((error: unknown) => this.context.log(Resources.formatZoomNotApplied(error)));
   }
 
   private applyDownloadChoice(): void {

@@ -160,8 +160,11 @@ Its look follows the app's design, whose rules this section writes out.
 - **New page:** the page document declares its tab row's menu place, `browser.pageTabRow` in `menus.json`, so the tab row of each group that holds a page shows `browser.newPage` as Noldova Desktop's icon button before the group's own buttons, at their size and with no gap, with the `add` glyph and the tooltip "New page (Ctrl+T)", or "New page (⌘T)" on macOS, from its key.
   Noldova Desktop gives the row's command the group, and, while the group's active tab is a page, its document and instance; the command opens an empty page on that page's workspace at the end of the group, which a click in its tab row has made the active one, with its address field focused, as Ctrl+T does.
   While the group's active tab is another module's document, or a page with no view, such as one that can't open again, the button shows but is disabled.
-- **Zoom:** the person zooms a page by Noldova Desktop's keys and wheel: Ctrl, or Cmd on macOS, with `=`, `-` or `0`, and the wheel, each page keeping its zoom across its navigations; Browser declares none of these keys.
-  More's Zoom shows the page's zoom in percent at its end, with no submenu chevron, and opens Zoom in, Zoom out and Reset to 100%, each with its key, which call the view's zoom and say the new zoom politely; Zoom in is unavailable at 500%, Zoom out at 25% and Reset at 100%.
+- **Zoom:** the person zooms a page by Noldova Desktop's keys and wheel: Ctrl, or Cmd on macOS, with `=`, `-` or `0`, and the wheel, each page keeping its zoom across its navigations.
+  A page opens at the zoom of the setting Zoom, `browser.pageZoom` on the Browser page's Pages group, 100% by default, and a change of it reaches the open pages the person didn't zoom.
+  Browser declares only the key with `0`, since Noldova Desktop's own goes to 100%: it goes back to the setting's zoom, in the page and in the toolbar.
+  The number pad's 0 stays Noldova Desktop's and goes to 100%, since a module's key can't name it (desktop#1252).
+  More's Zoom shows the page's zoom in percent at its end, with no submenu chevron, and opens Zoom in, Zoom out and Reset, which names the setting's zoom, such as Reset to 100%, each with its key, which call the view's zoom and say the new zoom politely; Zoom in is unavailable at 500%, Zoom out at 25% and Reset at the setting's zoom.
   The toolbar follows the view's `Zoom` event, so the percent follows the keys and the wheel too, and each tab shows its own page's zoom.
 - **Toolbar:** a 2.5rem row, 0.375rem in from the document's sides, its controls 0.125rem apart: the UI kit's toolbar with Back, Forward and Reload, one tab stop with the arrow keys moving inside it, then the address field, then More.
   The address field shrinks beside the buttons down to 16rem wide, and below that, as at 200% zoom, it hides behind More, an `http:` page keeping "Not secure"'s glyph beside More.
@@ -500,6 +503,17 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
 - **In the address field's list** the bookmarks that fit stand after open tabs and before pages of the history that fit as well, with the note Bookmark.
 - **A favorite** is a bookmark with the choice Show on the new tab page, in the star's box, in Edit bookmark and in a page's menu on the Bookmarks page; a folder has none.
 - Clear browsing data keeps the bookmarks and their icons.
+
+### Tabs at the start
+
+The window's layout brings the tabs from last time back, and `StartTabs` adds a new tab of the person's own where a setting of the Browser page's Tabs group asks for one.
+
+- **When the app starts**, `browser.startTabs`: the tabs from last time, by default, or those and a new tab in front of them.
+  It counts at the window's start alone, not when the part activates again.
+- **When the last tab closes**, `browser.lastTab`: no tab, by default, or a new tab, however the last one closed, and then also when the window starts without one.
+  A page, the history and the bookmarks count as tabs; another module's document doesn't.
+  An app that shows only Browser asks for the new tab through its manifest's `settingDefaults`.
+- Both wait until the window has read its layout, so a tab that comes back is counted, and they check one after another, so several tabs that close at once bring one new tab.
 
 ### New tab page
 

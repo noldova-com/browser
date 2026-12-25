@@ -293,6 +293,10 @@ export class PaneToolbarComponent {
     });
   }
 
+  public resetZoom(): void {
+    this.run(this.controller().resetZoomAsync().then(t => this.announceZoom(t)));
+  }
+
   public focusReload(): void {
     this.reload().nativeElement.focus();
   }
@@ -474,10 +478,6 @@ export class PaneToolbarComponent {
 
   protected zoomOut(): void {
     this.run(this.controller().zoomOutAsync().then(t => this.announceZoom(t)));
-  }
-
-  protected resetZoom(): void {
-    this.run(this.controller().resetZoomAsync().then(t => this.announceZoom(t)));
   }
 
   private async keepPageAsync(): Promise<Bookmark | null> {

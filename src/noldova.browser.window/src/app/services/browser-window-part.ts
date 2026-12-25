@@ -26,6 +26,7 @@ import { ShareTabArguments } from "./share-tab-arguments.ts";
 export class BrowserWindowPart implements IWindowPart {
   private pages: Pages | null = null;
   private updates: FilterListUpdates | null = null;
+  private hasStarted: boolean = false;
 
   public readonly moduleId: string = Resources.moduleId;
 
@@ -114,6 +115,9 @@ export class BrowserWindowPart implements IWindowPart {
     context.setSettingsRows(Resources.filterListsPage, [new SettingsRow(Resources.updateListsRow, Resources.filterListsTitle, Resources.filterListsDescription)]);
     this.pages = pages;
     void pages.reportOpenAsync();
+    // Desktop activates the same part again after a failure or a switch in Settings, which isn't the window's start.
+    void (this.hasStarted ? pages.startTabs.keepAsync() : pages.startTabs.startAsync());
+    this.hasStarted = true;
     return Promise.resolve();
   }
 

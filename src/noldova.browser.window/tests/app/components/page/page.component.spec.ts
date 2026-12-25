@@ -26,6 +26,7 @@ import { ViewNewWindowEvent } from "../../../../src/app/models/view-new-window-e
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";
 import { ViewRequestRefusalEvent } from "../../../../src/app/models/view-request-refusal-event.ts";
 import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
+import { ViewZoomEvent } from "../../../../src/app/models/view-zoom-event.ts";
 import { Pages } from "../../../../src/app/services/pages.ts";
 import { AccessibilityTreeFixture } from "../../../fixtures/accessibility-tree.fixture.ts";
 import { ContrastFixture } from "../../../fixtures/contrast.fixture.ts";
@@ -1792,6 +1793,23 @@ describe("PageComponent", () => {
 
     expect([fromPage, inField.defaultPrevented, fromField, inToolbar.defaultPrevented, selection()])
       .toEqual([[true, 0, length, length], true, [true, 0, length, length], true, [true, 0, length, length]]);
+  });
+
+  it("resets the page's zoom from Ctrl+0, or Cmd+0 on macOS, in the page and in the toolbar, to the one from Settings", async () => {
+    const view: FakeWebView = await placeAsync();
+    context.settings.set("browser.pageZoom", "125");
+    context.raiseSettingChanged("browser.pageZoom", "125", null, true);
+    await vi.waitFor(() => expect(view.calls).toContain("setZoom 1.25"));
+    const resets = (): number => view.calls.filter(t => t === "setZoom 1.25").length;
+
+    view.emit(new ViewZoomEvent(2));
+    view.emitOther(WebViewEventKind.Key, { name: "resetZoom" });
+    await vi.waitFor(() => expect(resets()).toBe(2));
+    view.emit(new ViewZoomEvent(2));
+    const inField: KeyboardEvent = press(field(), withMod("0", "Digit0"));
+    await vi.waitFor(() => expect(resets()).toBe(3));
+
+    expect(inField.defaultPrevented).toBe(true);
   });
 
   function findField(): HTMLInputElement {

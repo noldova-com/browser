@@ -838,6 +838,23 @@ describe("PaneToolbarComponent", () => {
     expect(states).toEqual([["true", null, null], [null, "true", null], [null, null, null]]);
   });
 
+  it("offers a reset to the zoom from Settings, unavailable at that zoom alone", async () => {
+    await loadAsync("https://one.example/");
+    await controller.useZoomAsync(1.25);
+    await fixture.whenStable();
+    const resetRow = async (): Promise<(string | null | undefined)[]> => {
+      const row = (await openZoomAsync())[2];
+      const seen = [row?.querySelector(".nol-menu-item-label")?.textContent?.trim(), row?.getAttribute("aria-disabled")];
+      await closeMenusAsync();
+      return seen;
+    };
+
+    const atUsual = await resetRow();
+    await showAsync(new ViewZoomEvent(1));
+
+    expect([atUsual, await resetRow()]).toEqual([["Reset to 125%", "true"], ["Reset to 125%", null]]);
+  });
+
   it("hands a zoom that failed to the error handler, and says no zoom", async () => {
     const failure = new Error("The host refused.");
     await loadAsync("https://one.example/");

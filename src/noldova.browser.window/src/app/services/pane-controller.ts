@@ -33,6 +33,7 @@ export class PaneController {
   private readonly resume: () => Promise<void> | null;
   private current: PaneStatus;
   private isClosed: boolean = false;
+  private usualZoom: number = 1;
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null) {
     this.view = view;
@@ -49,6 +50,11 @@ export class PaneController {
 
   public get zoom(): number {
     return this.hearing.zoom;
+  }
+
+  // The zoom the page has until the person zooms it, and again once they reset it.
+  public get defaultZoom(): number {
+    return this.usualZoom;
   }
 
   public get favicon(): string | null {
@@ -143,7 +149,15 @@ export class PaneController {
   }
 
   public async resetZoomAsync(): Promise<number> {
-    return this.hearing.zoomTo(await this.requireView().setZoomAsync(1));
+    return this.hearing.zoomTo(await this.requireView().setZoomAsync(this.usualZoom));
+  }
+
+  // A page the person zoomed keeps its zoom.
+  public async useZoomAsync(factor: number): Promise<void> {
+    const isUsual: boolean = this.hearing.zoom === this.usualZoom;
+    this.usualZoom = factor;
+    if (isUsual && factor !== this.hearing.zoom && !this.isClosed && this.view !== null)
+      this.hearing.zoomTo(await this.view.setZoomAsync(factor));
   }
 
   public async findAsync(text: string): Promise<IWebViewFound> {

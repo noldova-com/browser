@@ -92,6 +92,10 @@ export class Resources {
   public static readonly closedPagesId: string = "-closed";
   public static readonly newPageButtonSelector: string = "button";
   public static readonly newTabPageSetting: string = "browser.newTabPage";
+  public static readonly startTabsSetting: string = "browser.startTabs";
+  public static readonly lastTabSetting: string = "browser.lastTab";
+  public static readonly newTabChoice: string = "NewTab";
+  public static readonly pageZoomSetting: string = "browser.pageZoom";
   public static readonly reopenCommand: string = "browser.reopenClosedTab";
   public static readonly reopenTitle: string = "Reopen closed tab";
   public static readonly reopenGlyph: IconName = "undo";
@@ -293,7 +297,6 @@ export class Resources {
   public static readonly zoomInGlyph: IconName = "add";
   public static readonly zoomOut: string = "Zoom out";
   public static readonly zoomOutGlyph: IconName = "remove";
-  public static readonly resetZoom: string = "Reset to 100%";
   public static readonly resetZoomGlyph: IconName = "fit_screen";
   public static readonly zoomKeys: Readonly<Record<ZoomStep, KeyShortcut>> = {
     [ZoomStep.In]: new KeyShortcut("Ctrl+=", "⌘="), [ZoomStep.Out]: new KeyShortcut("Ctrl+-", "⌘-"), [ZoomStep.Reset]: new KeyShortcut("Ctrl+0", "⌘0")
@@ -370,6 +373,8 @@ export class Resources {
   public static readonly reloadFunctionKey: string = "F5";
   public static readonly newPageChord: string = "Mod+T";
   public static readonly reopenKey: string = "reopen";
+  public static readonly resetZoomKey: string = "resetZoom";
+  public static readonly resetZoomChord: string = "Mod+0";
   public static readonly reopenChord: string = "Mod+Shift+T";
   public static readonly focusAddressChord: string = "Mod+L";
   public static readonly findChord: string = "Mod+F";
@@ -625,6 +630,10 @@ export class Resources {
 
   public static formatZoom(factor: number): string {
     return `${String(Math.round(factor * 100))}%`;
+  }
+
+  public static formatResetZoom(factor: number): string {
+    return `Reset to ${Resources.formatZoom(factor)}`;
   }
 
   public static formatZoomed(factor: number): string {
@@ -924,6 +933,14 @@ export class Resources {
 
   public static formatImageNotRead(error: unknown): string {
     return `The saved tab icon couldn't be read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatOpenTabsNotCounted(error: unknown): string {
+    return `The window's open tabs weren't read, so no new tab opened: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatZoomNotApplied(error: unknown): string {
+    return `The zoom of pages in Settings wasn't applied to an open page: ${Resources.kindOf(error)}.`;
   }
 
   public static formatOpenPagesNotRead(error: unknown): string {

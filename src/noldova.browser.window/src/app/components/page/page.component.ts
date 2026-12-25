@@ -479,6 +479,8 @@ export class PageComponent {
       this.toolbar()?.focusAddress();
     else if (name === Resources.findKey)
       this.openFind(tab);
+    else if (name === Resources.resetZoomKey)
+      this.toolbar()?.resetZoom();
     else if (name === Resources.stopKey)
       this.toolbar()?.stopPage();
   }

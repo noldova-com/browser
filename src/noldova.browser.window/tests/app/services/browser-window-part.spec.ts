@@ -78,6 +78,22 @@ describe("BrowserWindowPart", () => {
     expect([pages.map(t => t.name), await pages[0]?.loadComponent()]).toEqual([["browser.filterLists"], FilterListsComponent]);
   });
 
+  it("opens a new tab beside the last ones only at the window's start, and not when it activates again", async () => {
+    const part: BrowserWindowPart = new BrowserWindowPart();
+    const contexts: readonly WindowContext[] = [new WindowContext(), new WindowContext()];
+    const opened: number[] = [];
+    for (const context of contexts) {
+      context.settings.set("browser.startTabs", "NewTab");
+      context.openDocuments = ["0f8fad5b-d9cb-469f-a165-70867728950e"];
+      await part.activateAsync(context);
+      await vi.waitFor(() => expect(context.requests.some(t => t.method === BrowserMethods.holdPages)).toBe(true));
+      opened.push(context.opened.length);
+      await part.deactivateAsync();
+    }
+
+    expect(opened).toEqual([1, 0]);
+  });
+
   it("shows each page's calls as the runtime answers them when it starts again, and none of the run that ended", async () => {
     const part: BrowserWindowPart = new BrowserWindowPart();
     const context: WindowContext = new WindowContext();
