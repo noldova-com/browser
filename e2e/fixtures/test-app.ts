@@ -10,7 +10,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -317,11 +317,24 @@ export class TestApp {
   }
 
   public async attachLogsAsync(): Promise<void> {
-    const logs = path.join(this.dataDirectory, TestApp.LOGS_FOLDER);
-    const files = existsSync(logs) ? (await readdir(logs)).sort() : [];
-    for (const file of files)
-      await this.testInfo.attach(file, { path: path.join(logs, file), contentType: "text/plain" });
+    for (const file of await this.logFilesAsync())
+      await this.testInfo.attach(path.basename(file), { path: file, contentType: "text/plain" });
     await this.testInfo.attach(TestApp.OUTPUT_NAME, { body: this.output.splice(0).join(""), contentType: "text/plain" });
+  }
+
+  // Copies the app's logs into a folder of the run's report, named for the app's own, for an app that failed once no test's report is open.
+  public async keepLogsAsync(): Promise<string> {
+    const folder = path.join(TestAppLayout.REPORT_FOLDER, path.basename(path.dirname(this.launchDirectory)));
+    await mkdir(folder, { recursive: true });
+    for (const file of await this.logFilesAsync())
+      await copyFile(file, path.join(folder, path.basename(file)));
+    await writeFile(path.join(folder, TestApp.OUTPUT_NAME), this.output.splice(0).join(""));
+    return folder;
+  }
+
+  private async logFilesAsync(): Promise<readonly string[]> {
+    const logs = path.join(this.dataDirectory, TestApp.LOGS_FOLDER);
+    return existsSync(logs) ? (await readdir(logs)).sort().map(t => path.join(logs, t)) : [];
   }
 
   private async closeAsync(): Promise<void> {

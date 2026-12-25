@@ -7,11 +7,15 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { readFile, readdir } from "node:fs/promises";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { JsonReader } from "@noldova/context.json";
 import { expect, test } from "playwright/test";
 
+import { SharedApp } from "../fixtures/shared-app.ts";
+import { TestAppLayout } from "../fixtures/test-app-layout.ts";
 import { TestApp } from "../fixtures/test-app.ts";
 
 const PLAYWRIGHT = new URL("../../node_modules/playwright/cli.js", import.meta.url);
@@ -53,4 +57,19 @@ test("tests that share an app get a new one after a failed test, which attaches 
   expect(third, "The test after the failed one got the failed one's app.").not.toBe(second);
   expect(fourth, "The fourth test didn't get the third one's app.").toBe(third);
   expect(ends[1]?.attachments).toEqual(expect.arrayContaining(["requests.log", "proxy.log", "views.log", "main-process-output.txt"]));
+});
+
+test("a shared app that stops answering attaches its logs to the test, and leaves them in the report folder when it fails to close", async ({}, testInfo) => {
+  const shared = await SharedApp.createAsync();
+  const app = await shared.startAsync(testInfo);
+  await app.endAsync();
+
+  await expect(shared.startAsync(testInfo), "An app that ended counted as started.").rejects.toThrow();
+  expect(testInfo.attachments.map(t => t.name)).toEqual(expect.arrayContaining(["views.log", "main-process-output.txt"]));
+
+  await fetch(`${shared.proxy.address}/late`).catch(() => undefined);
+  await expect(shared.closeAsync(), "A shared app that failed closed without an error.").rejects.toThrow();
+  const folder = path.join(TestAppLayout.REPORT_FOLDER, path.basename(path.dirname(app.deviceDirectory)));
+  expect(await readdir(folder)).toEqual(expect.arrayContaining(["main-process-output.txt", SharedApp.REQUESTS_LOG, SharedApp.PROXY_LOG]));
+  expect(await readFile(path.join(folder, SharedApp.PROXY_LOG), "utf8")).toContain("GET /late");
 });

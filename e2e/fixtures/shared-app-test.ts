@@ -32,7 +32,7 @@ export const sharedAppTest = test.extend<object, ISharedAppFixtures>({
     }
     finally {
       if (testInfo.status !== testInfo.expectedStatus)
-        await testInfo.attach("requests.log", { body: sharedApp.servers.log.join("\n"), contentType: "text/plain" });
+        await testInfo.attach(SharedApp.REQUESTS_LOG, { body: sharedApp.servers.log.join("\n"), contentType: "text/plain" });
     }
   },
   loopbackProxy: async ({ sharedApp }, use, testInfo) => {
@@ -41,7 +41,7 @@ export const sharedAppTest = test.extend<object, ISharedAppFixtures>({
     }
     finally {
       if (testInfo.status !== testInfo.expectedStatus)
-        await testInfo.attach("proxy.log", { body: sharedApp.proxy.log.join("\n"), contentType: "text/plain" });
+        await testInfo.attach(SharedApp.PROXY_LOG, { body: sharedApp.proxy.log.join("\n"), contentType: "text/plain" });
     }
   },
   app: async ({ sharedApp }, use, testInfo) => {
