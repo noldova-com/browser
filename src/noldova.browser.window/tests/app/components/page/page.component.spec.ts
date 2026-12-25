@@ -295,8 +295,8 @@ describe("PageComponent", () => {
     return view;
   }
 
-  async function placeAsync(): Promise<FakeWebView> {
-    const view: FakeWebView = await openAsync("https://one.example/");
+  async function placeAsync(width: number = 640): Promise<FakeWebView> {
+    const view: FakeWebView = await openAsync("https://one.example/", width);
     await vi.waitFor(() => expect(view.isShown).toBe(true));
     return view;
   }
@@ -436,7 +436,7 @@ describe("PageComponent", () => {
     expect([inWorkspace, heading()]).toEqual([[[], [], "Search or type an address"], "Search or type an address"]);
   });
 
-  it("goes to a favorite in the tab itself, allowed as typed, with the focus on the toolbar, and opens one behind with Ctrl", async () => {
+  it("goes to a favorite in the tab itself, allowed as typed, with the focus on its page, and opens one behind with Ctrl", async () => {
     const view: FakeWebView = await openNewPageAsync();
     find(".tile").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
     await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe("https://docs.example.com/"));
@@ -447,7 +447,7 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
     await stableAsync();
 
-    expect([behind, isStaying, tiles(), document.activeElement, requestsOf(BrowserMethods.allowTypedAddress).length]).toEqual([false, true, [], button("Reload", "Stop"), 2]);
+    expect([behind, isStaying, tiles(), document.activeElement, requestsOf(BrowserMethods.allowTypedAddress).length]).toEqual([false, true, [], find("webview"), 2]);
   });
 
   it("opens a closed tab again from its row in place of the new tab, and from its key in the page and in the toolbar", async () => {
@@ -1479,6 +1479,68 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect([heading(), said.includes(`${WindowContext.appName}'s browser doesn't open this address`)]).toEqual([`${WindowContext.appName}'s browser doesn't open this address`, true]));
     expect([said.join(" "), find(".nol-browser-page-view").textContent]).toEqual([expect.not.stringMatching(/hunter2|user:|example\.com/u),
       expect.not.stringMatching(/hunter2|user:|example\.com/u)]);
+  });
+
+  for (const width of [640, 200])
+    it(`gives the focus to the page of an address the person entered, in a pane ${width} pixels wide`, async () => {
+      surface().script("https://two.example/", { kind: "pending" });
+      const view: FakeWebView = await placeAsync(width);
+      view.emitOther(WebViewEventKind.Key, { name: "focusAddress" });
+      await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+
+      await userEvent.keyboard("https://two.example/{Enter}");
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
+    });
+
+  for (const step of ["types on", "presses Escape", "moves to Back"])
+    it(`leaves the focus with a person who ${step} before the entered address's page starts`, async () => {
+      const view: FakeWebView = await placeAsync();
+      const allowing: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      const answer: WindowContext["answerRequest"] = context.answerRequest;
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? allowing.promise : answer(method, parameters);
+      await typeAsync("https://two.example/");
+      if (step === "moves to Back")
+        button("Back").focus();
+      else
+        await userEvent.keyboard(step === "types on" ? "more" : "{Escape}");
+      const focused: Element | null = document.activeElement;
+
+      allowing.resolve({ kind: "Allowed", origin: "https://two.example" });
+      await stableAsync();
+      if (step !== "presses Escape")
+        await vi.waitFor(() => expect(view.calls).toContain("navigate https://two.example/"));
+      await stableAsync();
+
+      expect([focused === (step === "moves to Back" ? button("Back") : field()), document.activeElement === focused]).toEqual([true, true]);
+    });
+
+  it("gives the focus back to the address field once the entered address can't open after its page took the focus, and leaves it elsewhere", async () => {
+    const view: FakeWebView = await placeAsync();
+    const focused: (Element | null)[] = [];
+    for (const target of [null, button("Back")]) {
+      surface().script("https://gone.example/", { kind: "awaited" });
+      await typeAsync("https://gone.example/");
+      await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
+      target?.focus();
+      view.emit(new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED"));
+      await vi.waitFor(() => expect(heading()).toBe("Can't reach gone.example"));
+      focused.push(document.activeElement);
+    }
+
+    expect(focused).toEqual([field(), button("Back")]);
+  });
+
+  it("keeps the focus where it is when a page the person entered loaded, and a later load in that page fails", async () => {
+    const view: FakeWebView = await placeAsync();
+    await typeAsync("https://two.example/");
+    await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
+    await stableAsync();
+
+    view.emit(new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED"));
+    await vi.waitFor(() => expect(heading()).toBe("Can't reach gone.example"));
+
+    expect(document.activeElement).not.toBe(field());
   });
 
   it("puts a refused address's state in place of a failed load's with no history, keeping the focus in the field, and with no Back", async () => {

@@ -308,6 +308,12 @@ export class PaneToolbarComponent {
     this.reload().nativeElement.focus();
   }
 
+  // Whether the focus is where an entry leaves it: the address field, Reload after a page's row or button, or More after a narrow toolbar's field.
+  public get holdsEntryFocus(): boolean {
+    const focused: Element | null = this.host.ownerDocument.activeElement;
+    return !Object.isNull(focused) && [this.field(), this.reload(), this.moreButton()].some(t => t.nativeElement === focused);
+  }
+
   public focusAddress(): void {
     this.measure();
     if (this.isNarrow() && !this.isRevealed()) {
@@ -641,7 +647,12 @@ export class PaneToolbarComponent {
       return;
     this.isEditing.set(false);
     this.isRevealed.set(false);
-    afterNextRender(() => this.moreButton().nativeElement.focus(), { injector: this.injector });
+    // The page the person went to may have taken the focus by then.
+    afterNextRender(() => {
+      const focused: Element | null = this.host.ownerDocument.activeElement;
+      if (Object.isNull(focused) || focused.contains(this.host) || this.host.contains(focused))
+        this.moreButton().nativeElement.focus();
+    }, { injector: this.injector });
   }
 
   private putBack(): void {

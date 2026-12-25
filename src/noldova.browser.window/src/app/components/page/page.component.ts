@@ -17,6 +17,7 @@ import { Announcer, DialogService } from "@noldova/ui.components.angular";
 import { Resources } from "../../../resources.ts";
 import { EntryAnswer } from "../../enums/entry-answer.ts";
 import { PaneState } from "../../enums/pane-state.ts";
+import { EnteredLoad } from "../../models/entered-load.ts";
 import { NewPageEntry } from "../../models/new-page-entry.ts";
 import type { OpenedPage } from "../../models/opened-page.ts";
 import type { PaneTab } from "../../models/pane-tab.ts";
@@ -67,6 +68,7 @@ export class PageComponent {
   private trackedView: IWebViewHandle | null = null;
   private markLayer: MarkLayer | null = null;
   private isDestroyed: boolean = false;
+  private entered: EnteredLoad | null = null;
   private readonly isMarked: Signal<boolean> = computed(() => !Object.isNull(this.mark()));
   private readonly zoom: WritableSignal<number> = signal(1);
   private readonly showsNewPage: WritableSignal<boolean> = signal(this.readNewPage());
@@ -208,7 +210,11 @@ export class PageComponent {
       const tab = this.tab();
       if (Object.isNull(tab))
         return;
-      onCleanup(tab.controller.onChange(() => this.version.update(t => t + 1)));
+      this.entered = null;
+      onCleanup(tab.controller.onChange(t => {
+        this.entered?.follow(t.state);
+        this.version.update(u => u + 1);
+      }));
       // This effect waits while Noldova Desktop hides the document, but the render effect that places the view doesn't and may have read
       // the page's state by then; so a state that came before this listened is read again.
       this.version.update(t => t + 1);
@@ -270,9 +276,10 @@ export class PageComponent {
         if (!Object.isNull(view))
           this.tracker = new PlaceholderTracker(this.view().nativeElement, view);
       }
+      untracked(() => this.followEntered(isPlaced));
       this.tracker?.place(isPlaced);
       if (isPlaced)
-        untracked(() => this.focusSearched());
+        untracked(() => this.focusPlaced());
     });
   }
 
@@ -333,7 +340,11 @@ export class PageComponent {
   }
 
   private follow(tab: PaneTab, entering: Promise<EntryAnswer>): void {
+    const entered: EnteredLoad = new EnteredLoad();
+    this.entered = entered;
     entering.then(answer => {
+      entered.isStarted = answer === EntryAnswer.Gone;
+      this.version.update(t => t + 1);
       if (answer === EntryAnswer.Gone || answer === EntryAnswer.Left)
         this.toolbar()?.followPage(tab.controller);
       else if (answer === EntryAnswer.Refused)
@@ -342,6 +353,7 @@ export class PageComponent {
   }
 
   protected leaveEntry(tab: PaneTab): void {
+    this.entered = null;
     this.pages.leaveEntry(tab);
   }
 
@@ -353,7 +365,9 @@ export class PageComponent {
     this.pages.turnTrackingAsync(tab, isOn).catch((error: unknown) => this.errors.handleError(error));
   }
 
-  protected keepTab(tab: PaneTab): void {
+  // The person types on, so the focus stays with them.
+  protected keepEntry(tab: PaneTab): void {
+    this.entered = null;
     this.pages.keepFileTab(tab.id);
   }
 
@@ -478,10 +492,32 @@ export class PageComponent {
       this.isForgotten.set(!this.isDestroyed);
   }
 
-  // A search that opened a new tab goes on in its page, so the person scrolls and presses keys there at once.
-  private focusSearched(): void {
-    if (this.pages.takeSearched(this.instance()))
-      this.view().nativeElement.querySelector<HTMLElement>(Resources.webViewSelector)?.focus({ preventScroll: true });
+  // What the person entered goes on in its page, so they scroll and press keys there at once, unless they moved on meanwhile. A search that
+  // opened a new tab does so too.
+  private focusPlaced(): void {
+    const entered: EnteredLoad | null = this.entered;
+    const isEntered: boolean = entered?.isStarted === true && !entered.isFocused && this.toolbar()?.holdsEntryFocus === true;
+    if (entered?.isStarted === true) {
+      entered.isFocused = true;
+      if (entered.isLoaded)
+        this.entered = null;
+    }
+    if (this.pages.takeSearched(this.instance()) || isEntered)
+      this.webView()?.focus({ preventScroll: true });
+  }
+
+  // A page that took the focus and then can't open gives it to the address field, where the person corrects the address.
+  private followEntered(isPlaced: boolean): void {
+    const entered: EnteredLoad | null = this.entered;
+    if (!isPlaced && entered?.isStarted === true && entered.isFailed) {
+      this.entered = null;
+      if (!Object.isNull(this.webView()) && this.webView() === this.host.ownerDocument.activeElement)
+        this.toolbar()?.focusAddress();
+    }
+  }
+
+  private webView(): HTMLElement | null {
+    return this.view().nativeElement.querySelector<HTMLElement>(Resources.webViewSelector);
   }
 
   private runKey(tab: PaneTab, name: string): void {
