@@ -224,6 +224,10 @@ interface IScriptRequest {
   code: string;
 }
 
+interface IFrameScriptRequest extends IScriptRequest {
+  isMain: boolean;
+}
+
 interface IViewScriptRequest extends IScriptRequest {
   closesWithin: number;
 }
@@ -598,7 +602,16 @@ export class ViewPages {
   // What the script gives in each frame inside the view at the URL, in the frames' order, as text; a frame whose result can't be read
   // gives its error.
   public async frameResultsAsync(url: string, script: string): Promise<readonly string[]> {
-    return this.application.evaluate(async ({ webContents }, request: IScriptRequest): Promise<string[]> => {
+    return this.readFramesAsync(url, script, false);
+  }
+
+  // The same in the page itself, at once also while it is still loading, whose end runAsync waits for.
+  public async runLoadingAsync(url: string, script: string): Promise<string> {
+    return (await this.readFramesAsync(url, script, true)).join(", ");
+  }
+
+  private async readFramesAsync(url: string, script: string, isMain: boolean): Promise<readonly string[]> {
+    return this.application.evaluate(async ({ webContents }, request: IFrameScriptRequest): Promise<string[]> => {
       const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.url);
       // Electron's executeJavaScript on a frame never answers when the frame's document is replaced or removed during the call: a
       // committed navigation, a failed one, which commits its error page without a frame navigation, and a removal, which only the
@@ -631,8 +644,8 @@ export class ViewPages {
         view.debugger.on("message", removed);
         frame.executeJavaScript(request.code).then(t => finish(String(t)), (error: unknown) => finish(`unreadable: ${String(error)}`));
       });
-      return Promise.all(views.flatMap(view => view.mainFrame.framesInSubtree.filter(t => t.parent !== null).map(async frame => readAsync(view, frame))));
-    }, { url, code: script });
+      return Promise.all(views.flatMap(view => view.mainFrame.framesInSubtree.filter(t => (t.parent === null) === request.isMain).map(async frame => readAsync(view, frame))));
+    }, { url, code: script, isMain });
   }
 
   // How many frames of the views show the engine's own PDF viewer.
@@ -722,16 +735,6 @@ export class ViewPages {
         throw new Error(`The view at ${pageUrl} has no renderer process of its own to end: ${pid}.`);
       process.kill(pid, "SIGKILL");
     }, url);
-  }
-
-  // Runs at once also in a page that is still loading, whose end runAsync waits for.
-  public async runLoadingAsync(script: string): Promise<string> {
-    return this.application.evaluate(async ({ webContents }, code: string): Promise<string> => {
-      const [view]: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
-      if (view === undefined)
-        throw new Error("The app has no view.");
-      return String(await view.mainFrame.executeJavaScript(code));
-    }, script);
   }
 
   public async runAsync(script: string): Promise<string> {
