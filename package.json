@@ -14,6 +14,7 @@
     "app:prepare": "npm run build && node e2e/prepare-browser-app.ts",
     "peers:newest": "node scripts/move-peers.ts",
     "test": "node scripts/test.ts",
+    "probe": "node node_modules/vitest/vitest.mjs run --coverage --coverage.thresholds.statements=0 --coverage.thresholds.branches=0 --coverage.thresholds.functions=0 --coverage.thresholds.lines=0 src/noldova.browser/tests/services/probe-510.test.ts",
     "test:e2e": "tsc -p e2e/tsconfig.json && node e2e/run-tests.ts",
     "test:e2e:prepare": "node e2e/prepare-app.ts",
     "test:timing": "node scripts/timing/timing-check.ts"
