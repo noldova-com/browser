@@ -129,7 +129,8 @@ test.describe("focus between the page and the pane", () => {
     for (const url of [docs.url("/next"), docs.url("/new")]) {
       if (url === docs.url("/new"))
         await field.press("ControlOrMeta+KeyT");
-      await expect(app.window.getByRole("tab")).toHaveCount(url === docs.url("/new") ? 2 : 1);
+      // The new tab's own field is the empty one: until it shows, the visible field is still the earlier tab's.
+      await expect(field, "The tab doesn't show its own address.").toHaveValue(url === docs.url("/new") ? "" : docs.url("/"));
       await field.click();
       await app.window.keyboard.type(url);
       await app.window.keyboard.press("Enter");
