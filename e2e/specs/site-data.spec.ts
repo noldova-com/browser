@@ -57,8 +57,22 @@ async function openRowAsync(app: TestApp): Promise<Locator> {
   return app.window.locator(ROW);
 }
 
+async function searchAsync(app: TestApp): Promise<void> {
+  await app.window.keyboard.press("ControlOrMeta+Shift+KeyP");
+  await expect(app.window.getByRole("combobox", { name: /^Search /u })).toBeFocused();
+  await app.window.keyboard.press("End");
+  await app.window.keyboard.type("Delete what sites saved");
+  await expect(app.window.getByRole("option").first(), "The search doesn't offer the command first.").toHaveAttribute("data-item", "desktop.commands/browser.deleteSiteData");
+  await app.window.keyboard.press("Enter");
+  await confirmAsync(app, "Delete");
+}
+
 async function answerAsync(app: TestApp, row: Locator, answer: string): Promise<void> {
   await row.getByRole("button", { name: "Delete what sites saved…", exact: true }).click();
+  await confirmAsync(app, answer);
+}
+
+async function confirmAsync(app: TestApp, answer: string): Promise<void> {
   const question = app.window.getByRole("dialog", { name: "Delete what sites saved?", exact: true });
   await expect(question.getByRole("button", { name: "Cancel", exact: true }), "The question's Cancel doesn't have the focus.").toBeFocused();
   await question.getByRole("button", { name: answer, exact: true }).click();
@@ -124,6 +138,24 @@ test.describe("Delete what sites saved…", () => {
     await expectDeletedAsync(app, garden);
 
     expect(await app.viewPages.viewCookiesAsync(chat.url("/"), chat.origin), "The chat's page lost its sign-in.").toEqual(["session"]);
+  });
+
+  test("says in a notification that stays that not everything was deleted, also when it was started from the window's search with Settings closed", async ({ app, servers }) => {
+    const garden = await startAsync(servers);
+    await app.requestAsync("agent-double.shareTab", { url: garden.url("/"), agentName: "Scout" });
+    await signInAsync(app, garden);
+    const failure = app.window.locator("[data-notification]").filter({ hasText: "Not everything was deleted, so you may still be signed in to some sites." });
+    await app.viewPages.refuseClearingAsync(true);
+
+    await searchAsync(app);
+
+    await expect(failure, "Nothing says that the deletion failed.").toContainText("Try again. If that doesn't help, restart the app and try once more.");
+    await expect(app.window.locator(ROW), "Settings is open, so the test proves nothing.").toHaveCount(0);
+    await showsAsync(app, garden, SIGNED_IN, "The refused deletion signed the person out.");
+    await app.viewPages.refuseClearingAsync(false);
+    await searchAsync(app);
+    await expect(failure, "The failure stays after the deletion worked.").toHaveCount(0);
+    expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "The second try didn't delete the cookie.").toEqual([]);
   });
 
   test("works in a start that can't open the saved sign-ins, and the next start keeps sign-ins again", async ({ app, servers }) => {

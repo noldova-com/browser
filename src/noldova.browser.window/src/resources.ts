@@ -61,7 +61,11 @@ export class Resources {
   public static readonly deleteSiteDataDetail: string = "This signs you out of the sites in your own tabs: their cookies, sign-ins and other saved data are deleted. Your history, bookmarks and open tabs stay.";
   public static readonly deleteSiteDataLabel: string = "Delete";
   public static readonly deletingSiteData: string = "Deleting…";
-  public static readonly siteDataNotDeleted: string = "Not everything was deleted, so you may still be signed in to some sites. Try again. If that doesn't help, restart the app and try once more.";
+  public static readonly siteDataNotDeletedTitle: string = "Not everything was deleted, so you may still be signed in to some sites.";
+  public static readonly siteDataNotDeletedAdvice: string = "Try again. If that doesn't help, restart the app and try once more.";
+  public static readonly siteDataNotDeleted: string = `${Resources.siteDataNotDeletedTitle} ${Resources.siteDataNotDeletedAdvice}`;
+  public static readonly siteDataNotDeletedKind: string = "browser.siteDataNotDeleted";
+  public static readonly siteDataNotDeletedKey: string = "last";
   public static readonly siteDataSetting: string = "browser.siteData";
   public static readonly saveHistorySetting: string = "browser.saveHistory";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
@@ -1127,6 +1131,10 @@ export class Resources {
 
   public static formatSiteDataNotDeleted(error: unknown): string {
     return `What the sites saved wasn't all deleted: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatSiteDataFailureUnposted(error: unknown): string {
+    return `The notification that not everything was deleted wasn't posted: ${Resources.kindOf(error)}.`;
   }
 
   public static formatIgnoredPopupSites(places: readonly number[]): string {

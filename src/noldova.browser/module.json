@@ -10,6 +10,7 @@
     "commands": ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData"],
     "documents": ["browser.page", "browser.history", "browser.bookmarks"],
     "events": ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged", "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"],
+    "notifications": ["browser.siteDataNotDeleted"],
     "statusBarItems": ["browser.agentPages"],
     "settings": ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites", "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory", "browser.siteData", "browser.newTabPage", "browser.startTabs", "browser.startPage", "browser.lastTab", "browser.pageZoom"],
     "settingsPages": ["browser.filterLists"],

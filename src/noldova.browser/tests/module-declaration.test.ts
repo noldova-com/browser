@@ -45,6 +45,10 @@ describe("module.json", () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged",
       "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
   });
+
+  it("declares the one notification the window part posts, that not everything the sites saved was deleted", async () => {
+    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { notifications: ["browser.siteDataNotDeleted"] } });
+  });
 });
 
 describe("settings.json", () => {
