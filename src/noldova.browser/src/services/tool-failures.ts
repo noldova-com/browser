@@ -158,10 +158,11 @@ export class ToolFailures {
     return plain.toFailure();
   }
 
-  // Whether the failure says how a navigation ended without the page it named, or that the page closed, which the uncertain outcome passes
-  // on, as the agent can't read it from the page.
+  // Whether the failure says how a navigation ended without the page it named, that the page closed, or why Noldova Desktop refused a call,
+  // which the uncertain outcome passes on, as the agent can't read it from the page.
   private static saysHowItEnded(plain: CallFailureException): boolean {
-    return plain instanceof PageClosedException || plain instanceof NavigationRefusedException || plain instanceof NavigationNotOpenedException || plain instanceof LoadFailedException;
+    return plain instanceof PageClosedException || plain instanceof NavigationRefusedException || plain instanceof NavigationNotOpenedException || plain instanceof LoadFailedException
+      || (plain instanceof CallRefusedException && plain.isExplained);
   }
 
   private static readKind(reason: unknown): ToolAbortReason {

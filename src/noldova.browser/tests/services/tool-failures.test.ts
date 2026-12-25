@@ -114,6 +114,18 @@ describe("ToolFailures", () => {
     expect(fromKind(WebViewFailureKind.NotAllowed).moduleCode).toBe("browser.internal");
   });
 
+  it("passes on Noldova Desktop's reason for a refused call, also once input may have been sent", () => {
+    const refused: WebViewFailureException = relayed(new WebViewFailure(WebViewFailureKind.NotAllowed, null, "Only the person can allow sites."));
+    const sent: ActionProgress = granted();
+    sent.markInputSent();
+
+    expect(ToolFailures.forCall(refused, granted(), true)).toEqual(new ToolFailure(ToolFailureCode.Unavailable, "Only the person can allow sites.", "browser.internal"));
+    expect(ToolFailures.forCall(refused, sent, true))
+      .toEqual(new OutcomeUncertainException("browser.internal", refused, "Only the person can allow sites.").toFailure());
+    expect(ToolFailures.forCall(relayed(new WebViewFailure(WebViewFailureKind.NotAllowed)), sent, true))
+      .toEqual(new OutcomeUncertainException("browser.internal", refused).toFailure());
+  });
+
   it("refuses a key that is one of the app's shortcuts", () => {
     expect(fromKind(WebViewFailureKind.ShortcutRefused).toFailure())
       .toEqual(new ToolFailure(ToolFailureCode.Refused, "The key is one of the app's shortcuts, which a page never gets.", "browser.shortcutRefused"));
