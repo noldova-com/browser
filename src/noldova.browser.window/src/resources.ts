@@ -76,6 +76,7 @@ export class Resources {
   public static readonly historyOff: string = "Saving is off, so pages you visit now aren't added.";
   public static readonly historyNotRead: string = "The history couldn't be read. Start the app again, or clear the history.";
   public static readonly noHistory: string = "Pages you visit in tabs of your own appear here. Pages a teammate opens don't.";
+  public static readonly noHistoryInBrowserApp: string = "Pages you visit appear here.";
   public static readonly bookmarksDocument: string = "browser.bookmarks";
   public static readonly bookmarksInstance: string = "bookmarks";
   public static readonly bookmarksTitle: string = "Bookmarks";

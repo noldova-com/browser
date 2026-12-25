@@ -401,6 +401,7 @@ The window part is Noldova Desktop's in-app browser: a web link the person opens
   Shift and Alt don't change a gesture.
 - **Browser app:** in an app that is a browser itself, which names a `browserModule` in its root `package.json`'s `desktop.product`, the person is in a browser already, so the three settings are hidden with `shownWith`, and `placeFor` answers `InApp` for every gesture, whatever they hold.
   The window part reads it as its context's `isBrowserApp`, and Open in external browser then reads "Open in your default browser", in More and on the notices.
+  An empty History page then doesn't speak of teammates.
 - **Open in external browser:** the toolbar's menu item, a refused request's notice action and the notice action of a new window Noldova Desktop didn't open pass `LinkPlace.System` with the address, so Noldova Desktop opens it in the person's browser without asking `placeFor`, whatever the Links settings say; it is the person's own choice of place.
 - **Opening:** `openAsync` treats the link as the person's own action, as a [typed address](#typed-addresses) is: the runtime part allows its origin first, through `browser.allowTypedAddress`, then the link opens in a new tab of the document area, as a page on the workspace `links`.
   An address the runtime part refuses, an answer that isn't one, a failed request or a part that deactivated meanwhile rejects, and Noldova Desktop then opens the link in the system's browser.
