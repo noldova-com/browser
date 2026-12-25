@@ -40,6 +40,7 @@ export class HistoryComponent {
   private readonly entries: Signal<readonly HistoryEntry[]> = computed(() => this.list.days().flatMap(t => t.entries));
 
   protected readonly resources: typeof Resources = Resources;
+  protected readonly noHistory: string = this.context.isBrowserApp ? Resources.noHistoryInBrowserApp : Resources.noHistory;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly below: OverlaySide = OverlaySide.below;
   protected readonly times: TimeFormatService = inject(TimeFormatService);

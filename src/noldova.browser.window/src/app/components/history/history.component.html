@@ -25,7 +25,7 @@ LICENSE file in the root directory of this source tree.
     @if (list.hasFailed()) {
       {{ resources.historyNotRead }}
     } @else if (list.isRead() && list.days().length === 0) {
-      {{ list.shownWords().trim() === "" ? resources.noHistory : resources.formatNothingFound(list.shownWords().trim()) }}
+      {{ list.shownWords().trim() === "" ? noHistory : resources.formatNothingFound(list.shownWords().trim()) }}
     }
   </p>
   @for (day of list.days(); track day.start) {

@@ -35,15 +35,16 @@ export class RequestNoticeComponent {
   protected readonly notice: Signal<RequestNotice | null> = computed(() => {
     const status = this.current();
     if (status.refusedAddress !== null)
-      return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.appName()), null);
+      return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.browserName()), null);
     return status.refusedRequest === null
       ? null
-      : new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.appName(), this.isHeld()),
-        Resources.settingRequests.includes(status.refusedRequest) ? null : Resources.openExternal);
+      : new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
+        Resources.settingRequests.includes(status.refusedRequest) ? null : this.externalTitle());
   });
 
   public readonly controller = input.required<PaneController>();
-  public readonly appName = input<string | null>(null);
+  public readonly browserName = input<string | null>(null);
+  public readonly externalTitle = input<string>(Resources.openExternal);
   public readonly isHeld = input<boolean>(false);
   public readonly messageId = input<string | null>(null);
   public readonly focusLeaving = output<void>();

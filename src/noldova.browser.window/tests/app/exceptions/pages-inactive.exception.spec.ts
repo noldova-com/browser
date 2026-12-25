@@ -13,7 +13,7 @@ import { PagesInactiveException } from "../../../src/app/exceptions/pages-inacti
 
 describe("PagesInactiveException", () => {
   it("names itself and says the app's browser, or this browser with no name, can't show a page while its window part isn't active, as a window exception", () => {
-    const named: PagesInactiveException = new PagesInactiveException("Fixture App");
+    const named: PagesInactiveException = new PagesInactiveException("Fixture App's browser");
     const unnamed: PagesInactiveException = new PagesInactiveException(null);
 
     expect(named).toBeInstanceOf(BrowserWindowException);

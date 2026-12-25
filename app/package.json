@@ -28,6 +28,7 @@
         "package": "@noldova/brand",
         "app": "browser"
       },
+      "browserModule": "browser",
       "releaseRepository": "noldova-com/downloads",
       "updateFeed": "https://updates.browser.noldova.com/",
       "windowsSigning": {

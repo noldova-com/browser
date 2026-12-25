@@ -350,7 +350,7 @@ describe("Pages", () => {
   });
 
   it("asks the runtime part for the app's name once, as it starts, for the notices", async () => {
-    await vi.waitFor(() => expect(pages.appName()).toBe(WindowContext.appName));
+    await vi.waitFor(() => expect(pages.browserName()).toBe(`${WindowContext.appName}'s browser`));
 
     expect([requestsOf(BrowserMethods.readAppName), context.logs]).toEqual([[null], []]);
   });
@@ -372,7 +372,7 @@ describe("Pages", () => {
 
     const malformed: string[] = ["The app's name wasn't read, so notices name no app: AppNameAnswerMalformedException."];
     await vi.waitFor(() => expect([failing.logs, blank.logs, numbered.logs]).toEqual([["The app's name wasn't read, so notices name no app: TypeError."], malformed, malformed]));
-    expect(named.map(t => t.appName())).toEqual([null, null, null]);
+    expect(named.map(t => t.browserName())).toEqual([null, null, null]);
   });
 
   it("follows what agents do on each page by its instance until each activity ends, never underlines its tab, and leaves an end of another activity alone", () => {
@@ -1718,7 +1718,7 @@ describe("Pages", () => {
 
     tab.controller.refuseNavigation("https://refused.example");
     answerName(WindowContext.appName);
-    await vi.waitFor(() => expect(pages.appName()).toBe(WindowContext.appName));
+    await vi.waitFor(() => expect(pages.browserName()).toBe(`${WindowContext.appName}'s browser`));
 
     expect(context.titles.filter(t => !Object.isUndefined(t.update.status))).toEqual([
       status("This browser doesn't open https://refused.example"), status(`${WindowContext.appName}'s browser doesn't open https://refused.example`)
@@ -1735,10 +1735,21 @@ describe("Pages", () => {
 
     await openAsync();
     answerName(WindowContext.appName);
-    await vi.waitFor(() => expect(pages.appName()).toBe(WindowContext.appName));
+    await vi.waitFor(() => expect(pages.browserName()).toBe(`${WindowContext.appName}'s browser`));
     await openAsync();
 
     expect(context.views.names).toEqual(["This browser", `${WindowContext.appName}'s browser`]);
+  });
+
+  it("names itself by the app's name alone in an app that is a browser itself", async () => {
+    context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    pages = new Pages(context);
+
+    await vi.waitFor(() => expect(pages.browserName()).toBe(WindowContext.appName));
+    await openAsync();
+
+    expect(context.views.names).toEqual([WindowContext.appName]);
   });
 
   it("keeps the address the record has while the page shows none yet", async () => {

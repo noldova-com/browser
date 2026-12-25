@@ -163,6 +163,7 @@ export class WindowContext extends FakeWindowPartContext {
   public constructor() {
     super();
     this.webViews = this.views.webViews;
+    this.answer("isBrowserApp", false);
     this.answer("registerDocument", t => {
       WindowContext.requireDeclared(t.name, WindowContext.declaredDocuments, this.documents);
       if (!Object.isNull(t.tabRowPlace) && !WindowContext.declaredMenuPlaces.has(t.tabRowPlace))
