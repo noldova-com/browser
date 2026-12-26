@@ -225,8 +225,6 @@ test.describe("what a page may use", () => {
     const site = await PhotosSite.openAsync(app, servers);
     const photos = app.window.getByRole("tab", { name: /^Photos/u });
     const allow = site.question.getByRole("button", { name: "Allow", exact: true });
-    await app.window.getByRole("button", { name: "New tab", exact: true }).first().click();
-    await photos.click();
     await site.pressAsync(50);
     await expect(site.question).toBeVisible();
     // The window's clock, which the test moves on and holds. The question has been told that it is in view once an observer that came later has been.
@@ -236,7 +234,7 @@ test.describe("what a page may use", () => {
       const later = performance.now() + 1_000;
       Object.defineProperty(performance, "now", { configurable: true, value: () => later });
     });
-    await app.window.getByRole("tab", { name: "New tab", exact: true }).click();
+    await app.window.getByRole("button", { name: "New tab", exact: true }).first().click();
     await expect(allow).toHaveCount(0);
 
     await photos.click();
