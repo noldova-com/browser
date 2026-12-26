@@ -1831,6 +1831,26 @@ describe("Pages", () => {
     expect(context.views.names).toEqual([WindowContext.appName]);
   });
 
+  it("opens a new tab of the person's own from a window without one in an app that is a browser itself, which logs one that didn't open, and none in another app", async () => {
+    const elsewhere: boolean = pages.canOpenBeside(null);
+    pages.openBeside(null);
+    const none: number = context.opened.length;
+    context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    pages = new Pages(context);
+
+    const canOpen: boolean = pages.canOpenBeside(null);
+    pages.openBeside(null);
+    const shown = await pages.showAsync(present(context.opened.at(0), "new tab").instance);
+    vi.spyOn(context, "openDocument").mockImplementation(() => {
+      throw new Error("refused");
+    });
+    pages.openBeside(null);
+
+    expect([elsewhere, none, canOpen, context.opened.map(t => t.title), Object.isNull(shown) ? null : pages.isOwn(shown)]).toEqual([false, 0, true, ["New tab"], true]);
+    expect(context.logs).toEqual(["The new page didn't open: Error."]);
+  });
+
   it("keeps the address the record has while the page shows none yet", async () => {
     const tab = await openAsync("https://docs.example.com/");
 

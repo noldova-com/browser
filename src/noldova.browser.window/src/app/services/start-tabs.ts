@@ -30,8 +30,11 @@ export class StartTabs {
     this.stopBookmarks = context.onDocumentClosed(Resources.bookmarksDocument, () => void this.keepAsync());
   }
 
+  // A window of an app that is a browser never starts without a tab, whatever the person chose for the last one's close.
   public startAsync(): Promise<void> {
-    return this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabsAndNewTab ? this.checkAsync(true) : this.keepAsync();
+    if (this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabsAndNewTab)
+      return this.checkAsync(true);
+    return this.context.isBrowserApp ? this.checkAsync(false) : this.keepAsync();
   }
 
   public keepAsync(): Promise<void> {

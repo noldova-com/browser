@@ -551,6 +551,7 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
 - **When the app starts**, `browser.startTabs`: the tabs from last time, by default, those and a new tab in front of them, or one tab alone: a new tab, an empty tab, or the page in `browser.startPage`.
   A new tab that never went anywhere comes back with the tabs from last time, and then it goes to the front instead of another one opening.
   It counts at each window's start alone, so another window the person opens begins with a new tab too, and not when the part activates again.
+  In an app that is a browser itself, a window that starts without a tab opens a new one whatever the settings say, so also when `browser.lastTab` asks for none.
   The settings page shows the field for `browser.startPage` only while that choice is made, with `shownWhile`.
 - **One tab alone:** `WindowStart` opens it and puts the person's own tabs from last time among the [closed tabs](#new-tab-page), first to last, however many there are.
   The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close with the app's start.
@@ -563,6 +564,7 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
   - **A page I choose** opens as a link does and holds nothing up; a site that doesn't answer shows the ordinary error page.
     `StartPage` reads the address as the address field does and checks it before it is saved, and while there is none, or the runtime part refuses it, a new tab opens.
 - **When the last tab closes**, `browser.lastTab`: no tab, by default, or a new tab, however the last one closed, and then also when the window starts without one.
+  In an app that is a browser itself, the keys for a new tab and for the tab closed last work in a window without a tab too.
   A page, the history and the bookmarks count as tabs; another module's document doesn't.
   An app that shows only Browser asks for the new tab through its manifest's `settingDefaults`.
 - Both wait until the window has read its layout, so a tab that comes back is counted, and they check one after another, so several tabs that close at once bring one new tab.
