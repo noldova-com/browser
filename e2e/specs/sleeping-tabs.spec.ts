@@ -45,6 +45,8 @@ async function openOwnAsync(app: TestApp, servers: FixtureServers): Promise<Fixt
   await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).focus();
   await app.window.keyboard.press(NEW_TAB_KEY);
   await expect(tabOf(app, "New tab")).toHaveCount(1);
+  await expect(tabOf(app, "New tab"), "The new tab isn't in front yet.").toHaveAttribute("aria-selected", "true");
+  await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true }), "The address field is still the chat's page's.").not.toHaveAttribute("aria-label", docs.url("/"));
   for (const url of [garden.url("/"), garden.url("/roses")]) {
     await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).fill(url);
     await EntryKey.pressAsync(app.window);
