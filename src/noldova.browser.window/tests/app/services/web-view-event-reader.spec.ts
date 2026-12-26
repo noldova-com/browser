@@ -72,6 +72,10 @@ describe("WebViewEventReader", () => {
       .toStrictEqual(Object.values(RefusedRequest).filter(t => !Resources.settingRequests.includes(t)).map(t => new ViewRequestRefusalEvent(t, "https://one.example")));
   });
 
+  it("reads nothing for a page's box the host didn't show, so no notice comes for it", () => {
+    expect(WebViewEventReader.read(event(WebViewEventKind.RequestRefused, { request: "box", origin: "https://one.example" }))).toBeNull();
+  });
+
   it("reads a new window the page asked for, with whether the person's input asked and the origin that asked, if any", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: "https://one.example" })))
       .toStrictEqual(new ViewNewWindowEvent("https://two.example/", true, "https://one.example"));
