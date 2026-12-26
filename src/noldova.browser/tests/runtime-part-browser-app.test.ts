@@ -67,17 +67,17 @@ describe("RuntimePart in an app that is a browser", () => {
   });
 
   // Goes to the address as the person does who types it, and to the next one with a press on a link. The last request waits its turn behind the press.
-  async function visitAsync(typed: string, pressed: string): Promise<void> {
+  async function visitAsync(typed: string, pressed: string, viewId: string = "view-2"): Promise<void> {
     await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed });
-    load(typed);
-    surface.emitViewEvent("view-2", WebViewEventKind.LinkPressed, { address: pressed });
-    load(pressed);
+    load(typed, viewId);
+    surface.emitViewEvent(viewId, WebViewEventKind.LinkPressed, { address: pressed });
+    load(pressed, viewId);
     await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed });
   }
 
-  function load(url: string): void {
-    surface.emitProtocolEvent("view-2", "Page.frameStartedNavigating", { frameId: "main", url, loaderId: "loader", navigationType: "differentDocument" });
-    surface.emitProtocolEvent("view-2", "Page.frameNavigated", { frame: { id: "main", url }, type: "Navigation" });
+  function load(url: string, viewId: string = "view-2"): void {
+    surface.emitProtocolEvent(viewId, "Page.frameStartedNavigating", { frameId: "main", url, loaderId: "loader", navigationType: "differentDocument" });
+    surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: { id: "main", url }, type: "Navigation" });
   }
 
   // What the module's own database keeps, by workspace.
@@ -99,15 +99,15 @@ describe("RuntimePart in an app that is a browser", () => {
   });
 
   it("completes no site of a tab that a page opened by itself, until the person goes there themself", async () => {
-    const opener: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    surface.close("view-2");
-    await requestAsync(BrowserMethods.openFromPage, { instance: OWN, opener, isByPage: true });
-    surface.open("view-2", "links");
-    await requestAsync(BrowserMethods.readyPage, { instance: OWN });
-    load("https://looks-known.example/");
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    await requestAsync(BrowserMethods.openFromPage, { instance, opener: OWN, isByPage: true });
+    surface.instances.set("view-3", instance);
+    surface.open("view-3", "links");
+    await requestAsync(BrowserMethods.readyPage, { instance });
+    load("https://looks-known.example/", "view-3");
     const opened: JsonValue = await requestAsync(BrowserMethods.readTypedSites, null);
     const { visits }: HistoryListing = HistoryListing.fromJson(await requestAsync(BrowserMethods.readHistory, { text: "", before: null }));
-    await visitAsync("https://looks-known.example/", "https://also.example/b");
+    await visitAsync("https://looks-known.example/", "https://also.example/b", "view-3");
 
     expect([opened, visits.map(t => t.url)]).toEqual([{ hosts: [] }, ["https://looks-known.example/"]]);
     expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["also.example", "looks-known.example"] });

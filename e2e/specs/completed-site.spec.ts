@@ -22,8 +22,8 @@ test.describe("the address field of a browser", () => {
 
   test("completes the first letters of a site the person went to, which Enter opens and Backspace leaves for a search, also right after a start", async ({ app }) => {
     await OutsideSites.serveAsync(app);
-    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
-    const rows = app.window.locator(ROW);
+    let field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    let rows = app.window.locator(ROW);
     await field.click();
     await app.window.keyboard.type(`${HOST}/beds`);
     await EntryKey.pressAsync(app.window);
@@ -37,9 +37,12 @@ test.describe("the address field of a browser", () => {
     await expect(rows).toHaveText([/garden\.open\.test/u, /Search for “gar”/u, /garden\.open\.test/u]);
     await EntryKey.pressAsync(app.window);
     await expect(field).toHaveValue(FRONT_PAGE);
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The completed site's page never loaded." }).toEqual([HOST, HOST]);
 
     await app.setSettingAsync("browser.startTabs", "NewTab");
     await app.restartAsync();
+    field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    rows = app.window.locator(ROW);
     await expect(field, "No new tab opened at the start.").toHaveValue("");
     await expect.poll(() => app.requestAsync(SITES, null), { message: "The site is gone after the restart." }).toEqual({ hosts: [HOST] });
     await field.click();
