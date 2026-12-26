@@ -1161,10 +1161,29 @@ Noldova Desktop gives a module no way to move the keyboard into a view, so the h
 Remembered answers belong to the contract, not to the module.
 How an unanswered, expired or withdrawn request fails is in [SECURITY-MODEL.md](SECURITY-MODEL.md#failing-closed).
 
+### The right-click menu
+
+Noldova Desktop opens the menu on a page's right click and draws its own rows there, such as "Copy" and "Copy link address".
+Browser adds its rows to that menu's place, `desktop.page`, with four groups that `menus.json` declares and `PageRows` fills:
+
+| Group | Shown on | Rows |
+| --- | --- | --- |
+| `browser.pageLink` | A link | "Open in a new tab", and "Open in external browser" in an app that isn't a browser itself |
+| `browser.pagePicture` | A picture | "Open picture in a new tab" |
+| `browser.pageSearch` | Selected text | "Search the web for “…”", which runs `browser.search` |
+| `browser.pageGo` | The page itself | "Back", "Forward", "Reload" and "Find on page" |
+
+- A row that can't do anything there is left out, such as "Forward" with no page ahead.
+- "Open in a new tab" opens the tab behind the page, as a Ctrl or Command click does, by the same rules as a link the person presses.
+- "Open picture in a new tab" opens the tab behind the page too, but the picture's site doesn't join those an agent may open, since the page chose the address and the person doesn't see it.
+- Only a web address, `http:` or `https:`, gets a row.
+- Each group stands next to Noldova Desktop's rows for the same thing, so no line separates them.
+- The search's row shows the first 32 characters of a longer text, and there is none while an agent uses the tab, also between two of its calls, in a password field or for a text over 500 characters.
+
 ### Hosting
 
 Noldova Desktop's runtime and window host the module's parts and give them their contexts: the window part, `windowPart`, keeps its context's web views while it is active, and the runtime part, `RuntimePart`, activates and deactivates with the module.
-The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage`, `browser.reopenClosedTab` and `browser.search` and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
+The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage`, `browser.reopenClosedTab`, `browser.search` and those of the [right-click menu](#the-right-click-menu), and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
 It registers as the in-app browser of Noldova Desktop's open-link path, `registerInAppBrowser`, with `LinkPlace` from Noldova Desktop's window package and `LinkGesture` from the UI kit.
 The window part sends the runtime part its requests through its context's `requestAsync`, and the runtime part takes each with `registerMethod`, which `module.json` contributes, only from the app's main process for one of its windows, as [SECURITY-MODEL.md](SECURITY-MODEL.md#typed-addresses) says.
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.

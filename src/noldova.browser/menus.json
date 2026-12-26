@@ -37,6 +37,30 @@
           "command": "browser.stopSharingTab"
         }
       ]
+    },
+    {
+      "name": "browser.pageLink",
+      "place": "desktop.page",
+      "before": "desktop.pageLink",
+      "dynamic": true
+    },
+    {
+      "name": "browser.pagePicture",
+      "place": "desktop.page",
+      "before": "desktop.pagePicture",
+      "dynamic": true
+    },
+    {
+      "name": "browser.pageSearch",
+      "place": "desktop.page",
+      "after": "desktop.pageEditing",
+      "dynamic": true
+    },
+    {
+      "name": "browser.pageGo",
+      "place": "desktop.page",
+      "before": "desktop.pageAddress",
+      "dynamic": true
     }
   ]
 }
