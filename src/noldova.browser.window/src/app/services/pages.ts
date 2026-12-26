@@ -1226,12 +1226,12 @@ export class Pages {
   // A page on this computer or its network stays too, since one only opens again on the person's word.
   private isInUse(tab: PaneTab): boolean {
     const { state, url }: PaneStatus = tab.controller.status;
-    return !this.isOwn(tab) || state !== PaneState.Loaded || this.waitsForPerson(Resources.linkProfile, url) || this.isWithAgent(tab.id) || tab.hasDraft()
+    return !this.isOwn(tab) || state !== PaneState.Loaded || this.waitsForPerson(Resources.linkProfile, url) || this.isAgents(tab.id) || tab.hasDraft()
       || tab.permissions.used().length > 0 || !Object.isNull(tab.permissions.question()) || this.downloads.rows().some(t => !t.isEnded && t.download.view === tab.view?.id);
   }
 
   // Whether an agent controls the tab, acted in it since the person last took it over, or may use it because it is shared.
-  private isWithAgent(instance: string): boolean {
+  private isAgents(instance: string): boolean {
     return this.current().has(instance) || this.refused().has(instance) || this.sharing().has(instance) || !Object.isNull(this.targets.tabs().get(instance)?.recipient ?? null)
       || this.listings.isHeld(instance);
   }
