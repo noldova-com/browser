@@ -30,7 +30,8 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 @Component({
   imports: [PageStateComponent],
   template: `<div class="frame" style="width: 640px; height: 400px"><nol-browser-page-state [controller]="controller()" [isForgotten]="isForgotten()"
-    [isElsewhere]="isElsewhere()" [refusal]="refusal()" [browserName]="browserName()" [agentName]="agentName()" [isBrowserApp]="isBrowserApp()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
+    [isElsewhere]="isElsewhere()" [refusal]="refusal()" [browserName]="browserName()" [agentName]="agentName()" [isBrowserApp]="isBrowserApp()"
+    [appName]="appName()" [platform]="platform()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController | null> = signal(new PaneController(null));
@@ -40,6 +41,8 @@ class HostComponent {
   public readonly browserName: WritableSignal<string | null> = signal(null);
   public readonly agentName: WritableSignal<string | null> = signal(null);
   public readonly isBrowserApp: WritableSignal<boolean> = signal(false);
+  public readonly appName: WritableSignal<string | null> = signal(null);
+  public readonly platform: WritableSignal<string | null> = signal(null);
   public readonly answers: (string | null)[] = [];
   public leaves: number = 0;
   public closes: number = 0;
@@ -175,6 +178,37 @@ describe("PageStateComponent", () => {
       `${CANT_REACH} The page didn't load (ERR_FAILED).`
     ]);
     expect(shown()[1]).toBe("Can't reach data:text/html,page");
+  });
+
+  it("names macOS' Local Network setting with the app's own name when a device on the person's network can't be reached there", async () => {
+    fixture.componentInstance.appName.set("Harbor");
+    fixture.componentInstance.browserName.set("Harbor's browser");
+    fixture.componentInstance.platform.set("darwin");
+
+    await showAsync(failed("ERR_ADDRESS_UNREACHABLE", "http://192.168.1.1/admin"));
+
+    expect(shown()).toEqual(["cloud_off", "Can't reach 192.168.1.1", ["The device may be off, or macOS doesn't let Harbor open devices on your network. "
+      + "To allow it, open System Settings, then Privacy & Security, then Local Network, and turn on Harbor."], ["Try again", "Copy address"]]);
+  });
+
+  it("keeps the usual reason for another failure, address or system, and while the app's name is unknown", async () => {
+    const details: (string | undefined)[] = [];
+    async function readAsync(platform: string, appName: string | null, description: string, address: string): Promise<void> {
+      fixture.componentInstance.platform.set(platform);
+      fixture.componentInstance.appName.set(appName);
+      await showAsync(failed(description, address));
+      details.push(shown()[2][0]);
+    }
+
+    await readAsync("darwin", "Harbor", "ERR_CONNECTION_REFUSED", "http://192.168.1.1/");
+    await readAsync("darwin", "Harbor", "ERR_ADDRESS_UNREACHABLE", "https://docs.example.com/");
+    await readAsync("darwin", "Harbor", "ERR_ADDRESS_UNREACHABLE", "http://127.0.0.1:8080/");
+    await readAsync("win32", "Harbor", "ERR_ADDRESS_UNREACHABLE", "http://192.168.1.1/");
+    await readAsync("linux", "Harbor", "ERR_ADDRESS_UNREACHABLE", "http://192.168.1.1/");
+    await readAsync("darwin", null, "ERR_ADDRESS_UNREACHABLE", "http://192.168.1.1/");
+
+    const unreachable: string = `${CANT_REACH} The server's address can't be reached from this network.`;
+    expect(details).toEqual([`${CANT_REACH} The server refused the connection.`, ...Array.from({ length: 5 }, () => unreachable)]);
   });
 
   it("copies the address of a page it can't reach through the window's clipboard, and says so", async () => {

@@ -132,6 +132,7 @@ export class Pages {
   public readonly listings: PageListings;
   public readonly startTabs: StartTabs;
   public readonly start: WindowStart;
+  public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly browserName: Signal<string | null> = computed(() => {
     const name: string | null = this.name();
     return Object.isNull(name) ? null : Resources.formatBrowserName(name, this.context.isBrowserApp);

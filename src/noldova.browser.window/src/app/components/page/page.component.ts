@@ -67,7 +67,6 @@ export class PageComponent {
   private readonly toolbar: Signal<PaneToolbarComponent | undefined> = viewChild(PaneToolbarComponent);
   private readonly findBar: Signal<FindBarComponent | undefined> = viewChild(FindBarComponent);
   private readonly pageState: Signal<PageStateComponent | undefined> = viewChild(PageStateComponent);
-  private readonly platform: string = PageKeys.platformOf(navigator.platform);
   private tracker: PlaceholderTracker | null = null;
   private trackedView: IWebViewHandle | null = null;
   private markLayer: MarkLayer | null = null;
@@ -81,6 +80,8 @@ export class PageComponent {
   protected readonly pageAnchor: string = `${Resources.pageAnchorPrefix}${this.pageId}`;
   protected readonly downloads: Downloads = this.pages.downloads;
   protected readonly bookmarks: Bookmarks = this.pages.bookmarks;
+  protected readonly platform: string = PageKeys.platformOf(navigator.platform);
+  protected readonly appName: Signal<string | null> = this.pages.appName;
   protected readonly browserName: Signal<string | null> = this.pages.browserName;
   protected readonly isBrowserApp: boolean = this.context.isBrowserApp;
   protected readonly noticeId: string = `${this.pageId}${Resources.noticeId}`;
