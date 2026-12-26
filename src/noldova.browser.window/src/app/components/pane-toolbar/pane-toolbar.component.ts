@@ -15,7 +15,7 @@ import { BlockingState, type Bookmark, type PageBlocking, SiteList } from "@nold
 import { WebViewDismissal } from "@noldova/desktop.window";
 import {
   AnchoredOverlay, AnnouncementPoliteness, Announcer, ClipboardWriter, type CompletionChoice, CompletionListComponent, DropdownRadius, IconButtonComponent, type IconName, MenuComponent,
-  MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment, OverlayAnchoring, OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+  MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, OverlayAnchoring, OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -41,8 +41,8 @@ import { SiteDetailsComponent } from "../site-details/site-details.component.ts"
 @Component({
   selector: "nol-browser-toolbar",
   imports: [
-    BookmarkBoxComponent, CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent,
-    ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+    BookmarkBoxComponent, CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent,
+    SiteDetailsComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
   ],
   templateUrl: "./pane-toolbar.component.html",
   styleUrl: "./pane-toolbar.component.css",

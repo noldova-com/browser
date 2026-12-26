@@ -13,12 +13,14 @@ import path from "node:path";
 import "@noldova/context.core";
 import type { TestInfo } from "playwright/test";
 
+import { DiskProbe } from "./disk-probe.ts";
 import { NewestText } from "./newest-text.ts";
 
-// What takes the machine when a test fails: its load, memory and busiest programs, by name only, since the reports are public.
+// What takes the machine when a test fails: its load, memory, how long a small write to the disk takes, and its busiest programs, by name only, since the reports are public.
 export class MachineState {
   public static readonly FILE: string = "machine.txt";
   public static readonly HEADER: string = "pid, parent, processor %, processor time, age, memory in MB, name";
+  private static readonly DISK: DiskProbe = new DiskProbe();
   private static readonly LIMIT: number = 10_000;
   private static readonly PROGRAMS: number = 10;
   private static readonly PS: string = "ps";
@@ -42,11 +44,12 @@ export class MachineState {
   }
 
   public static async readAsync(ps: string = MachineState.PS, limit: number = MachineState.LIMIT): Promise<string> {
-    const [swap, programs] = await Promise.all([MachineState.swapAsync(limit), MachineState.programsAsync(ps, limit)]);
+    const [swap, disk, programs] = await Promise.all([MachineState.swapAsync(limit), MachineState.DISK.readAsync(limit), MachineState.programsAsync(ps, limit)]);
     return [
       `load averages: ${loadavg().map(t => t.toFixed(2)).join(", ")} on ${availableParallelism()} processors`,
       `memory: ${MachineState.megabytes(freemem())} MB free of ${MachineState.megabytes(totalmem())} MB`,
       `swap: ${swap}`,
+      `disk: ${disk}`,
       `busiest programs (${MachineState.HEADER}):`,
       programs
     ].join("\n");
