@@ -52,7 +52,7 @@ describe("BrowsingDataDialogComponent", () => {
 
   function isUnavailable(selector: string): boolean {
     const button: HTMLButtonElement = find<HTMLButtonElement>(selector);
-    return button.disabled || button.getAttribute("aria-disabled") === "true";
+    return button.disabled || button.getAttribute("aria-busy") === "true";
   }
 
   function problem(): string | undefined {
@@ -134,15 +134,16 @@ describe("BrowsingDataDialogComponent", () => {
   it("stays and says what wasn't cleared, with only that chosen, and ends once a second try clears it", async () => {
     context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(false));
     await openAsync("links", [ClearingChoice.History, ClearingChoice.SiteData, ClearingChoice.Answers]);
+    find(".nol-browser-clear-data-clear").focus();
     await pressAsync(find(".nol-browser-clear-data-clear"));
     await vi.waitFor(() => expect(problem()).toBe("Not cleared: Your answers to sites. Try again. If that doesn't help, restart the app and try once more."));
     await stableAsync();
-    const failed: readonly unknown[] = [ends, rows().map(t => t[2])];
+    const failed: readonly unknown[] = [ends, rows().map(t => t[2]), document.activeElement === find(".nol-browser-clear-data-clear")];
     context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(true));
     await pressAsync(find(".nol-browser-clear-data-clear"));
     await vi.waitFor(() => expect(ends).toBe(1));
 
-    expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, true]], undefined, 2]);
+    expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, true], true], undefined, 2]);
   });
 
   it("hands an unexpected failure to the error handler, and can be used again", async () => {

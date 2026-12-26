@@ -31,7 +31,7 @@ export class BrowsingDataDialogComponent {
   protected readonly range: WritableSignal<HistoryRange> = signal(HistoryRange.All);
   protected readonly isClearing: WritableSignal<boolean> = signal(false);
   protected readonly problem: WritableSignal<string | null> = signal(null);
-  protected readonly canClear: Signal<boolean> = computed(() => !this.isClearing() && this.chosen().length > 0);
+  protected readonly hasChosen: Signal<boolean> = computed(() => this.chosen().length > 0);
 
   public readonly clearing = input.required<DataClearing>();
   // What is chosen as the window opens.
@@ -52,7 +52,7 @@ export class BrowsingDataDialogComponent {
   }
 
   protected clear(): void {
-    if (!this.canClear())
+    if (this.isClearing() || !this.hasChosen())
       return;
     this.isClearing.set(true);
     this.problem.set(null);

@@ -23,5 +23,5 @@ LICENSE file in the root directory of this source tree.
     <p class="problem" role="alert">{{ text }}</p>
   }
   <button nol-button nolDialogAction type="button" class="nol-browser-clear-data-cancel" [variant]="secondary" [disabled]="isClearing()" (click)="leave()">{{ resources.cancel }}</button>
-  <button nol-button nolDialogAction type="button" class="nol-browser-clear-data-clear" [danger]="true" [disabled]="!canClear()" (click)="clear()">{{ resources.clearData }}</button>
+  <button nol-button nolDialogAction type="button" class="nol-browser-clear-data-clear" [danger]="true" [busy]="isClearing()" [disabled]="!hasChosen()" (click)="clear()">{{ resources.clearData }}</button>
 </nol-dialog>
