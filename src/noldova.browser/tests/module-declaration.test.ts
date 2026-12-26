@@ -38,7 +38,7 @@ describe("module.json", () => {
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
-      "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage"] } });
+      "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"] } });
   });
 
   it("declares the page activity, shared tabs, ad blocker, cleared icon, history and bookmark events the runtime part publishes, and no other", async () => {
@@ -83,7 +83,7 @@ describe("settings.json", () => {
           { value: "EmptyTab", title: "An empty tab" }, { value: "ChosenPage", title: "A page I choose" }] } }),
       expect.objectContaining({ name: "browser.startPage", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", shownWhile: { setting: "browser.startTabs", value: "ChosenPage" }, page: "Browser", group: "Tabs" }),
       expect.objectContaining({ name: "browser.lastTab", default: "NoTab", page: "Browser", group: "Tabs", type: { kind: "Choice",
-        options: [{ value: "NoTab", title: "Show no tab" }, { value: "NewTab", title: "Open a new tab" }] } }),
+        options: [{ value: "CloseWindow", title: "Close the window", shownWith: "BrowserModule" }, { value: "NoTab", title: "Show no tab" }, { value: "NewTab", title: "Open a new tab" }] } }),
       expect.objectContaining({ name: "browser.pageZoom", default: "100", page: "Browser", group: "Pages", type: { kind: "Choice",
         options: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200].map(t => ({ value: String(t), title: `${String(t)}%` })) } })
     ], pages: [{ name: "browser.filterLists", title: "Filter lists" }] });

@@ -54,7 +54,7 @@ export class ViewCalls {
       await this.sendAsync(viewId, method, release, ViewCalls.releasing(options)).catch(ViewCalls.ignoreCallFailure);
       throw error;
     }
-    await this.sendAsync(viewId, method, release, ViewCalls.releasing(options));
+    await this.sendAsync(viewId, method, release, ViewCalls.finishing(options));
   }
 
   private prepare(method: AllowedMethod, options: CallOptions): number {
@@ -89,6 +89,12 @@ export class ViewCalls {
     if (!JsonShapes.isObject(reply))
       throw new MalformedReplyException();
     return reply;
+  }
+
+  // Noldova Desktop answers a release once the page is done with it, so a release has the call's time, and never less than its own.
+  private static finishing(options: CallOptions): CallOptions {
+    const releasing: CallOptions = ViewCalls.releasing(options);
+    return releasing.withDeadline(Math.max(options.deadline, releasing.deadline));
   }
 
   private static ignoreCallFailure(error: unknown): void {
