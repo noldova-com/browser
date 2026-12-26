@@ -25,7 +25,7 @@ export class LaunchSettings {
   public static readonly HOST_RESOLVER_RULES: string = "MAP loopback.example 127.0.0.1, MAP *.open.test 192.0.2.1, MAP *.private.test 10.0.0.1, "
     + "MAP duckduckgo.com 192.0.2.1, EXCLUDE localhost, EXCLUDE *.localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND";
 
-  public static forRun(proxy: string, deviceScale: number | null = null): readonly LaunchSetting[] {
+  public static forRun(proxy: string, deviceScale: number | null = null, opensSites: boolean = true): readonly LaunchSetting[] {
     return [
       new LaunchSetting(["--disable-gpu"], "GPU acceleration off, as in the base's workflows, so a run draws the same on a runner with no GPU."),
       new LaunchSetting(["--disable-software-rasterizer"], "No software stand-in for the GPU, as in the base's workflows."),
@@ -44,9 +44,11 @@ export class LaunchSettings {
         "Turns off the engine's random local port for each new connection on Windows (TcpPortRandomizationWin in Chromium's net/base/features.cc, used by "
           + "net/socket/tcp_socket_win.cc), whose connect at times fails with ERR_NO_BUFFER_SPACE (https://crbug.com/572515601); a failed connect to the recording "
           + "proxy comes back as ERR_PROXY_CONNECTION_FAILED (#130). Playwright 1.65.1 turns it off in the Chromium it launches for the same reason (microsoft/playwright#43605)."),
-      ...process.platform === "linux" ? [new LaunchSetting(["--open-sites-without-sandbox"],
-        "Opens sites on Linux, where Playwright starts the app with the engine's sandbox off, so the app would show a notice in their place. The sites here are the fixtures' own."),
-      new LaunchSetting(["--password-store=basic"],
+      ...opensSites && process.platform === "linux" ? [new LaunchSetting(["--open-sites-without-sandbox"],
+        "Opens sites on Linux, where Playwright starts the app with the engine's sandbox off, so the app would show a notice in their place. The sites here are the fixtures' own.")] : [],
+      ...!opensSites && process.platform === "darwin" ? [new LaunchSetting(["--no-sandbox"],
+        "Turns the engine's sandbox off on macOS, only in the test of an app that opens no sites without it, as Playwright does on Linux in every test.")] : [],
+      ...process.platform === "linux" ? [new LaunchSetting(["--password-store=basic"],
         "Keeps the engine's key in its own store on Linux, so the tests never ask the desktop's keyring, which a runner may lack or hold locked.")] : [],
       ...process.platform === "darwin" ? [new LaunchSetting(["-ApplePersistenceIgnoreState", "YES"], "No restored windows from an earlier run on macOS.")] : [],
       ...Object.isNull(deviceScale) ? [] : [new LaunchSetting([`--force-device-scale-factor=${String(deviceScale)}`],
