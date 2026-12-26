@@ -14,7 +14,8 @@ It sends Noldova nothing but its requests for updates.
   Removing a site or a page from the history removes it here too, and so do **Clear history** and **Clear browsing data**. **Save history** doesn't change them.
 - **Closed tabs:** the last 25, and after a start with a single tab also the tabs that were open the last time.
   They are in memory only, so the list is gone once the app ends.
-- **Site data:** the cookies, sign-ins and storage of the sites you visit.
+- **Site data:** the cookies, sign-ins and storage of the sites you visit, and their pictures, scripts and other files, so a site opens faster the next time.
+  These files stay on the disk after the app ends, and they aren't encrypted.
   **Delete what sites saved** in Settings deletes them and keeps your history.
   In **Clear browsing data** you choose what goes: your history, the site data and your answers to sites.
 - **Settings.**

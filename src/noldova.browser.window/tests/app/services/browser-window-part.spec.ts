@@ -339,7 +339,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([12, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([19, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -631,7 +631,8 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
 
     expect(context.commands.filter(t => t.needsArguments).map(t => t.name))
-      .toEqual(["browser.openPage", "browser.shareTab", "browser.stopSharingTab", "browser.closePage", "browser.search", "browser.putTabToSleep"]);
+      .toEqual(["browser.openPage", "browser.shareTab", "browser.stopSharingTab", "browser.closePage", "browser.search",
+        "browser.openInTab", "browser.openPicture", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage", "browser.putTabToSleep"]);
   });
 
   it("registers browser.putTabToSleep, which a page's tab offers once the page said nothing keeps it awake, and puts it to sleep", async () => {
@@ -643,7 +644,7 @@ describe("BrowserWindowPart", () => {
     const view = present(context.views.views.at(-1), "view of the page");
     view.mount(document.createElement("div"));
     await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
-    const command: CommandContribution = commandAt(context, 11);
+    const command: CommandContribution = commandAt(context, 18);
     const tab = { tab: `document/browser.page/${instance}` };
     const other = { tab: "document/browser.history/main" };
 

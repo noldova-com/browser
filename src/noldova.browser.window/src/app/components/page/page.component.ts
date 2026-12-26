@@ -11,6 +11,7 @@ import {
   computed, effect, inject, input, linkedSignal, signal, untracked, viewChild
 } from "@angular/core";
 import { type Bookmark, PageAction, type PageActivity, PageActivityState, type PageBlocking, type PageShare } from "@noldova/browser.protocol";
+import { WebViewAction } from "@noldova/desktop.protocol";
 import { type IWebViewHandle, type IWindowPartContext, LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
 import { Announcer, DialogService } from "@noldova/ui.components.angular";
 
@@ -70,7 +71,6 @@ export class PageComponent implements OnInit {
   private readonly toolbar: Signal<PaneToolbarComponent | undefined> = viewChild(PaneToolbarComponent);
   private readonly findBar: Signal<FindBarComponent | undefined> = viewChild(FindBarComponent);
   private readonly pageState: Signal<PageStateComponent | undefined> = viewChild(PageStateComponent);
-  private readonly platform: string = PageKeys.platformOf(navigator.platform);
   private tracker: PlaceholderTracker | null = null;
   private trackedView: IWebViewHandle | null = null;
   private markLayer: MarkLayer | null = null;
@@ -84,6 +84,8 @@ export class PageComponent implements OnInit {
   protected readonly pageAnchor: string = `${Resources.pageAnchorPrefix}${this.pageId}`;
   protected readonly downloads: Downloads = this.pages.downloads;
   protected readonly bookmarks: Bookmarks = this.pages.bookmarks;
+  protected readonly platform: string = PageKeys.platformOf(navigator.platform);
+  protected readonly appName: Signal<string | null> = this.pages.appName;
   protected readonly browserName: Signal<string | null> = this.pages.browserName;
   protected readonly isBrowserApp: boolean = this.context.isBrowserApp;
   protected readonly noticeId: string = `${this.pageId}${Resources.noticeId}`;
@@ -250,6 +252,14 @@ export class PageComponent implements OnInit {
       if (!Object.isNull(tab) && !Resources.findableStates.includes(tab.controller.status.state) && this.isFinding())
         untracked(() => this.dropFind());
     });
+    effect(() => {
+      const tab = this.tab();
+      if (tab?.isFindAsked() !== true)
+        return;
+      tab.isFindAsked.set(false);
+      // The menu gives the focus back to the page as it closes, and the bar takes it from there.
+      afterNextRender(() => this.openFind(tab), { injector: this.injector });
+    });
     effect(onCleanup => {
       const tab = this.tab();
       if (Object.isNull(tab))
@@ -261,6 +271,11 @@ export class PageComponent implements OnInit {
       const tab = this.tab();
       if (!Object.isNull(tab))
         onCleanup(tab.controller.onKey(t => untracked(() => this.runKey(tab, t.name))));
+    });
+    effect(onCleanup => {
+      const tab = this.tab();
+      if (!Object.isNull(tab))
+        onCleanup(tab.controller.onHistory(t => untracked(() => this.moveInHistory(t.action))));
     });
     effect(() => {
       if (!Object.isNull(this.placedTab()) && this.host.querySelector(Resources.pageStateSelector)?.contains(this.host.ownerDocument.activeElement) === true)
@@ -437,6 +452,10 @@ export class PageComponent implements OnInit {
     afterNextRender(() => this.focusToolbar(), { injector: this.injector });
   }
 
+  protected allowSite(tab: PaneTab, origin: string): void {
+    this.pages.allowSiteAsync(tab, origin).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected openExternal(url: string): void {
     this.context.openLinkAsync(url, { place: LinkPlace.System }).catch((error: unknown) => this.errors.handleError(error));
   }
@@ -579,6 +598,13 @@ export class PageComponent implements OnInit {
 
   private webView(): HTMLElement | null {
     return this.view().nativeElement.querySelector<HTMLElement>(Resources.webViewSelector);
+  }
+
+  private moveInHistory(action: WebViewAction.Back | WebViewAction.Forward): void {
+    if (action === WebViewAction.Back)
+      this.toolbar()?.goBack();
+    else
+      this.toolbar()?.goForward();
   }
 
   private runKey(tab: PaneTab, name: string): void {

@@ -16,6 +16,7 @@ export const ViewEventKind = {
   RequestRefused: "RequestRefused",
   NewWindowRequested: "NewWindowRequested",
   Key: "Key",
+  History: "History",
   Zoom: "Zoom",
   Favicon: "Favicon",
   FilesGiven: "FilesGiven"

@@ -30,7 +30,8 @@ LICENSE file in the root directory of this source tree.
   @if (tab(); as tab) {
     <nol-browser-permission-question [permissions]="tab.permissions" (focusLeaving)="focusToolbar()" (failed)="report($event)" />
     <nol-browser-request-notice [controller]="tab.controller" [messageId]="noticeId" [browserName]="browserName()" [isBrowserApp]="isBrowserApp" [isHeld]="isHeld()"
-      [isAgents]="activity() !== null" (focusLeaving)="focusToolbar()" (externalOpened)="openExternal($event)" (pdfAsked)="reloadPage()" />
+      [isAgents]="activity() !== null" (focusLeaving)="focusToolbar()" (externalOpened)="openExternal($event)" (pdfAsked)="reloadPage()"
+      (siteAllowed)="allowSite(tab, $event)" />
   }
   <div #view class="nol-browser-page-view" [class.nol-browser-page-view-whole]="isBrowserApp" [style.anchor-name]="pageAnchor">
     @if (isElsewhere()) {
@@ -42,7 +43,7 @@ LICENSE file in the root directory of this source tree.
         <nol-browser-new-page [favorites]="favorites()" [closed]="closedPages()" (opened)="openEntry(tab, $event)" (openedBehind)="openBehind($event)" (reopened)="reopen(tab, $event)" />
       } @else if (placedTab() === null) {
         <nol-browser-page-state [controller]="tab.controller" [refusal]="refusal()" [browserName]="browserName()" [agentName]="sharedAgent()" [headingId]="stateHeadingId"
-          [isBrowserApp]="isBrowserApp" (focusLeaving)="focusToolbar()" (refusalAnswered)="answerRefusal(tab, $event)" />
+          [isBrowserApp]="isBrowserApp" [appName]="appName()" [platform]="platform" (focusLeaving)="focusToolbar()" (refusalAnswered)="answerRefusal(tab, $event)" />
       }
     }
   </div>

@@ -21,6 +21,7 @@ import { userEvent } from "vitest/browser";
 import { PageComponent } from "../../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
+import type { PaneTab } from "../../../../src/app/models/pane-tab.ts";
 import { ViewFaviconEvent } from "../../../../src/app/models/view-favicon-event.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../../src/app/models/view-new-window-event.ts";
@@ -316,6 +317,15 @@ describe("PageComponent", () => {
     return view;
   }
 
+  async function placeClosedPopupAsync(): Promise<FakeWebView> {
+    const showing = vi.spyOn(pages, "showAsync");
+    const view: FakeWebView = await placeAsync();
+    const tab: PaneTab | null = await showing.mock.results[0]?.value;
+    tab?.controller.refuseRequest(RefusedRequest.PopupSite, "https://sso.company.example");
+    await stableAsync();
+    return view;
+  }
+
   async function stateAsync(name: typeof PaneState.Failed | typeof PaneState.Refused | typeof PaneState.Crashed): Promise<FakeWebView> {
     const view: FakeWebView = await placeAsync();
     await view.navigateAsync("https://two.example/");
@@ -574,6 +584,23 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(view.calls).toContain("back"));
   });
 
+  it("goes back and forward as its toolbar does when the person asks for it with the mouse, a key or a swipe, and nowhere at the end of the history", async () => {
+    const view: FakeWebView = await placeAsync();
+    await view.navigateAsync("https://two.example/");
+    await stableAsync();
+    const moves = (): readonly string[] => view.calls.filter(t => t === "back" || t === "forward");
+
+    view.emitOther(WebViewEventKind.History, { action: "Forward" });
+    view.emitOther(WebViewEventKind.History, { action: "Back" });
+    await vi.waitFor(() => expect(button("Forward").getAttribute("aria-disabled")).toBeNull());
+    const atStart = moves();
+    view.emitOther(WebViewEventKind.History, { action: "Back" });
+    view.emitOther(WebViewEventKind.History, { action: "Forward" });
+    await vi.waitFor(() => expect(button("Back").getAttribute("aria-disabled")).toBeNull());
+
+    expect([atStart, moves()]).toEqual([["back"], ["back", "forward"]]);
+  });
+
   it("shows the state's message in place of the view, and places the view again once its page loads", async () => {
     const view: FakeWebView = await stateAsync(PaneState.Crashed);
 
@@ -674,6 +701,27 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(context.links).toEqual(["https://one.example/"]));
     expect(context.linkPlaces).toEqual([LinkPlace.System]);
     expect(errors).toEqual([]);
+  });
+
+  it("allows the site a pop-up was closed for from the notice's Allow, keeps the page where it is and takes the notice away", async () => {
+    const view: FakeWebView = await placeClosedPopupAsync();
+    const calls: string[] = [...view.calls];
+
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+    await stableAsync();
+
+    expect(context.requests.filter(t => t.method === BrowserMethods.allowTypedAddress).at(-1)?.parameters).toEqual({ profileKey: "workspace-1", url: "https://sso.company.example" });
+    expect([notice(), view.calls, context.links, errors]).toEqual([undefined, calls, [], []]);
+  });
+
+  it("hands a failure to allow a closed pop-up's site to the error handler", async () => {
+    await placeClosedPopupAsync();
+    const failure: Error = new Error("The runtime part is gone.");
+    allowed = failure;
+
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+
+    await vi.waitFor(() => expectErrors([failure]));
   });
 
   it("hands a link the window part failed to open from the notice to the error handler", async () => {
@@ -1479,6 +1527,18 @@ describe("PageComponent", () => {
     expect([entered, view.calls.filter(t => t === "reload" || t === "navigate https://three.example/"), field().value]).toEqual(["three.example", ["reload"], "https://two.example/"]);
   });
 
+  it("names macOS' Local Network setting with the app's own name on a Mac when a device on the person's network can't be reached", async () => {
+    const view: FakeWebView = await openAsync();
+    const name: string = WindowContext.appName;
+
+    view.emit(new ViewLoadFailureEvent("http://192.168.1.1/", -109, "ERR_ADDRESS_UNREACHABLE"));
+    await stableAsync();
+
+    expect([heading(), element.querySelector(".nol-browser-page-state-detail")?.textContent]).toEqual(["Can't reach 192.168.1.1", navigator.platform.startsWith("Mac")
+      ? `The device may be off, or macOS doesn't let ${name} open devices on your network. To allow it, open System Settings, then Privacy & Security, then Local Network, and turn on ${name}.`
+      : "The address may be mistyped, or the site is down. The server's address can't be reached from this network."]);
+  });
+
   it("says why it didn't go to typed text that isn't an address, at the top of the page area, and names the notice as the field's description", async () => {
     await openAsync();
 
@@ -2140,6 +2200,23 @@ describe("PageComponent", () => {
     expect([inToolbar.defaultPrevented, inField.defaultPrevented, selected, document.activeElement === findField(), document.querySelectorAll("nol-browser-find-bar").length])
       .toEqual([true, true, [0, 4], true, 1]);
     expect(view.calls.filter(t => t.startsWith("find"))).toEqual(["find p", "find pl", "find pla", "find plan"]);
+  });
+
+  it("opens the find bar with the focus each time the page's right-click menu asks for it", async () => {
+    const view: FakeWebView = await placeAsync();
+    const tab: PaneTab | null = pages.findTab(view.id);
+    if (Object.isNull(tab))
+      throw new MissingPartError("page's tab");
+    tab.isFindAsked.set(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(findField()));
+    const asked: boolean = tab.isFindAsked();
+    press(findField(), { key: "Escape", code: "Escape" });
+    await stableAsync();
+    const closed: Element | null = document.querySelector("nol-browser-find-bar");
+    tab.isFindAsked.set(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(findField()));
+
+    expect([asked, closed, tab.isFindAsked()]).toEqual([false, null, false]);
   });
 
   it("closes the find bar on Escape, ending its search, and gives the focus to Reload without stopping a loading page", async () => {

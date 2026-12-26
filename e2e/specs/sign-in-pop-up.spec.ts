@@ -24,6 +24,8 @@ const TAB_GROUP = "nol-tab-group";
 const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
 const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 const POPUP_SIGN = "button.nol-browser-toolbar-popup";
+const NOTICE = ".nol-browser-request-notice-message";
+const ALLOW = "button.nol-browser-request-notice-action";
 // A word that stands in the pop-up's address, title, text and console lines, and nowhere on the shop's page.
 const MARK = "zebrafish";
 const SIGN_IN = `/${MARK}-form?state=${MARK}`;
@@ -31,6 +33,28 @@ const RULES: readonly string[] = ["||ads.localhost^", "accounts.localhost##.spon
 // The shop's background, #2050a0, and the pop-up's, #a02020, as a screenshot's pixels give them.
 const BACKGROUND: readonly number[] = [0x20, 0x50, 0xa0];
 const PAINTED = "performance.getEntriesByName(\"first-contentful-paint\").length > 0";
+
+// A way the pop-up's page moves on to the company's sign-in on a site of its own: the script that starts it there.
+class Leaving {
+  public readonly name: string;
+  private readonly script: (target: string, redirect: string) => string;
+
+  public constructor(name: string, script: (target: string, redirect: string) => string) {
+    this.name = name;
+    this.script = script;
+  }
+
+  // Runs once the script answered, since the refusal closes the pop-up at once.
+  public async startAsync(popUps: PopUps, target: string, redirect: string): Promise<void> {
+    await popUps.runAsync(`setTimeout(() => { ${this.script(JSON.stringify(target), JSON.stringify(redirect))} }); ""`);
+  }
+}
+
+const LEAVINGS: readonly Leaving[] = [
+  new Leaving("a link", t => `const link = document.createElement("a"); link.href = ${t}; link.textContent = "Company"; document.body.append(link); link.click();`),
+  new Leaving("a script", t => `location.href = ${t};`),
+  new Leaving("a redirect", (_t, redirect) => `location.href = ${redirect};`)
+];
 
 // A shop whose button opens the sign-in page of another site in a pop-up, and shows the answer the pop-up sends.
 class SignInSite {
@@ -188,6 +212,82 @@ test.describe("a page's sign-in pop-up", () => {
     await expect(app.window.locator(POPUP_SIGN), "The agent's click didn't offer the pop-up in the address bar.").toHaveAccessibleName("Pop-up blocked");
     expect(await popUps.listAsync(), "The agent's click opened a pop-up.").toEqual([]);
   });
+});
+
+test.describe("a sign-in pop-up that moves on to a site the workspace doesn't allow", () => {
+  for (const leaving of LEAVINGS)
+    test(`by ${leaving.name}, is closed with a notice that names the site, which only the person can allow, and then opens there`, async ({ app, servers }) => {
+      const site = await SignInSite.startAsync(servers);
+      const company = await servers.startAsync("sso.company.test", { [SIGN_IN]: "<!doctype html><title>Company</title><p>Company sign-in</p>" });
+      const target = company.url(SIGN_IN);
+      site.accounts.redirect("/company", target);
+      const popUps = new PopUps(app.application);
+      const bindings = await site.signInAsync(app, popUps);
+
+      await leaving.startAsync(popUps, target, site.accounts.url("/company"));
+
+      const notice = app.window.locator(NOTICE);
+      await expect(notice, "The person never learned why the pop-up closed.")
+        .toHaveText(`A pop-up was closed because it went to ${company.origin}. This workspace doesn't allow that site yet. Allow it, then open the pop-up again.`);
+      expect(await popUps.listAsync(), "The pop-up stayed open.").toEqual([]);
+      expect(company.requests, "The refused site received a request.").toEqual([]);
+
+      const allow = app.window.locator(ALLOW);
+      await allow.focus();
+      await app.requestAsync("agent-double.planAnswer", { action: "browser.pressKey", answer: "allowOnce" });
+      const calls: readonly (readonly [string, JsonObject])[] = [["browser_press_key", { key: "Enter" }], ["browser_tabs", {}], ["browser_snapshot", {}], ["browser_console", {}]];
+      for (const [name, input] of calls) {
+        const answer = JSON.stringify(await app.requestAsync("agent-double.callTool", { name, input, bindings }));
+        expect(answer, `${name} failed.`).toContain("\"isFailure\":false");
+        expect(answer, `${name} told the agent the refused site.`).not.toContain("sso.company");
+      }
+      await expect(notice, "The agent's key pressed Allow.").toBeVisible();
+
+      await allow.click();
+
+      await expect(notice, "The notice stayed after Allow.").toHaveCount(0);
+      expect((await app.viewPages.listAsync()).map(t => t.url), "Allow moved the tab.").toEqual([site.shop.url("/")]);
+      await site.pressAsync(app);
+      await site.expectPopUpAsync(popUps);
+      await leaving.startAsync(popUps, target, site.accounts.url("/company"));
+      await expect.poll(() => popUps.listAsync(), { message: "The pop-up didn't go to the allowed site." }).toEqual([new PopUp(company.origin, target)]);
+    });
+
+  for (const isMouse of [true, false])
+    test(`isn't allowed by a press with the ${isMouse ? "mouse" : "keyboard"} that began on another notice's button, in the same place`, async ({ app, servers }) => {
+      const site = await SignInSite.startAsync(servers);
+      const company = await servers.startAsync("sso.company.test", { [SIGN_IN]: "<!doctype html><title>Company</title><p>Company sign-in</p>" });
+      site.shop.serve("/notes", "Notes", { "content-type": "text/plain" });
+      const popUps = new PopUps(app.application);
+      await site.signInAsync(app, popUps);
+      await app.viewPages.runAtAsync(site.shop.url("/"), "Object.assign(document.createElement('a'), { href: '/notes', download: 'notes.txt' }).click(); ''");
+      const action = app.window.locator(ALLOW);
+      await expect(action, "The shop's refused download gave no notice.").toHaveText("Open in external browser");
+
+      if (isMouse) {
+        await action.hover();
+        await app.window.mouse.down();
+      }
+      else {
+        await action.focus();
+        await app.window.keyboard.down("Space");
+      }
+      await popUps.leaveForAsync(company.url(SIGN_IN));
+      await expect(action, "The pop-up's notice never came.").toHaveText("Allow");
+      if (isMouse) {
+        await action.hover();
+        await app.window.mouse.up();
+      }
+      else
+        await app.window.keyboard.up("Space");
+
+      await site.pressAsync(app);
+      await site.expectPopUpAsync(popUps);
+      await popUps.leaveForAsync(company.url(SIGN_IN));
+      await expect.poll(() => popUps.listAsync(), { message: "The pop-up went to a site nobody allowed." }).toEqual([]);
+      await expect(app.window.locator(NOTICE)).toContainText(company.origin);
+      expect(company.requests, "The refused site received a request.").toEqual([]);
+    });
 });
 
 test.describe("nothing of a page's open pop-up reaches an agent", () => {

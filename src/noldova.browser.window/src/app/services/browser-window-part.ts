@@ -22,6 +22,7 @@ import { LocalSiteCheck } from "./local-site-check.ts";
 import { OpenPageArguments } from "./open-page-arguments.ts";
 import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
+import { PageRows } from "./page-rows.ts";
 import { PageTabKey } from "./page-tab-key.ts";
 import { Pages } from "./pages.ts";
 import { SearchArguments } from "./search-arguments.ts";
@@ -124,6 +125,7 @@ export class BrowserWindowPart implements IWindowPart {
       await this.askDefaultAsync?.();
       return null;
     }, () => !Object.isNull(this.askDefaultAsync), null, () => context.isBrowserApp));
+    new PageRows(context, pages).register();
     context.registerCommand(new CommandContribution(Resources.sleepTabCommand, Resources.sleepTabTitle, Resources.sleepTabGlyph, null, async (commandArguments: JsonValue) => {
       const instance: string | null = PageTabKey.instanceOf(commandArguments);
       if (!Object.isNull(instance))
