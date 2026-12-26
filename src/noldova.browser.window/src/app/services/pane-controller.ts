@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type WritableSignal, signal } from "@angular/core";
 import { type WebViewEvent, WebViewEventKind, WebViewNavigationKind, type WebViewNavigation } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
 
@@ -16,6 +17,7 @@ import { PaneState } from "../enums/pane-state.ts";
 import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
 import { PaneUnavailableException } from "../exceptions/pane-unavailable.exception.ts";
+import { EnteredAddress } from "../models/entered-address.ts";
 import { PaneStatus } from "../models/pane-status.ts";
 import { PopupOffer } from "../models/popup-offer.ts";
 import type { ViewEvent } from "../models/view-event.ts";
@@ -44,6 +46,7 @@ export class PaneController {
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
   private readonly permissions: PagePermissions;
+  private readonly entered: WritableSignal<EnteredAddress | null> = signal(null);
   private formQuestion: FormQuestion = FormQuestion.None;
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
@@ -81,6 +84,11 @@ export class PaneController {
 
   public get favicon(): string | null {
     return this.hearing.favicon;
+  }
+
+  // The address the person entered, from the start of its navigation until its page arrives or its load ends. It reads a signal.
+  public get loadingAddress(): string | null {
+    return this.entered()?.url ?? null;
   }
 
   public get isPdfHidden(): boolean {
@@ -139,10 +147,25 @@ export class PaneController {
   // An address the person asked for counts as their press, so a file it leads to is saved without asking again. One that keeps asking makes no
   // earlier answer to what a page may use count, as in a tab an agent has controlled.
   // Noldova Desktop opens an address on this computer or its network for this load alone, when the person asked for it themself.
-  public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false, keepsAsking: boolean = false): Promise<WebViewNavigation> {
+  // The address the person entered shows while the one it leads to loads. One that a page led to doesn't, since that page is still the one shown.
+  public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false, keepsAsking: boolean = false,
+    enteredAddress: string | null = null): Promise<WebViewNavigation> {
     if (opensLocal)
       this.openedLocal = new URL(url).origin;
-    return this.followAnswer(await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked, keepsAsking, ...opensLocal ? { opensLocal } : {} }), url);
+    const isPassing: boolean = this.entered()?.isPassing === true;
+    const view: IWebViewHandle = this.startNavigation();
+    const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
+    this.entered.set(entered);
+    let isStarted: boolean = false;
+    try {
+      const answer: WebViewNavigation = this.followAnswer(await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking, ...opensLocal ? { opensLocal } : {} }), url);
+      isStarted = answer.kind === WebViewNavigationKind.Started;
+      return answer;
+    }
+    finally {
+      if (entered !== null && this.entered() === entered && (!isStarted || entered.isOver(this.current, true)))
+        this.entered.set(null);
+    }
   }
 
   // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
@@ -202,7 +225,15 @@ export class PaneController {
   }
 
   public async stopAsync(): Promise<WebViewNavigation> {
-    return this.followAnswer(await this.requireView().stopAsync(), null);
+    const view: IWebViewHandle = this.requireView();
+    this.entered.set(null);
+    return this.followAnswer(await view.stopAsync(), null);
+  }
+
+  // The redirect of the entered address leads nowhere after all, so the pane says its page's own address again.
+  public leaveRedirect(): void {
+    if (this.entered()?.isPassing === true)
+      this.entered.set(null);
   }
 
   public async zoomInAsync(): Promise<number> {
@@ -319,6 +350,9 @@ export class PaneController {
       this.openedLocal = null;
     if (event !== null)
       event.followIn(this.hearing);
+    // Pages goes on to where a refused redirect of an entered address leads, unless the refusal shows.
+    if (event instanceof ViewRefusalEvent && event.isRedirect && this.current.state !== PaneState.Refused)
+      this.entered()?.pass();
   }
 
   // The answer doesn't say why, so one in a tab that keeps to its workspace's sites gives no cause, while an open tab has only one left.
@@ -330,6 +364,7 @@ export class PaneController {
 
   private startNavigation(): IWebViewHandle {
     const view: IWebViewHandle = this.requireView();
+    this.entered.set(null);
     this.followNavigation();
     NavigationStarts.tell(this);
     return view;
@@ -345,6 +380,8 @@ export class PaneController {
     if (status === this.current)
       return;
     this.current = status;
+    if (this.entered()?.isOver(status, false) === true)
+      this.entered.set(null);
     if (status.state !== PaneState.Failed)
       this.formQuestion = FormQuestion.None;
     this.notify();
