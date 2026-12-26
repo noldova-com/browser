@@ -15,7 +15,10 @@ import { Resources } from "../resources.ts";
 
 // The history's file, which the module opens itself, so no copy before an update and no daily backup holds what the person removes from it.
 export class HistoryDatabase extends MigratedDatabase {
-  public static readonly migrations: readonly Migration[] = [{ id: Resources.historyMigrationId, statements: Resources.historyTables }];
+  public static readonly migrations: readonly Migration[] = [
+    { id: Resources.historyMigrationId, statements: Resources.historyTables },
+    { id: Resources.zoomsMigrationId, statements: Resources.zoomTables }
+  ];
 
   // A copy made before a change of the tables goes as soon as the change is done, and so does what was left of an unreadable file.
   public static async openAsync(folder: string, migrations: readonly Migration[] = HistoryDatabase.migrations): Promise<HistoryDatabase> {

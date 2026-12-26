@@ -7,7 +7,7 @@
  */
 
 import { type WritableSignal, signal } from "@angular/core";
-import { type WebViewEvent, WebViewEventKind, WebViewNavigationKind, type WebViewNavigation } from "@noldova/desktop.protocol";
+import { type WebViewEvent, WebViewEventKind, WebViewNavigationKind, type WebViewNavigation, WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
@@ -40,12 +40,13 @@ export class PaneController {
   private readonly keepsAsking: () => boolean;
   private current: PaneStatus;
   private isClosed: boolean = false;
-  private usualZoom: number = 1;
+  private zooms: WebViewZooms = new WebViewZooms(1);
   private isZoomed: boolean = false;
   // The origin on this computer or its network the person last opened here, whose page they may bring back after it crashed.
   private openedLocal: string | null = null;
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
+  private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
   private readonly permissions: PagePermissions;
   private readonly entered: WritableSignal<EnteredAddress | null> = signal(null);
   private formQuestion: FormQuestion = FormQuestion.None;
@@ -59,9 +60,13 @@ export class PaneController {
     this.keepsAsking = keepsAsking;
     this.current = view === null ? PaneStatus.unavailable : PaneStatus.empty;
     this.hearing = new PaneHearing(t => this.update(this.current.apply(t, this.keepsToList())));
-    this.hearing.onZoom(t => {
-      if (!this.ownZooms.includes(t))
-        this.isZoomed = true;
+    this.hearing.onZoom((factor, isBySite) => {
+      if (isBySite)
+        this.isZoomed = false;
+      if (isBySite || this.ownZooms.includes(factor))
+        return;
+      this.isZoomed = true;
+      this.tellSiteZoom(factor);
     });
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
       this.permissions.hear(t);
@@ -80,7 +85,7 @@ export class PaneController {
 
   // The zoom the page has until the person zooms it, and again once they reset it.
   public get defaultZoom(): number {
-    return this.usualZoom;
+    return this.zooms.usual;
   }
 
   public get favicon(): string | null {
@@ -120,6 +125,12 @@ export class PaneController {
 
   public onZoom(listener: (factor: number) => void): () => void {
     return this.hearing.onZoom(listener);
+  }
+
+  // The person zoomed the site the page is of, or with no zoom reset it. Only a page whose site's zoom is remembered tells it.
+  public onSiteZoom(listener: (host: string, zoom: number | null) => void): () => void {
+    this.siteZoomListeners.add(listener);
+    return () => this.siteZoomListeners.delete(listener);
   }
 
   public onFavicon(listener: (image: string | null) => void): () => void {
@@ -256,14 +267,22 @@ export class PaneController {
   public async resetZoomAsync(): Promise<number> {
     const view: IWebViewHandle = this.requireView();
     this.isZoomed = false;
-    return this.setOwnZoomAsync(view, this.usualZoom);
+    const zoom: Promise<number> = this.setOwnZoomAsync(view, this.zooms.usual);
+    this.tellSiteZoom(this.zooms.usual);
+    return zoom;
   }
 
-  // A page the person zoomed keeps its zoom until they reset it. While an earlier zoom is still being set, the page's own isn't known yet.
-  public async useZoomAsync(factor: number): Promise<void> {
-    this.usualZoom = factor;
-    if (!this.isZoomed && (this.ownZooms.length > 0 || factor !== this.hearing.zoom) && !this.isClosed && this.view !== null)
-      await this.setOwnZoomAsync(this.view, factor);
+  // Without the zooms of sites, a page the person zoomed keeps its zoom until they reset it, as one that no site is on always does. With them, it has its site's, and Noldova Desktop
+  // gives the page of another site its own as it comes.
+  public async useZoomsAsync(zooms: WebViewZooms): Promise<void> {
+    const before: WebViewZooms = this.zooms;
+    this.zooms = zooms;
+    if (zooms.hosts === null && before.hosts !== null)
+      this.isZoomed = this.hearing.zoom !== before.usual;
+    if (this.isClosed || this.view === null)
+      return;
+    const given: Promise<void> = zooms.hosts === null && before.hosts === null ? Promise.resolve() : this.view.setZoomsAsync(zooms);
+    await Promise.all([given, this.takeZoomAsync(this.view)]);
   }
 
   public async findAsync(text: string): Promise<IWebViewFound> {
@@ -316,6 +335,7 @@ export class PaneController {
     this.isClosed = true;
     this.unsubscribe();
     this.listeners.clear();
+    this.siteZoomListeners.clear();
     NavigationStarts.forget(this);
     this.hearing.clear();
     this.view?.close();
@@ -337,6 +357,32 @@ export class PaneController {
       return;
     this.formQuestion = question;
     this.notify();
+  }
+
+  // The host of the page's address, or nothing for a page that isn't a site's.
+  private get host(): string {
+    const address: URL | null = URL.parse(this.current.url);
+    return address !== null && Resources.siteProtocols.includes(address.protocol) ? address.hostname : "";
+  }
+
+  private tellSiteZoom(factor: number): void {
+    const host: string = this.host;
+    if (this.zooms.hosts === null || host === "")
+      return;
+    for (const listener of [...this.siteZoomListeners])
+      listener(host, factor === this.zooms.usual ? null : factor);
+  }
+
+  // While an earlier zoom is still being set, the page's own isn't known yet. A page of another site may come meanwhile.
+  private async takeZoomAsync(view: IWebViewHandle): Promise<void> {
+    const host: string = this.host;
+    if (this.isZoomed && (this.zooms.hosts === null || host === ""))
+      return;
+    const factor: number = this.zooms.zoomOf(host);
+    if (factor !== (this.ownZooms.at(-1) ?? this.hearing.zoom))
+      await this.setOwnZoomAsync(view, factor);
+    if (host !== this.host && !this.isClosed)
+      await this.takeZoomAsync(view);
   }
 
   private async setOwnZoomAsync(view: IWebViewHandle, factor: number): Promise<number> {

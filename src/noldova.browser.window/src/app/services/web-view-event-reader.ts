@@ -79,8 +79,8 @@ export class WebViewEventReader {
         return action === WebViewAction.Back || action === WebViewAction.Forward ? new ViewHistoryEvent(action) : null;
       }
       case WebViewEventKind.Zoom: {
-        const { factor } = event.details;
-        return Object.isNumber(factor) && Number.isFinite(factor) && factor > 0 ? new ViewZoomEvent(factor) : null;
+        const { factor, bySite } = event.details;
+        return Object.isNumber(factor) && Number.isFinite(factor) && factor > 0 ? new ViewZoomEvent(factor, bySite === true) : null;
       }
       case WebViewEventKind.Favicon: {
         const { image } = event.details;

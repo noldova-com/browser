@@ -7,7 +7,7 @@
  */
 
 import { Bookmark, BookmarkListing, ClosedPage, ClosedPageListing, FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, PutAwayPages, SearchOpening,
-  SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
+  SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
 
@@ -28,6 +28,7 @@ import { PageSharesMalformedException } from "../exceptions/page-shares-malforme
 import type { RuntimeAnswerMalformedException } from "../exceptions/runtime-answer-malformed.exception.ts";
 import { SearchOpeningMalformedException } from "../exceptions/search-opening-malformed.exception.ts";
 import { PutAwayPagesAnswerMalformedException } from "../exceptions/put-away-pages-answer-malformed.exception.ts";
+import { SiteZoomsMalformedException } from "../exceptions/site-zooms-malformed.exception.ts";
 import { SuggestedPhrasesMalformedException } from "../exceptions/suggested-phrases-malformed.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../exceptions/typed-address-answer-malformed.exception.ts";
 import { TypedSitesMalformedException } from "../exceptions/typed-sites-malformed.exception.ts";
@@ -82,6 +83,10 @@ export class PageAnswers {
 
   public static readSearchOpening(value: JsonValue): SearchOpening {
     return PageAnswers.read(() => SearchOpening.fromJson(value), (path, options) => new SearchOpeningMalformedException(path, options));
+  }
+
+  public static readSiteZooms(value: JsonValue): SiteZooms {
+    return PageAnswers.read(() => SiteZooms.fromJson(value), (path, options) => new SiteZoomsMalformedException(path, options));
   }
 
   public static readPhrases(value: JsonValue): SuggestedPhrases {

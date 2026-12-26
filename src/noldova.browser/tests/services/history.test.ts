@@ -37,11 +37,14 @@ describe("History", () => {
   let log: FakeModuleLog;
   let isSaving: boolean;
   let changes: number;
+  let zoomChanges: number;
   let history: History;
 
   function create(): History {
     return new History(folder.path, () => isSaving, () => {
       changes++;
+    }, () => {
+      zoomChanges++;
     }, log);
   }
 
@@ -88,6 +91,7 @@ describe("History", () => {
     log.answer("write", () => undefined);
     isSaving = true;
     changes = 0;
+    zoomChanges = 0;
     history = create();
   });
 
@@ -194,6 +198,65 @@ describe("History", () => {
     expect(left).toEqual([["https://example.com/old"], 1]);
     await expect(history.clearSinceAsync(0, [])).rejects.toThrow(HistoryNotOpenedException);
     expect(await holdsAsync("example.com/old")).toBe(true);
+  });
+
+  it("remembers a site's zoom in its workspace after a restart, tells of each change, and leaves nothing of a forgotten one in the file", async () => {
+    history.rememberZoom("links", "forgotten.example", 1.25);
+    history.rememberZoom("links", "example.com", 0.5);
+    history.rememberZoom("workspace-1", "example.com", 2);
+    await openAgainAsync();
+    const kept: readonly unknown[] = [await history.readZoomsAsync("links"), await history.readZoomsAsync("workspace-1"), zoomChanges, changes, await holdsAsync("forgotten.example")];
+    fakeTimers();
+    history.forgetZoom("links", "forgotten.example");
+    history.forgetZoom("links", "never.example");
+    await passAsync();
+    await passAsync();
+
+    expect(kept).toEqual([new Map([["forgotten.example", 1.25], ["example.com", 0.5]]), new Map([["example.com", 2]]), 3, 0, true]);
+    expect([await history.readZoomsAsync("links"), zoomChanges, await holdsAsync("forgotten.example")]).toEqual([new Map([["example.com", 0.5]]), 4, false]);
+  });
+
+  it("remembers and gives no zoom while the person has saving off, and forgets one all the same", async () => {
+    history.rememberZoom("links", "example.com", 1.25);
+    history.rememberZoom("links", "example.org", 1.5);
+    await urlsAsync();
+    history.rememberZoom("links", "late.example", 2);
+    isSaving = false;
+    history.rememberZoom("links", "off.example", 2);
+    history.forgetZoom("links", "example.com");
+    const off: ReadonlyMap<string, number> = await history.readZoomsAsync("links");
+    await urlsAsync();
+    isSaving = true;
+
+    expect([off, await history.readZoomsAsync("links")]).toEqual([new Map(), new Map([["example.org", 1.5]])]);
+  });
+
+  it("clears one workspace's zooms, and tells of it only when there were any", async () => {
+    history.rememberZoom("links", "example.com", 1.25);
+    history.rememberZoom("workspace-1", "removed.example", 2);
+    await openAgainAsync();
+    await urlsAsync();
+    fakeTimers();
+    const told: number = zoomChanges;
+    for (const profileKey of ["workspace-1", "workspace-1", "workspace-2"])
+      await history.clearZoomsAsync(profileKey);
+    await passAsync();
+
+    expect([await history.readZoomsAsync("links"), await history.readZoomsAsync("workspace-1"), zoomChanges - told, await holdsAsync("removed.example")])
+      .toEqual([new Map([["example.com", 1.25]]), new Map(), 1, false]);
+  });
+
+  it("gives no zoom while the file can't be opened", async () => {
+    const open = vi.spyOn(HistoryDatabase, "openAsync").mockRejectedValueOnce(new Error("The file is newer."));
+    const none: ReadonlyMap<string, number> = await history.readZoomsAsync("links");
+
+    expect([none, open.mock.calls.length]).toEqual([new Map(), 1]);
+  });
+
+  it("reads no zoom once it closed", async () => {
+    history[Symbol.dispose]();
+
+    await expect(history.readZoomsAsync("links")).rejects.toThrow(HistoryClosedException);
   });
 
   it("cleans soon after the start and once a day", async () => {

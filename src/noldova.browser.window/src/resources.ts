@@ -249,6 +249,8 @@ export class Resources {
   public static readonly appNameAnswer: string = "The runtime part's app name isn't one.";
   public static readonly pageActivitiesAnswer: string = "The runtime part's answer to the pages' activities isn't one.";
   public static readonly pageShares: string = "The runtime part's shared tabs aren't in the expected form.";
+  public static readonly siteZooms: string = "The runtime part's zooms of sites aren't in the expected form.";
+  public static readonly siteProtocols: readonly string[] = ["http:", "https:"];
   public static readonly listedPages: string = "The runtime part's tabs that keep to the workspace's sites aren't in the expected form.";
   public static readonly pageBlocking: string = "The runtime part's account of what the ad blocker did on a page isn't in the expected form.";
   public static readonly filterLists: string = "The runtime part's state of the filter lists isn't in the expected form.";
@@ -1168,6 +1170,14 @@ export class Resources {
 
   public static formatPageNotResumed(error: unknown): string {
     return `A tab an agent acted in wasn't opened to any site again, so it keeps to the workspace's sites: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatSiteZoomsNotRead(error: unknown): string {
+    return `The zoom of the sites the person zoomed wasn't read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatSiteZoomNotKept(error: unknown): string {
+    return `The zoom the person gave a site wasn't kept: ${Resources.kindOf(error)}.`;
   }
 
   public static formatListedPagesNotRead(error: unknown): string {

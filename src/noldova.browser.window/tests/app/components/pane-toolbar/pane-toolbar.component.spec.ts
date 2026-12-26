@@ -9,7 +9,7 @@
 import { Component, ErrorHandler, type Signal, type WritableSignal, signal, viewChild } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BlockedHost, BlockingState, Bookmark, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
-import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
+import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting, WebViewZooms } from "@noldova/desktop.protocol";
 import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -905,7 +905,7 @@ describe("PaneToolbarComponent", () => {
 
   it("offers a reset to the zoom from Settings, unavailable at that zoom alone", async () => {
     await loadAsync("https://one.example/");
-    await controller.useZoomAsync(1.25);
+    await controller.useZoomsAsync(new WebViewZooms(1.25));
     await fixture.whenStable();
     const resetRow = async (): Promise<(string | null | undefined)[]> => {
       const row = (await openZoomAsync())[2];

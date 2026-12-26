@@ -19,19 +19,19 @@ describe("ViewZoomEvent", () => {
     const event: ViewZoomEvent = new ViewZoomEvent(1.25);
 
     expect(event).toBeInstanceOf(ViewEvent);
-    expect([event.kind, event.factor]).toEqual([ViewEventKind.Zoom, 1.25]);
+    expect([event.kind, event.factor, event.isBySite, new ViewZoomEvent(1.25, true).isBySite]).toEqual([ViewEventKind.Zoom, 1.25, false, true]);
   });
 
   it("changes nothing shown, and gives the hearing the view's new zoom", () => {
-    const event: ViewZoomEvent = new ViewZoomEvent(1.25);
+    const event: ViewZoomEvent = new ViewZoomEvent(1.25, true);
     const changes: ViewEvent[] = [];
     const hearing: PaneHearing = new PaneHearing(t => changes.push(t));
-    const factors: number[] = [];
-    hearing.onZoom(t => factors.push(t));
+    const factors: (readonly [number, boolean])[] = [];
+    hearing.onZoom((factor, isBySite) => factors.push([factor, isBySite]));
 
     event.followIn(hearing);
 
     expect(event.applyTo(PaneStatus.empty)).toBe(PaneStatus.empty);
-    expect([hearing.zoom, factors, changes]).toStrictEqual([1.25, [1.25], []]);
+    expect([hearing.zoom, factors, changes]).toStrictEqual([1.25, [[1.25, true]], []]);
   });
 });

@@ -17,13 +17,14 @@ import { Resources } from "../resources.ts";
 import { HistoryDatabase } from "./history-database.ts";
 import { HistoryStore } from "./history-store.ts";
 
-// The pages the person visited in their own tabs. Every call waits its turn, the first for the file to open. A damaged file is deleted, never
+// The pages the person visited in their own tabs, and the zoom they gave sites. Every call waits its turn, the first for the file to open. A damaged file is deleted, never
 // put aside, since a kept one would hold what the person later removes; a file that a newer version wrote stays as it is, and the history is
 // off until that version runs again or the person clears it. No entry's address or title reaches a log or an event.
 export class History implements Disposable {
   private readonly folder: string;
   private readonly isSaving: () => boolean;
   private readonly publish: () => void;
+  private readonly publishZooms: () => void;
   private readonly log: IModuleLog;
   private database: HistoryDatabase | null = null;
   private failure: HistoryNotOpenedException | null = null;
@@ -33,10 +34,11 @@ export class History implements Disposable {
   private overwriting: NodeJS.Timeout | null = null;
   private isClosed: boolean = false;
 
-  public constructor(folder: string, isSaving: () => boolean, publish: () => void, log: IModuleLog) {
+  public constructor(folder: string, isSaving: () => boolean, publish: () => void, publishZooms: () => void, log: IModuleLog) {
     this.folder = folder;
     this.isSaving = isSaving;
     this.publish = publish;
+    this.publishZooms = publishZooms;
     this.log = log;
   }
 
@@ -143,6 +145,48 @@ export class History implements Disposable {
     });
   }
 
+  // The zoom of each site the person zoomed in the workspace, by host name. None while saving is off or the file can't be opened.
+  public async readZoomsAsync(profileKey: string): Promise<ReadonlyMap<string, number>> {
+    if (!this.isSaving())
+      return new Map<string, number>();
+    try {
+      return await this.runAsync(store => store.readZooms(profileKey));
+    }
+    catch (error) {
+      if (!(error instanceof HistoryNotOpenedException))
+        throw error;
+      return new Map<string, number>();
+    }
+  }
+
+  public rememberZoom(profileKey: string, host: string, zoom: number): void {
+    if (this.isSaving())
+      this.save(store => {
+        if (!this.isSaving())
+          return false;
+        store.writeZoom(profileKey, host, zoom, Date.now());
+        return true;
+      }, this.publishZooms);
+  }
+
+  // Also while saving is off, since the person wants it gone.
+  public forgetZoom(profileKey: string, host: string): void {
+    this.save(store => {
+      const isChanged: boolean = store.removeZoom(profileKey, host);
+      if (isChanged)
+        this.overwriteLater(Resources.overwriteMilliseconds);
+      return isChanged;
+    }, this.publishZooms);
+  }
+
+  // The history of the person's own tabs stays. Theirs go with it in `clearAsync`.
+  public async clearZoomsAsync(profileKey: string): Promise<void> {
+    if (!await this.runAsync(store => store.clearZooms(profileKey)))
+      return;
+    this.overwriteLater(Resources.overwriteMilliseconds);
+    this.publishZooms();
+  }
+
   public [Symbol.dispose](): void {
     this.isClosed = true;
     if (!Object.isNull(this.cleaning))
@@ -158,11 +202,11 @@ export class History implements Disposable {
       this.save(store => this.isSaving() && change(store));
   }
 
-  private save(change: (store: HistoryStore, database: HistoryDatabase) => boolean | Promise<boolean>): void {
+  private save(change: (store: HistoryStore, database: HistoryDatabase) => boolean | Promise<boolean>, publish: () => void = this.publish): void {
     this.runAsync(change)
       .then(isChanged => {
         if (isChanged)
-          this.publish();
+          publish();
       })
       .catch((error: unknown) => {
         // The log has said once that the file can't be opened.
@@ -178,7 +222,7 @@ export class History implements Disposable {
         const isChanged: boolean = store.clean(Date.now());
         await this.overwriteAsync(store, database);
         return isChanged;
-      });
+      }, () => this.publishAll());
     }, milliseconds);
     this.cleaning.unref();
   }
@@ -186,8 +230,14 @@ export class History implements Disposable {
   private async eraseAsync<T>(change: (store: HistoryStore) => T): Promise<T> {
     const changed: T = await this.runAsync(change);
     this.overwriteLater(Resources.overwriteMilliseconds);
-    this.publish();
+    this.publishAll();
     return changed;
+  }
+
+  // The zoom of a site goes with its last entry.
+  private publishAll(): void {
+    this.publish();
+    this.publishZooms();
   }
 
   private runAsync<T>(work: (store: HistoryStore, database: HistoryDatabase) => T | Promise<T>): Promise<T> {

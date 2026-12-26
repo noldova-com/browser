@@ -60,10 +60,10 @@ describe("@noldova/browser.protocol", () => {
     expect(Object.keys(api).sort()).toEqual([
       "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "Bookmark", "BookmarkEditRequest", "BookmarkFolderRequest", "BookmarkListing", "BookmarkMoveRequest", "BookmarkPageRequest", "BookmarkRequest", "BookmarkTree", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataPart", "BrowsingDataRequest", "ClosedPage", "ClosedPageListing", "ClosedPageRequest", "ElementFactsScript", "FilterLists", "HeldPages", "HistoryListing", "HistoryRequest", "HistoryVisit", "ListedPages", "LocalSites", "OpenPagesRequest",
       "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageClosingRequest", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRefusalCause", "PageRequest",
-      "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "PutAwayPages", "SearchEngine", "SearchOpening", "SearchRequest", "SiteFit", "SiteIcon", "SiteList", "SiteRequest", "SuggestedPhrases", "SuggestibleText", "SuggestionRequest",
+      "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "PutAwayPages", "SearchEngine", "SearchOpening", "SearchRequest", "SiteFit", "SiteIcon", "SiteList", "SiteRequest", "SiteZooms", "SiteZoomsRequest", "SuggestedPhrases", "SuggestibleText", "SuggestionRequest",
       "TrackingSites", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
       "TypedAddressLeft", "TypedAddressRefusal", "TypedAddressRefused",
-      "TypedAddressRequest", "TypedRedirectRequest", "TypedSites", "VisitRequest"
+      "TypedAddressRequest", "TypedRedirectRequest", "TypedSites", "VisitRequest", "ZoomRequest"
     ]);
     expect([api.AddressKind, api.PageAction, api.PageActivityState, api.PageRefusalCause, api.TypedAddressAnswerKind, api.TypedAddressRefusal, api.SearchEngine])
       .toEqual([AddressKind, PageAction, PageActivityState, PageRefusalCause, TypedAddressAnswerKind, TypedAddressRefusal, SearchEngine]);

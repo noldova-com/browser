@@ -10,7 +10,7 @@ import { type Signal, type WritableSignal, computed, signal } from "@angular/cor
 import { type Bookmark, BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageClosingRequest, PageOpeningRequest, PageRecord, type PageRefusal, PageRefusalCause, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
-import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
+import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting, WebViewZooms } from "@noldova/desktop.protocol";
 import { DocumentMarkerTone, DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
   type IWindowPartContext } from "@noldova/desktop.window";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
@@ -63,6 +63,7 @@ import { PageBlockings } from "./page-blockings.ts";
 import { PageListings } from "./page-listings.ts";
 import { PopupSites } from "./popup-sites.ts";
 import { SitePermissions } from "./site-permissions.ts";
+import { SiteZoomBook } from "./site-zoom-book.ts";
 import { StartTabs } from "./start-tabs.ts";
 import { WindowStart } from "./window-start.ts";
 
@@ -131,6 +132,7 @@ export class Pages {
   public readonly bookmarks: Bookmarks;
   public readonly closedPages: ClosedPages;
   public readonly listings: PageListings;
+  public readonly siteZooms: SiteZoomBook;
   public readonly startTabs: StartTabs;
   public readonly start: WindowStart;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
@@ -150,7 +152,8 @@ export class Pages {
     this.context = context;
     this.targets = new WindowTargets(context, before => this.updateMarkers(this.sharing(), before));
     this.blockings = new PageBlockings(context);
-    this.listings = new PageListings(context);
+    this.listings = new PageListings(context, () => this.applyZooms());
+    this.siteZooms = new SiteZoomBook(context, () => this.applyZooms());
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
@@ -179,7 +182,7 @@ export class Pages {
       }
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
-    this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZoom([...this.shown.keys()]));
+    this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZooms());
     this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
       this.lastClosed = t;
       this.forget(t, true);
@@ -959,6 +962,7 @@ export class Pages {
     this.targets.close();
     this.blockings.close();
     this.listings.close();
+    this.siteZooms.close();
     this.downloads.close();
     this.bookmarks.close();
     this.closedPages.close();
@@ -1283,10 +1287,13 @@ export class Pages {
     this.opening.set(instance, opening);
     this.trackImage(instance, place);
     const options: IWebViewOpenOptions = this.viewOptions(place.profileKey);
+    // The first page shows at its site's zoom from its first frame, so the zooms come before it.
+    const preparing: Promise<unknown> = Promise.all([this.listings.prepareAsync(), this.siteZooms.prepareAsync(place.profileKey)]);
     const view: IWebViewHandle | null = await this.context.webViews.openAsync(pane, place.profileKey, options).catch((error: unknown) => {
       this.context.log(Resources.formatViewNotOpened(error));
       return null;
     });
+    await preparing;
     const isTaken: boolean = opening.isTaken;
     if (this.opening.get(instance) === opening)
       this.opening.delete(instance);
@@ -1299,7 +1306,8 @@ export class Pages {
       return null;
     }
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
-    this.applyZoom([tab]);
+    tab.controller.onSiteZoom((host, zoom) => this.siteZooms.remember(instance, place.profileKey, host, zoom));
+    this.applyZoom(tab, place);
     // Settings may have changed while the view opened.
     if (!Object.isUndefined(options.downloads) && options.downloads !== this.downloadChoice)
       this.chooseDownloads(tab);
@@ -1328,10 +1336,16 @@ export class Pages {
     return this.context.readSetting(Resources.askWhereToSaveSetting) === true ? WebViewDownloads.Ask : WebViewDownloads.ToDownloads;
   }
 
-  private applyZoom(tabs: readonly PaneTab[]): void {
-    const factor: number = Number(this.context.readSetting(Resources.pageZoomSetting)) / 100;
-    for (const tab of tabs)
-      tab.controller.useZoomAsync(factor).catch((error: unknown) => this.context.log(Resources.formatZoomNotApplied(error)));
+  private applyZooms(): void {
+    for (const { tab, place } of this.shown.values())
+      this.applyZoom(tab, place);
+  }
+
+  // A tab an agent has follows no site's zoom, and its own changes nothing for the person's tabs.
+  private applyZoom(tab: PaneTab, place: PagePlace): void {
+    const usual: number = Number(this.context.readSetting(Resources.pageZoomSetting)) / 100;
+    const hosts: ReadonlyMap<string, number> | null = this.listings.isAgents(tab.id, place.profileKey) ? null : this.siteZooms.hostsOf(place.profileKey);
+    tab.controller.useZoomsAsync(new WebViewZooms(usual, hosts)).catch((error: unknown) => this.context.log(Resources.formatZoomNotApplied(error)));
   }
 
   private applyDownloadChoice(): void {

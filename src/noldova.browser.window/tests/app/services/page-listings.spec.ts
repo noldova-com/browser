@@ -67,6 +67,20 @@ describe("PageListings", () => {
     listings.close();
   });
 
+  it("counts every page as an agent's until the runtime part says which are, one of the person's tabs only while an agent has it, waits for the first answer once, and tells of each change", async () => {
+    const context: WindowContext = new WindowContext();
+    let told: number = 0;
+    const listings: PageListings = new PageListings(context, () => told++);
+    context.answerRequest = () => Promise.resolve({ held: [HELD], opened: [OPENED], asking: [HELD, OTHER] });
+    const before: boolean = listings.isAgents(OTHER, "links");
+
+    await Promise.all([listings.prepareAsync(), listings.prepareAsync()]);
+
+    expect([before, told, context.requests.length]).toEqual([true, 1, 1]);
+    expect([HELD, OPENED, OTHER].map(t => [listings.isAgents(t, "links"), listings.isAgents(t, "workspace-1")])).toEqual([[true, true], [true, false], [false, true]]);
+    listings.close();
+  });
+
   it("tells who shows it once the first read says that no tab asks again", async () => {
     const context: WindowContext = new WindowContext();
     const listings: PageListings = new PageListings(context);

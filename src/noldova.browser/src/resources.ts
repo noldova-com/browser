@@ -399,6 +399,8 @@ export class Resources {
   public static readonly requestNotFromWindow: string = "Only the app's main process, for one of its windows, sends the window part's requests.";
   public static readonly pageInstance: string = "The page request needs the document's instance, a lowercase UUID.";
   public static readonly shareRequestInvalid: string = "The share needs the session's id, 1 to 256 characters, and the agent's name, at most 80 characters.";
+  public static readonly zoomRequestInvalid: string = "The zoom needs the site's host name, 1 to 255 characters, and a factor from 0.25 to 5, or none to forget it.";
+  public static readonly longestHost: number = 255;
   public static readonly tabNotPersons: string = "Only a page open in the person's own workspace can be shared.";
   public static readonly maximumSessionLength: number = 256;
   public static readonly pageUrl: string = "The page record's address must be at most 32,768 characters.";
@@ -669,6 +671,25 @@ export class Resources {
     "CREATE TABLE cleared_hosts (host TEXT NOT NULL PRIMARY KEY) STRICT",
     "CREATE TABLE removals (id INTEGER PRIMARY KEY CHECK (id = 1)) STRICT"
   ];
+  public static readonly zoomsMigrationId: string = "create-site-zooms";
+  // By a workspace's profile and the site's host name, since a workspace remembers its own.
+  public static readonly zoomTables: readonly string[] = [
+    "CREATE TABLE site_zooms (profile_key TEXT NOT NULL, host TEXT NOT NULL, zoom REAL NOT NULL, changed_at INTEGER NOT NULL, PRIMARY KEY (profile_key, host)) STRICT"
+  ];
+  public static readonly readZoomsStatement: string = "SELECT host, zoom FROM site_zooms WHERE profile_key = ?";
+  public static readonly writeZoomStatement: string = "INSERT INTO site_zooms (profile_key, host, zoom, changed_at) VALUES (?, ?, ?, ?) "
+    + "ON CONFLICT (profile_key, host) DO UPDATE SET zoom = excluded.zoom, changed_at = excluded.changed_at";
+  public static readonly removeZoomStatement: string = "DELETE FROM site_zooms WHERE profile_key = ? AND host = ?";
+  public static readonly removeZoomsStatement: string = "DELETE FROM site_zooms WHERE profile_key = ?";
+  public static readonly removeExcessZoomsStatement: string = "DELETE FROM site_zooms WHERE profile_key = ?1 AND host IN "
+    + "(SELECT host FROM site_zooms WHERE profile_key = ?1 ORDER BY changed_at DESC, host LIMIT -1 OFFSET ?2)";
+  // A site of the person's own tabs goes once the history holds no page of it, on any port.
+  public static readonly removeUnusedZoomsStatement: string = "DELETE FROM site_zooms WHERE profile_key = ? AND NOT EXISTS "
+    + "(SELECT 1 FROM visits WHERE visits.host = site_zooms.host OR substr(visits.host, 1, length(site_zooms.host) + 1) = site_zooms.host || ':')";
+  public static readonly maximumSiteZooms: number = 2000;
+  public static readonly leastZoom: number = 0.25;
+  public static readonly greatestZoom: number = 5;
+  public static readonly zoomColumn: string = "zoom";
   public static readonly addVisitStatement: string = "INSERT INTO visits (day, host, url, title, words, visited_at, by_page) VALUES (?, ?, ?, '', ?, ?, ?) "
     + "ON CONFLICT (day, url) DO UPDATE SET visited_at = excluded.visited_at, by_page = min(by_page, excluded.by_page)";
   public static readonly moveVisitStatement: string = "UPDATE visits SET day = ?, host = ?, url = ?, title = '', words = ?, visited_at = ? "

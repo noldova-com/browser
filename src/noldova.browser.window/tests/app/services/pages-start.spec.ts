@@ -6,12 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { PageRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, PageRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
+import { WebViewZooms } from "@noldova/desktop.protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
+import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
+import type { FakeWebView } from "../../fixtures/fake-web-views.fixture.ts";
 import { MissingPartError } from "../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
@@ -25,6 +28,13 @@ describe("Pages' first tab and zoom", () => {
     if (Object.isNull(tab))
       throw new MissingPartError("shown page");
     return tab;
+  }
+
+  function viewOf(tab: PaneTab): FakeWebView {
+    const view: FakeWebView | undefined = context.views.views.find(t => t === tab.view);
+    if (Object.isUndefined(view))
+      throw new MissingPartError("view of the tab");
+    return view;
   }
 
   function setZoom(percent: string): void {
@@ -98,9 +108,32 @@ describe("Pages' first tab and zoom", () => {
     expect([own.controller.defaultZoom, context.logs]).toEqual([0.9, []]);
   });
 
+  it("opens a site at the zoom the person gave it, in a new tab from its first page, and other tabs of it follow at once, but none an agent has", async () => {
+    const opening = async (url: string): Promise<PaneTab> => {
+      const tab: PaneTab | null = await pages.showAsync(pages.open("links", url));
+      if (Object.isNull(tab))
+        throw new MissingPartError("shown page");
+      const view: FakeWebView = viewOf(tab);
+      await vi.waitFor(() => expect(view.calls).toContain(`navigate ${url}`));
+      view.emit(new ViewStateEvent(url, "Docs", false, false, false));
+      return tab;
+    };
+    const [first, second, used] = [await opening("https://docs.example/a"), await opening("https://docs.example/b"), await opening("https://docs.example/c")];
+    context.emit(BrowserEvents.listedPages, { held: [used.id], opened: [], asking: [] });
+
+    const zoom: number = await first.controller.zoomInAsync();
+    await vi.waitFor(() => expect(second.controller.zoom).toBe(zoom));
+    await used.controller.zoomOutAsync();
+    const third: PaneTab = await opening("https://docs.example/d");
+
+    expect([used.controller.zoom, first.controller.zoom, context.requests.filter(t => t.method === BrowserMethods.rememberZoom).map(t => t.parameters)])
+      .toEqual([0.9, zoom, [{ instance: first.id, host: "docs.example", zoom }]]);
+    expect(viewOf(third).firstZooms).toEqual(new WebViewZooms(1, new Map([["docs.example", zoom]])));
+  });
+
   it("logs a zoom that a page didn't take", async () => {
     const tab: PaneTab = await openAsync("links");
-    context.views.views.find(t => t === tab.view)?.failNextCall(new Error("gone"));
+    viewOf(tab).failNextCall(new Error("gone"));
 
     setZoom("150");
 
