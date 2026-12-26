@@ -21,6 +21,8 @@ const NEW_WINDOW_KEY = "ControlOrMeta+Shift+KeyN";
 const NEW_TAB_KEY = "ControlOrMeta+KeyT";
 const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
 const NEW_TAB_LABEL = process.platform === "darwin" ? "⌘T" : "Ctrl+T";
+const COMMANDS_KEY = "ControlOrMeta+Shift+KeyP";
+const REOPEN_TITLE = "Reopen closed tab";
 const TITLE = "Docs";
 // Playwright's own switches, which belong to the app it started.
 const DEBUGGING_SWITCHES: readonly string[] = ["--inspect", "--remote-debugging"];
@@ -56,6 +58,18 @@ async function closeTabAsync(window: Page): Promise<void> {
 
 function openFromDockAsync(app: TestApp): Promise<void> {
   return app.application.evaluate(({ app: electron }) => electron.dock?.getMenu()?.items.find((t: { readonly label: string }) => t.label === "New Window")?.click());
+}
+
+// The runtime part tells each window of a closed tab after the tab is gone. Until then the key does nothing, and the commands a window lists are
+// those that can run in it.
+async function expectReopenAsync(window: Page): Promise<void> {
+  const commands = window.locator(".nol-search-pane");
+  await window.keyboard.press(COMMANDS_KEY);
+  await expect(commands, "The window's commands didn't open.").toBeVisible();
+  await window.keyboard.type(REOPEN_TITLE);
+  await expect(commands.locator("[role=option][data-item='desktop.commands/browser.reopenClosedTab']"), "The window doesn't know of the closed tab.").toHaveCount(1);
+  await window.keyboard.press("Escape");
+  await expect(commands, "The window's commands didn't close.").toHaveCount(0);
 }
 
 async function startAgainAsync(app: TestApp, ...more: readonly string[]): Promise<void> {
@@ -100,6 +114,7 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
       await field.press("Enter");
       await expect(window.getByRole("tab", { name: TITLE, exact: true }), "The page didn't open.").toHaveCount(1);
       await closeTabAsync(window);
+      await expectReopenAsync(window);
 
       await window.keyboard.press(REOPEN_KEY);
 
