@@ -21,6 +21,7 @@ import { userEvent } from "vitest/browser";
 import { PageComponent } from "../../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
+import type { PaneTab } from "../../../../src/app/models/pane-tab.ts";
 import { ViewFaviconEvent } from "../../../../src/app/models/view-favicon-event.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../../src/app/models/view-new-window-event.ts";
@@ -2149,6 +2150,23 @@ describe("PageComponent", () => {
     expect([inToolbar.defaultPrevented, inField.defaultPrevented, selected, document.activeElement === findField(), document.querySelectorAll("nol-browser-find-bar").length])
       .toEqual([true, true, [0, 4], true, 1]);
     expect(view.calls.filter(t => t.startsWith("find"))).toEqual(["find p", "find pl", "find pla", "find plan"]);
+  });
+
+  it("opens the find bar with the focus each time the page's right-click menu asks for it", async () => {
+    const view: FakeWebView = await placeAsync();
+    const tab: PaneTab | null = pages.findTab(view.id);
+    if (Object.isNull(tab))
+      throw new MissingPartError("page's tab");
+    tab.isFindAsked.set(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(findField()));
+    const asked: boolean = tab.isFindAsked();
+    press(findField(), { key: "Escape", code: "Escape" });
+    await stableAsync();
+    const closed: Element | null = document.querySelector("nol-browser-find-bar");
+    tab.isFindAsked.set(true);
+    await vi.waitFor(() => expect(document.activeElement).toBe(findField()));
+
+    expect([asked, closed, tab.isFindAsked()]).toEqual([false, null, false]);
   });
 
   it("closes the find bar on Escape, ending its search, and gives the focus to Reload without stopping a loading page", async () => {

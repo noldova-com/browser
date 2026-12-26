@@ -52,6 +52,11 @@ class PageMenu {
   }
 }
 
+// The engine drops a press on a new page until the page's first content is painted.
+async function expectPaintedAsync(app: TestApp, url: string): Promise<void> {
+  await expect.poll(() => app.viewPages.runAtAsync(url, "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: "The page never painted its content." }).toBe("true");
+}
+
 test.describe("the menu of a page", () => {
   test("a right click offers Browser's rows for a link, a picture, selected text and the page, which open tabs behind the page, load it again and open the find bar", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": GARDEN, "/shade": "<!doctype html><title>Shade</title>" });
@@ -59,7 +64,7 @@ test.describe("the menu of a page", () => {
     await app.allowLocalSitesAsync([docs.origin]);
     await app.openPageAsync(docs.url("/"));
     await expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url("/"), "Garden")]);
-    await expect.poll(() => app.viewPages.runAtAsync(docs.url("/"), "performance.getEntriesByName(\"first-contentful-paint\").length > 0")).toBe("true");
+    await expectPaintedAsync(app, docs.url("/"));
     const menu = new PageMenu(app);
 
     expect(await menu.openAsync(300, 200)).toEqual(["Back", "Reload", "Find on page", "Copy page address"]);
@@ -79,17 +84,20 @@ test.describe("the menu of a page", () => {
     await menu.openAsync(300, 200);
     await menu.pressAsync("Reload");
     await expect.poll(() => app.viewPages.runAtAsync(docs.url("/"), "globalThis.isOld === undefined && document.readyState === \"complete\"")).toBe("true");
+    await expectPaintedAsync(app, docs.url("/"));
     await menu.openAsync(300, 200);
     await menu.pressAsync("Find on page");
     await expect(app.window.locator(`${FIND_FIELD}:focus`)).toHaveCount(1);
   });
 
   test("Back and Forward go through the tab's history, and Reload asks before it sends a form again", async ({ app, servers }) => {
-    const docs = await servers.startAsync("docs.localhost", { "/": ORDER, "/order": "<!doctype html><title>Thanks</title>" });
+    const docs = await servers.startAsync("docs.localhost", { "/": ORDER, "/order": "<!doctype html><title>Thanks</title><p>Thanks</p>" });
     await app.allowLocalSitesAsync([docs.origin]);
     await app.openPageAsync(docs.url("/"));
-    const expectPageAsync = (path: string, title: string): Promise<void> =>
-      expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url(path), title)]);
+    const expectPageAsync = async (path: string, title: string): Promise<void> => {
+      await expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url(path), title)]);
+      await expectPaintedAsync(app, docs.url(path));
+    };
     await expectPageAsync("/", "Order");
     const menu = new PageMenu(app);
     await app.window.locator(VIEW).filter({ visible: true }).click({ position: { x: 100, y: 50 } });
@@ -121,6 +129,7 @@ test.describe("the menu of a page", () => {
     await app.requestAsync("agent-double.shareTab", { url: docs.url("/"), agentName: SharedAgent.NAME });
     const agent = await SharedAgent.meetAsync(app);
     await agent.clickAsync("button \"Water\"");
+    await expectPaintedAsync(app, docs.url("/"));
 
     await app.viewPages.runAtAsync(docs.url("/"), "getSelection().selectAllChildren(document.getElementById(\"plants\")); \"\"");
     const rows = await new PageMenu(app).openAsync(20, 110);

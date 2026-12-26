@@ -7,7 +7,7 @@
  */
 
 import type { JsonObject } from "@noldova/context.json";
-import { BrowserMethods } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import { type CommandContribution, LinkPlace } from "@noldova/desktop.window";
 import { describe, expect, it, vi } from "vitest";
 
@@ -36,7 +36,7 @@ class MenuPage {
     this.view = view;
   }
 
-  public static async openAsync(isBrowserApp: boolean = false): Promise<MenuPage> {
+  public static async openAsync(isBrowserApp: boolean = false, profile: string = "links"): Promise<MenuPage> {
     const context: WindowContext = new WindowContext();
     context.answer("isBrowserApp", isBrowserApp);
     await new BrowserWindowPart().activateAsync(context);
@@ -44,7 +44,7 @@ class MenuPage {
     if (isBrowserApp)
       await vi.waitFor(() => expect(context.opened).toHaveLength(1));
     const pages: Pages = Pages.of(context);
-    const tab: PaneTab | null = await pages.showAsync(pages.open("links", PAGE));
+    const tab: PaneTab | null = await pages.showAsync(pages.open(profile, PAGE));
     const view = context.views.views.at(-1);
     if (Object.isNull(tab) || Object.isUndefined(view))
       throw new MissingPartError("page's view");
@@ -178,10 +178,19 @@ describe("PageRows", () => {
     expect(page.context.requests.filter(t => t.method === BrowserMethods.openSearch).map(t => t.parameters)).toEqual([expect.objectContaining({ text: "Roses like sun" })]);
   });
 
-  it("offers no search while an agent uses the tab", async () => {
-    const page: MenuPage = await MenuPage.openAsync();
-    const isWithAgent = vi.spyOn(page.pages, "isWithAgent").mockReturnValue(true);
+  for (const profile of ["links", "chat-1"]) {
+    it(`offers no search while an agent uses a tab of ${profile}, also between two of its calls, and offers it again once the agent is done`, async () => {
+      const page: MenuPage = await MenuPage.openAsync(false, profile);
+      const activity: JsonObject = { instance: page.tab.id, activity: "call-1", agentName: "Scout", action: "Reading", box: null, point: null, refusal: null, isHandedOver: false };
+      const rows = (): readonly string[] => page.rows({ selection: "Roses" });
+      const before: readonly string[] = rows();
+      const seen: (readonly string[])[] = [];
+      for (const state of ["Acting", "Idle", "Ended"]) {
+        page.context.emit(BrowserEvents.pageActivity, { ...activity, state });
+        seen.push(rows());
+      }
 
-    expect([page.rows({ selection: "Roses" }), isWithAgent.mock.calls]).toEqual([[], [[page.tab]]]);
-  });
+      expect([before, ...seen]).toEqual([["Search the web for “Roses”"], [], [], ["Search the web for “Roses”"]]);
+    });
+  }
 });
