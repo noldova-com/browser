@@ -36,6 +36,7 @@ async function openAsync(app: TestApp, docs: FixtureServer): Promise<void> {
 async function typeAsync(app: TestApp, url: string): Promise<void> {
   await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).click();
   await app.window.keyboard.type(url);
+  await expect(app.window.locator(TOOLBAR).filter({ visible: true }).locator(WORDS), "The typed text still stands beside the words on the page before it.").toHaveCount(0);
 }
 
 // Reads the shown address field and the words on its page's security in every painted frame from now on, and gives each reading that differs from the one before.
