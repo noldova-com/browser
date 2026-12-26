@@ -153,10 +153,11 @@ export class BrowserWindowPart implements IWindowPart {
     const isRead: boolean = await pages.readActivitiesAsync();
     const isShareRead: boolean = await pages.readSharesAsync();
     const isListingRead: boolean = await pages.listings.readAsync();
+    const areZoomsRead: boolean = await pages.siteZooms.readAsync();
     const areBookmarksRead: boolean = await pages.bookmarks.readAsync();
     await pages.closedPages.readAsync();
     const targetsRead = await pages.targets.refreshAsync();
-    return isReported && isRead && isShareRead && isListingRead && areBookmarksRead && targetsRead && this.pages === pages;
+    return isReported && isRead && isShareRead && isListingRead && areZoomsRead && areBookmarksRead && targetsRead && this.pages === pages;
   }
 
   // The same window as Clear browsing data in a page of the person's own, with only what the sites saved chosen.

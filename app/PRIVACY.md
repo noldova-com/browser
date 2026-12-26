@@ -5,7 +5,7 @@ It sends Noldova nothing but its requests for updates.
 
 ## What stays on your computer
 
-- **History:** the addresses and titles of the pages you visit, for 90 days.
+- **History:** the addresses and titles of the pages you visit, for 90 days, and the zoom you gave a site.
   Turn off **Save history** in Settings to add no new pages.
   **Clear history** deletes it, and **Clear browsing data** does when you choose it there.
 - **Bookmarks and open tabs:** their addresses, names and icons, so they are there after a restart.

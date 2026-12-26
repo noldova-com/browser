@@ -266,7 +266,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A page can ask the person for the camera, the microphone, or to read what they copied: `webViews.json` names the three under `permissions`, and Noldova Desktop holds the rules, as its [PERMISSIONS.md](https://github.com/noldova-com/desktop/blob/main/documents/PERMISSIONS.md) says.
   Everything else a page may ask for, location among it, is refused without a question.
   The page's notice says so only when the person's own press asked for it; the page's console says it otherwise.
-- The question is a row above the page that names its site. It holds Block, Allow once, Allow and Cancel, and takes no press until it has been in view for half a second. The half second starts again each time the row comes into view, also with its tab, or with a window that was minimized or hidden.
+- The question is a row above the page that names its site. It holds Block, Allow once, Allow and Cancel, and takes no press until it has been in view for half a second. The half second starts again each time the row comes into view, also with its tab, or with the app's window as it comes to the front, and while another window or app is in front the row takes no press.
   Only the page itself can ask, never a frame in it.
 - Allow and Block are kept for the site in the person's own browsing. Site details shows and changes them, except while an agent acts in the tab.
 - No agent answers a question, changes a choice or gets any of the three.
@@ -327,6 +327,11 @@ The history holds the pages the person visits in their own tabs, on their comput
   Chosen in a chat's page, it opens there, so the agent of that chat can read the whole address, its query included.
 - Removing a site or the whole history doesn't change which sites an agent may open; that list is a permission, with its own place to change it.
   An app that is a browser and has no agents needs no such permission for the person's own tabs, so it keeps no list for them: which sites the person used stands in the history alone, and goes with it.
+- The zoom the person gave a site stands in the same file, with the site's host name alone, since the name says that they were there: nothing is added while Save history is off, and it goes with the site's last entry when the person removes the site or clears the history, all of it or a part.
+  One given to a page that stayed open while the person cleared the history has no entry: it goes 90 days after they gave it, or once they clear the time in which they did.
+  A workspace has no history, so there it goes with "Cookies and sign-ins".
+  Only the app's windows can read these zooms, no tool or command answers with one, and `browser.siteZoomsChanged` carries nothing.
+  Each zoom that goes is gone from the file as a removed entry is, also one of no entry and one too many, of which a workspace keeps the 2,000 zoomed last.
 - No log holds an entry's address or title.
 
 **What this doesn't prevent:**

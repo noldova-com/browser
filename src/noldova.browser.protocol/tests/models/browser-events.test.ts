@@ -15,6 +15,10 @@ describe("BrowserEvents", () => {
     expect(BrowserEvents.pageActivity).toBe("browser.pageActivity");
   });
 
+  it("names the event of the sites' zooms under the module's id", () => {
+    expect(BrowserEvents.siteZoomsChanged).toBe("browser.siteZoomsChanged");
+  });
+
   it("names the shared tabs' event under the module's id", () => {
     expect(BrowserEvents.iconsCleared).toBe("browser.iconsCleared");
     expect(BrowserEvents.pageShares).toBe("browser.pageShares");
