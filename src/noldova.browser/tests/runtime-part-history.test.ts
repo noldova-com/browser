@@ -140,7 +140,7 @@ describe("RuntimePart's history", () => {
     await clearAsync(Date.now() + 3_600_000);
     const afterLater: readonly string[] = await urlsAsync();
     await clearAsync(Date.now() - 3_600_000);
-    const afterHour: readonly unknown[] = [await urlsAsync(), await requestAsync(BrowserMethods.readPage, { instance: OWN }), context.events.get(BrowserEvents.iconsCleared) ?? []];
+    const afterHour: readonly unknown[] = [await urlsAsync(), await requestAsync(BrowserMethods.readPage, { instance: OWN }), [...(context.events.get(BrowserEvents.iconsCleared) ?? [])]];
     load("https://example.com/b");
     await clearAsync(null);
 
