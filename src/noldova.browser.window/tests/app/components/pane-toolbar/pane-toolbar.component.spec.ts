@@ -25,6 +25,7 @@ import { ViewZoomEvent } from "../../../../src/app/models/view-zoom-event.ts";
 import { Bookmarks } from "../../../../src/app/services/bookmarks.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
 import { BookmarkAnswers } from "../../../fixtures/bookmark-answers.fixture.ts";
+import { ContrastFixture } from "../../../fixtures/contrast.fixture.ts";
 import { FakeWebView, FakeWebViews, WebViewValues } from "../../../fixtures/fake-web-views.fixture.ts";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
@@ -37,7 +38,7 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
     (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" (trackingTurned)="trackingTurned.push($event)" /></div>
     <div class="probe" style="background: var(--nol-input); border: 1px solid var(--nol-input-border); color: var(--nol-text-strong); outline: 1px solid var(--nol-accent)"></div>
     <div class="muted" style="color: var(--nol-text-muted); border-radius: var(--nol-radius-small); height: var(--nol-field-height)"></div>
-    <div class="error" style="border: 1px solid var(--nol-error)"></div><h2 id="refusal-1">This workspace doesn't allow refused.example</h2>`
+    <div class="error" style="border: 1px solid var(--nol-error)"></div><div class="calm" style="background: var(--nol-hover); outline: 1px solid var(--nol-selected)"></div><h2 id="refusal-1">This workspace doesn't allow refused.example</h2>`
 })
 class HostComponent {
   public readonly width: WritableSignal<number> = signal(640);
@@ -1785,7 +1786,7 @@ describe("PaneToolbarComponent", () => {
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
-    it(`lays out the toolbar in rem, with the field in the input's colours and the accent while edited, in the ${mode} theme`, async () => {
+    it(`lays out the toolbar in rem, with a quiet fill and no line on the field, and the input's colours with the accent while edited, in the ${mode} theme`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       await showAsync(state("https://docs.example.com/pricing"));
       await measuredAsync();
@@ -1799,7 +1800,7 @@ describe("PaneToolbarComponent", () => {
       const reload = button("Reload", "Stop").getBoundingClientRect();
       const more = button("More").getBoundingClientRect();
       const border = Number.parseFloat(getComputedStyle(address).borderLeftWidth);
-      const [probe, muted] = [getComputedStyle(find(".probe")), getComputedStyle(find(".muted"))];
+      const [probe, muted, calm] = [getComputedStyle(find(".probe")), getComputedStyle(find(".muted")), getComputedStyle(find(".calm"))];
       const style = getComputedStyle(address);
 
       expect([rem(row.height), rem(back.left - box.left), rem(box.right - more.right), rem(forward.left - back.right), rem(reload.left - forward.right)]).toEqual([2.5, 0.375, 0.375, 0.125, 0.125]);
@@ -1808,14 +1809,60 @@ describe("PaneToolbarComponent", () => {
       AppearanceFixture.expectPixels(place.right - border - find(".nol-browser-toolbar-place").getBoundingClientRect().right, AppearanceFixture.toPixels(0.5));
       AppearanceFixture.expectPixels(place.height, Number.parseFloat(muted.height));
       AppearanceFixture.expectPixels(place.top - row.top, row.bottom - place.bottom);
-      expect([style.backgroundColor, style.borderTopColor, style.borderTopLeftRadius, getComputedStyle(find(".nol-browser-toolbar-host")).color, getComputedStyle(find(".nol-browser-toolbar-path")).color])
-        .toEqual([probe.backgroundColor, probe.borderTopColor, muted.borderTopLeftRadius, probe.color, muted.color]);
+      expect([style.backgroundColor, style.borderTopColor, style.borderTopLeftRadius]).toEqual([calm.backgroundColor, "rgba(0, 0, 0, 0)", muted.borderTopLeftRadius]);
       await userEvent.click(field());
       await fixture.whenStable();
 
-      expect([getComputedStyle(address).borderTopColor, getComputedStyle(address).outlineColor, getComputedStyle(address).outlineStyle]).toEqual([probe.outlineColor, probe.outlineColor, "solid"]);
+      expect([style.backgroundColor, style.borderTopColor, style.outlineColor, style.outlineStyle]).toEqual([probe.backgroundColor, probe.outlineColor, probe.outlineColor, "solid"]);
+    });
+
+    it(`draws the site's name stronger than the rest of the address, and a stronger fill of the same size under the pointer, all readable, in the ${mode} theme`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await loadAsync("http://docs.example.com/pricing");
+      await measuredAsync();
+      const address: HTMLElement = find(".nol-browser-toolbar-address");
+      const style: CSSStyleDeclaration = getComputedStyle(address);
+      const [host, path] = [find(".nol-browser-toolbar-host"), find(".nol-browser-toolbar-path")];
+      const [calm, plain] = [getComputedStyle(find(".calm")), getComputedStyle(path).fontWeight];
+      const measure = (): [string, string, number, number, boolean, boolean[]] => {
+        const box: DOMRect = address.getBoundingClientRect();
+        const ratios: number[] = [host, path, find(".nol-browser-toolbar-security")].map(t => ContrastFixture.ofText(t));
+        return [style.backgroundColor, style.borderTopColor, rem(box.width), rem(box.height), (ratios[0] ?? 0) > (ratios[1] ?? 0), ratios.map(t => t >= 4.5)];
+      };
+      const resting: ReturnType<typeof measure> = measure();
+      await userEvent.hover(address);
+      const under: ReturnType<typeof measure> = measure();
+
+      expect([getComputedStyle(host).fontWeight, plain]).toEqual(["500", "400"]);
+      expect(resting).toEqual([calm.backgroundColor, "rgba(0, 0, 0, 0)", resting[2], resting[3], true, [true, true, true]]);
+      expect(under).toEqual([calm.outlineColor, "rgba(0, 0, 0, 0)", resting[2], resting[3], true, [true, true, true]]);
+      await userEvent.click(field());
+      field().select();
+      await userEvent.keyboard("file:///etc/hosts{Enter}");
+      controller.refuseAddress(TypedAddressRefusal.NotWeb);
+      await fixture.whenStable();
+
+      expect([style.backgroundColor, style.borderTopColor]).toEqual([getComputedStyle(find(".probe")).backgroundColor, getComputedStyle(find(".error")).borderTopColor]);
+    });
+
+    it(`keeps an empty field's hint readable on both fills, in the ${mode} theme`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      const address: HTMLElement = find(".nol-browser-toolbar-address");
+      const ratio = (): number => ContrastFixture.ratio(ContrastFixture.parse(getComputedStyle(field(), "::placeholder").color), ContrastFixture.backgroundOf(address));
+      const resting: number = ratio();
+      await userEvent.hover(address);
+
+      expect([resting, ratio()].map(t => t >= 4.5)).toEqual([true, true]);
     });
   }
+
+  it("leaves the resting field as the system draws it under forced colours, with its line and one weight", async () => {
+    await ForcedColorsFixture.activateAsync();
+    await loadAsync("https://docs.example.com/pricing");
+    const style: CSSStyleDeclaration = getComputedStyle(find(".nol-browser-toolbar-address"));
+
+    expect([style.borderTopStyle, style.borderTopColor, getComputedStyle(find(".nol-browser-toolbar-host")).fontWeight]).toEqual(["solid", ForcedColorsFixture.resolve("CanvasText"), "400"]);
+  });
 
   for (const [mode, isForced] of [[ThemeMode.Light, false], [ThemeMode.Dark, false], [ThemeMode.Dark, true]] as const) {
     it(`draws the address once in every state of the field, in the ${isForced ? "forced colours" : mode} look`, async () => {

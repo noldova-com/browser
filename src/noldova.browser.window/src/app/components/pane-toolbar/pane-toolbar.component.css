@@ -11,6 +11,11 @@
   --nol-browser-toolbar-height: 2.5rem;
   --nol-browser-toolbar-gap: 0.125rem;
   --nol-browser-toolbar-button-gap: max(var(--nol-browser-toolbar-gap), calc(24.5px - 1.5rem));
+  --nol-browser-address-fill: var(--nol-hover);
+  --nol-browser-address-fill-hover: var(--nol-selected);
+  --nol-browser-address-host: light-dark(#111111, #F2F2F2);
+  --nol-browser-address-path: light-dark(#676767, #939393);
+  --nol-browser-address-path-hover: light-dark(#676767, #A1A1A1);
 
   display: flex;
   flex-direction: column;
@@ -150,6 +155,32 @@
   overflow: hidden;
   color: var(--nol-text-muted);
   text-overflow: ellipsis;
+}
+
+@media (forced-colors: none) {
+  .nol-browser-toolbar-address:not(.nol-browser-toolbar-address-editing, .nol-browser-toolbar-address-invalid) {
+    border-color: transparent;
+    background: var(--nol-browser-address-fill);
+  }
+
+  .nol-browser-toolbar-address:not(.nol-browser-toolbar-address-editing, .nol-browser-toolbar-address-invalid):hover {
+    background: var(--nol-browser-address-fill-hover);
+  }
+
+  .nol-browser-toolbar-host {
+    color: var(--nol-browser-address-host);
+    font-weight: var(--nol-weight-emphasis);
+  }
+
+  .nol-browser-toolbar-path,
+  .nol-browser-toolbar-address:not(.nol-browser-toolbar-address-editing, .nol-browser-toolbar-address-invalid) .nol-browser-toolbar-field::placeholder {
+    color: var(--nol-browser-address-path);
+  }
+
+  .nol-browser-toolbar-address:hover .nol-browser-toolbar-path,
+  .nol-browser-toolbar-address:not(.nol-browser-toolbar-address-editing, .nol-browser-toolbar-address-invalid):hover .nol-browser-toolbar-field::placeholder {
+    color: var(--nol-browser-address-path-hover);
+  }
 }
 
 .nol-browser-toolbar-field::selection {
