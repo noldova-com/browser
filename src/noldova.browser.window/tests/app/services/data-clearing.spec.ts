@@ -65,6 +65,12 @@ describe("DataClearing", () => {
     expect(notes().at(-1)).toEqual(["browser.siteData", "Not everything was deleted, so you may still be signed in to some sites. Try again. If that doesn't help, restart the app and try once more."]);
   });
 
+  it("has the runtime part say each choice that wasn't cleared, for a window of the choices that is gone", async () => {
+    await new DataClearing(context, "links").sayNotClearedAsync([ClearingChoice.History, ClearingChoice.Answers]);
+
+    expect(requests()).toEqual(["History", "Answers"].map(t => [BrowserMethods.sayNotCleared, { profileKey: "links", part: t, since: null }]));
+  });
+
   it("offers no history for a workspace, and says nothing under the setting, which is about the person's own tabs", async () => {
     const clearing: DataClearing = new DataClearing(context, "workspace-1");
     await clearing.clearAsync(clearing.choices, HistoryRange.All);

@@ -9,6 +9,7 @@
 import type { DialogRef } from "@angular/cdk/dialog";
 import { ApplicationRef, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { DialogService } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -142,6 +143,24 @@ describe("BrowsingDataDialogComponent", () => {
     await vi.waitFor(() => expect(ends).toBe(1));
 
     expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, true], true], undefined, 4]);
+  });
+
+  it.each([[true, []], [false, ["SiteData"]]])("has a notification say what wasn't cleared when it closed meanwhile, and nothing when all was: %s", async (isCleared, said) => {
+    const answered: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.clearBrowsingData && JSON.stringify(parameters).includes("SiteData") ? answered.promise : Promise.resolve(null);
+    await openAsync();
+    await pressAsync(find(".nol-browser-clear-data-clear"));
+    dialog?.close();
+    await stableAsync();
+    if (isCleared)
+      answered.resolve(null);
+    else
+      answered.reject(new Error("The profile wasn't cleared."));
+    await vi.waitFor(() => expect(context.callsOf("setSettingNote")).toHaveLength(2));
+    await stableAsync();
+
+    expect([context.requests.filter(t => t.method === BrowserMethods.sayNotCleared).map(t => t.parameters), ends, errors])
+      .toEqual([said.map(t => ({ profileKey: "links", part: t, since: null })), 0, []]);
   });
 
   it("hands an unexpected failure to the error handler, and can be used again", async () => {

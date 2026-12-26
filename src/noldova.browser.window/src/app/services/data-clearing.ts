@@ -44,6 +44,11 @@ export class DataClearing {
     return choices.filter((_, index) => outcomes[index] !== true);
   }
 
+  // Says what wasn't cleared in a notification, for a window of the choices that closed before it could.
+  public async sayNotClearedAsync(choices: readonly ClearingChoice[]): Promise<void> {
+    await Promise.all(choices.map(t => this.context.requestAsync(BrowserMethods.sayNotCleared, new BrowsingDataRequest(this.profileKey, BrowsingDataPart[t]).toJson())));
+  }
+
   private async isClearedAsync(choice: ClearingChoice, range: HistoryRange): Promise<boolean> {
     const isNoted: boolean = this.isOwn && choice === ClearingChoice.SiteData;
     if (isNoted)

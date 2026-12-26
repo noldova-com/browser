@@ -8,7 +8,7 @@
 
 import { BrowserEvents, BrowserMethods, PageAction } from "@noldova/browser.protocol";
 import { FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
-import { ClientClosure, type IMethodHandler, MethodFailureException, MethodRegisteredException, ModuleDeactivatedException, ProductFileException, ProductInfo,
+import { ClientClosure, type IMethodHandler, MethodFailureException, MethodRegisteredException, ModuleDeactivatedException, NotificationHandle, ProductFileException, ProductInfo,
   RequestContext, ToolRegisteredException, type ToolSession, WebViewFailureException } from "@noldova/desktop.runtime";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
@@ -498,6 +498,25 @@ describe("RuntimePart", () => {
     expect(await requestAsync(context, BrowserMethods.readPage, { instance: record.instance })).toEqual(record);
   });
 
+  it("says in a notification what wasn't cleared once a window asks for it, and nothing before", async () => {
+    const surface: ScriptedViews = viewsOf(["view-1"]);
+    surface.webViews.answer("clearProfileAsync", () => Promise.reject(new Error("The profile wasn't cleared.")));
+    const context: BrowserContext = new BrowserContext(surface);
+    const posted: string[] = [];
+    context.answer("postNotification", post => {
+      posted.push(post.title);
+      return new NotificationHandle("n-1", () => true, () => undefined);
+    });
+    await new RuntimePart().activateAsync(context);
+    const payload = { profileKey: "links", part: "Answers", since: null };
+
+    await expect(requestAsync(context, BrowserMethods.clearBrowsingData, payload)).rejects.toThrow("The profile wasn't cleared.");
+    const before: readonly string[] = [...posted];
+    expect(await requestAsync(context, BrowserMethods.sayNotCleared, payload)).toBeNull();
+
+    expect([before, posted]).toEqual([[], ["Not cleared: Your answers to sites."]]);
+  });
+
   it("refuses the page and browsing-data requests from the command line, a module's own entry or no window, and keeps or clears nothing", async () => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const context: BrowserContext = new BrowserContext(surface);
@@ -509,6 +528,7 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.forgetPage, { instance }),
       new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null }),
       new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }),
+      new MethodRequest(BrowserMethods.sayNotCleared, { profileKey: "workspace-1", part: "SiteData", since: null }),
       new MethodRequest(BrowserMethods.stopPage, { instance, isTakingOver: true }),
       new MethodRequest(BrowserMethods.readActivities, null),
       new MethodRequest(BrowserMethods.claimPage, { instance }),

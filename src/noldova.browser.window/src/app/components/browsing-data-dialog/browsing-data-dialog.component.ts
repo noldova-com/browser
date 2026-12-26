@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, ErrorHandler, type Signal, type WritableSignal, computed, inject, input, linkedSignal, output, signal } from "@angular/core";
+import { Component, DestroyRef, ErrorHandler, type Signal, type WritableSignal, computed, inject, input, linkedSignal, output, signal } from "@angular/core";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, DialogComponent, DialogDescriptionDirective, SelectComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -14,7 +14,7 @@ import { ClearingChoice } from "../../enums/clearing-choice.ts";
 import { HistoryRange } from "../../enums/history-range.ts";
 import type { DataClearing } from "../../services/data-clearing.ts";
 
-// The person chooses what to clear. The window stays until all of it is cleared, and says what wasn't.
+// The person chooses what to clear. The window stays until all of it is cleared, and says what wasn't; when its tab closed meanwhile, a notification says it.
 @Component({
   selector: "nol-browser-browsing-data-dialog",
   imports: [ButtonComponent, CheckboxComponent, DialogComponent, DialogDescriptionDirective, SelectComponent],
@@ -23,6 +23,7 @@ import type { DataClearing } from "../../services/data-clearing.ts";
 })
 export class BrowsingDataDialogComponent {
   private readonly errors: ErrorHandler = inject(ErrorHandler);
+  private readonly destroyRef: DestroyRef = inject(DestroyRef);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -54,13 +55,19 @@ export class BrowsingDataDialogComponent {
   protected clear(): void {
     this.isClearing.set(true);
     this.problem.set(null);
-    this.clearing().clearAsync(this.chosen(), this.range()).then(left => {
-      if (left.length === 0)
-        this.ended.emit();
-      else {
-        this.chosen.set(left);
-        this.problem.set(Resources.formatNotAllCleared(left));
-      }
-    }).catch((error: unknown) => this.errors.handleError(error)).finally(() => this.isClearing.set(false));
+    this.clearAsync().catch((error: unknown) => this.errors.handleError(error)).finally(() => this.isClearing.set(false));
+  }
+
+  private async clearAsync(): Promise<void> {
+    const clearing: DataClearing = this.clearing();
+    const left: readonly ClearingChoice[] = await clearing.clearAsync(this.chosen(), this.range());
+    if (this.destroyRef.destroyed)
+      await clearing.sayNotClearedAsync(left);
+    else if (left.length === 0)
+      this.ended.emit();
+    else {
+      this.chosen.set(left);
+      this.problem.set(Resources.formatNotAllCleared(left));
+    }
   }
 }

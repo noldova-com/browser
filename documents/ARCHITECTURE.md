@@ -337,6 +337,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A workspace has no history of its own, so its window has only the other two, and its texts say whose data goes.
   Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
   Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
+  When the tab or the app's window it was chosen in closes meanwhile, a part that fails is an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later try clears that part.
+  The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
   Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
   The time counts for the history and the closed tabs. The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.

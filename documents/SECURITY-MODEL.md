@@ -213,7 +213,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 
 ### Page records
 
-- The runtime part takes `browser.rememberPage`, `browser.readPage`, `browser.forgetPage`, `browser.claimPage`, `browser.holdPages`, `browser.letGoPage`, `browser.clearBrowsingData`, `browser.stopPage`, `browser.readActivities`, `browser.sharePage`, `browser.stopSharing`, `browser.readShares`, `browser.readListedPages`, `browser.resumePage`, `browser.readTargetShares`, `browser.sharePageWithTarget` and `browser.stopTargetShare` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, as it does `browser.allowTypedAddress`.
+- The runtime part takes `browser.rememberPage`, `browser.readPage`, `browser.forgetPage`, `browser.claimPage`, `browser.holdPages`, `browser.letGoPage`, `browser.clearBrowsingData`, `browser.sayNotCleared`, `browser.stopPage`, `browser.readActivities`, `browser.sharePage`, `browser.stopSharing`, `browser.readShares`, `browser.readListedPages`, `browser.resumePage`, `browser.readTargetShares`, `browser.sharePageWithTarget` and `browser.stopTargetShare` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, as it does `browser.allowTypedAddress`.
 - A record holds a page's instance, its workspace's profile key, checked as a profile key, and its last address, at most 32,768 characters; a malformed request is refused and keeps nothing.
 - The optional tab image must have a PNG data URL prefix, a PNG signature in base64 and at most 21,870 characters. Restoring a tab never fetches an icon URL. The image belongs to one page record and is discarded on an origin change, when a successfully loaded page reports no icon, when the tab closes or when the person clears the workspace's browsing data.
 - The title the tab last showed is kept for the person's own tabs only, cut and cleaned as in the [history](#history), so a tab closed before its content came back stands under its title among the [closed tabs](#closed-tabs).
@@ -357,7 +357,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
   The kept titles of open tabs stay, as their addresses do.
 - In a tab of the person's own, History removes the [history](#history) and the [closed tabs](#closed-tabs), all of them or those since the time the person chose.
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
-- Each kind is its own request, so one that fails leaves none of the others behind, and the window says which kind wasn't cleared. Nothing says that something is gone before it is.
+- Each kind is its own request, so one that fails leaves none of the others behind, and the window says which kind wasn't cleared, or a notification does when that window has closed. Nothing says that something is gone before it is.
 - Delete what sites saved…, in Settings, opens the same window with only Cookies and sign-ins chosen, for the person's own tabs.
   Only the person can do it: no tool reaches either, the runtime part answers the request only for the app's windows, and the command only opens the window.
   A failure is said under the setting, with what to do, and nothing says that the data is deleted before it is.

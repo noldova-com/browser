@@ -31,8 +31,9 @@ import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
 import { AddressSearches } from "./services/address-searches.ts";
 import { BookmarkStore } from "./services/bookmark-store.ts";
-import { ClosedTabs } from "./services/closed-tabs.ts";
 import { AskingPages } from "./services/asking-pages.ts";
+import { BrowsingDataClearing } from "./services/browsing-data-clearing.ts";
+import { ClosedTabs } from "./services/closed-tabs.ts";
 import { DatabaseAskingStore } from "./services/database-asking-store.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseLastTabStore } from "./services/database-last-tab-store.ts";
@@ -398,15 +399,21 @@ export class RuntimePart implements IRuntimePart {
       };
       // The icons and the ended downloads of the person's own tabs go with the whole history, and stay with a part of it, since neither has a time. A workspace has no
       // history, so there they go with what the sites saved. What the person answered the sites is theirs and goes only as a part of its own, with an answer for once.
+      const clearing: BrowsingDataClearing = new BrowsingDataClearing(context);
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
-          const { profileKey, part, since }: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
-          if (part === BrowsingDataPart.History)
-            await clearHistoryAsync(since);
-          else
-            await context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]);
+          const request: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
+          const { profileKey, part, since }: BrowsingDataRequest = request;
+          await clearing.of(request).runAsync(t.signal, () => part === BrowsingDataPart.History ? clearHistoryAsync(since)
+            : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
           if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
             clearIcons(profileKey);
+          return null;
+        }
+      });
+      context.registerMethod(BrowserMethods.sayNotCleared, {
+        handleAsync: async t => {
+          await clearing.of(PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload)).sayNotClearedAsync();
           return null;
         }
       });

@@ -368,6 +368,19 @@ export declare class BrowserMethods {
   public static readonly clearBrowsingData: string;
 
   /**
+   * The request that has the runtime part say in a notification that a part wasn't cleared, for a window whose own place to say so has closed.
+   * It carries the {@link BrowsingDataRequest} that failed and is answered with null. Nothing is posted when a later try has cleared the part.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const method: string = BrowserMethods.sayNotCleared;
+   * ```
+   */
+  public static readonly sayNotCleared: string;
+
+  /**
    * The request for the name of the app the module runs in, as the app's build names it.
    * It carries nothing and is answered with the name, a string; it fails when the build's product file can't be read.
    *

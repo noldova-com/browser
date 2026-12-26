@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 
 import type { RequestType } from "@ghostery/adblocker";
-import { SearchEngine, TypedAddressRefusal } from "@noldova/browser.protocol";
+import { BrowsingDataPart, SearchEngine, TypedAddressRefusal } from "@noldova/browser.protocol";
 import { WebViewResourceType } from "@noldova/desktop.protocol";
 
 import { ConsoleLevel } from "./enums/console-level.ts";
@@ -269,6 +269,13 @@ export class Resources {
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
   public static readonly profileKeyPath: string = "$.profileKey";
+  public static readonly notClearedKind: string = "browser.siteDataNotDeleted";
+  public static readonly notClearedTitles: Readonly<Record<BrowsingDataPart, string>> = {
+    [BrowsingDataPart.History]: "Not cleared: History.",
+    [BrowsingDataPart.SiteData]: "Not everything was deleted, so you may still be signed in to some sites.",
+    [BrowsingDataPart.Answers]: "Not cleared: Your answers to sites."
+  };
+  public static readonly notClearedAdvice: string = "Try again. If that doesn't help, restart the app and try once more.";
   public static readonly runningField: string = "running";
   public static readonly downloadWork: string = "Downloading a file";
   public static readonly downloadKindOne: string = "download";
@@ -1281,6 +1288,14 @@ export class Resources {
 
   public static formatFiltersPartlyUpdated(failures: string): string {
     return `Some of the ad blocker's filter lists weren't updated, so each keeps its version before, or is left out until it can be downloaded: ${failures}`;
+  }
+
+  public static formatClearingKey(part: BrowsingDataPart, profileKey: string): string {
+    return `${part} ${profileKey}`;
+  }
+
+  public static formatNotClearedUnposted(error: string): string {
+    return `The notification that not everything was deleted wasn't posted: ${error}`;
   }
 
   public static formatFilterFile(updatedAt: number, key: string, isWhole: boolean): string {
