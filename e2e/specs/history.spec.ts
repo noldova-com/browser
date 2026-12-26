@@ -256,7 +256,11 @@ test.describe("the history of the person's own tabs", () => {
     const file = path.join(app.downloadsFolder, "seeds.txt");
     await expect.poll(() => existsSync(file), { message: "The file wasn't saved." }).toBe(true);
     const downloads = app.window.getByRole("button", { name: "Downloads", exact: true });
-    await expect(downloads, "The ended download isn't on the list.").toBeVisible();
+    // The file can be there before the window knows that the download ended, and a running one stays on the list. Only an ended one can be opened.
+    await downloads.click();
+    await expect(app.window.getByRole("button", { name: "Open: seeds.txt" }), "The ended download isn't on the list.").toBeVisible();
+    await app.window.keyboard.press("Escape");
+    await expect(app.window.locator("nol-browser-downloads"), "Escape left the list open.").toHaveCount(0);
 
     await openHistoryAsync(app);
     await app.window.locator(HISTORY).getByRole("button", { name: "Clear history…", exact: true }).click();
