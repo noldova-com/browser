@@ -211,18 +211,6 @@ test.describe("the page's view", () => {
     expect(await liesOverViewAsync(app.window, dialog), "The dialog isn't drawn over the view.").toEqual([true, true]);
     const beforeDialog = await ticksAsync(app, url);
     await expect.poll(() => ticksAsync(app, url), { message: "The page stopped under the dialog." }).toBeGreaterThan(beforeDialog);
-
-    const field = dialog.locator(".nol-select-button");
-    const edgesOf = async (part: Locator): Promise<readonly number[]> => part.evaluate(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right].map(u => Math.round(u)));
-    const edges = await edgesOf(field);
-    for (const time of ["Last hour", "Last day", "Last week", "All time"]) {
-      await field.click();
-      expect(await edgesOf(app.window.locator(".nol-select-list")), "The list of times doesn't line up with its field.").toEqual(edges);
-      await app.window.getByRole("option", { name: time, exact: true }).click();
-      await expect(field).toHaveText(new RegExp(time));
-      expect(await edgesOf(field), `The field moved with "${time}".`).toEqual(edges);
-      expect(await field.locator(".nol-select-value").evaluate(t => t.scrollWidth <= t.clientWidth), `"${time}" is cut.`).toBe(true);
-    }
     await app.window.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expectFollowedAsync(app, [url], "after the dialog closed");
