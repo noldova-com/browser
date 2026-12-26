@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, ClosedPage, HistoryListing, PageRecord, SiteIcon, SiteZooms, TypedSites } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, HistoryListing, PageRecord, SiteIcon, SiteZooms } from "@noldova/browser.protocol";
 import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,7 @@ import { RuntimePart } from "../src/runtime-part.ts";
 import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { DatabasePageStore } from "../src/services/database-page-store.ts";
+import { History } from "../src/services/history.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
 import { CodedError } from "./fixtures/coded-error.fixture.ts";
 import { BrowserContext, writtenTo } from "./fixtures/desktop-fakes.fixture.ts";
@@ -120,7 +121,8 @@ describe("RuntimePart's history", () => {
     expect(await urlsAsync()).toEqual(["https://example.com/kept?again"]);
   });
 
-  it.each([[false, 1], [true, 0]] as const)("adds the first page of a tab that never showed one, once, after a restart and once it closed, and completes it only when no page opened the tab by itself, %j", async (isByPage, completed) => {
+  it.each([false, true])("adds the first page of a tab that never showed one, once, after a restart and once it closed, as a page's own only when a page opened the tab by itself, %j", async isByPage => {
+    const add = vi.spyOn(History.prototype, "add");
     const restartAsync = async (): Promise<void> => {
       await part.deactivateAsync();
       surface = new ScriptedViews([]);
@@ -149,12 +151,15 @@ describe("RuntimePart's history", () => {
     await requestAsync(BrowserMethods.claimPage, { instance: UNSEEN });
     show(UNSEEN, kept, "view-4");
     const second: readonly string[] = await urlsAsync();
-    const { hosts }: TypedSites = TypedSites.fromJson(await requestAsync(BrowserMethods.readTypedSites, null));
     await restartAsync();
     await requestAsync(BrowserMethods.claimPage, { instance: UNSEEN });
     show(UNSEEN, kept, "view-5");
 
-    expect([first, second, hosts.length, await urlsAsync()]).toEqual([[closed], [kept], completed, []]);
+    const last: readonly string[] = await urlsAsync();
+    const added: readonly (readonly unknown[])[] = add.mock.calls.map(([visit, byPage]) => [visit.url, byPage === true]);
+    add.mockRestore();
+
+    expect([first, second, last, added]).toEqual([[closed], [kept], [], [[closed, isByPage], [kept, isByPage]]]);
   });
 
   it("logs that it couldn't note a tab's first page, which the history still gets", async () => {

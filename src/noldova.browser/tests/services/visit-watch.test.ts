@@ -288,7 +288,7 @@ describe("VisitWatch", () => {
     const before: readonly unknown[] = [watch.unseenFrom("page-1"), watch.unseenFrom("page-3")];
     watch.expectOpenedByPage("page-3");
     const waiting: TabOpener | null = watch.unseenFrom("page-3");
-    load("about:blank");
+    begin(ONE);
     commit("chrome-error://chromewebdata/", { unreachableUrl: ONE });
     const failed: readonly unknown[] = [watch.unseenFrom("page-1"), [...shown]];
     load(ONE);

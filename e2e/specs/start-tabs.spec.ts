@@ -11,6 +11,7 @@ import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServers } from "../fixtures/fixture-servers.ts";
+import { ReopenKey } from "../fixtures/reopen-key.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
@@ -150,7 +151,7 @@ test.describe("the tabs at the start and the pages' zoom", () => {
     await openBehindAsync(roses, 50);
     await unseen(roses).click({ button: "middle" });
     await expect(unseen(roses), "The tab opened behind didn't close.").toHaveCount(0);
-    await app.window.keyboard.press(REOPEN_KEY);
+    await ReopenKey.pressAsync(app.window);
     await expect(tabOf(app, "Roses"), "The key didn't bring the unseen tab back.").toHaveAttribute("aria-selected", "true");
     await expect.poll(() => visitsAsync("/roses"), { message: "The page first seen in the reopened tab isn't in the history." }).toBe(1);
     await tabOf(app, "Roses").click({ button: "middle" });
