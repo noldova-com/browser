@@ -44,7 +44,9 @@ export class BrowsingDataDialogComponent {
   }
 
   protected setRange(value: string): void {
-    this.range.set(Object.values(HistoryRange).find(t => t === value) ?? HistoryRange.All);
+    for (const range of Object.values(HistoryRange))
+      if (range === value)
+        this.range.set(range);
   }
 
   protected leave(): void {

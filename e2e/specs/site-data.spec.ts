@@ -165,8 +165,8 @@ test.describe("Delete what sites saved…", () => {
     const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
     const field = dialog.locator(".nol-select-button");
     const edgesOf = async (part: Locator): Promise<readonly number[]> => part.evaluate(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
-    // Two boxes on one line can still differ by a part of a pixel.
-    const isOnLineAsync = async (part: Locator, line: readonly number[]): Promise<boolean> => (await edgesOf(part)).every((t, index) => Math.abs(t - (line[index] ?? Number.NaN)) < 1);
+    // The list is a whole number of pixels wide and its field isn't, so their edges differ by half a pixel at most.
+    const isOnLineAsync = async (part: Locator, line: readonly number[]): Promise<boolean> => (await edgesOf(part)).every((t, index) => Math.abs(t - (line[index] ?? Number.NaN)) <= 0.5);
     await field.waitFor();
     await dialog.evaluate(t => Promise.all(t.getAnimations({ subtree: true }).map(u => u.finished)).then(() => undefined));
     const edges = await edgesOf(field);
