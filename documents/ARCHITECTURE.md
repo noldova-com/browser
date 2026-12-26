@@ -171,10 +171,13 @@ Its look follows the app's design, whose rules this section writes out.
   The zoom the person gives a page is its site's, by the page's host name: every open tab of the site in the workspace follows at once, and the site's pages open at it from their first frame, also after a restart.
   Reset goes back to the setting's zoom in each of them, and the site is forgotten.
   Each workspace remembers its own sites, in the [history's](SECURITY-MODEL.md#history) file, only while Save history is on.
-  A site's zoom goes with the site's last history entry, and with the whole history; a workspace has no history, so there the zooms go with what its sites saved.
+  A site's zoom goes with the site's last history entry, and with the whole history.
+  One the person gives a page that stayed open while they cleared the history has no entry, so it goes after the 90 days an entry is kept for.
+  A workspace has no history, so there the zooms go with what its sites saved.
   A tab an agent acted in keeps a zoom of its own until the person takes it over, as it adds nothing to the history: it follows no site's, and a zoom the person gives it isn't remembered.
   The runtime part keeps the zooms, tells every window of a change with `browser.siteZoomsChanged`, which carries nothing, and answers a window's `browser.readSiteZooms`; the window part hands each view the list, so Noldova Desktop sets a page's zoom before it is drawn.
-  More's Zoom shows the page's zoom in percent at its end, with no submenu chevron, and opens Zoom in, Zoom out and Reset, which names the setting's zoom, such as Reset to 100%, each with its key, which call the view's zoom and say the new zoom politely; Zoom in is unavailable at 500%, Zoom out at 25% and Reset at the setting's zoom.
+  More's Zoom shows the page's zoom in percent at its end, with no submenu chevron, and opens Zoom in, Zoom out and Reset, which names the setting's zoom, such as Reset to 100%, each with its key, which call the view's zoom and say the new zoom politely; Zoom in is unavailable at 500%, Zoom out at 25%, and Reset at the setting's zoom unless the site has that one as its own.
+  So the person can still reset such a site, after which it follows the setting again.
   The toolbar follows the view's `Zoom` event, so the percent follows the keys and the wheel too, and each tab shows its own page's zoom.
 - **Toolbar:** a 2.5rem row, 0.375rem in from the document's sides, its controls 0.125rem apart: the UI kit's toolbar with Back, Forward and Reload, one tab stop with the arrow keys moving inside it, then the address field, then More.
   A tab that opens with an address shows it there from the start, without a word on its security, until its page says its own.

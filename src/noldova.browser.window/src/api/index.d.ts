@@ -1713,9 +1713,15 @@ export declare class PaneController {
   public get zoom(): number;
 
   /**
-   * The zoom the page has until the person zooms it, and again once they reset it, as a factor: 1 until {@link PaneController.useZoomsAsync} gives another.
+   * The zoom the page has until the person zooms it, and again once they reset it, as a factor: 1 until {@link PaneController.useZoomAsync} or {@link PaneController.useZoomsAsync} gives another.
    */
   public get defaultZoom(): number;
+
+  /**
+   * Whether {@link PaneController.resetZoomAsync} changes anything: true while the page isn't at the default zoom, and while its site has a zoom
+   * of its own, also one that equals the default.
+   */
+  public get canResetZoom(): boolean;
 
   /**
    * The page's icon as a `data:image` URL, which starts as null for none and follows the view's `Favicon` events.
@@ -2176,6 +2182,25 @@ export declare class PaneController {
    * ```
    */
   public resetZoomAsync(): Promise<number>;
+
+  /**
+   * Takes another default zoom, and zooms the page to it unless the person zoomed the page or its site has a zoom of its own.
+   *
+   * @remarks
+   * The zooms of sites that {@link PaneController.useZoomsAsync} gave stay.
+   *
+   * @param factor The zoom as a factor, 1 for 100%.
+   * @returns A promise that settles once the page has the zoom, at once for a page that keeps its own, without a view, or closed.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * async function startLargerAsync(controller: PaneController): Promise<void> {
+   *   await controller.useZoomAsync(1.25);
+   * }
+   * ```
+   */
+  public useZoomAsync(factor: number): Promise<void>;
 
   /**
    * Takes other zooms: the default one, and with `hosts` that of each site that has its own.

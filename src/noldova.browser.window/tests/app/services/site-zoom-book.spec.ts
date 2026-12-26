@@ -85,6 +85,19 @@ describe("SiteZoomBook", () => {
     expect(book.hostsOf("links")).toEqual(new Map([["docs.example", 2]]));
   });
 
+  it("has a workspace's zooms once their first reading ends, also when the person zoomed a page of another workspace meanwhile", async () => {
+    await book.prepareAsync("links");
+    let answer: (value: JsonValue) => void = () => undefined;
+    context.answerRequest = method => method === BrowserMethods.readSiteZooms ? new Promise<JsonValue>(resolve => { answer = resolve; }) : new Promise<JsonValue>(() => undefined);
+    const reading: Promise<void> = book.prepareAsync("workspace-1");
+
+    book.remember(INSTANCE, "links", "docs.example", 2);
+    answer({ hosts: { "docs.example": 1.25 } });
+    await reading;
+
+    expect([book.hostsOf("workspace-1"), book.hostsOf("links")]).toEqual([new Map([["docs.example", 1.25]]), new Map([["docs.example", 2]])]);
+  });
+
   it("logs zooms it couldn't read and one that wasn't kept", async () => {
     await book.prepareAsync("links");
     kept = new Map<string, JsonValue>();

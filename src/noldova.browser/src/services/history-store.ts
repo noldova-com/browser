@@ -87,18 +87,16 @@ export class HistoryStore {
 
   public remove(id: number): void {
     this.database.transaction(() => {
-      this.database.run(Resources.removeVisitStatement, id);
+      this.removeVisits(Resources.removeVisitStatement, id);
       this.database.run(Resources.noteRemovalStatement);
-      this.removeUnused();
     });
   }
 
   // A site the address field doesn't complete gets no mark, which would only keep the name of what the person removed.
   public removeSite(host: string, isCompleted: boolean): void {
     this.database.transaction(() => {
-      this.database.run(Resources.removeSiteStatement, host);
+      this.removeVisits(Resources.removeSiteStatement, host);
       this.database.run(Resources.noteRemovalStatement);
-      this.removeUnused();
       if (isCompleted)
         this.database.run(Resources.addClearedHostStatement, host);
     });
@@ -109,34 +107,37 @@ export class HistoryStore {
     this.database.transaction(() => {
       this.database.run(Resources.removeVisitsStatement);
       this.database.run(Resources.noteRemovalStatement);
-      this.removeUnused();
+      this.database.run(Resources.removeUnusedIconsStatement);
+      this.database.run(Resources.removeZoomsStatement, Resources.linkProfile);
       this.database.run(Resources.removeClearedHostsStatement);
       for (const host of hosts)
         this.database.run(Resources.addClearedHostStatement, host);
     });
   }
 
-  // The hosts are those the address field completes now. It goes on with the ones that keep an entry from before.
+  // The hosts are those the address field completes now. It goes on with the ones that keep an entry from before. A zoom the person gave since
+  // then goes too when its site has no entry, as one given to a page that was open while they cleared the history before.
   public clearSince(since: number, hosts: readonly string[]): void {
     this.database.transaction(() => {
-      const visited: readonly string[] = this.database.readAll(Resources.readVisitedHostsSinceStatement, since).map(t => String(t[Resources.hostColumn]));
-      this.database.run(Resources.removeVisitsSinceStatement, since);
+      const removed: ReadonlySet<string> = this.removeVisits(Resources.removeVisitsSinceStatement, since);
+      this.database.run(Resources.removeUnvisitedZoomsSinceStatement, Resources.linkProfile, since);
       this.database.run(Resources.noteRemovalStatement);
-      this.removeUnused();
-      for (const host of visited.filter(t => hosts.includes(t) && Object.isUndefined(this.database.read(Resources.readSiteVisitStatement, t))))
+      for (const host of [...removed].filter(t => hosts.includes(t) && Object.isUndefined(this.database.read(Resources.readSiteVisitStatement, t))))
         this.database.run(Resources.addClearedHostStatement, host);
     });
   }
 
-  // Returns whether any entry was too old or one too many.
+  // Returns whether any entry was too old or one too many, or the zoom of a site without an entry too old.
   public clean(now: number): boolean {
     return this.database.transaction(() => {
-      const isOld: boolean = this.change(Resources.removeOldVisitsStatement, now - Resources.keptHistoryMilliseconds);
-      const isExcess: boolean = this.change(Resources.removeExcessVisitsStatement, Resources.maximumVisits);
-      if (isOld || isExcess)
+      const since: number = now - Resources.keptHistoryMilliseconds;
+      const removed: readonly ReadonlySet<string>[] = [this.removeVisits(Resources.removeOldVisitsStatement, since),
+        this.removeVisits(Resources.removeExcessVisitsStatement, Resources.maximumVisits)];
+      const isZoomOld: boolean = this.change(Resources.removeOldUnvisitedZoomsStatement, Resources.linkProfile, since);
+      const isChanged: boolean = isZoomOld || removed.some(t => t.size > 0);
+      if (isChanged)
         this.database.run(Resources.noteRemovalStatement);
-      this.removeUnused();
-      return isOld || isExcess;
+      return isChanged;
     });
   }
 
@@ -199,10 +200,16 @@ export class HistoryStore {
     });
   }
 
-  // What the file kept of sites that have no entry any more.
-  private removeUnused(): void {
+  // Returns the sites the removed entries were of. The icon and the zoom of a site go with its last entry. A zoom the person gave a site that
+  // had none before stays, as one of a page that was open while they cleared the history.
+  private removeVisits(statement: string, value: string | number): ReadonlySet<string> {
+    const removed: ReadonlySet<string> = new Set<string>(this.database.readAll(statement, value).map(t => String(t[Resources.hostColumn])));
     this.database.run(Resources.removeUnusedIconsStatement);
-    this.database.run(Resources.removeUnusedZoomsStatement, Resources.linkProfile);
+    const names: ReadonlySet<string> = new Set<string>([...removed].map(t => t.replace(Resources.portPattern, "")));
+    for (const host of this.readZooms(Resources.linkProfile).keys())
+      if (names.has(host))
+        this.database.run(Resources.removeUnvisitedZoomStatement, Resources.linkProfile, host);
+    return removed;
   }
 
   private change(statement: string, ...values: readonly (string | number)[]): boolean {

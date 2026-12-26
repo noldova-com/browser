@@ -88,6 +88,11 @@ export class PaneController {
     return this.zooms.usual;
   }
 
+  // Whether a reset changes anything, now or once Settings has another zoom: the page's site may have a zoom of its own that equals the default one.
+  public get canResetZoom(): boolean {
+    return this.zoom !== this.zooms.usual || this.zooms.hosts?.has(this.host) === true;
+  }
+
   public get favicon(): string | null {
     return this.hearing.favicon;
   }
@@ -270,6 +275,10 @@ export class PaneController {
     const zoom: Promise<number> = this.setOwnZoomAsync(view, this.zooms.usual);
     this.tellSiteZoom(this.zooms.usual);
     return zoom;
+  }
+
+  public useZoomAsync(factor: number): Promise<void> {
+    return this.useZoomsAsync(new WebViewZooms(factor, this.zooms.hosts));
   }
 
   // Without the zooms of sites, a page the person zoomed keeps its zoom until they reset it, as one that no site is on always does. With them, it has its site's, and Noldova Desktop

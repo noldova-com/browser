@@ -718,6 +718,19 @@ describe("PaneController", () => {
     expect(zoomed).toEqual([["other.example", 1.25], ["other.example", null], ["other.example", 1.75], ["other.example", null]]);
   });
 
+  it("takes another default zoom alone, and keeps the zooms of sites", async () => {
+    const { controller, view } = open();
+    const hosts: ReadonlyMap<string, number> = new Map([["docs.example", 1.5]]);
+    await controller.useZoomsAsync(new WebViewZooms(1, hosts));
+
+    await controller.useZoomAsync(1.25);
+    const usual: unknown[] = [controller.zoom, controller.defaultZoom, controller.canResetZoom];
+    view.emit(new ViewStateEvent("https://docs.example/", "Docs", false, false, false));
+    await controller.useZoomAsync(1.5);
+
+    expect([usual, controller.zoom, controller.canResetZoom, view.zooms.at(-1)]).toEqual([[1.25, 1.25, false], 1.5, true, new WebViewZooms(1.5, hosts)]);
+  });
+
   it("keeps the zoom a page has once its site's isn't remembered any more, and takes the site's again after", async () => {
     const [kept, usual] = [open(), open()];
     const zooms: WebViewZooms = new WebViewZooms(1, new Map([["docs.example", 1.5]]));

@@ -18,8 +18,8 @@ export class SiteZoomBook {
   private readonly tell: () => void;
   private readonly zooms: Map<string, ReadonlyMap<string, number>> = new Map<string, ReadonlyMap<string, number>>();
   private readonly firstReads: Map<string, Promise<void>> = new Map<string, Promise<void>>();
+  private readonly changes: Map<string, number> = new Map<string, number>();
   private readonly stops: readonly (() => void)[];
-  private changes: number = 0;
 
   public constructor(context: IWindowPartContext, tell: () => void) {
     this.context = context;
@@ -51,7 +51,7 @@ export class SiteZoomBook {
       hosts.delete(host);
     else
       hosts.set(host, zoom);
-    this.changes++;
+    this.changes.set(profileKey, this.changesOf(profileKey) + 1);
     this.zooms.set(profileKey, hosts);
     this.tell();
     // The runtime part may leave it, as for a tab an agent just began to use, so what it keeps counts afterwards.
@@ -70,12 +70,16 @@ export class SiteZoomBook {
       stop();
   }
 
-  // What was read before the person's latest change doesn't count, since a later reading follows that change.
+  private changesOf(profileKey: string): number {
+    return this.changes.get(profileKey) ?? 0;
+  }
+
+  // What was read before the person's latest change in the workspace doesn't count, since a later reading follows that change.
   private async readWorkspaceAsync(profileKey: string): Promise<boolean> {
-    const changes: number = this.changes;
+    const changes: number = this.changesOf(profileKey);
     try {
       const { hosts } = PageAnswers.readSiteZooms(await this.context.requestAsync(BrowserMethods.readSiteZooms, new SiteZoomsRequest(profileKey).toJson()));
-      if (changes === this.changes) {
+      if (changes === this.changesOf(profileKey)) {
         this.zooms.set(profileKey, hosts);
         this.tell();
       }

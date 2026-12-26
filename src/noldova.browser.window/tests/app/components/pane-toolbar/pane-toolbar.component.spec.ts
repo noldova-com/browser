@@ -903,7 +903,7 @@ describe("PaneToolbarComponent", () => {
     expect(states).toEqual([["true", null, null], [null, "true", null], [null, null, null]]);
   });
 
-  it("offers a reset to the zoom from Settings, unavailable at that zoom alone", async () => {
+  it("offers a reset to the zoom from Settings, unavailable at that zoom unless the site has it as its own", async () => {
     await loadAsync("https://one.example/");
     await controller.useZoomsAsync(new WebViewZooms(1.25));
     await fixture.whenStable();
@@ -916,8 +916,11 @@ describe("PaneToolbarComponent", () => {
 
     const atUsual = await resetRow();
     await showAsync(new ViewZoomEvent(1));
+    const atOther = await resetRow();
+    await controller.useZoomsAsync(new WebViewZooms(1.25, new Map([["one.example", 1.25]])));
+    await fixture.whenStable();
 
-    expect([atUsual, await resetRow()]).toEqual([["Reset to 125%", "true"], ["Reset to 125%", null]]);
+    expect([atUsual, atOther, await resetRow(), controller.zoom]).toEqual([["Reset to 125%", "true"], ["Reset to 125%", null], ["Reset to 125%", null], 1.25]);
   });
 
   it("hands a zoom that failed to the error handler, and says no zoom", async () => {

@@ -197,6 +197,27 @@ describe("HistoryStore", () => {
     expect([cleaned, store.readZooms("links")]).toEqual([new Map([["kept.example", 2]]), new Map()]);
   });
 
+  it("keeps the zoom the person gives a page that stayed open while they cleared the history, until it is 90 days old or they clear the time they gave it in", () => {
+    store.add(visit("https://open.example/"));
+    store.clear([]);
+    store.add(visit("https://other.example/"));
+    for (const host of ["open.example", "other.example"])
+      store.writeZoom("links", host, 1.25, NOON);
+    store.forgetRemoval();
+    const isCleaned: readonly boolean[] = [store.clean(NOON + 1), store.hasRemoval()];
+    store.remove(list().visits[0]?.id ?? 0);
+    store.clearSince(NOON + 1, []);
+    const kept: ReadonlyMap<string, number> = store.readZooms("links");
+    store.clearSince(NOON, []);
+    const cleared: ReadonlyMap<string, number> = store.readZooms("links");
+    store.writeZoom("links", "open.example", 1.25, NOON);
+    store.forgetRemoval();
+    const isOld: readonly boolean[] = [store.clean(NOON + 90 * DAY), store.clean(NOON + 90 * DAY + 1), store.hasRemoval()];
+
+    expect([isCleaned, kept, cleared]).toEqual([[false, false], new Map([["open.example", 1.25]]), new Map()]);
+    expect([isOld, store.readZooms("links")]).toEqual([[false, true, true], new Map()]);
+  });
+
   it("keeps a site's last zoom, the 2,000 sites zoomed last of a workspace, and notes a removal only when there was one", () => {
     store.writeZoom("workspace-1", "oldest.example", 2, NOON);
     database.run("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) "

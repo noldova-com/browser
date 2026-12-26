@@ -108,6 +108,24 @@ describe("Pages' first tab and zoom", () => {
     expect([own.controller.defaultZoom, context.logs]).toEqual([0.9, []]);
   });
 
+  it("lets the person reset a site whose zoom Settings has now too, after which each of its tabs follows Settings", async () => {
+    const tabs: readonly PaneTab[] = [await openAsync("links"), await openAsync("links")];
+    for (const tab of tabs)
+      viewOf(tab).emit(new ViewStateEvent("https://docs.example/", "Docs", false, false, false));
+    const [first, second] = tabs.map(t => t.controller);
+    const zoom: number = await first?.zoomInAsync() ?? 0;
+    await vi.waitFor(() => expect(second?.zoom).toBe(zoom));
+
+    setZoom(String(Math.round(zoom * 100)));
+    const canReset: unknown[] = [first?.zoom === first?.defaultZoom, first?.canResetZoom, second?.canResetZoom];
+    await second?.resetZoomAsync();
+    await vi.waitFor(() => expect([first?.canResetZoom, second?.canResetZoom]).toEqual([false, false]));
+    setZoom("90");
+
+    await vi.waitFor(() => expect([first?.zoom, second?.zoom]).toEqual([0.9, 0.9]));
+    expect([canReset, context.siteZooms.size]).toEqual([[true, true, true], 0]);
+  });
+
   it("opens a site at the zoom the person gave it, in a new tab from its first page, and other tabs of it follow at once, but none an agent has", async () => {
     const opening = async (url: string): Promise<PaneTab> => {
       const tab: PaneTab | null = await pages.showAsync(pages.open("links", url));
