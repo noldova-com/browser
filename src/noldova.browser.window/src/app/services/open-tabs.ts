@@ -19,6 +19,6 @@ export class OpenTabs implements ISiteSource {
   }
 
   public find(typed: string): readonly SuggestedSite[] {
-    return this.read().map(t => SuggestedSite.match(typed, t.controller.status.url, t.controller.status.title, t.id)).filter(t => !Object.isNull(t)).reverse();
+    return this.read().map(t => SuggestedSite.match(typed, t.controller.status.url, t.controller.status.title, t.id, false, t.controller.favicon)).filter(t => !Object.isNull(t)).reverse();
   }
 }

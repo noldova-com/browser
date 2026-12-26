@@ -81,6 +81,7 @@ describe("Bookmarks", () => {
 
   it("finds the pages that fit what the person types in the address field, and no folder", () => {
     expect([bookmarks.find("example").map(t => [t.url.href, t.title, t.instance, t.isBookmark]), bookmarks.find("News")]).toEqual([[["https://example.com/a", "Page", null, true], ["https://other.example/", "", null, true]], []]);
+    expect(bookmarks.find("example").map(t => t.image)).toEqual(["example.com", "other.example"].map(t => bookmarks.images().get(t) ?? null));
   });
 
   it("keeps what it has when they can't be read, and logs only the kind of failure", async () => {

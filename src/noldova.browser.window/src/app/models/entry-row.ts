@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { CompletionChoice } from "@noldova/ui.components.angular";
+import { CompletionChoice, type CompletionMatch, type IconName } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.ts";
 import { EntryRowKind } from "../enums/entry-row-kind.ts";
+import { LabelMatches } from "../services/label-matches.ts";
+import type { SiteCompletion } from "./site-completion.ts";
 import type { SuggestedSite } from "./suggested-site.ts";
 
 // A row under the address field: what it opens or searches for, or the tab it brings forward, and how the list shows it.
@@ -24,9 +26,16 @@ export class EntryRow {
     this.choice = choice;
   }
 
-  // The address is the one to open when it isn't the text itself.
-  public static address(text: string, address: string = text): EntryRow {
-    return new EntryRow(EntryRowKind.Address, address, new CompletionChoice(text, Resources.addressNote, Resources.pageImageGlyph));
+  // What the person entered, as an address to open.
+  public static address(text: string): EntryRow {
+    return new EntryRow(EntryRowKind.Address, text, new CompletionChoice(text, Resources.addressNote, Resources.pageImageGlyph));
+  }
+
+  // The site whose name goes on from what the person typed, which opens at the address they know.
+  public static completion(typed: string, completion: SiteCompletion): EntryRow {
+    const { text, address }: SiteCompletion = completion;
+    return new EntryRow(EntryRowKind.Address, address, new CompletionChoice(text, Resources.addressNote, Resources.pageImageGlyph, null, false,
+      LabelMatches.find(typed, text, text.length)));
   }
 
   public static search(words: string, engine: string, opensTab: boolean): EntryRow {
@@ -42,9 +51,16 @@ export class EntryRow {
   // An open tab comes forward, and a bookmark or a page of the history opens as its typed address would.
   public static site(site: SuggestedSite): EntryRow {
     const label: string = Resources.formatSite(site.url, site.title);
+    const matches: readonly CompletionMatch[] = LabelMatches.find(site.typed, label, Resources.hasTitle(site.url, site.title) ? site.url.host.length : label.length);
+    const show = (note: string, icon: IconName): CompletionChoice => new CompletionChoice(label, note, icon, null, false, matches);
     if (!Object.isNull(site.instance))
-      return new EntryRow(EntryRowKind.Tab, site.instance, new CompletionChoice(label, Resources.openTabNote, Resources.pageImageGlyph));
-    return new EntryRow(EntryRowKind.Address, site.url.href, site.isBookmark ? new CompletionChoice(label, Resources.bookmarkNote, Resources.bookmarkGlyph)
-      : new CompletionChoice(label, Resources.historyNote, Resources.historyGlyph));
+      return new EntryRow(EntryRowKind.Tab, site.instance, show(Resources.openTabNote, Resources.pageImageGlyph));
+    return new EntryRow(EntryRowKind.Address, site.url.href, site.isBookmark ? show(Resources.bookmarkNote, Resources.bookmarkGlyph) : show(Resources.historyNote, Resources.historyGlyph));
+  }
+
+  // The same row with the site's icon in front, or with its symbol for a site without one.
+  public withImage(image: string | null): EntryRow {
+    const { label, note, icon, matches }: CompletionChoice = this.choice;
+    return Object.isNull(image) ? this : new EntryRow(this.kind, this.value, new CompletionChoice(label, note, icon, null, false, matches, null, null, image));
   }
 }

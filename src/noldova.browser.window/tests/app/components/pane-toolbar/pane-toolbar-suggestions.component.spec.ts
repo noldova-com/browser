@@ -87,16 +87,34 @@ describe("PaneToolbarComponent's suggestions", () => {
     await fixture.whenStable();
   });
 
-  it("shows the list under the field, as wide as its box, and tells a screen reader its chosen row", async () => {
+  it("shows the list right under the field, as wide as its box, and tells a screen reader its chosen row", async () => {
     await userEvent.click(field());
     const closed: (string | null)[] = ["role", "aria-expanded", "aria-controls", "aria-activedescendant"].map(t => field().getAttribute(t));
     await pressAsync("nold");
 
     const [list, box]: [DOMRect, DOMRect] = [find(".nol-browser-toolbar-suggestions").getBoundingClientRect(), find(".nol-browser-toolbar-address").getBoundingClientRect()];
     expect([closed, labels()]).toEqual([["combobox", "false", null, null], ["Search for “nold”", "github.com · Noldova"]]);
-    expect([Math.round(list.left - box.left), Math.round(list.width - box.width), Math.round(list.top - box.bottom)]).toEqual([0, 0, Math.round(AppearanceFixture.toPixels(0.25))]);
+    expect([Math.round(list.left - box.left), Math.round(list.width - box.width), Math.round(list.top - box.bottom)]).toEqual([0, 0, 0]);
     expect([field().getAttribute("aria-expanded"), field().getAttribute("aria-controls"), field().getAttribute("aria-activedescendant")])
       .toEqual(["true", find(".nol-browser-toolbar-suggestions").id, options()[0]?.id]);
+  });
+
+  it("is one surface with the field while it is open: one background, no line between them, round only outside, and one shadow around both", async () => {
+    await userEvent.click(field());
+    const box: HTMLElement = find(".nol-browser-toolbar-address");
+    const alone: readonly string[] = [getComputedStyle(box).borderBottomLeftRadius, getComputedStyle(box).borderTopColor];
+    await pressAsync("nold");
+    const [address, list, shade]: [CSSStyleDeclaration, CSSStyleDeclaration, CSSStyleDeclaration] = [getComputedStyle(box), getComputedStyle(find(".nol-browser-toolbar-suggestions")),
+      getComputedStyle(find(".nol-browser-toolbar-surface"), "::before")];
+    const clear: string = "rgba(0, 0, 0, 0)";
+
+    expect(address.backgroundColor).toBe(list.backgroundColor);
+    expect([address.borderTopColor, address.borderBottomColor, list.borderTopWidth, list.borderLeftColor, list.boxShadow]).toEqual([clear, clear, "0px", clear, "none"]);
+    expect([address.borderBottomLeftRadius, address.borderBottomRightRadius, list.borderTopLeftRadius, list.borderTopRightRadius]).toEqual(["0px", "0px", "0px", "0px"]);
+    expect([address.borderTopLeftRadius, list.borderBottomLeftRadius, shade.borderTopLeftRadius]).toEqual([alone[0], alone[0], alone[0]]);
+    expect([shade.boxShadow === "none", Math.round(Number.parseFloat(shade.height))]).toEqual([false, Math.round(box.getBoundingClientRect().height + find(".nol-browser-toolbar-suggestions").getBoundingClientRect().height)]);
+    await pressAsync("{Escape}");
+    expect([getComputedStyle(box).borderBottomLeftRadius, alone[1] === clear]).toEqual([alone[0], false]);
   });
 
   it("searches or opens with Enter, moves with Up and Down, and closes the list with it", async () => {

@@ -72,6 +72,50 @@
   }
 }
 
+/* The address and the list under it are one surface, whose shadow goes around both. */
+.nol-browser-toolbar-address-open {
+  border-color: transparent;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  background: var(--nol-menu);
+
+  @media (forced-colors: active) {
+    border-color: Canvas;
+    outline: none;
+  }
+}
+
+.nol-browser-toolbar-surface {
+  position: relative;
+  display: grid;
+}
+
+.nol-browser-toolbar-surface::before {
+  position: absolute;
+  inset-block: calc(var(--nol-field-height) * -1) 0;
+  inset-inline: 0;
+  border-radius: var(--nol-radius-small);
+  box-shadow: var(--nol-shadow-large);
+  pointer-events: none;
+  content: "";
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
+.nol-browser-toolbar-surface > .nol-browser-toolbar-suggestions.nol-browser-toolbar-suggestions {
+  border-block-start-width: 0;
+  border-color: transparent;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  box-shadow: none;
+
+  @media (forced-colors: active) {
+    border-color: Canvas;
+  }
+}
+
 .nol-browser-toolbar-address-invalid {
   border-color: var(--nol-error);
 

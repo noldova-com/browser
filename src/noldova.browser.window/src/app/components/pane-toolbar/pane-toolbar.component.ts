@@ -596,9 +596,8 @@ export class PaneToolbarComponent {
     const overlay: AnchoredOverlay = new AnchoredOverlay(this.injector, Resources.overlayPaneClass);
     overlay.originLost.subscribe(() => this.dropList());
     this.overlay = overlay;
-    this.listWidth.set(box.offsetWidth);
-    const gap: number = Resources.suggestionsGap * this.unit().nativeElement.getBoundingClientRect().width;
-    overlay.openTemplate(new TemplatePortal(this.suggestions(), this.viewContainer), box, new OverlayAnchoring(OverlaySide.below, OverlayAlignment.Start, gap, 0, false));
+    this.listWidth.set(box.getBoundingClientRect().width);
+    overlay.openTemplate(new TemplatePortal(this.suggestions(), this.viewContainer), box, new OverlayAnchoring(OverlaySide.below, OverlayAlignment.Start, 0, 0, false));
   }
 
   // Closed at once wherever the list ends, since the effect that follows its rows waits while Noldova Desktop hides the document, as when the
@@ -639,7 +638,7 @@ export class PaneToolbarComponent {
     const rem: number = this.unit().nativeElement.getBoundingClientRect().width;
     const words: HTMLElement | undefined = this.words()?.nativeElement;
     const place: number = this.place().nativeElement.getBoundingClientRect().width;
-    this.listWidth.set(this.addressBox().nativeElement.offsetWidth);
+    this.listWidth.set(this.addressBox().nativeElement.getBoundingClientRect().width);
     this.isNarrow.set(this.host.getBoundingClientRect().width < Resources.narrowToolbarWidth * rem);
     this.isCompact.set(!Object.isUndefined(words) && (this.isCompact() ? place - words.scrollWidth - Resources.securityGap * rem : place) < Resources.minimumFieldWidth * rem);
   }
