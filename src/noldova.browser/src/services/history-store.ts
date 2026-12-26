@@ -28,12 +28,14 @@ export class HistoryStore {
   }
 
   // An entry that a page added goes on to another address, in place of a new one. The person's own stays, and nothing comes back that they removed.
-  public move(from: Visit, to: Visit): void {
-    this.database.transaction(() => {
+  // Returns whether any entry changed.
+  public move(from: Visit, to: Visit): boolean {
+    return this.database.transaction(() => {
       if (!this.change(Resources.visitAgainStatement, to.visitedAt, to.day, to.url))
-        this.database.run(Resources.moveVisitStatement, to.day, to.host, to.url, to.url.toLowerCase(), to.visitedAt, from.day, from.url);
-      else if (from.day !== to.day || from.url !== to.url)
+        return this.change(Resources.moveVisitStatement, to.day, to.host, to.url, to.url.toLowerCase(), to.visitedAt, from.day, from.url);
+      if (from.day !== to.day || from.url !== to.url)
         this.database.run(Resources.removePageVisitStatement, from.day, from.url);
+      return true;
     });
   }
 

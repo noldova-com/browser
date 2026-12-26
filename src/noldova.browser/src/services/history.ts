@@ -58,10 +58,7 @@ export class History implements Disposable {
   }
 
   public move(from: Visit, to: Visit): void {
-    this.saveWhileOn(store => {
-      store.move(from, to);
-      return true;
-    });
+    this.saveWhileOn(store => store.move(from, to));
   }
 
   public name(visit: Visit, title: string): void {
@@ -159,7 +156,7 @@ export class History implements Disposable {
     catch (error) {
       if (!(error instanceof HistoryNotOpenedException))
         throw error;
-      this.turnZooms(true);
+      this.loseZooms();
       return null;
     }
   }
@@ -172,7 +169,7 @@ export class History implements Disposable {
         if (this.changeZoom(() => store.writeZoom(profileKey, host, zoom, Date.now())))
           this.overwriteLater(Resources.overwriteMilliseconds);
         return true;
-      }, this.publishZooms);
+      }, () => this.tellSaved(false, true));
   }
 
   // Also while saving is off, since the person wants it gone.
@@ -182,7 +179,7 @@ export class History implements Disposable {
       if (isChanged)
         this.overwriteLater(Resources.overwriteMilliseconds);
       return isChanged;
-    }, this.publishZooms);
+    }, () => this.tellSaved(false, true));
   }
 
   // The history of the person's own tabs stays. Theirs go with it in `clearAsync`.
@@ -190,8 +187,7 @@ export class History implements Disposable {
     if (!await this.runAsync(store => store.clearZooms(profileKey)))
       return;
     this.overwriteLater(Resources.overwriteMilliseconds);
-    this.areZoomsLost = false;
-    this.publishZooms();
+    this.tellSaved(false, true);
   }
 
   public [Symbol.dispose](): void {
@@ -208,7 +204,7 @@ export class History implements Disposable {
       return change();
     }
     catch (error) {
-      this.turnZooms(true);
+      this.loseZooms();
       throw error;
     }
   }
@@ -219,13 +215,11 @@ export class History implements Disposable {
       this.save(store => this.isSaving() && change(store));
   }
 
-  private save(change: (store: HistoryStore, database: HistoryDatabase) => boolean | Promise<boolean>, publish: () => void = this.publish): void {
+  private save(change: (store: HistoryStore, database: HistoryDatabase) => boolean | Promise<boolean>, tell: () => void = () => this.tellSaved(true, false)): void {
     this.runAsync(change)
       .then(isChanged => {
-        if (!isChanged)
-          return;
-        publish();
-        this.turnZooms(false);
+        if (isChanged)
+          tell();
       })
       .catch((error: unknown) => {
         // The log has said once that the file can't be opened.
@@ -238,10 +232,12 @@ export class History implements Disposable {
     this.cleaning = setTimeout(() => {
       this.cleanLater(Resources.cleanHistoryMilliseconds);
       this.save(async (store, database) => {
-        const isChanged: boolean = store.clean(Date.now());
+        // Told first, so that the overwriting finds the zooms kept again and tells nothing of its own.
+        if (store.clean(Date.now()))
+          this.tellSaved(true, true);
         await this.overwriteAsync(store, database);
-        return isChanged;
-      }, () => this.publishAll());
+        return false;
+      });
     }, milliseconds);
     this.cleaning.unref();
   }
@@ -249,26 +245,30 @@ export class History implements Disposable {
   private async eraseAsync<T>(change: (store: HistoryStore) => T): Promise<T> {
     const changed: T = await this.runAsync(change);
     this.overwriteLater(Resources.overwriteMilliseconds);
-    this.areZoomsLost = false;
-    this.publishAll();
+    this.tellSaved(true, true);
     return changed;
   }
 
   // Every window reads the zooms again, so all of them follow the sites' zooms, or none does. An app with workspaces may save nothing for long, so
   // the file is tried again by itself. One that never opened stays as it is until the person clears the history or the app starts again.
-  private turnZooms(areLost: boolean): void {
-    if (this.areZoomsLost === areLost)
+  private loseZooms(): void {
+    if (this.areZoomsLost)
       return;
-    this.areZoomsLost = areLost;
+    this.areZoomsLost = true;
     this.publishZooms();
-    if (areLost && this.wasOpened && Object.isNull(this.overwriting))
+    if (this.wasOpened && Object.isNull(this.overwriting))
       this.overwriteLater(Resources.overwriteAgainMilliseconds);
   }
 
-  // The zoom of a site goes with its last entry.
-  private publishAll(): void {
-    this.publish();
-    this.publishZooms();
+  // Something was saved, which ends the time without zooms. That and a change of the zooms themselves are told as one, since every window reads
+  // all of them again each time. A removal of entries may change both, as the zoom of a site goes with its last entry.
+  private tellSaved(areEntriesChanged: boolean, areZoomsChanged: boolean): void {
+    const areZoomsRead: boolean = areZoomsChanged || this.areZoomsLost;
+    this.areZoomsLost = false;
+    if (areEntriesChanged)
+      this.publish();
+    if (areZoomsRead)
+      this.publishZooms();
   }
 
   private runAsync<T>(work: (store: HistoryStore, database: HistoryDatabase) => T | Promise<T>): Promise<T> {
@@ -379,7 +379,7 @@ export class History implements Disposable {
         throw error;
       return false;
     }
-    this.turnZooms(false);
+    this.tellSaved(false, false);
     return true;
   }
 

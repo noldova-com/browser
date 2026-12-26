@@ -66,12 +66,13 @@ describe("HistoryStore", () => {
   it("moves an entry on to another address, in the place of one that is there, and none that was removed", () => {
     store.add(visit("https://example.com/a"), true);
     store.add(visit("https://example.com/b", NOON + 1), true);
-    store.move(visit("https://example.com/a"), visit("https://example.com/b", NOON + 2));
-    store.move(visit("https://example.com/a"), visit("https://example.com/c", NOON + 3));
-    store.move(visit("https://example.com/b"), visit("https://example.com/b", NOON + 4));
+    const areMoved: readonly boolean[] = [store.move(visit("https://example.com/a"), visit("https://example.com/b", NOON + 2)),
+      store.move(visit("https://example.com/a"), visit("https://example.com/c", NOON + 3)),
+      store.move(visit("https://example.com/b"), visit("https://example.com/b", NOON + 4))];
     const joined: readonly unknown[] = list().visits.map(t => [t.url, t.visitedAt]);
-    store.move(visit("https://example.com/b"), visit("https://example.com/d", NOON + 5));
+    const isMoved: boolean = store.move(visit("https://example.com/b"), visit("https://example.com/d", NOON + 5));
 
+    expect([...areMoved, isMoved]).toEqual([true, false, true, true]);
     expect([joined, list().visits.map(t => [t.url, t.visitedAt])]).toEqual([[["https://example.com/b", NOON + 4]], [["https://example.com/d", NOON + 5]]]);
   });
 
