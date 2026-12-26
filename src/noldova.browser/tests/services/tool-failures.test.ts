@@ -205,6 +205,7 @@ describe("ToolFailures", () => {
   it("keeps a reload that would send a form again refused, since nothing was sent", () => {
     const progress: ActionProgress = new ActionProgress(() => undefined);
     progress.markInputSent();
+    progress.markRefused();
 
     expect(ToolFailures.forCall(new FormNotSentException(), progress, true)).toEqual(new FormNotSentException().toFailure());
   });

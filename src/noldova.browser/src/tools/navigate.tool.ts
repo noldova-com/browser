@@ -106,8 +106,11 @@ export class NavigateTool implements IBrowserTool {
         const outcome: WebViewNavigation = await move.goAsync(this.kit.webViews, page.viewId);
         const isReload: boolean = move instanceof ActionMove && move.action === WebViewAction.Reload;
         // A page that crashed since its last read gets the same answer as one that came from a form, and fails this read instead.
-        if (isReload && outcome.kind === WebViewNavigationKind.NoHistory && !(await this.kit.readFrameAsync(page.viewId, options)).matchesDocument(frame))
-          throw new PageChangedAfterGrantException();
+        if (isReload && outcome.kind === WebViewNavigationKind.NoHistory) {
+          progress.markRefused();
+          if (!(await this.kit.readFrameAsync(page.viewId, options)).matchesDocument(frame))
+            throw new PageChangedAfterGrantException();
+        }
         const refusal: CallFailureException | null = ToolFailures.fromNavigation(outcome, isReload);
         if (!Object.isNull(refusal))
           throw await this.explainAsync(refusal, activity, page, target.url);

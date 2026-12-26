@@ -152,10 +152,10 @@ export class ToolFailures {
   // Whether the call failed with none of the action's own input reaching the page: Noldova Desktop refuses a key that is one of the app's
   // shortcuts, and input that would paste, copy or cut, before the page gets it. A refused click has moved the pointer by then, and may have
   // scrolled the page, but it pressed nothing. A page can also replace an element as it takes the focus, as some search fields do, so an
-  // element or page that changed when only the focus was sent got nothing either. A reload that would send a form again starts nothing.
+  // element or page that changed when only the focus was sent got nothing either. A reload Noldova Desktop refused started nothing.
   public static isNothingSent(cause: unknown, progress: ActionProgress): boolean {
     const plain: CallFailureException = ToolFailures.toException(cause, false);
-    return plain instanceof ShortcutRefusedException || plain instanceof ClipboardRefusedException || plain instanceof FormNotSentException
+    return plain instanceof ShortcutRefusedException || plain instanceof ClipboardRefusedException || progress.isRefused
       || (progress.isOnlyFocusSent && (plain instanceof StaleReferenceException || plain instanceof PageChangedAfterGrantException));
   }
 
