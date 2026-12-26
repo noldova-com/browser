@@ -354,7 +354,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 
 - Noldova Desktop keeps the pages behind Back and Forward of each open tab of the person's own, up to 50, with their titles, their scroll and the text typed there, so the tab comes back with them at the next start.
   They are encrypted with the system's secret storage: the Keychain on macOS, the account's data protection on Windows and the desktop's keyring on Linux. Where there is none, nothing is kept.
-- **Never a password or a card's number:** Noldova Desktop keeps no text of a page that has a field for one.
+- **Never a password or a card's number that Noldova Desktop can tell:** once a page holds one in a field, a one-time code among them, it keeps none of the text typed on that page, nor where it can't tell.
 - A page of an app's workspace is never kept so, and no tool answers with what is kept.
 - **It goes** when the tab closes, with Clear history, with either of the history and the cookies and sign-ins in Clear browsing data, and with Delete what sites saved….
   Removing a site or a page from the history takes every page of it out of every tab, also one that stands only in Back or Forward, with the text typed there. Where one can't be taken out, all that is kept of that tab goes.
@@ -364,6 +364,9 @@ After a restore, an app that stops between the reports of two windows leaves a t
   Until it is done, the note names the removed site or page in the history's file; it then leaves the file as a removed entry does.
 - **A tab an agent acted in** comes back held to the workspace's sites before any of its pages loads, so Back and Forward open no other site either.
 - Save history off doesn't change what is kept of the open tabs.
+
+**What this doesn't prevent:** a password typed into a field that says nothing of one is kept as any text is, and so is a secret that a page puts into its own address.
+What the person typed in the last seconds before the app quits may not come back.
 
 ### Clearing browsing data
 
