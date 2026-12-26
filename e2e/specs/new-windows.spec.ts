@@ -64,6 +64,14 @@ async function startAgainAsync(app: TestApp, ...more: readonly string[]): Promis
   await once(start, "exit");
 }
 
+// The person's way to one more window with the system's own means: the Dock icon's menu on macOS, and another start elsewhere.
+async function openFromLauncherAsync(app: TestApp, beside: string): Promise<Page> {
+  const how = `${process.platform === "darwin" ? "from the Dock" : "by another start"} ${beside}`;
+  const window = await openWindowAsync(app, how, () => process.platform === "darwin" ? openFromDockAsync(app) : startAgainAsync(app));
+  await expectNewTabAsync(window, how);
+  return window;
+}
+
 browserAppTest.describe("the windows of an app that is a browser", () => {
   // One test, so only one part of a run builds the app.
   browserAppTest("each start with a new tab whose address field has the focus, though the person wants no tab after the last one closed", async ({ app, servers }) => {
@@ -101,13 +109,7 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
       await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The page didn't load again." }).toContain(TITLE);
     });
 
-    await browserAppTest.step("a window from the system's launcher", async () => {
-      const how = process.platform === "darwin" ? "from the Dock" : "by another start";
-      const window = await openWindowAsync(app, how, () => process.platform === "darwin"
-        ? openFromDockAsync(app)
-        : startAgainAsync(app));
-      await expectNewTabAsync(window, how);
-    });
+    await browserAppTest.step("a window from the system's launcher", () => openFromLauncherAsync(app, "beside others"));
 
     await browserAppTest.step("a window that closes with its last tab", async () => {
       await app.setSettingAsync("browser.lastTab", "CloseWindow");
@@ -138,21 +140,25 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
       await expect(app.window.getByRole("tab", { name: TITLE, exact: true }), "The page didn't open.").toHaveCount(1);
       await tabsOf(app.window).click({ button: "middle" });
 
-      if (process.platform === "darwin") {
+      // On macOS the app runs on without a window, and on Windows behind its icon in the notification area. A Linux test session shows no such
+      // icon, so the app ends with its last window there.
+      if (process.platform !== "linux") {
         await expect.poll(() => windowsOf(app).length, { message: "The last window didn't close with its last tab." }).toBe(0);
-        const returned = await openWindowAsync(app, "with the Dock icon", () => app.application.evaluate(({ app: electron }) => electron.emit("activate")));
-        await expect(returned.getByRole("tab", { name: TITLE, exact: true }), "The window opened with the Dock icon hasn't its last tab.").toHaveCount(1);
-        await expect(tabsOf(returned)).toHaveCount(1);
-        await tabsOf(returned).click({ button: "middle" });
-        await expect.poll(() => windowsOf(app).length, { message: "The window opened with the Dock icon didn't close with its last tab." }).toBe(0);
-        const window = await openWindowAsync(app, "from the Dock without another", () => openFromDockAsync(app));
-        await expectNewTabAsync(window, "from the Dock without another");
+        if (process.platform === "darwin") {
+          const returned = await openWindowAsync(app, "with the Dock icon", () => app.application.evaluate(({ app: electron }) => electron.emit("activate")));
+          await expect(returned.getByRole("tab", { name: TITLE, exact: true }), "The window opened with the Dock icon hasn't its last tab.").toHaveCount(1);
+          await expect(tabsOf(returned)).toHaveCount(1);
+          await tabsOf(returned).click({ button: "middle" });
+          await expect.poll(() => windowsOf(app).length, { message: "The window opened with the Dock icon didn't close with its last tab." }).toBe(0);
+        }
+        const window = await openFromLauncherAsync(app, "without another");
+        await expectReopenAsync(window);
         await window.keyboard.press(REOPEN_KEY);
         await expect(window.getByRole("tab", { name: TITLE, exact: true }), "The closed tab didn't come back with its key.").toHaveCount(1);
         await window.getByRole("tab", { name: "New tab", exact: true }).click({ button: "middle" });
         await expect(tabsOf(window)).toHaveCount(1);
         await tabsOf(window).click({ button: "middle" });
-        await expect.poll(() => windowsOf(app).length, { message: "The window from the Dock didn't close with its last tab." }).toBe(0);
+        await expect.poll(() => windowsOf(app).length, { message: "The window from the launcher didn't close with its last tab." }).toBe(0);
         await app.endAsync();
       }
       await app.startAgainAsync();
