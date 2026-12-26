@@ -160,7 +160,8 @@ Its look follows the app's design, whose rules this section writes out.
   `browser.reopenClosedTab`, on Ctrl+Shift+T or Cmd+Shift+T, works the same way, and is disabled too while no closed tab is kept.
 - **Back and forward:** `webViews.json` declares `"history": true`, so Noldova Desktop sends the window part a `History` event, with the action `Back` or `Forward`, each time the person asks for one over the page or its toolbar: with the mouse's side buttons, with Alt+Left and Alt+Right, or Cmd+[ and Cmd+] on macOS, with Windows' own back and forward commands or with macOS's swipe between pages.
   The window part then goes one page back or forward as the toolbar's Back and Forward do, so in a tab an agent uses the same rule holds, and does nothing where those are unavailable.
-  The page under the mouse moves, and for a key the one that holds the focus; a page that handles the press itself keeps it, and the address field keeps its keys while it is edited.
+  The page under the mouse moves, and for a key the one that holds the focus; a page that handles the press itself keeps it.
+  In the address field the keys do nothing to the page on Windows and Linux, and on macOS, where they mean nothing for text, they move it.
   An agent's press never counts as the person's.
 - **New tab:** the page document declares its tab row's menu place, `browser.pageTabRow` in `menus.json`, so the tab row of each group that holds a page shows `browser.newPage` as Noldova Desktop's icon button before the group's own buttons, at their size and with no gap, with the `add` glyph and the tooltip "New tab (Ctrl+T)", or "New tab (⌘T)" on macOS, from its key.
   Noldova Desktop gives the row's command the group, and, while the group's active tab is a page, its document and instance; the command opens an empty page on that page's workspace at the end of the group, which a click in its tab row has made the active one, with its address field focused, as Ctrl+T does.
