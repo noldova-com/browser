@@ -124,11 +124,6 @@ export class FakeWebView implements IWebViewHandle {
     return this.links.size;
   }
 
-  public watchLink(listener: (link: IWebViewLink | null) => void): () => void {
-    this.links.add(listener);
-    return () => void this.links.delete(listener);
-  }
-
   // Tells the link under the person's mouse at a place in the view, or the one they reached with the keyboard, or that there is none.
   public pointAt(address: string | null, x: number | null = null, y: number = 0): void {
     for (const listener of [...this.links])
@@ -147,6 +142,11 @@ export class FakeWebView implements IWebViewHandle {
   public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
     this.dismissals.add(listener);
     return () => void this.dismissals.delete(listener);
+  }
+
+  public watchLink(listener: (link: IWebViewLink | null) => void): () => void {
+    this.links.add(listener);
+    return () => void this.links.delete(listener);
   }
 
   // Ends every wait with what the person, or a navigation, did in the page, as the host does.
