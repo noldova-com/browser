@@ -41,7 +41,7 @@ describe("VisitWatch", () => {
     surface.profileKeys.set("view-2", "links");
     database = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, DatabaseHoldStore.migration]);
     origins = new WorkspaceOrigins(surface.webViews, new DatabaseOriginStore(database), new DatabaseHoldStore(database), []);
-    const history: History = new History("unused", () => true, () => undefined, new FakeModuleLog());
+    const history: History = new History("unused", () => true, () => undefined, () => undefined, new FakeModuleLog());
     done = [];
     byPage = [];
     vi.spyOn(history, "add").mockImplementation((t, isByPage) => {

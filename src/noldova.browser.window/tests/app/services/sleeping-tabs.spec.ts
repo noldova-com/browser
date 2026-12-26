@@ -87,6 +87,7 @@ describe("SleepingTabs", () => {
   });
 
   it("puts a tab nobody has looked at for an hour to sleep, and opens its page again with its icon, title and zoom as it shows", async () => {
+    context.settings.set("browser.saveHistory", false);
     const tab: PaneTab = await openAsync();
     viewOf(tab).emit(new ViewFaviconEvent(ICON));
     viewOf(tab).emit(new ViewZoomEvent(1.5));
@@ -104,6 +105,19 @@ describe("SleepingTabs", () => {
     expect(context.requests.some(t => t.method === BrowserMethods.forgetPage)).toBe(false);
   });
 
+  it("opens a page again at the zoom its site has by then, while the zooms of sites are remembered", async () => {
+    const tab: PaneTab = await openAsync();
+    viewOf(tab).emit(new ViewZoomEvent(1.5));
+    await passAsync(HOUR);
+    const other: PaneTab = await openAsync();
+    viewOf(other).emit(new ViewZoomEvent(1.25));
+    const next: PaneTab = await showAsync(tab.id);
+    viewOf(next).emit(new ViewStateEvent(DOCS, "Docs", false, false, false));
+
+    await vi.waitFor(() => expect(next.controller.zoom).toBe(1.25));
+    expect(viewOf(next).calls).not.toContain("setZoom 1.5");
+  });
+
   it("starts the time when a tab was last in view, and takes it from Settings", async () => {
     context.settings.set("browser.sleepAfter", "30");
     const tab: PaneTab = await openAsync();
@@ -119,6 +133,7 @@ describe("SleepingTabs", () => {
   });
 
   it("opens at the usual zoom again when the page had it, and logs a zoom that wasn't set, by the failure's kind alone", async () => {
+    context.settings.set("browser.saveHistory", false);
     const usual: PaneTab = await openAsync();
     const zoomed: PaneTab = await openAsync();
     viewOf(zoomed).emit(new ViewZoomEvent(1.5));

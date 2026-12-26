@@ -137,7 +137,7 @@ LICENSE file in the root directory of this source tree.
       (triggered)="zoomIn()"></button>
     <button nol-menu-item [label]="resources.zoomOut" [icon]="resources.zoomOutGlyph" [shortcut]="zoomKeys[zoomSteps.Out]" [disabled]="zoom() <= resources.leastZoom"
       (triggered)="zoomOut()"></button>
-    <button nol-menu-item [label]="resources.formatResetZoom(controller().defaultZoom)" [icon]="resources.resetZoomGlyph" [shortcut]="zoomKeys[zoomSteps.Reset]" [disabled]="zoom() === controller().defaultZoom"
+    <button nol-menu-item [label]="resources.formatResetZoom(controller().defaultZoom)" [icon]="resources.resetZoomGlyph" [shortcut]="zoomKeys[zoomSteps.Reset]" [disabled]="!controller().canResetZoom"
       (triggered)="resetZoom()"></button>
   </nol-menu>
 </ng-template>

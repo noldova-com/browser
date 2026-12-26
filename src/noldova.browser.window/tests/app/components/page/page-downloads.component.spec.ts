@@ -47,6 +47,7 @@ describe("PageComponent for a failed download", () => {
       providers: [
         { provide: WindowPartTokens.context, useValue: context },
         { provide: WindowPartTokens.shown, useValue: signal(true) },
+        { provide: WindowPartTokens.windowInFront, useValue: signal(true) },
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
       ]
     });

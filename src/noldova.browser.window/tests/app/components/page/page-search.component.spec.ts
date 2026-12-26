@@ -57,7 +57,7 @@ describe("PageComponent for a search", () => {
     context.answerRequest = (method, parameters) => method === BrowserMethods.openSearch ? Promise.resolve({ url: RESULTS, opensTab }) : declared(method, parameters);
     pages = new Pages(context);
     AppearanceFixture.apply();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, { provide: WindowPartTokens.windowInFront, useValue: signal(true) }] });
   });
 
   it("searches in the tab for words the person enters, and shows the results' address", async () => {
