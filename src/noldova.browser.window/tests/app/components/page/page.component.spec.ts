@@ -1517,7 +1517,7 @@ describe("PageComponent", () => {
     const failure: Error = new Error("Gone.");
     vi.spyOn(view, "reloadAsync").mockRejectedValue(failure);
 
-    await vi.waitFor(() => expect(errors).toEqual([failure]));
+    await vi.waitFor(() => expectErrors([failure]));
   });
 
   it("keeps a failed load's state for typed text that isn't an address, and puts the refused state of a typed address the runtime part refuses in its place, so the page and its field name one address", async () => {
