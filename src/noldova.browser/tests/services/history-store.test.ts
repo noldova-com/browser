@@ -212,7 +212,7 @@ describe("HistoryStore", () => {
     vi.spyOn(database, "run").mockImplementation((sql, ...values) => {
       if (sql.startsWith("DELETE FROM visits"))
         throw new Error("The disk is full.");
-      run(sql, ...values);
+      return run(sql, ...values);
     });
 
     expect(() => store.remove(id)).toThrow("The disk is full.");

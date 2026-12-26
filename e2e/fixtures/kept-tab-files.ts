@@ -37,8 +37,9 @@ export class KeptTabFiles {
     return texts;
   }
 
+  // The addresses kept, without the empty page a new tab starts on.
   public async addressesAsync(): Promise<readonly string[]> {
-    return (await this.textsAsync()).flatMap(t => t.split("\n").filter(u => u.startsWith("address ")).map(u => u.slice("address ".length)));
+    return (await this.textsAsync()).flatMap(t => t.split("\n").filter(u => u.startsWith("address ") && u !== "address about:blank").map(u => u.slice("address ".length)));
   }
 
   // Whether a file holds the text as it lies on the disk, without the system's key.

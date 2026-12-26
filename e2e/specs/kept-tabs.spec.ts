@@ -22,7 +22,6 @@ import type { TestApp } from "../fixtures/test-app.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
-const NEW_PAGE = ".nol-tab-row-command[data-command=\"browser.newPage\"]";
 const STATE_HEADING = ".nol-browser-page-state-heading";
 const VIEW = ".nol-browser-page-view";
 const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
@@ -68,8 +67,10 @@ async function typeAsync(app: TestApp, ...urls: readonly string[]): Promise<void
   }
 }
 
-async function openAsync(app: TestApp, ...urls: readonly string[]): Promise<void> {
-  await app.window.locator(NEW_PAGE).click();
+// Opens the first address in a tab of the person's own and goes to the others in it. The tab is shared, which changes nothing until the agent acts.
+async function openAsync(app: TestApp, url: string, ...urls: readonly string[]): Promise<void> {
+  await app.requestAsync("agent-double.shareTab", { url, agentName: "Scout" });
+  await showsAsync(app, url);
   await typeAsync(app, ...urls);
 }
 
@@ -193,7 +194,7 @@ test.describe("what is kept of the person's own tabs for the next start", () => 
 
     await showsAsync(app, garden.url("/last"));
     expect(await kept.addressesAsync()).toEqual([garden.url("/last")]);
-    expect(await app.viewPages.canGoBackAsync(), "The tab came back with the removed site behind it.").toBe(false);
+    expect(await app.viewPages.entriesAsync(), "The tab came back with the removed site behind it.").toEqual([garden.url("/last")]);
   });
 
   test("a password and a card's number are never kept", async ({ app, servers }) => {
@@ -263,6 +264,6 @@ test.describe("the person's own tabs without the system's secret storage", () =>
     await app.restartAsync();
 
     await showsAsync(app, garden.url("/notes"));
-    expect([await kept.countAsync(), await app.viewPages.canGoBackAsync(), await app.viewPages.runAtAsync(garden.url("/notes"), "document.getElementById('note').value")]).toEqual([0, false, ""]);
+    expect([await kept.countAsync(), await app.viewPages.entriesAsync(), await app.viewPages.runAtAsync(garden.url("/notes"), "document.getElementById('note').value")]).toEqual([0, [garden.url("/notes")], ""]);
   });
 });

@@ -523,6 +523,17 @@ export class ViewPages {
     return this.application.evaluate(() => globalThis.noldovaViewFrameCommits?.splice(0) ?? []);
   }
 
+  // The addresses of the one view's Back and Forward list, without the empty page a new tab starts on.
+  public async entriesAsync(): Promise<readonly string[]> {
+    return this.application.evaluate(({ webContents }): readonly string[] => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views, not one.`);
+      return view.navigationHistory.getAllEntries().map(t => t.url).filter(t => t !== "about:blank");
+    });
+  }
+
   public async canGoBackAsync(): Promise<boolean> {
     return this.application.evaluate(({ webContents }): boolean => {
       const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
