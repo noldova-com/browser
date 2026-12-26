@@ -221,6 +221,39 @@ test.describe("what a page may use", () => {
     await expect(site.question).toHaveCount(0);
   });
 
+  test("a question that comes back into view with its tab takes the person's answer after a moment", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const photos = app.window.getByRole("tab", { name: /^Photos/u });
+    const allow = site.question.getByRole("button", { name: "Allow", exact: true });
+    await app.window.getByRole("button", { name: "New tab", exact: true }).first().click();
+    await photos.click();
+    await site.pressAsync(50);
+    await expect(site.question).toBeVisible();
+    // Longer than the question waits as it first comes, so that it waits for its return.
+    await app.window.waitForTimeout(1_000);
+    await app.window.getByRole("tab", { name: "New tab", exact: true }).click();
+    await expect(allow).toHaveCount(0);
+
+    const pressed = app.window.evaluate(async () => {
+      const button = [...document.querySelectorAll<HTMLElement>("nol-browser-permission-question button")].find(t => t.textContent.trim() === "Allow");
+      const isInReach = (): boolean => {
+        const box = button?.getBoundingClientRect();
+        return box !== undefined && button?.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) === true;
+      };
+      while (!isInReach())
+        await new Promise(t => { requestAnimationFrame(t); });
+      button?.click();
+    });
+    await photos.click();
+    await pressed;
+    await app.window.waitForTimeout(250);
+
+    await expect(site.question, "The question didn't wait as it came back.").toBeVisible();
+    await site.expectGotAsync("");
+    await PersonAnswer.pressAsync(site.question, "Allow");
+    await site.expectGotAsync("camera");
+  });
+
   test("a site reads what the person copied only after their press and their yes", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     await app.application.evaluate(({ clipboard }, text: string): void => clipboard.writeText(text), COPIED);
