@@ -13,6 +13,7 @@ import type { Locator, Page } from "playwright/test";
 
 import { expect } from "../fixtures/app-test.ts";
 import { browserAppTest } from "../fixtures/browser-app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
@@ -93,7 +94,7 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
       await expectNewTabAsync(window, "for a page");
       const field = window.locator(ADDRESS_FIELD);
       await field.fill(docs.url("/"));
-      await field.press("Enter");
+      await EntryKey.pressAsync(window);
       await expect(window.getByRole("tab", { name: TITLE, exact: true }), "The page didn't open.").toHaveCount(1);
       await closeTabAsync(window);
       await expectReopenAsync(window);
