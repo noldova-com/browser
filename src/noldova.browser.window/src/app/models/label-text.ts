@@ -15,8 +15,8 @@ export class LabelText {
   private readonly range: Range;
 
   private constructor(element: HTMLElement) {
-    this.text = element.firstChild ?? element;
-    this.length = this.text.nodeValue?.length ?? 0;
+    this.text = element.childNodes.item(0);
+    this.length = element.textContent.length;
     this.range = element.ownerDocument.createRange();
     this.width = this.measure(0, this.length);
   }

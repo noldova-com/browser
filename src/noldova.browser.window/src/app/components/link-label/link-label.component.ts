@@ -118,7 +118,6 @@ export class LinkLabelComponent {
   }
 
   private place(pointer: IWebViewLink["pointer"], isFullScreen: boolean): void {
-    const window: Window & typeof globalThis = this.element.ownerDocument.defaultView ?? globalThis.window;
     const page: DOMRect = isFullScreen ? new DOMRect(0, 0, window.innerWidth, window.innerHeight) : this.page().getBoundingClientRect();
     const rem: number = Number.parseFloat(window.getComputedStyle(this.element.ownerDocument.documentElement).fontSize);
     const style: CSSStyleDeclaration = window.getComputedStyle(this.element);
