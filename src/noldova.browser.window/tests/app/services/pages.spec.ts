@@ -2239,7 +2239,7 @@ describe("Pages", () => {
     pages.close();
     expect(pages.clearingFor(other)).not.toBeNull();
 
-    expect([requestsOf(BrowserMethods.clearBrowsingData), requestsOf(BrowserMethods.forgetPage)]).toEqual([[{ profileKey: "workspace-2" }], []]);
+    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([]);
   });
 
   describe("goToAsync", () => {

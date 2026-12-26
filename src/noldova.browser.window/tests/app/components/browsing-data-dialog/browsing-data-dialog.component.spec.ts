@@ -88,7 +88,7 @@ describe("BrowsingDataDialogComponent", () => {
 
     expect(rows()).toEqual([["History", "The pages you visited and the tabs you closed.", true], ["Cookies and sign-ins", "Sites forget you, and you sign in again.", true],
       ["Your answers to sites", "Sites ask again for the camera, the microphone and copied text.", false]]);
-    expect([find(".nol-dialog-title").textContent, find(".nol-select-button").textContent?.trim(), find(".kept").textContent]).toEqual(["Clear browsing data", "All time", "Your bookmarks and downloaded files stay."]);
+    expect([find(".nol-dialog-title").textContent, find(".nol-select-value").textContent?.trim(), find(".kept").textContent]).toEqual(["Clear browsing data", "All time", "Your bookmarks and downloaded files stay."]);
   });
 
   it("shows no history and says that it stays for a workspace, and only what the caller chose", async () => {
