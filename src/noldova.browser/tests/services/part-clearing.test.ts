@@ -35,14 +35,14 @@ describe("PartClearing", () => {
     });
   });
 
-  function failAsync(signal: AbortSignal, on: PartClearing = clearing): Promise<void> {
-    return expect(on.runAsync(signal, () => Promise.reject(failure))).rejects.toBe(failure);
+  function failAsync(signal: AbortSignal, on: PartClearing = clearing, since: number | null = null): Promise<void> {
+    return expect(on.runAsync(signal, since, () => Promise.reject(failure))).rejects.toBe(failure);
   }
 
   it("says in an error notification what wasn't cleared once the window that asked is gone, and takes it back once a later try works", async () => {
     await failAsync(gone);
     const failed: readonly NotificationPost[] = shown;
-    await clearing.runAsync(standing, () => Promise.resolve());
+    await clearing.runAsync(standing, null, () => Promise.resolve());
 
     expect(failed).toEqual([new NotificationPost(QualifiedName.parse("browser.siteDataNotDeleted"), "SiteData links", "Not everything was deleted, so you may still be signed in to some sites.",
       "Try again. If that doesn't help, restart the app and try once more.", NotificationSeverity.Error, null, [], null)]);
@@ -52,7 +52,7 @@ describe("PartClearing", () => {
   it("posts nothing while the window that asked stands, also when its request took too long, or once the part is cleared", async () => {
     await failAsync(standing);
     await failAsync(AbortSignal.abort(FailureCode.DeadlineExceeded));
-    await clearing.runAsync(gone, () => Promise.resolve());
+    await clearing.runAsync(gone, null, () => Promise.resolve());
 
     expect(shown).toEqual([]);
   });
@@ -65,14 +65,14 @@ describe("PartClearing", () => {
 
   it("says that the last try failed when a window asks, once that try has ended, and nothing when it worked", async () => {
     const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
-    const refused = expect(clearing.runAsync(standing, () => held.promise)).rejects.toBe(failure);
+    const refused = expect(clearing.runAsync(standing, null, () => held.promise)).rejects.toBe(failure);
     const said: Promise<void> = clearing.sayNotClearedAsync();
     const meanwhile: number = shown.length;
     held.reject(failure);
     await refused;
     await said;
     const afterFailure: number = shown.length;
-    await clearing.runAsync(standing, () => Promise.resolve());
+    await clearing.runAsync(standing, null, () => Promise.resolve());
     await clearing.sayNotClearedAsync();
 
     expect([meanwhile, afterFailure, shown.length]).toEqual([0, 1, 0]);
@@ -81,11 +81,11 @@ describe("PartClearing", () => {
   it("runs the tries one after the other, so the last one asked for decides about the notification", async () => {
     const first: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     const steps: string[] = [];
-    const refused = expect(clearing.runAsync(gone, () => {
+    const refused = expect(clearing.runAsync(gone, null, () => {
       steps.push("first starts");
       return first.promise;
     })).rejects.toBe(failure);
-    const cleared: Promise<void> = clearing.runAsync(gone, () => {
+    const cleared: Promise<void> = clearing.runAsync(gone, null, () => {
       steps.push(`second starts with ${shown.length} shown`);
       return Promise.resolve();
     });
@@ -95,6 +95,17 @@ describe("PartClearing", () => {
     await cleared;
 
     expect([steps, shown]).toEqual([["first starts", "second starts with 1 shown"], []]);
+  });
+
+  it.each([
+    { failed: [null], since: 1000, left: 1 }, { failed: [null], since: null, left: 0 }, { failed: [1000], since: 2000, left: 1 }, { failed: [1000], since: 1000, left: 0 },
+    { failed: [null, 1000], since: 1000, left: 1 }, { failed: [1000, 500], since: 500, left: 0 }
+  ])("leaves $left notifications of the tries from $failed once one from $since works", async ({ failed, since, left }) => {
+    for (const from of failed)
+      await failAsync(gone, clearing, from);
+    await clearing.runAsync(standing, since, () => Promise.resolve());
+
+    expect(shown.length).toBe(left);
   });
 
   it("logs a notification that isn't posted, and still fails with why the part wasn't cleared", async () => {

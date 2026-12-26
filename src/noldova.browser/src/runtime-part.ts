@@ -404,10 +404,12 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: async t => {
           const request: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
           const { profileKey, part, since }: BrowsingDataRequest = request;
-          await clearing.of(request).runAsync(t.signal, () => part === BrowsingDataPart.History ? clearHistoryAsync(since)
-            : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
-          if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
-            clearIcons(profileKey);
+          await clearing.of(request).runAsync(t.signal, since, async () => {
+            await (part === BrowsingDataPart.History ? clearHistoryAsync(since)
+              : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
+            if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
+              clearIcons(profileKey);
+          });
           return null;
         }
       });

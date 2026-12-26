@@ -13,7 +13,7 @@ import type { IRuntimePartContext, NotificationHandle } from "@noldova/desktop.r
 import { Resources } from "../resources.ts";
 
 // Clears one part of one profile. The window that asked says itself what wasn't cleared; where it is gone, a notification does, which goes once a later try works,
-// from whichever window that comes. The tries run one after the other, so the last one asked for decides whether it stays, however long each takes.
+// from whichever window that comes, and went back at least as far as the ones that failed. The tries run one after the other, so the last one asked for decides whether it stays, however long each takes.
 export class PartClearing {
   private readonly context: IRuntimePartContext;
   private readonly profileKey: string;
@@ -21,6 +21,8 @@ export class PartClearing {
   private notice: NotificationHandle | null = null;
   private last: Promise<void> = Promise.resolve();
   private hasFailed: boolean = false;
+  private from: number = Number.NEGATIVE_INFINITY;
+  private saidFrom: number = Number.POSITIVE_INFINITY;
 
   public constructor(context: IRuntimePartContext, profileKey: string, part: BrowsingDataPart) {
     this.context = context;
@@ -28,9 +30,9 @@ export class PartClearing {
     this.part = part;
   }
 
-  // The signal is the request's, which ends as the window that asked closes.
-  public runAsync(signal: AbortSignal, clearAsync: () => Promise<void>): Promise<void> {
-    const next: Promise<void> = this.last.then(() => this.tryAsync(signal, clearAsync));
+  // The signal is the request's, which ends as the window that asked closes. Without a time, everything of the part goes.
+  public runAsync(signal: AbortSignal, since: number | null, clearAsync: () => Promise<void>): Promise<void> {
+    const next: Promise<void> = this.last.then(() => this.tryAsync(signal, since ?? Number.NEGATIVE_INFINITY, clearAsync));
     this.last = next.catch(() => undefined);
     return next;
   }
@@ -42,12 +44,16 @@ export class PartClearing {
       this.post();
   }
 
-  private async tryAsync(signal: AbortSignal, clearAsync: () => Promise<void>): Promise<void> {
+  private async tryAsync(signal: AbortSignal, from: number, clearAsync: () => Promise<void>): Promise<void> {
+    this.from = from;
     try {
       await clearAsync();
       this.hasFailed = false;
-      this.notice?.dismiss();
-      this.notice = null;
+      if (from <= this.saidFrom) {
+        this.notice?.dismiss();
+        this.notice = null;
+        this.saidFrom = Number.POSITIVE_INFINITY;
+      }
     }
     catch (error) {
       this.hasFailed = true;
@@ -62,6 +68,7 @@ export class PartClearing {
     try {
       this.notice = this.context.postNotification(new NotificationPost(QualifiedName.parse(Resources.notClearedKind), Resources.formatClearingKey(this.part, this.profileKey),
         Resources.notClearedTitles[this.part], Resources.notClearedAdvice, NotificationSeverity.Error, null, [], null));
+      this.saidFrom = Math.min(this.saidFrom, this.from);
     }
     catch (error) {
       this.context.log.write(Resources.formatNotClearedUnposted(String(error)));

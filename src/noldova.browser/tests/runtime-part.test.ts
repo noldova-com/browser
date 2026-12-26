@@ -517,6 +517,23 @@ describe("RuntimePart", () => {
     expect([before, posted]).toEqual([[], ["Not cleared: Your answers to sites."]]);
   });
 
+  it("says that a workspace's site data wasn't cleared when only its tabs' icons stayed", async () => {
+    const context: BrowserContext = new BrowserContext(viewsOf(["view-1"]));
+    const posted: string[] = [];
+    context.answer("postNotification", post => {
+      posted.push(post.key);
+      return new NotificationHandle("n-1", () => true, () => undefined);
+    });
+    await new RuntimePart().activateAsync(context);
+    const payload = { profileKey: "workspace-1", part: "SiteData", since: null };
+    context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
+
+    await expect(requestAsync(context, BrowserMethods.clearBrowsingData, payload)).rejects.toThrow("The disk is full.");
+    await requestAsync(context, BrowserMethods.sayNotCleared, payload);
+
+    expect(posted).toEqual(["SiteData workspace-1"]);
+  });
+
   it("refuses the page and browsing-data requests from the command line, a module's own entry or no window, and keeps or clears nothing", async () => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const context: BrowserContext = new BrowserContext(surface);
