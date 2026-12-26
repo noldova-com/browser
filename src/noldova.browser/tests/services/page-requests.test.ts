@@ -29,7 +29,7 @@ describe("PageRequests", () => {
     expect(PageRequests.readRedirect({ instance, profileKey: "workspace-1", url: "https://www.example.com/" }))
       .toEqual({ instance, profileKey: "workspace-1", url: "https://www.example.com/" });
     expect(PageRequests.readPage({ instance })).toEqual({ instance });
-    expect(PageRequests.readOpening({ instance, opener: "7c9e6679-7425-40de-944b-e07fc1f90ae7" })).toEqual({ instance, opener: "7c9e6679-7425-40de-944b-e07fc1f90ae7" });
+    expect(PageRequests.readOpening({ instance, opener: "7c9e6679-7425-40de-944b-e07fc1f90ae7" })).toEqual({ instance, opener: "7c9e6679-7425-40de-944b-e07fc1f90ae7", isByPage: false });
     expect([PageRequests.readTypedAddress({ profileKey: "workspace-1", url: "https://example.com/", instance, isPressed: true }), PageRequests.readTypedAddress({ profileKey: "workspace-1", url: "" })])
       .toEqual([{ profileKey: "workspace-1", url: "https://example.com/", instance, isPressed: true, opensLocal: false },
         { profileKey: "workspace-1", url: "", instance: null, isPressed: false, opensLocal: false }]);

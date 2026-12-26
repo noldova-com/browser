@@ -14,8 +14,10 @@ export class WatchedTab {
   public readonly instance: string;
   // Whether the view opened under the watch and has shown no page yet, so no load of it can have gone unseen but by coming too early.
   public isNew: boolean;
-  // Whether a page opened the tab by itself, until the first page shows.
+  // Whether a page opened the tab by itself, and whether the person opened it at an address of their choice. Each until the first page shows,
+  // which one that fails to load doesn't.
   public isOpenedByPage: boolean;
+  public isOpenedByPerson: boolean;
   public frameId: string | null = null;
   public start: VisitStart | null = null;
   // The address the page asked to go to, and the one whose link the person pressed, until the load begins.
@@ -31,10 +33,16 @@ export class WatchedTab {
   public titledUrl: string | null = null;
   private waiting: NodeJS.Timeout | null = null;
 
-  public constructor(instance: string, isNew: boolean, isOpenedByPage: boolean) {
+  public constructor(instance: string, isNew: boolean, isOpenedByPage: boolean, isRestored: boolean) {
     this.instance = instance;
     this.isNew = isNew;
     this.isOpenedByPage = isOpenedByPage;
+    this.isOpenedByPerson = isNew && !isOpenedByPage && !isRestored;
+  }
+
+  public endOpening(): void {
+    this.isOpenedByPage = false;
+    this.isOpenedByPerson = false;
   }
 
   public waitFor(milliseconds: number, act: () => void): void {

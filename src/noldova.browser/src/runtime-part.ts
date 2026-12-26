@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
   BrowserMethods, BrowsingDataPart, type BrowsingDataRequest, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
-  type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
+  type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -183,8 +183,10 @@ export class RuntimePart implements IRuntimePart {
             return new TypedAddressLeft().toJson();
           if (answer.kind === TypedAddressAnswerKind.Allowed && request.profileKey === Resources.linkProfile)
             history.completeAgain(RuntimePart.hostOf(request.url));
-          if (answer.kind === TypedAddressAnswerKind.Allowed && !Object.isNull(request.instance))
+          if (answer.kind === TypedAddressAnswerKind.Allowed && !Object.isNull(request.instance)) {
+            visits.expectChosen(request.instance, request.url);
             await kit.resumeAsync(request.instance);
+          }
           return answer.toJson();
         }
       });
@@ -198,6 +200,7 @@ export class RuntimePart implements IRuntimePart {
           const url: string = searches.site.searchFor(request.text);
           if (url.length > BrowserLimits.maximumUrlLength)
             return new SearchOpening(null, false).toJson();
+          visits.expectChosen(request.instance, url);
           await kit.resumeAsync(request.instance);
           const isOpen: boolean = origins.isOpenPage(request.instance);
           if (isOpen)
@@ -213,7 +216,13 @@ export class RuntimePart implements IRuntimePart {
         }
       });
       context.registerMethod(BrowserMethods.passTypedRedirect, {
-        handleAsync: async t => (await origins.passTypedAsync(PageRequests.readRedirect(RuntimePart.fromWindow(t).payload))).toJson()
+        handleAsync: async t => {
+          const request: TypedRedirectRequest = PageRequests.readRedirect(RuntimePart.fromWindow(t).payload);
+          const answer: TypedAddressAnswer = await origins.passTypedAsync(request);
+          if (answer.kind === TypedAddressAnswerKind.Allowed)
+            visits.expectChosen(request.instance, request.url);
+          return answer.toJson();
+        }
       });
       context.registerMethod(BrowserMethods.endTypedRedirects, {
         handleAsync: async t => {

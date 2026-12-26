@@ -9,7 +9,7 @@
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { BookmarkListing, BrowserMethods, HistoryListing, PageRecord } from "@noldova/browser.protocol";
+import { BookmarkListing, BrowserMethods, HistoryListing, PageRecord, SearchOpening, TypedSites } from "@noldova/browser.protocol";
 import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -68,7 +68,7 @@ describe("RuntimePart in an app that is a browser", () => {
 
   // Goes to the address as the person does who types it, and to the next one with a press on a link. The last request waits its turn behind the press.
   async function visitAsync(typed: string, pressed: string, viewId: string = "view-2"): Promise<void> {
-    await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed });
+    await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed, instance: surface.instances.get(viewId) ?? null });
     load(typed, viewId);
     surface.emitViewEvent(viewId, WebViewEventKind.LinkPressed, { address: pressed });
     load(pressed, viewId);
@@ -111,6 +111,19 @@ describe("RuntimePart in an app that is a browser", () => {
 
     expect([opened, visits.map(t => t.url)]).toEqual([{ hosts: [] }, ["https://looks-known.example/"]]);
     expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["also.example", "looks-known.example"] });
+  });
+
+  it("completes the site of a search and of a typed address's redirect, and none that a tab went on to when nothing says that the person chose it", async () => {
+    load("https://opened.example/");
+    load("https://looks-known.example/");
+    const { url } = SearchOpening.fromJson(await requestAsync(BrowserMethods.openSearch, { text: "rust", instance: OWN }));
+    load(url ?? "");
+    await requestAsync(BrowserMethods.passTypedRedirect, { instance: OWN, profileKey: "links", url: "https://www.moved.example/" });
+    load("https://www.moved.example/");
+    expect(await requestAsync(BrowserMethods.passTypedRedirect, { instance: OWN, profileKey: "links", url: "file:///etc/hosts" })).toMatchObject({ kind: "Refused" });
+    const { hosts }: TypedSites = TypedSites.fromJson(await requestAsync(BrowserMethods.readTypedSites, null));
+
+    expect(hosts.toSorted()).toEqual([new URL(url ?? "").host, "opened.example", "www.moved.example"].toSorted());
   });
 
   it("writes no site down while the person has the history off", async () => {

@@ -23,6 +23,8 @@ import type { WorkspaceOrigins } from "./workspace-origins.ts";
 // Tells the history which pages the person visits in their own tabs. A page counts only when its tab was open to any website, so no agent
 // acted there, both as its load began and as the page came, and no agent began to act in between. So a load that an agent started never
 // counts, also when the person takes the tab over before it ends. A title, an icon or a move within the page passes the same check.
+// A visit is the person's own only when something says that they chose its address: they typed it, picked its row, pressed its link, or opened
+// the tab at it. Any other is a page's, also when no page was seen to ask, since the engine doesn't tell of a frame that sends the whole tab on.
 export class VisitWatch implements Disposable {
   private readonly webViews: IRuntimeWebViews;
   private readonly origins: WorkspaceOrigins;
@@ -34,6 +36,8 @@ export class VisitWatch implements Disposable {
   private readonly kept: Map<string, string> = new Map<string, string>();
   // The tabs that a page opened by itself and whose view hasn't opened yet.
   private readonly openedByPage: Set<string> = new Set<string>();
+  // The address the person last chose for each tab, until its load begins.
+  private readonly chosen: Map<string, string> = new Map<string, string>();
   private readonly quota: VisitQuota = new VisitQuota();
 
   public constructor(webViews: IRuntimeWebViews, origins: WorkspaceOrigins, history: History, readFrame: (viewId: string) => string | null) {
@@ -47,7 +51,7 @@ export class VisitWatch implements Disposable {
   public follow(viewId: string, instance: string, isNew: boolean): void {
     if (this.tabs.has(viewId))
       return;
-    const tab: WatchedTab = new WatchedTab(instance, isNew, this.openedByPage.delete(instance));
+    const tab: WatchedTab = new WatchedTab(instance, isNew, this.openedByPage.delete(instance), this.kept.has(instance));
     this.tabs.set(viewId, tab);
     this.stops.set(viewId, this.webViews.relay.onProtocolEvent(viewId, (event: WebViewProtocolEvent) => this.receive(viewId, tab, event)));
   }
@@ -60,7 +64,8 @@ export class VisitWatch implements Disposable {
     tab.frameId = shown.frameId;
     this.show(tab, Object.isNull(shown.failedUrl) ? Visit.read(shown.url, Date.now()) : null, null);
     this.kept.delete(tab.instance);
-    tab.isOpenedByPage = false;
+    if (Object.isNull(shown.failedUrl))
+      tab.endOpening();
   }
 
   public forget(viewId: string): void {
@@ -79,7 +84,13 @@ export class VisitWatch implements Disposable {
     this.openedByPage.add(instance);
   }
 
+  // The person chose the address for the tab: they typed it, picked its row, or pressed its link where the page's own load of it was refused.
+  public expectChosen(instance: string, url: string): void {
+    this.chosen.set(instance, url);
+  }
+
   public forgetPage(instance: string): void {
+    this.chosen.delete(instance);
     this.kept.delete(instance);
     this.openedByPage.delete(instance);
   }
@@ -90,7 +101,7 @@ export class VisitWatch implements Disposable {
     if (Object.isUndefined(tab))
       return;
     if (tab.start?.url === address)
-      tab.start.isByPage = false;
+      tab.start.isChosen = true;
     else
       tab.pressed = address;
   }
@@ -150,19 +161,15 @@ export class VisitWatch implements Disposable {
   }
 
   private begin(tab: WatchedTab, url: string, type: string): void {
-    tab.start = new VisitStart(url, this.openHoldCountOf(tab), this.takeKept(tab, url) || Resources.repeatedNavigationTypes.includes(type), tab.asked === url && tab.pressed !== url,
-      tab.isNew || this.isCounted(tab));
+    tab.start = new VisitStart(url, this.openHoldCountOf(tab), this.takeKept(tab, url) || Resources.repeatedNavigationTypes.includes(type), tab.asked === url,
+      VisitWatch.take(this.chosen, tab, url) || tab.pressed === url, tab.isNew || this.isCounted(tab));
     tab.asked = null;
     tab.pressed = null;
   }
 
   // Whether the address is the one the restored tab shows again, which then is no more. Another one leaves it, since the first load may have gone unseen.
   private takeKept(tab: WatchedTab, url: string): boolean {
-    const kept: string | undefined = this.kept.get(tab.instance);
-    const isKept: boolean = !Object.isUndefined(kept) && Visit.read(kept, Date.now())?.url === Visit.read(url, Date.now())?.url;
-    if (isKept)
-      this.kept.delete(tab.instance);
-    return isKept;
+    return VisitWatch.take(this.kept, tab, url);
   }
 
   private commit(tab: WatchedTab, event: WebViewProtocolEvent): void {
@@ -172,7 +179,8 @@ export class VisitWatch implements Disposable {
     // Whatever page came, no later one is the restored tab's first. A new view's own empty page comes before that one.
     if (NavigationEvents.committedAddressOf(event) !== Resources.blank) {
       this.kept.delete(tab.instance);
-      tab.isOpenedByPage = false;
+      if (!VisitWatch.isFailed(event))
+        tab.endOpening();
     }
   }
 
@@ -190,10 +198,11 @@ export class VisitWatch implements Disposable {
     tab.entry = isCounted ? visit : null;
     if (Object.isNull(tab.entry))
       return;
-    if (!isRepeat && tab.isOpenedByPage)
+    const isByPage: boolean = VisitWatch.isByPage(tab, start);
+    if (!isRepeat && isByPage && tab.isOpenedByPage)
       this.history.add(tab.entry, true);
     else if (!isRepeat)
-      this.save(tab.entry, start?.isByPage === true, entry);
+      this.save(tab.entry, isByPage, entry);
     this.nameEntry(tab);
   }
 
@@ -249,6 +258,17 @@ export class VisitWatch implements Disposable {
     return this.origins.isOpenPage(tab.instance) ? this.origins.holdCountOf(tab.instance) : null;
   }
 
+  // Whether the tab's address in the map is this one, which then is no more.
+  private static take(addresses: Map<string, string>, tab: WatchedTab, url: string): boolean {
+    const address: string | undefined = addresses.get(tab.instance);
+    return !Object.isUndefined(address) && Visit.read(address, Date.now())?.url === Visit.read(url, Date.now())?.url && addresses.delete(tab.instance);
+  }
+
+  // Whether a page chose the address that the tab shows. No page was there yet to choose the first one of a tab the person opened.
+  private static isByPage(tab: WatchedTab, start: VisitStart | null): boolean {
+    return (!tab.isOpenedByPerson || start?.isAsked === true) && (start?.isByPage ?? true);
+  }
+
   // A page whose load began unseen counts only as a new view's first, in a tab no agent ever acted in and that opened from no such tab.
   private static unseenHoldCount(tab: WatchedTab): number | null {
     return tab.isNew ? 0 : null;
@@ -256,10 +276,12 @@ export class VisitWatch implements Disposable {
 
   // Null for a page that failed to load, or one the history doesn't keep.
   private static visitOf(event: WebViewProtocolEvent): Visit | null {
+    return VisitWatch.isFailed(event) ? null : Visit.read(NavigationEvents.committedAddressOf(event), Date.now());
+  }
+
+  private static isFailed(event: WebViewProtocolEvent): boolean {
     const frame: JsonValue | undefined = event.params[Resources.frameField];
-    if (!JsonShapes.isObject(frame) || !Object.isUndefined(frame[Resources.unreachableUrlField]))
-      return null;
-    return Visit.read(NavigationEvents.committedAddressOf(event), Date.now());
+    return JsonShapes.isObject(frame) && !Object.isUndefined(frame[Resources.unreachableUrlField]);
   }
 
   // A page without a title of its own has its address for one.
