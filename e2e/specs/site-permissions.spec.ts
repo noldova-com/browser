@@ -9,6 +9,7 @@
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureHalf, FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { PersonAnswer } from "../fixtures/person-answer.ts";
 import { SharedAgent } from "../fixtures/shared-agent.ts";
@@ -69,7 +70,7 @@ class PhotosSite {
     await this.leaveAsync();
     const address = this.app.window.locator(ADDRESS).filter({ visible: true });
     await address.fill(this.server.url("/"));
-    await address.press("Enter");
+    await EntryKey.pressAsync(this.app.window);
     await this.waitForPageAsync();
   }
 
@@ -90,7 +91,7 @@ class PhotosSite {
   public async visitPartAsync(): Promise<void> {
     const address = this.app.window.locator(ADDRESS).filter({ visible: true });
     await address.fill(this.server.url("/#part"));
-    await address.press("Enter");
+    await EntryKey.pressAsync(this.app.window);
     await expect.poll(() => this.app.viewPages.runAsync("location.hash"), { message: "The page didn't go to its part." }).toBe("#part");
     await this.app.window.locator("nol-browser-toolbar").filter({ visible: true }).getByRole("button", { name: "Back", exact: true }).click();
     await expect.poll(() => this.app.viewPages.runAsync("location.hash"), { message: "The page didn't go back." }).toBe("");
