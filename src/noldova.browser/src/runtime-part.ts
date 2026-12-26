@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
-  BrowserMethods, BrowsingDataPart, type BrowsingDataRequest, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
+  BrowserMethods, BrowsingDataPart, BrowsingDataRequest, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
@@ -426,18 +426,20 @@ export class RuntimePart implements IRuntimePart {
       // The icons and the ended downloads of the person's own tabs go with the whole history, and stay with a part of it, since neither has a time. A workspace has no
       // history, so there they go with what the sites saved. What the person answered the sites is theirs and goes only as a part of its own, with an answer for once.
       const clearing: BrowsingDataClearing = new BrowsingDataClearing(context);
+      const clearDataAsync = (request: BrowsingDataRequest, signal: AbortSignal): Promise<void> => {
+        const { profileKey, part, since }: BrowsingDataRequest = request;
+        return clearing.of(request).runAsync(signal, since, async () => {
+          await (part === BrowsingDataPart.History ? clearHistoryAsync(since)
+            : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
+          if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
+            clearIcons(profileKey);
+          if (profileKey !== Resources.linkProfile && part === BrowsingDataPart.SiteData)
+            await history.clearZoomsAsync(profileKey);
+        });
+      };
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
-          const request: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
-          const { profileKey, part, since }: BrowsingDataRequest = request;
-          await clearing.of(request).runAsync(t.signal, since, async () => {
-            await (part === BrowsingDataPart.History ? clearHistoryAsync(since)
-              : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
-            if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
-              clearIcons(profileKey);
-            if (profileKey !== Resources.linkProfile && part === BrowsingDataPart.SiteData)
-              await history.clearZoomsAsync(profileKey);
-          });
+          await clearDataAsync(PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload), t.signal);
           return null;
         }
       });
@@ -480,7 +482,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.clearHistory, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          await clearHistoryAsync(null);
+          await clearDataAsync(new BrowsingDataRequest(Resources.linkProfile, BrowsingDataPart.History), t.signal);
           return null;
         }
       });

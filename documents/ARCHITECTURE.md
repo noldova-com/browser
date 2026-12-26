@@ -357,6 +357,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
   Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
   When the tab or the app's window it was chosen in closes meanwhile, a part that fails is an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later try clears that part at least as far back.
+  Clear history… on the History page says it the same way once its tab or window has closed.
   The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
   Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
@@ -590,7 +591,8 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   While that opening fails, each later call and each minute's try opens it again, and the log says so once.
   The file itself notes that a removal waits until neither it nor its log holds one, so when the app quits before that, the next start tries too, 10 seconds in.
   A clean-up that deletes entries, as too old or too many, notes a removal too and has the file written anew right then.
-  [Clear browsing data](#clearing-browsing-data) in a tab of the person's own clears it too, all of it or the last hour, day or week. A page visited twice on one day is one entry with its last time, and goes with that.
+  Clear history… on the History page does the same as [Clear browsing data](#clearing-browsing-data) with the whole history chosen, so the icons and the ended downloads of the person's own tabs go too, and a file they downloaded stays.
+  Clear browsing data in a tab of the person's own clears it too, all of it or the last hour, day or week. A page visited twice on one day is one entry with its last time, and goes with that.
   Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
   For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.
 

@@ -6,6 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { HistoryListing, type HistoryVisit } from "@noldova/browser.protocol";
@@ -240,6 +242,36 @@ test.describe("the history of the person's own tabs", () => {
     await expect.poll(() => saved.holdsAsync(garden.url("/")), { message: "The cleared history's address is still in the file." }).toBe(false);
     await app.restartAsync();
     expect(await saved.titlesAsync()).toEqual([]);
+  });
+
+  test("Clear history takes the tab's icon and the ended download with it, and keeps the file", async ({ app, servers }) => {
+    const garden = await servers.startAsync("garden.localhost", { "/": `<!doctype html><title>Garden</title><link rel="icon" href="/icon.svg"><body style="margin:0"><a href="/seeds" download="seeds.txt" style="${LINK_BOX}">Seeds</a>` });
+    garden.serve("/icon.svg", ICON, { "content-type": "image/svg+xml" });
+    garden.serve("/seeds", "Seeds", { "content-type": "text/plain" });
+    await app.allowLocalSitesAsync([garden.origin]);
+    await openAsync(app, garden.url("/"), "Garden");
+    const tab = app.window.getByRole("tab", { name: "Garden" });
+    await expect(tab.locator("img"), "The tab never showed the site's icon.").toHaveCount(1);
+    await pressLinkAsync(app, garden.url("/"));
+    const file = path.join(app.downloadsFolder, "seeds.txt");
+    await expect.poll(() => existsSync(file), { message: "The file wasn't saved." }).toBe(true);
+    const downloads = app.window.getByRole("button", { name: "Downloads", exact: true });
+    // The file can be there before the window knows that the download ended, and a running one stays on the list. Only an ended one can be opened.
+    await downloads.click();
+    await expect(app.window.getByRole("button", { name: "Open: seeds.txt" }), "The ended download isn't on the list.").toBeVisible();
+    await app.window.keyboard.press("Escape");
+    await expect(app.window.locator("nol-browser-downloads"), "Escape left the list open.").toHaveCount(0);
+
+    await openHistoryAsync(app);
+    await app.window.locator(HISTORY).getByRole("button", { name: "Clear history…", exact: true }).click();
+    await app.window.getByRole("dialog", { name: "Clear history?" }).getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(app.window.locator(HISTORY).locator(".title"), "The history still has a page.").toHaveCount(0);
+
+    await expect(tab.locator("img"), "The tab still shows the site's icon.").toHaveCount(0);
+    await tab.click();
+    await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true })).toHaveValue(garden.url("/"));
+    await expect(downloads, "The ended download is still on the list.").toHaveCount(0);
+    expect(await readFile(file, "utf8"), "The person's file is gone.").toBe("Seeds");
   });
 
   test("shows a site's icon", async ({ app, servers }) => {

@@ -8,7 +8,7 @@
 
 import { BrowserEvents, BrowserMethods, HistoryListing, SiteIcon, SiteZooms } from "@noldova/browser.protocol";
 import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
-import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
+import { type IMethodHandler, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
@@ -16,6 +16,7 @@ import { RuntimePart } from "../src/runtime-part.ts";
 import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
+import { CodedError } from "./fixtures/coded-error.fixture.ts";
 import { BrowserContext } from "./fixtures/desktop-fakes.fixture.ts";
 import { MissingPartError } from "./fixtures/missing-part.error.ts";
 import { ScriptedViews } from "./fixtures/scripted-views.fixture.ts";
@@ -150,6 +151,28 @@ describe("RuntimePart's history", () => {
 
     expect([afterLater, afterHour]).toEqual([["https://example.com/a"], [[], expect.objectContaining({ image: ICON }), []]]);
     expect([await urlsAsync(), context.events.get(BrowserEvents.iconsCleared), surface.clearedProfiles]).toEqual([[], ["links"], []]);
+    expect(await requestAsync(BrowserMethods.readPage, { instance: OWN })).not.toHaveProperty("image");
+  });
+
+  it("clears the icons with the history from its page too, and takes back the notice of an earlier clearing that failed", async () => {
+    const notices: string[] = [];
+    context.answer("postNotification", post => {
+      notices.push(post.title);
+      return new NotificationHandle("n-1", () => true, () => {
+        notices.push("dismissed");
+      });
+    });
+    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a", image: ICON });
+    load("https://example.com/a");
+    context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
+    await expect(requestAsync(BrowserMethods.clearHistory, null)).rejects.toThrow("The disk is full.");
+    await requestAsync(BrowserMethods.sayNotCleared, { profileKey: "links", part: "History", since: null });
+    const failed: readonly unknown[] = [[...notices], [...(context.events.get(BrowserEvents.iconsCleared) ?? [])]];
+
+    expect(await requestAsync(BrowserMethods.clearHistory, null)).toBeNull();
+
+    expect(failed).toEqual([["Not cleared: History."], []]);
+    expect([notices, context.events.get(BrowserEvents.iconsCleared), surface.clearedProfiles]).toEqual([["Not cleared: History.", "dismissed"], ["links"], []]);
     expect(await requestAsync(BrowserMethods.readPage, { instance: OWN })).not.toHaveProperty("image");
   });
 
