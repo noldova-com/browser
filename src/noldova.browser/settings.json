@@ -213,7 +213,7 @@
     {
       "name": "browser.saveHistory",
       "title": "Save history",
-      "description": "Keeps the pages you visit in tabs of your own on this computer, for 90 days. Turning it off keeps what's already saved, and each open tab still keeps its last 50 pages with what you typed there, until you close it.",
+      "description": "Keeps the pages you visit in your own tabs on this computer for 90 days. When it's off, the pages saved before stay, and each open tab still keeps its last 50 pages and what you typed there until you close it.",
       "type": {
         "kind": "Boolean"
       },
