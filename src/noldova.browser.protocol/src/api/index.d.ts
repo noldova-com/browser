@@ -208,6 +208,18 @@ export declare class BrowserEvents {
   public static readonly historyChanged: string;
 
   /**
+   * The event that tells every window that the remembered zooms of sites changed. It carries null, so no site's name leaves the runtime part with it.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserEvents.siteZoomsChanged;
+   * ```
+   */
+  public static readonly siteZoomsChanged: string;
+
+  /**
    * The event that tells every window that the bookmarks changed. It carries null, so no address leaves the runtime part with it.
    *
    * @example
@@ -710,6 +722,30 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly clearHistory: string;
+
+  /**
+   * Reads the zooms the person gave sites in one workspace. It carries a {@link SiteZoomsRequest} and is answered with {@link SiteZooms}.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.readSiteZooms;
+   * ```
+   */
+  public static readonly readSiteZooms: string;
+
+  /**
+   * Remembers the zoom the person gave the site a tab shows, or forgets it. It carries a {@link ZoomRequest} and is answered with null, also when it isn't remembered, as in a tab an agent has used.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.rememberZoom;
+   * ```
+   */
+  public static readonly rememberZoom: string;
 
   /**
    * Reads the bookmarks. It carries null and is answered with a {@link BookmarkListing}.
@@ -3640,6 +3676,184 @@ export declare class SearchOpening {
    * import { SearchOpening } from "@noldova/browser.protocol";
    *
    * const json: JsonObject = new SearchOpening("https://duckduckgo.com/?q=rust", false).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The sites the person zoomed in one workspace. Only the window parts read them; no agent tool does.
+ */
+export declare class SiteZooms {
+  /**
+   * Each site's zoom as a factor, 1 for 100%, by its host name without a port. Null while no zoom can be read or kept, as when the history's
+   * file can't be opened or written, so each page keeps its own.
+   */
+  public readonly hosts: ReadonlyMap<string, number> | null;
+
+  /**
+   * Creates the message.
+   *
+   * @param hosts Each site's zoom as a factor, 1 for 100%, by its host name without a port, or null while no zoom can be read or kept.
+   *
+   * @example
+   * ```ts
+   * import { SiteZooms } from "@noldova/browser.protocol";
+   *
+   * const message: SiteZooms = new SiteZooms(new Map([["docs.example.com", 1.25]]));
+   * ```
+   */
+  public constructor(hosts: ReadonlyMap<string, number> | null);
+
+  /**
+   * Reads the message from its wire form, `{ hosts }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when the value isn't an object, `hosts` is missing or is neither null nor an object of numbers, or it holds another field, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { SiteZooms } from "@noldova/browser.protocol";
+   *
+   * const message: SiteZooms = SiteZooms.fromJson({ hosts: { "docs.example.com": 1.25 } });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SiteZooms;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with its fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SiteZooms } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SiteZooms(new Map([["docs.example.com", 1.25]])).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Asks for the sites the person zoomed in one workspace.
+ */
+export declare class SiteZoomsRequest {
+  /**
+   * The key of the workspace's profile.
+   */
+  public readonly profileKey: string;
+
+  /**
+   * Creates the message.
+   *
+   * @param profileKey The key of the workspace's profile.
+   * @example
+   * ```ts
+   * import { SiteZoomsRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SiteZoomsRequest = new SiteZoomsRequest("workspace-1");
+   * ```
+   */
+  public constructor(profileKey: string);
+
+  /**
+   * Reads the message from its wire form.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path that errors name; `$` by default.
+   * @returns The message.
+   * @throws JsonException When the value isn't the message, or has an unknown field.
+   * @example
+   * ```ts
+   * import { SiteZoomsRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SiteZoomsRequest = SiteZoomsRequest.fromJson({ profileKey: "workspace-1" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SiteZoomsRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with `profileKey`.
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SiteZoomsRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SiteZoomsRequest("workspace-1").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The person zoomed the site that a tab shows, or reset its zoom.
+ */
+export declare class ZoomRequest {
+  /**
+   * The tab's page instance.
+   */
+  public readonly instance: string;
+
+  /**
+   * The site's host name, without a port.
+   */
+  public readonly host: string;
+
+  /**
+   * The zoom as a factor, 1 for 100%, or null once the person reset it.
+   */
+  public readonly zoom: number | null;
+
+  /**
+   * Creates the message.
+   *
+   * @param instance The tab's page instance.
+   * @param host The site's host name, without a port.
+   * @param zoom The zoom as a factor, 1 for 100%, or null once the person reset it.
+   *
+   * @example
+   * ```ts
+   * import { ZoomRequest } from "@noldova/browser.protocol";
+   *
+   * const message: ZoomRequest = new ZoomRequest("page-1", "docs.example.com", 1.25);
+   * ```
+   */
+  public constructor(instance: string, host: string, zoom: number | null);
+
+  /**
+   * Reads the message from its wire form, `{ instance, host, zoom? }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when the value isn't an object, `instance` or `host` is missing or isn't a string, `zoom` isn't a number, or it holds another field, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { ZoomRequest } from "@noldova/browser.protocol";
+   *
+   * const message: ZoomRequest = ZoomRequest.fromJson({ instance: "page-1", host: "docs.example.com" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): ZoomRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with its fields.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { ZoomRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new ZoomRequest("page-1", "docs.example.com", 1.25).toJson();
    * ```
    */
   public toJson(): JsonObject;

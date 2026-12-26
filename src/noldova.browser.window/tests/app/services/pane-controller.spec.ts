@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewAction, WebViewEventKind } from "@noldova/desktop.protocol";
+import { WebViewAction, WebViewEventKind, WebViewZooms } from "@noldova/desktop.protocol";
 import { TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { IWebViewFound } from "@noldova/desktop.window";
 import { describe, expect, it, vi } from "vitest";
@@ -655,16 +655,16 @@ describe("PaneController", () => {
   it("starts at the zoom from Settings and resets to it, follows it as it changes, and leaves a page the person zoomed alone", async () => {
     const { controller, view } = open();
 
-    await controller.useZoomAsync(1.25);
+    await controller.useZoomsAsync(new WebViewZooms(1.25));
     const started: number = controller.zoom;
-    await controller.useZoomAsync(1.5);
+    await controller.useZoomsAsync(new WebViewZooms(1.5));
     const followed: number = controller.zoom;
     await controller.zoomInAsync();
     const zoomed: number = controller.zoom;
-    await controller.useZoomAsync(0.9);
+    await controller.useZoomsAsync(new WebViewZooms(0.9));
     const kept: number = controller.zoom;
     const reset: number = await controller.resetZoomAsync();
-    await controller.useZoomAsync(0.9);
+    await controller.useZoomsAsync(new WebViewZooms(0.9));
 
     expect([started, followed, kept, reset, controller.defaultZoom, view.calls]).toEqual([1.25, 1.5, zoomed, 0.9, 0.9, ["setZoom 1.25", "setZoom 1.5", "zoomIn", "setZoom 0.9"]]);
   });
@@ -676,26 +676,98 @@ describe("PaneController", () => {
     await pressed.controller.zoomInAsync();
 
     for (const { controller } of [keyed, pressed]) {
-      await controller.useZoomAsync(1.25);
-      await controller.useZoomAsync(1.5);
+      await controller.useZoomsAsync(new WebViewZooms(1.25));
+      await controller.useZoomsAsync(new WebViewZooms(1.5));
     }
 
     expect([keyed.controller.zoom, pressed.controller.zoom, keyed.view.calls, pressed.view.calls]).toEqual([1.25, 1.25, [], ["zoomIn", "zoomIn"]]);
     await keyed.controller.resetZoomAsync();
-    await keyed.controller.useZoomAsync(0.9);
+    await keyed.controller.useZoomsAsync(new WebViewZooms(0.9));
     expect(keyed.controller.zoom).toBe(0.9);
   });
 
   it("follows the setting changed again before the page answered, and after a change the page didn't take", async () => {
     const { controller, view } = open();
-    await Promise.all([controller.useZoomAsync(1.25), controller.useZoomAsync(1.5), controller.useZoomAsync(1)]);
+    await Promise.all([controller.useZoomsAsync(new WebViewZooms(1.25)), controller.useZoomsAsync(new WebViewZooms(1.5)), controller.useZoomsAsync(new WebViewZooms(1))]);
     const atOnce: number = controller.zoom;
     const calls: readonly string[] = [...view.calls];
     view.failNextCall(new Error("gone"));
-    await expect(controller.useZoomAsync(1.25)).rejects.toThrow("gone");
-    await controller.useZoomAsync(1.5);
+    await expect(controller.useZoomsAsync(new WebViewZooms(1.25))).rejects.toThrow("gone");
+    await controller.useZoomsAsync(new WebViewZooms(1.5));
 
     expect([atOnce, calls, controller.zoom]).toEqual([1, ["setZoom 1.25", "setZoom 1.5", "setZoom 1"], 1.5]);
+  });
+
+  it("gives the view the zooms of sites, shows a page at its site's or the usual one, and tells the site the person zoomed, but not the zoom its site brought", async () => {
+    const { controller, view } = open();
+    const zoomed: (readonly [string, number | null])[] = [];
+    const stop: () => void = controller.onSiteZoom((host, zoom) => zoomed.push([host, zoom]));
+    view.emit(new ViewStateEvent("https://docs.example:8443/", "Docs", false, false, false));
+    const zooms: WebViewZooms = new WebViewZooms(1.1, new Map([["docs.example", 1.5]]));
+
+    await controller.useZoomsAsync(zooms);
+    const own: number = controller.zoom;
+    view.emit(new ViewStateEvent("https://other.example/", "Other", false, false, false));
+    view.emit(new ViewZoomEvent(1.1, true));
+    view.emit(new ViewZoomEvent(1.25));
+    view.emit(new ViewZoomEvent(1.1));
+    await controller.zoomInAsync();
+    const reset: number = await controller.resetZoomAsync();
+    stop();
+    view.emit(new ViewZoomEvent(2));
+
+    expect([own, reset, view.zooms]).toEqual([1.5, 1.1, [zooms]]);
+    expect(zoomed).toEqual([["other.example", 1.25], ["other.example", null], ["other.example", 1.75], ["other.example", null]]);
+  });
+
+  it("takes another default zoom alone, and keeps the zooms of sites", async () => {
+    const { controller, view } = open();
+    const hosts: ReadonlyMap<string, number> = new Map([["docs.example", 1.5]]);
+    await controller.useZoomsAsync(new WebViewZooms(1, hosts));
+
+    await controller.useZoomAsync(1.25);
+    const usual: unknown[] = [controller.zoom, controller.defaultZoom, controller.canResetZoom];
+    view.emit(new ViewStateEvent("https://docs.example/", "Docs", false, false, false));
+    await controller.useZoomAsync(1.5);
+
+    expect([usual, controller.zoom, controller.canResetZoom, view.zooms.at(-1)]).toEqual([[1.25, 1.25, false], 1.5, true, new WebViewZooms(1.5, hosts)]);
+  });
+
+  it("keeps the zoom a page has once its site's isn't remembered any more, and takes the site's again after", async () => {
+    const [kept, usual] = [open(), open()];
+    const zooms: WebViewZooms = new WebViewZooms(1, new Map([["docs.example", 1.5]]));
+    const zoomed: string[] = [];
+    for (const { controller, view } of [kept, usual])
+      controller.onSiteZoom(t => zoomed.push(`${view.id} ${t}`));
+    kept.view.emit(new ViewStateEvent("https://docs.example/", "Docs", false, false, false));
+    usual.view.emit(new ViewStateEvent("https://other.example/", "Other", false, false, false));
+
+    for (const { controller } of [kept, usual]) {
+      await controller.useZoomsAsync(zooms);
+      await controller.useZoomsAsync(new WebViewZooms(1.25));
+    }
+    const without: number[] = [kept.controller.zoom, usual.controller.zoom];
+    kept.view.emit(new ViewZoomEvent(2));
+    for (const { controller } of [kept, usual])
+      await controller.useZoomsAsync(zooms);
+
+    expect([without, kept.controller.zoom, usual.controller.zoom, zoomed]).toEqual([[1.5, 1.25], 1.5, 1, []]);
+  });
+
+  it("tells no site for a page that has none, and takes the zoom of the site that came while the one before it was being set", async () => {
+    const { controller, view } = open();
+    const zoomed: string[] = [];
+    controller.onSiteZoom(t => zoomed.push(t));
+    const zooms: WebViewZooms = new WebViewZooms(1, new Map([["docs.example", 1.5], ["other.example", 2]]));
+    await controller.useZoomsAsync(new WebViewZooms(1, new Map()));
+    view.emit(new ViewZoomEvent(1.1));
+    view.emit(new ViewStateEvent("https://docs.example/", "Docs", false, false, false));
+
+    const taking: Promise<void> = controller.useZoomsAsync(zooms);
+    view.emit(new ViewStateEvent("https://other.example/", "Other", false, false, false));
+    await taking;
+
+    expect([zoomed, controller.zoom, view.calls.filter(t => t.startsWith("setZoom "))]).toEqual([[], 2, ["setZoom 1.5", "setZoom 2"]]);
   });
 
   it("sets no zoom for a page without a view or one that closed", async () => {
@@ -703,8 +775,8 @@ describe("PaneController", () => {
     controller.close();
     const bare: PaneController = new PaneController(null);
 
-    await controller.useZoomAsync(1.25);
-    await bare.useZoomAsync(1.25);
+    await controller.useZoomsAsync(new WebViewZooms(1.25));
+    await bare.useZoomsAsync(new WebViewZooms(1.25));
 
     expect([view.calls.filter(t => t.startsWith("setZoom")), bare.zoom]).toEqual([[], 1]);
   });

@@ -6,13 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, HistoryListing, SiteIcon } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, HistoryListing, SiteIcon, SiteZooms } from "@noldova/browser.protocol";
 import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
+import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
+import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
 import { BrowserContext } from "./fixtures/desktop-fakes.fixture.ts";
 import { MissingPartError } from "./fixtures/missing-part.error.ts";
@@ -174,8 +176,58 @@ describe("RuntimePart's history", () => {
     await expect(requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null })).rejects.toBe(failure);
   });
 
+  async function zoomsAsync(profileKey: string = "links"): Promise<ReadonlyMap<string, number> | null> {
+    return SiteZooms.fromJson(await requestAsync(BrowserMethods.readSiteZooms, { profileKey })).hosts;
+  }
+
+  it("remembers the zoom the person gives a site for the workspace of the tab, forgets it once they reset it, and tells every window without a name", async () => {
+    await requestAsync(BrowserMethods.rememberZoom, { instance: OWN, host: "example.com", zoom: 1.25 });
+    await requestAsync(BrowserMethods.rememberZoom, { instance: CHAT, host: "example.com", zoom: 2 });
+    await requestAsync(BrowserMethods.rememberZoom, { instance: "6ba7b810-9dad-11d1-80b4-00c04fd430c8", host: "closed.example", zoom: 2 });
+    const kept: readonly unknown[] = [await zoomsAsync(), await zoomsAsync(surface.webViews.list()[0]?.profileKey)];
+    await requestAsync(BrowserMethods.rememberZoom, { instance: OWN, host: "example.com" });
+
+    expect([kept, await zoomsAsync()]).toEqual([[new Map([["example.com", 1.25]]), new Map([["example.com", 2]])], new Map()]);
+    expect([context.events.get(BrowserEvents.siteZoomsChanged), context.events.get(BrowserEvents.historyChanged) ?? []]).toEqual([[null, null, null], []]);
+  });
+
+  it("remembers no zoom from a tab that an agent has, nor from a workspace's page it acted in, but one from a tab opened by another program's link", async () => {
+    const unused: string = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
+    await part.deactivateAsync();
+    context = new BrowserContext(surface);
+    new DatabaseHoldStore(context.database).add(OWN);
+    const asking: DatabaseAskingStore = new DatabaseAskingStore(context.database);
+    asking.add(CHAT);
+    asking.add(unused);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+    surface.instances.set("view-3", unused);
+    surface.open("view-3", "links");
+    await requestAsync(BrowserMethods.rememberZoom, { instance: unused, host: "example.com", zoom: 1.25 });
+    await requestAsync(BrowserMethods.rememberZoom, { instance: OWN, host: "example.com", zoom: 2 });
+    await requestAsync(BrowserMethods.rememberZoom, { instance: OWN, host: "example.com" });
+    await requestAsync(BrowserMethods.rememberZoom, { instance: CHAT, host: "example.com", zoom: 2 });
+
+    expect([await zoomsAsync(), await zoomsAsync(surface.webViews.list()[0]?.profileKey)]).toEqual([new Map([["example.com", 1.25]]), new Map()]);
+  });
+
+  it("clears the zooms of the workspace whose browsing data the person clears, and those of a removed site", async () => {
+    for (const [instance, host] of [[OWN, "example.com"], [OWN, "removed.example"], [CHAT, "example.com"]] as const)
+      await requestAsync(BrowserMethods.rememberZoom, { instance, host, zoom: 1.25 });
+    load("https://example.com/");
+    load("https://removed.example/");
+    await requestAsync(BrowserMethods.removeSiteVisits, { host: "removed.example" });
+    const afterSite: ReadonlyMap<string, number> | null = await zoomsAsync();
+    const chat: string = surface.webViews.list()[0]?.profileKey ?? "";
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: chat, part: "SiteData", since: null });
+    const afterChat: readonly unknown[] = [await zoomsAsync(), await zoomsAsync(chat)];
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null });
+
+    expect([afterSite, afterChat, await zoomsAsync()]).toEqual([new Map([["example.com", 1.25]]), [new Map([["example.com", 1.25]]), new Map()], new Map()]);
+  });
+
   it("refuses requests it can't read", async () => {
-    for (const method of [BrowserMethods.readHistory, BrowserMethods.suggestVisits, BrowserMethods.removeVisit, BrowserMethods.removeSiteVisits])
+    for (const method of [BrowserMethods.readHistory, BrowserMethods.suggestVisits, BrowserMethods.removeVisit, BrowserMethods.removeSiteVisits, BrowserMethods.readSiteZooms, BrowserMethods.rememberZoom])
       await expect(requestAsync(method, { other: 1 }), method).rejects.toThrow(WindowRequestUnreadException);
   });
 });

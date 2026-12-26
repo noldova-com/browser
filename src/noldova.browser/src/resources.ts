@@ -399,6 +399,8 @@ export class Resources {
   public static readonly requestNotFromWindow: string = "Only the app's main process, for one of its windows, sends the window part's requests.";
   public static readonly pageInstance: string = "The page request needs the document's instance, a lowercase UUID.";
   public static readonly shareRequestInvalid: string = "The share needs the session's id, 1 to 256 characters, and the agent's name, at most 80 characters.";
+  public static readonly zoomRequestInvalid: string = "The zoom needs the site's host name, 1 to 255 characters, and a factor from 0.25 to 5, or none to forget it.";
+  public static readonly longestHost: number = 255;
   public static readonly tabNotPersons: string = "Only a page open in the person's own workspace can be shared.";
   public static readonly maximumSessionLength: number = 256;
   public static readonly pageUrl: string = "The page record's address must be at most 32,768 characters.";
@@ -669,6 +671,29 @@ export class Resources {
     "CREATE TABLE cleared_hosts (host TEXT NOT NULL PRIMARY KEY) STRICT",
     "CREATE TABLE removals (id INTEGER PRIMARY KEY CHECK (id = 1)) STRICT"
   ];
+  public static readonly zoomsMigrationId: string = "create-site-zooms";
+  // By a workspace's profile and the site's host name, since a workspace remembers its own.
+  public static readonly zoomTables: readonly string[] = [
+    "CREATE TABLE site_zooms (profile_key TEXT NOT NULL, host TEXT NOT NULL, zoom REAL NOT NULL, changed_at INTEGER NOT NULL, PRIMARY KEY (profile_key, host)) STRICT"
+  ];
+  public static readonly readZoomsStatement: string = "SELECT host, zoom FROM site_zooms WHERE profile_key = ?";
+  public static readonly writeZoomStatement: string = "INSERT INTO site_zooms (profile_key, host, zoom, changed_at) VALUES (?, ?, ?, ?) "
+    + "ON CONFLICT (profile_key, host) DO UPDATE SET zoom = excluded.zoom, changed_at = excluded.changed_at";
+  public static readonly removeZoomStatement: string = "DELETE FROM site_zooms WHERE profile_key = ? AND host = ?";
+  public static readonly removeZoomsStatement: string = "DELETE FROM site_zooms WHERE profile_key = ?";
+  public static readonly removeExcessZoomsStatement: string = "DELETE FROM site_zooms WHERE profile_key = ?1 AND host IN "
+    + "(SELECT host FROM site_zooms WHERE profile_key = ?1 ORDER BY changed_at DESC, host LIMIT -1 OFFSET ?2)";
+  public static readonly portPattern: RegExp = /:\d+$/u;
+  // A site has no entry left when the history holds no page of it, on any port.
+  public static readonly unvisitedZoomCondition: string = "NOT EXISTS "
+    + "(SELECT 1 FROM visits WHERE visits.host = site_zooms.host OR substr(visits.host, 1, length(site_zooms.host) + 1) = site_zooms.host || ':')";
+  public static readonly removeUnvisitedZoomStatement: string = `DELETE FROM site_zooms WHERE profile_key = ? AND host = ? AND ${Resources.unvisitedZoomCondition}`;
+  public static readonly removeUnvisitedZoomsSinceStatement: string = `DELETE FROM site_zooms WHERE profile_key = ? AND changed_at >= ? AND ${Resources.unvisitedZoomCondition}`;
+  public static readonly removeOldUnvisitedZoomsStatement: string = `DELETE FROM site_zooms WHERE profile_key = ? AND changed_at < ? AND ${Resources.unvisitedZoomCondition}`;
+  public static readonly maximumSiteZooms: number = 2000;
+  public static readonly leastZoom: number = 0.25;
+  public static readonly greatestZoom: number = 5;
+  public static readonly zoomColumn: string = "zoom";
   public static readonly addVisitStatement: string = "INSERT INTO visits (day, host, url, title, words, visited_at, by_page) VALUES (?, ?, ?, '', ?, ?, ?) "
     + "ON CONFLICT (day, url) DO UPDATE SET visited_at = excluded.visited_at, by_page = min(by_page, excluded.by_page)";
   public static readonly moveVisitStatement: string = "UPDATE visits SET day = ?, host = ?, url = ?, title = '', words = ?, visited_at = ? "
@@ -677,16 +702,16 @@ export class Resources {
   public static readonly removePageVisitStatement: string = "DELETE FROM visits WHERE day = ? AND url = ? AND by_page = 1";
   public static readonly nameVisitStatement: string = "UPDATE visits SET title = ?, words = ? WHERE day = ? AND url = ? AND title <> ?";
   public static readonly readVisitUrlStatement: string = "SELECT url FROM visits WHERE id = ?";
-  public static readonly removeVisitStatement: string = "DELETE FROM visits WHERE id = ?";
-  public static readonly removeSiteStatement: string = "DELETE FROM visits WHERE host = ?";
+  public static readonly removeVisitStatement: string = "DELETE FROM visits WHERE id = ? RETURNING host";
+  public static readonly removeSiteStatement: string = "DELETE FROM visits WHERE host = ? RETURNING host";
   public static readonly removeVisitsStatement: string = "DELETE FROM visits";
-  public static readonly readVisitedHostsSinceStatement: string = "SELECT DISTINCT host FROM visits WHERE visited_at >= ?";
-  public static readonly removeVisitsSinceStatement: string = "DELETE FROM visits WHERE visited_at >= ?";
+  public static readonly removeVisitsSinceStatement: string = "DELETE FROM visits WHERE visited_at >= ? RETURNING host";
   public static readonly readSiteVisitStatement: string = "SELECT id FROM visits WHERE host = ? LIMIT 1";
-  public static readonly removeOldVisitsStatement: string = "DELETE FROM visits WHERE visited_at < ?";
-  public static readonly removeExcessVisitsStatement: string = "DELETE FROM visits WHERE id IN (SELECT id FROM visits ORDER BY visited_at DESC, id DESC LIMIT -1 OFFSET ?)";
+  public static readonly removeOldVisitsStatement: string = "DELETE FROM visits WHERE visited_at < ? RETURNING host";
+  public static readonly removeExcessVisitsStatement: string = "DELETE FROM visits WHERE id IN (SELECT id FROM visits ORDER BY visited_at DESC, id DESC LIMIT -1 OFFSET ?) RETURNING host";
   // Stands in the file from a removal until the file is written anew, so also after the app ended in between.
-  public static readonly noteRemovalStatement: string = "INSERT OR IGNORE INTO removals (id) VALUES (1)";
+  // Replaces the row that is there, so it always writes, which also proves that the file takes changes.
+  public static readonly noteRemovalStatement: string = "INSERT OR REPLACE INTO removals (id) VALUES (1)";
   public static readonly readRemovalStatement: string = "SELECT id FROM removals";
   public static readonly forgetRemovalStatement: string = "DELETE FROM removals";
   public static readonly removeUnusedIconsStatement: string = "DELETE FROM visit_icons WHERE host NOT IN (SELECT host FROM visits)";
