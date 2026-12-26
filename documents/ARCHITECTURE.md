@@ -582,7 +582,8 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   While that opening fails, each later call and each minute's try opens it again, and the log says so once.
   The file itself notes that a removal waits until neither it nor its log holds one, so when the app quits before that, the next start tries too, 10 seconds in.
   A clean-up that deletes entries, as too old or too many, notes a removal too and has the file written anew right then.
-  [Clear browsing data](#clearing-browsing-data) in a tab of the person's own clears it too, all of it or the last hour, day or week. A page visited twice on one day is one entry with its last time, and goes with that.
+  Clear history… on the History page does the same as [Clear browsing data](#clearing-browsing-data) with the whole history chosen, so the icons and the ended downloads of the person's own tabs go too, and a file they downloaded stays.
+  Clear browsing data in a tab of the person's own clears it too, all of it or the last hour, day or week. A page visited twice on one day is one entry with its last time, and goes with that.
   Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
   For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.
 
