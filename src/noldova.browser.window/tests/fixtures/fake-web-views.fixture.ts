@@ -123,6 +123,21 @@ export class FakeWebView implements IWebViewHandle {
     this.scripts = scripts;
   }
 
+  public get linkWatches(): number {
+    return this.links.size;
+  }
+
+  // Tells the link under the person's mouse at a place in the view, or the one they reached with the keyboard, or that there is none.
+  public pointAt(address: string | null, x: number | null = null, y: number = 0): void {
+    for (const listener of [...this.links])
+      listener(address === null ? null : { address, pointer: x === null ? null : { x, y } });
+  }
+
+  public turnFullScreen(isFullScreen: boolean): void {
+    this.isFullScreen = isFullScreen;
+    this.emitOther(WebViewEventKind.FullScreen, { isFullScreen, origin: null });
+  }
+
   public get dismissalWatches(): number {
     return this.dismissals.size;
   }
