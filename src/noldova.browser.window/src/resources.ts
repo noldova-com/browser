@@ -1349,6 +1349,10 @@ export class Resources {
     return `${Resources.defaultScheme}${entry}`;
   }
 
+  public static formatFrontPage(host: string): string {
+    return `${Resources.formatDefaultSchemeAddress(host)}${Resources.pathStart}`;
+  }
+
   public static formatLoaded(page: string): string {
     return `${page} loaded.`;
   }

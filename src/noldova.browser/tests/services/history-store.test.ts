@@ -114,13 +114,31 @@ describe("HistoryStore", () => {
 
   it("gives each site the person went to once, and none that only a page went on to", () => {
     store.add(visit("https://example.org/"));
-    store.add(visit("https://example.com:8443/a"));
-    store.add(visit("https://example.com:8443/b"), true);
+    store.add(visit("https://example.com/a"));
+    store.add(visit("https://example.com/b"), true);
     store.add(visit("https://page.example/"), true);
-    const visited: readonly string[] = store.readVisitedHosts();
+    const visited: readonly string[] = store.readVisitedHosts(NOON);
     store.removeSite("example.org", false);
 
-    expect([visited, store.readVisitedHosts(), store.readClearedHosts()]).toEqual([["example.com:8443", "example.org"], ["example.com:8443"], []]);
+    expect([visited, store.readVisitedHosts(NOON), store.readClearedHosts()]).toEqual([["example.com", "example.org"], ["example.com"], []]);
+  });
+
+  it("gives no site the address field can't complete, one with a port of its own or without https", () => {
+    for (const url of ["https://example.com:8443/", "http://plain.example/", "http://both.example/", "https://both.example/"])
+      store.add(visit(url));
+
+    expect(store.readVisitedHosts(NOON)).toEqual(["both.example"]);
+  });
+
+  it("gives first the site the person went to most, where a visit of the last week counts more than one of the last month and that more than an older one", () => {
+    const add = (host: string, days: readonly number[]): void => days.forEach(t => store.add(visit(`https://${host}/`, NOON - t * DAY)));
+    add("old.example", [40, 41, 42]);
+    add("month.example", [10, 11]);
+    add("week.example", [1, 8]);
+    add("later.example", [2]);
+    add("sooner.example", [1]);
+
+    expect(store.readVisitedHosts(NOON)).toEqual(["week.example", "sooner.example", "later.example", "month.example", "old.example"]);
   });
 
   it("suggests the four best fits, each address once with its latest title, and nothing for no text", () => {

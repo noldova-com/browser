@@ -203,9 +203,9 @@ export class HistoryStore {
     });
   }
 
-  // The sites of the person's own entries, so none that only a page went on to.
-  public readVisitedHosts(): readonly string[] {
-    return this.database.readAll(Resources.readVisitedHostsStatement).map(t => String(t[Resources.hostColumn]));
+  // The sites of the person's own entries, so none that only a page went on to or opened. An entry counts more the newer it is, and the most counted site is first.
+  public readVisitedHosts(now: number): readonly string[] {
+    return this.database.readAll(Resources.readVisitedHostsStatement, now - Resources.lateVisitMilliseconds, now - Resources.recentVisitMilliseconds).map(t => String(t[Resources.hostColumn]));
   }
 
   public readClearedHosts(): readonly string[] {
