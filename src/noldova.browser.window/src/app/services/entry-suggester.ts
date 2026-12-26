@@ -18,6 +18,7 @@ import { EntryRow } from "../models/entry-row.ts";
 import type { FieldEdit } from "../models/field-edit.ts";
 import { SiteCompletion } from "../models/site-completion.ts";
 import { SuggestedSite } from "../models/suggested-site.ts";
+import type { CompletableSites } from "./completable-sites.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { PageAnswers } from "./page-answers.ts";
 import { TypingRecord } from "./typing-record.ts";
@@ -27,6 +28,7 @@ export class EntrySuggester {
   private readonly context: IWindowPartContext;
   private readonly sources: readonly ISiteSource[];
   private readonly searchesBeside: () => boolean;
+  private readonly completable: CompletableSites;
   private readonly record: TypingRecord = new TypingRecord();
   private readonly own: WritableSignal<readonly EntryRow[]> = signal([]);
   // The open tabs and the bookmarks that fit.
@@ -34,8 +36,6 @@ export class EntrySuggester {
   private readonly visits: WritableSignal<readonly SuggestedSite[]> = signal([]);
   private readonly phrases: WritableSignal<readonly string[]> = signal([]);
   private readonly current: WritableSignal<number> = signal(-1);
-  // The sites the field completes, the one the person goes to most first.
-  private hosts: readonly string[] = [];
   private typed: string = "";
   private completed: SiteCompletion | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
@@ -48,10 +48,11 @@ export class EntrySuggester {
   });
   public readonly active: Signal<number> = this.current.asReadonly();
 
-  public constructor(context: IWindowPartContext, sources: readonly ISiteSource[], searchesBeside: () => boolean) {
+  public constructor(context: IWindowPartContext, sources: readonly ISiteSource[], searchesBeside: () => boolean, completable: CompletableSites) {
     this.context = context;
     this.sources = sources;
     this.searchesBeside = searchesBeside;
+    this.completable = completable;
   }
 
   // The typed beginning followed by the rest of the address it completes, or null while it completes none.
@@ -65,11 +66,7 @@ export class EntrySuggester {
 
   // The person starts editing the field, which holds the page's address or what they left there.
   public begin(): void {
-    this.context.requestAsync(BrowserMethods.readTypedSites, null)
-      .then(t => {
-        this.hosts = PageAnswers.readTypedSites(t).hosts;
-      })
-      .catch((error: unknown) => this.context.log(Resources.formatTypedSitesNotRead(error)));
+    this.completable.read();
   }
 
   // An input method's unfinished text is no text yet, so the list waits for its end.
@@ -189,11 +186,11 @@ export class EntrySuggester {
     }
   }
 
-  // The runtime part's list, which the field has before the first letter, so it never changes on its own.
+  // The window's list, which the field has before the first letter, so it never changes on its own.
   // It holds only sites the person chose themself, so no page, and no agent, puts an address of its own under their Enter.
   private complete(): SiteCompletion | null {
     const local: readonly string[] = this.localOrigins;
-    for (const host of this.hosts) {
+    for (const host of this.completable.hosts) {
       const completion: SiteCompletion | null = SiteCompletion.match(this.typed, host);
       if (!Object.isNull(completion) && EntryReader.read(completion.text, local).kind === EntryKind.Address)
         return completion;

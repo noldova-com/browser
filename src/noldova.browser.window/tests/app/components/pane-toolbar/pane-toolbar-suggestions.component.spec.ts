@@ -16,6 +16,7 @@ import { userEvent } from "vitest/browser";
 import { PaneToolbarComponent } from "../../../../src/app/components/pane-toolbar/pane-toolbar.component.ts";
 import { SuggestedSite } from "../../../../src/app/models/suggested-site.ts";
 import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
+import { CompletableSites } from "../../../../src/app/services/completable-sites.ts";
 import { EntrySuggester } from "../../../../src/app/services/entry-suggester.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
 import type { FakeWebView } from "../../../fixtures/fake-web-views.fixture.ts";
@@ -82,7 +83,7 @@ describe("PaneToolbarComponent's suggestions", () => {
     fixture = TestBed.createComponent(HostComponent);
     fixture.componentInstance.controller.set(controller);
     fixture.componentInstance.suggester.set(new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://github.com/noldova", "Noldova", "tab-2")].filter(t => !Object.isNull(t)) }],
-      () => false));
+      () => false, new CompletableSites(context)));
     fixture.autoDetectChanges();
     await fixture.whenStable();
   });

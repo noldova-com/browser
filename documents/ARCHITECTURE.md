@@ -409,7 +409,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
 - **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before.
   No page needs to be open or kept for it.
-  The field asks for the list as it takes the focus, so it has it before the first letter and never changes on its own.
+  The window keeps the list for all its tabs and reads it as it starts, when the history changes and as a field takes the focus.
+  So a new tab's field has it before the first letter, and the field never changes on its own.
   It completes the first site of the list that goes on from the text, with or without its `www.`, and Enter opens that site's front page at the address on the list: "goo" becomes `google.com` and opens `https://www.google.com/`.
   The field writes a name alone, so the list leaves out a site with a port of its own and one without `https:`.
 - **Which comes first:** the site the person went to most, and lately.

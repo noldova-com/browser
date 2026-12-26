@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
 import { SuggestedSite } from "../../../src/app/models/suggested-site.ts";
+import { CompletableSites } from "../../../src/app/services/completable-sites.ts";
 import { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
@@ -53,7 +54,7 @@ describe("EntrySuggester", () => {
     open = [];
     isBeside = false;
     suggester = new EntrySuggester(context, [{ find: typed => open.map(([url, title], index) => SuggestedSite.match(typed, url, title, `tab-${index}`)).filter(t => !Object.isNull(t)) }],
-      () => isBeside);
+      () => isBeside, new CompletableSites(context));
   });
 
   afterEach(() => {
@@ -278,7 +279,7 @@ describe("EntrySuggester", () => {
 
   it("puts bookmarks after open tabs and before the history for the same fit, and an address that is several of them once, as the first", async () => {
     suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://a.test/", "My rust", "tab-1")].filter(t => !Object.isNull(t)) },
-      { find: typed => [["https://a.test/", "Rust"], ["https://b.test/", "Rust"], ["https://rust-lang.org/", ""]].map(([url = "", title = ""]) => SuggestedSite.match(typed, url, title, null, true)).filter(t => !Object.isNull(t)) }], () => false);
+      { find: typed => [["https://a.test/", "Rust"], ["https://b.test/", "Rust"], ["https://rust-lang.org/", ""]].map(([url = "", title = ""]) => SuggestedSite.match(typed, url, title, null, true)).filter(t => !Object.isNull(t)) }], () => false, new CompletableSites(context));
     visits = () => Promise.resolve(listingOf([["https://b.test/", "Rust"], ["https://c.test/", "Rust"]]));
 
     type("rust");
@@ -289,7 +290,7 @@ describe("EntrySuggester", () => {
   });
 
   it("completes a bookmark's site only once the person chose it before", async () => {
-    suggester = new EntrySuggester(context, [{ find: typed => ["https://github.com/", "https://gitlab.test/"].map(t => SuggestedSite.match(typed, t, "", null, true)).filter(t => !Object.isNull(t)) }], () => false);
+    suggester = new EntrySuggester(context, [{ find: typed => ["https://github.com/", "https://gitlab.test/"].map(t => SuggestedSite.match(typed, t, "", null, true)).filter(t => !Object.isNull(t)) }], () => false, new CompletableSites(context));
     suggester.begin();
     await vi.advanceTimersByTimeAsync(0);
 
