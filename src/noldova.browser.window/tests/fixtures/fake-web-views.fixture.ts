@@ -172,6 +172,11 @@ export class FakeWebView implements IWebViewHandle {
     return this.takeZoom(factor);
   }
 
+  public setZoomsAsync(): Promise<void> {
+    this.record("setZooms");
+    return Promise.resolve();
+  }
+
   public async zoomInAsync(): Promise<number> {
     this.record("zoomIn");
     return this.takeZoom(FakeWebView.ZOOM_STEPS.find(t => t > this.factor) ?? this.factor);
