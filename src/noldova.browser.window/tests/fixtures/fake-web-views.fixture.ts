@@ -99,6 +99,8 @@ export class FakeWebView implements IWebViewHandle {
   public readonly openedLocal: string[] = [];
   // The addresses after which an earlier answer to what a page may use still doesn't count.
   public readonly keptAsking: string[] = [];
+  // The addresses it went to as its opening, which loads the page of a copied history.
+  public readonly openings: string[] = [];
   public readonly answers: string[] = [];
   // The zooms the module gave, which are no call of a test's own list, since every view gets them as it opens.
   public readonly zooms: WebViewZooms[] = [];
@@ -332,6 +334,8 @@ export class FakeWebView implements IWebViewHandle {
       this.openedLocal.push(url);
     if (options?.keepsAsking === true)
       this.keptAsking.push(url);
+    if (options?.isOpening === true)
+      this.openings.push(url);
     if (this.host === null)
       await new Promise<void>(resolve => this.unmountedNavigations.push(resolve));
     if (this.isClosed)

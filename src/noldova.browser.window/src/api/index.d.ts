@@ -2003,6 +2003,25 @@ export declare class PaneController {
   public navigateAsync(url: string, isAsked?: boolean, opensLocal?: boolean, keepsAsking?: boolean, enteredAddress?: string | null): Promise<WebViewNavigation>;
 
   /**
+   * Loads the first page of a tab that is a copy of another: the page of the copied history, or the address when there is no history.
+   *
+   * @param url The address the first tab shows.
+   * @param opensLocal Whether the person asked for this very address, which may then be on this computer or its network.
+   * @param keepsAsking Whether an earlier answer to what a page may use doesn't count here.
+   * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
+   * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * async function copyAsync(controller: PaneController): Promise<void> {
+   *   await controller.openCopyAsync("https://example.com/", false, false);
+   * }
+   * ```
+   */
+  public openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation>;
+
+  /**
    * Shows that the tab came back with an address on this computer or its network, which its Reload then opens; nothing loads until then.
    *
    * @param url The address the tab came back with.
