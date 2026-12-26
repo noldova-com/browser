@@ -6,8 +6,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { ChangeDetectorRef, Component, InjectionToken, type WritableSignal, inject, input, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { By } from "@angular/platform-browser";
 import { WebViewEventKind } from "@noldova/desktop.protocol";
+import { WindowPartTokens } from "@noldova/desktop.window";
 import { type AnnouncementPoliteness, Announcer } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,8 +20,30 @@ import { PaneController } from "../../../../src/app/services/pane-controller.ts"
 import { FakeWebView, FakeWebViews } from "../../../fixtures/fake-web-views.fixture.ts";
 import { HeardObserver } from "../../../fixtures/heard-observer.fixture.ts";
 
+// The tab the row is in, whose change detection rests while it is hidden, as Noldova Desktop does it.
+@Component({ imports: [PermissionQuestionComponent], template: "<nol-browser-permission-question [permissions]=\"permissions()\" />" })
+class TabComponent {
+  public static readonly shown: InjectionToken<WritableSignal<boolean>> = new InjectionToken<WritableSignal<boolean>>("Whether the tab is shown");
+
+  private readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
+  private readonly isShown: WritableSignal<boolean> = inject(TabComponent.shown);
+
+  public readonly permissions = input.required<PagePermissions>();
+
+  public hide(): void {
+    this.isShown.set(false);
+    this.changes.detach();
+  }
+
+  public show(): void {
+    this.changes.reattach();
+    this.isShown.set(true);
+  }
+}
+
 describe("PermissionQuestionComponent", () => {
-  let fixture: ComponentFixture<PermissionQuestionComponent>;
+  let fixture: ComponentFixture<TabComponent>;
+  let question: PermissionQuestionComponent;
   let element: HTMLElement;
   let view: FakeWebView;
   let said: string[];
@@ -33,6 +58,19 @@ describe("PermissionQuestionComponent", () => {
   // The browser tells of what is in view with its next frame.
   async function seenAsync(): Promise<void> {
     await vi.waitFor(() => expect(HeardObserver.unheard).toBe(0));
+    await fixture.whenStable();
+  }
+
+  function showTab(isShown: boolean): void {
+    if (isShown)
+      fixture.componentInstance.show();
+    else
+      fixture.componentInstance.hide();
+  }
+
+  function showWindow(isShown: boolean): void {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(!isShown);
+    document.dispatchEvent(new Event("visibilitychange"));
   }
 
   function press(label: string): void {
@@ -52,16 +90,19 @@ describe("PermissionQuestionComponent", () => {
 
   beforeEach(async () => {
     now = 1000;
+    const isShown: WritableSignal<boolean> = signal(true);
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.shown, useValue: isShown }, { provide: TabComponent.shown, useValue: isShown }] });
     vi.stubGlobal("IntersectionObserver", HeardObserver);
     vi.spyOn(performance, "now").mockImplementation(() => now);
     said = [];
     vi.spyOn(TestBed.inject(Announcer), "announce").mockImplementation((message: string, _politeness?: AnnouncementPoliteness) => void said.push(message));
     view = new FakeWebViews().open("links");
-    fixture = TestBed.createComponent(PermissionQuestionComponent);
+    fixture = TestBed.createComponent(TabComponent);
     fixture.componentRef.setInput("permissions", PagePermissions.of(new PaneController(view)));
     element = fixture.nativeElement as HTMLElement;
     document.body.append(element);
     await fixture.whenStable();
+    question = fixture.debugElement.query(By.directive(PermissionQuestionComponent)).componentInstance as PermissionQuestionComponent;
   });
 
   afterEach(() => {
@@ -113,6 +154,7 @@ describe("PermissionQuestionComponent", () => {
       const { times } = HeardObserver;
       element.style.display = display;
       await vi.waitFor(() => expect(HeardObserver.times).toBeGreaterThan(times));
+      await fixture.whenStable();
       press("Allow");
       now += 499;
       press("Allow");
@@ -122,6 +164,36 @@ describe("PermissionQuestionComponent", () => {
     press("Allow");
 
     expect([early, view.answers]).toEqual([[], ["1 Allow"]]);
+  });
+
+  it.each(["tab", "window"])("takes no press until half a second after its %s is in view again", async place => {
+    const show = (isShown: boolean): void => place === "tab" ? showTab(isShown) : showWindow(isShown);
+    await askAsync("1", ["Camera"]);
+    now += 500;
+    for (const state of [false, true]) {
+      show(state);
+      press("Allow");
+      await fixture.whenStable();
+      press("Allow");
+      now += 499;
+      press("Allow");
+    }
+    const early: readonly string[] = [...view.answers];
+    now += 1;
+    press("Allow");
+
+    expect([early, view.answers]).toEqual([[], ["1 Allow"]]);
+  });
+
+  it("takes no press while its window is hidden, and hears of no window once it's gone", async () => {
+    showWindow(false);
+    await askAsync("1", ["Camera"]);
+    now += 5000;
+    press("Allow");
+    fixture.destroy();
+    showWindow(true);
+
+    expect(view.answers).toEqual([]);
   });
 
   it("gives each button's own answer", async () => {
@@ -138,8 +210,8 @@ describe("PermissionQuestionComponent", () => {
   it("gives the focus back when the row goes, and tells of an answer that failed", async () => {
     let leaves: number = 0;
     const failures: unknown[] = [];
-    fixture.componentInstance.focusLeaving.subscribe(() => leaves++);
-    fixture.componentInstance.failed.subscribe(t => failures.push(t));
+    question.focusLeaving.subscribe(() => leaves++);
+    question.failed.subscribe(t => failures.push(t));
     const failure: Error = new Error("Gone.");
     view.answersPermission = () => Promise.reject(failure);
     await askAsync("1", ["Camera"]);

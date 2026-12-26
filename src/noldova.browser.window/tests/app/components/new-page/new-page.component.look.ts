@@ -79,7 +79,7 @@ describe("NewPageComponent in the design's look", () => {
         context.answerRequest = (method, parameters) => method === BrowserMethods.readClosedPages ? Promise.resolve(new ClosedPageListing(closed).toJson()) : declared(method, parameters);
         new BookmarkAnswers(context, bookmarks).icons = ICONS;
         const pages: Pages = new Pages(context);
-        TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+        TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
         const fixture: ComponentFixture<HostComponent> = TestBed.createComponent(HostComponent);
         fixture.componentInstance.width.set(width);
         fixture.componentInstance.instance.set(pages.open("links", null));
@@ -108,7 +108,7 @@ describe("NewPageComponent in the design's look", () => {
       new BookmarkAnswers(context, FAVORITES).icons = ICONS;
       const pages: Pages = new Pages(context);
       await vi.waitFor(() => expect(pages.bookmarks.isRead()).toBe(true));
-      TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+      TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
       const fixture: ComponentFixture<HostComponent> = TestBed.createComponent(HostComponent);
       fixture.componentInstance.instance.set(pages.open("links", "https://docs.example.com/guide"));
       fixture.autoDetectChanges();

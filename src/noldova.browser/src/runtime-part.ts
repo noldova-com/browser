@@ -32,8 +32,9 @@ import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
 import { AddressSearches } from "./services/address-searches.ts";
 import { BookmarkStore } from "./services/bookmark-store.ts";
-import { ClosedTabs } from "./services/closed-tabs.ts";
 import { AskingPages } from "./services/asking-pages.ts";
+import { BrowsingDataClearing } from "./services/browsing-data-clearing.ts";
+import { ClosedTabs } from "./services/closed-tabs.ts";
 import { DatabaseAskingStore } from "./services/database-asking-store.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseLastTabStore } from "./services/database-last-tab-store.ts";
@@ -53,6 +54,7 @@ import { ScriptletArchive } from "./services/scriptlet-archive.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
 import { TrackingProtection } from "./services/tracking-protection.ts";
+import { TypedAddressPolicy } from "./services/typed-address-policy.ts";
 import { VisitWatch } from "./services/visit-watch.ts";
 import { WorkspaceOrigins } from "./services/workspace-origins.ts";
 import { BrowserTools } from "./tools/browser-tools.ts";
@@ -231,6 +233,17 @@ export class RuntimePart implements IRuntimePart {
           return null;
         }
       });
+      context.registerMethod(BrowserMethods.prepareBrowserLink, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const request: TypedAddressRequest = PageRequests.readTypedAddress(RuntimePart.fromWindow(t).payload);
+          if (Object.isNull(request.instance) || request.profileKey !== Resources.linkProfile || RuntimePart.keepsSites(context, request.profileKey))
+            return new TypedAddressLeft().toJson();
+          const answer: TypedAddressAnswer = TypedAddressPolicy.judge(request.url, [], true);
+          if (answer.kind === TypedAddressAnswerKind.Allowed)
+            asking.note([request.instance]);
+          return answer.toJson();
+        })
+      });
       context.registerMethod(BrowserMethods.openFromPage, {
         handleAsync: t => RuntimePart.answer(() => {
           const request: PageOpeningRequest = PageRequests.readOpening(RuntimePart.fromWindow(t).payload);
@@ -406,18 +419,26 @@ export class RuntimePart implements IRuntimePart {
         cleared.publish(profileKey);
       };
       // The icons and the ended downloads of the person's own tabs go with the whole history, and stay with a part of it, since neither has a time. A workspace has no
-      // history, so there they go with what the sites saved. What the person answered the sites is theirs, and the window clears it by itself.
+      // history, so there they go with what the sites saved. What the person answered the sites is theirs and goes only as a part of its own, with an answer for once.
+      const clearing: BrowsingDataClearing = new BrowsingDataClearing(context);
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
-          const { profileKey, part, since }: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
-          if (part === BrowsingDataPart.SiteData)
-            await context.webViews.clearProfileAsync(profileKey, [WebViewDataKind.SiteData]);
-          else
-            await clearHistoryAsync(since);
-          if (Object.isNull(since) && (part === BrowsingDataPart.History) === (profileKey === Resources.linkProfile))
-            clearIcons(profileKey);
-          if (part === BrowsingDataPart.History)
-            await clearKeptTabsAsync();
+          const request: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
+          const { profileKey, part, since }: BrowsingDataRequest = request;
+          await clearing.of(request).runAsync(t.signal, since, async () => {
+            await (part === BrowsingDataPart.History ? clearHistoryAsync(since)
+              : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
+            if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
+              clearIcons(profileKey);
+            if (part === BrowsingDataPart.History)
+              await clearKeptTabsAsync();
+          });
+          return null;
+        }
+      });
+      context.registerMethod(BrowserMethods.sayNotCleared, {
+        handleAsync: async t => {
+          await clearing.of(PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload)).sayNotClearedAsync();
           return null;
         }
       });

@@ -7,7 +7,7 @@ It sends Noldova nothing but its requests for updates.
 
 - **History:** the addresses and titles of the pages you visit, for 90 days.
   Turn off **Save history** in Settings to add no new pages.
-  **Clear history** and **Clear browsing data** delete it.
+  **Clear history** deletes it, and **Clear browsing data** does when you choose it there.
 - **Bookmarks and open tabs:** their addresses, names and icons, so they are there after a restart.
 - **The pages behind each open tab:** up to 50 for its Back and Forward, with the text you typed there, until you close the tab.
   They are encrypted with your system's secret storage; without one, they aren't kept. A page on which you filled in a password, a card's number or a code keeps no text, as far as the app can tell such a field.
@@ -15,7 +15,8 @@ It sends Noldova nothing but its requests for updates.
 - **Closed tabs:** the last 25, and after a start with a single tab also the tabs that were open the last time.
   They are in memory only, so the list is gone once the app ends.
 - **Site data:** the cookies, sign-ins and storage of the sites you visit.
-  **Delete what sites saved** in Settings deletes them and keeps your history; **Clear browsing data** deletes both.
+  **Delete what sites saved** in Settings deletes them and keeps your history.
+  In **Clear browsing data** you choose what goes: your history, the site data and your answers to sites.
 - **Settings.**
 
 All of it is in the folder `.noldova/browser` in your home folder and in the app's device folder: `Noldova/Browser` in your system's local application data on Windows and macOS, `noldova/browser` on Linux.

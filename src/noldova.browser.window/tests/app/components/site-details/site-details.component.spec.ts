@@ -127,7 +127,7 @@ describe("SiteDetailsComponent", () => {
 
     expect(before).toEqual([["Camera", "Ask", false], ["Microphone", "Block", false]]);
     expect(rows()).toEqual([["Camera", "Allow", false], ["Microphone", "Block", false]]);
-    expect(element.textContent).not.toContain("an agent may have used this tab");
+    expect(element.textContent).not.toContain("“Allow” counts only");
   });
 
   it("changes nothing while an agent acts in the tab, and says when an earlier Allow doesn't count there", async () => {
@@ -139,7 +139,7 @@ describe("SiteDetailsComponent", () => {
     fixture.detectChanges();
 
     expect(rows()).toEqual([["Read what you copied", "Allow", true]]);
-    expect(element.textContent).toContain("“Allow” counts only in a page you open from the address field, since an agent may have used this tab.");
+    expect(element.textContent).toContain("“Allow” counts only in a page you open from the address field.");
   });
 
   it("shows no row for a page that can't ask, nor what an earlier page's site has", async () => {
@@ -161,7 +161,7 @@ describe("SiteDetailsComponent", () => {
     fixture.detectChanges();
 
     expect(rows()).toEqual([]);
-    expect(element.textContent).not.toContain("an agent may have used this tab");
+    expect(element.textContent).not.toContain("“Allow” counts only");
   });
 
   it("shows an earlier site's rows no more while the next site's are read, and keeps them on the same site", async () => {

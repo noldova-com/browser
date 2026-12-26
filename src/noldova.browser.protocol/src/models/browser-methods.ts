@@ -11,11 +11,13 @@ export class BrowserMethods {
   public static readonly passTypedRedirect: string = "browser.passTypedRedirect";
   public static readonly endTypedRedirects: string = "browser.endTypedRedirects";
   public static readonly readyPage: string = "browser.readyPage";
+  public static readonly prepareBrowserLink: string = "browser.prepareBrowserLink";
   public static readonly openFromPage: string = "browser.openFromPage";
   public static readonly rememberPage: string = "browser.rememberPage";
   public static readonly readPage: string = "browser.readPage";
   public static readonly forgetPage: string = "browser.forgetPage";
   public static readonly clearBrowsingData: string = "browser.clearBrowsingData";
+  public static readonly sayNotCleared: string = "browser.sayNotCleared";
   public static readonly readAppName: string = "browser.readAppName";
   public static readonly stopPage: string = "browser.stopPage";
   public static readonly readActivities: string = "browser.readActivities";

@@ -17,6 +17,7 @@ export const AddressRefusal = {
   NeverAllowed: TypedAddressRefusal.NeverAllowed,
   LocalFromPage: "LocalFromPage",
   Failed: "Failed",
+  ExternalLinkFailed: "ExternalLinkFailed",
   SearchFailed: "SearchFailed",
   SearchTooLong: "SearchTooLong"
 } as const;
