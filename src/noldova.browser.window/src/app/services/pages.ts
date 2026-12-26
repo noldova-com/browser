@@ -512,7 +512,7 @@ export class Pages {
       tab.controller.refuseAddress(AddressRefusal.SearchTooLong);
       return EntryAnswer.Stayed;
     }
-    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url, false, false)).kind === WebViewNavigationKind.Started)
+    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url, false, false, opening.url)).kind === WebViewNavigationKind.Started)
       return EntryAnswer.Gone;
     if (!this.isLatest(tab, entry))
       return EntryAnswer.Stayed;
@@ -577,14 +577,15 @@ export class Pages {
       return EntryAnswer.Stayed;
     }
     // A link on a page an agent has controlled is no address of the person's own.
-    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey));
+    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey), isPressed ? null : reading.address);
     this.typing.set(tab, typing);
-    let navigation: WebViewNavigation;
+    let navigation: WebViewNavigation | null = null;
     try {
-      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal, typing.keepsAsking);
+      typing.start(reading.address, tab.controller.status);
+      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal, typing.keepsAsking, typing.address);
     }
     finally {
-      this.endGoing(tab, place, typing);
+      this.endGoing(tab, place, typing, navigation);
     }
     if (!isLatest())
       return EntryAnswer.Stayed;
@@ -1140,14 +1141,19 @@ export class Pages {
       return false;
     }
     typing.follow();
-    this.goOnAsync(tab, place, typing, event)
-      .catch((error: unknown) => this.context.log(Resources.formatRedirectNotFollowed(error)))
-      .finally(() => this.endGoing(tab, place, typing));
+    void this.goOnAsync(tab, place, typing, event)
+      .catch((error: unknown) => {
+        this.context.log(Resources.formatRedirectNotFollowed(error));
+        return null;
+      })
+      .then(navigation => this.endGoing(tab, place, typing, navigation));
     return true;
   }
 
-  private async goOnAsync(tab: PaneTab, place: PagePlace, typing: TypedLoad, event: ViewRefusalEvent): Promise<void> {
-    const isLatest = (): boolean => this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.typing.get(tab) === typing;
+  private async goOnAsync(tab: PaneTab, place: PagePlace, typing: TypedLoad, event: ViewRefusalEvent): Promise<WebViewNavigation | null> {
+    // Stop, another navigation or a newer entry may have come while the answer was awaited, before a newer load of its own.
+    const isLatest = (): boolean => this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.entries.get(tab) === typing.entry
+      && this.typing.get(tab) === typing;
     let answer: TypedAddressAnswer;
     this.passing.add(tab);
     try {
@@ -1155,21 +1161,26 @@ export class Pages {
     } catch (error: unknown) {
       if (isLatest())
         this.refuseRedirect(tab, place, event);
+      else
+        this.leaveTyping(tab, place, typing);
       throw error;
     }
-    if (!isLatest())
-      return;
+    if (!isLatest()) {
+      this.leaveTyping(tab, place, typing);
+      return null;
+    }
     if (answer.kind === TypedAddressAnswerKind.Refused) {
       this.refuseRedirect(tab, place, event);
-      return;
+      return null;
     }
-    await this.navigateOwnAsync(tab, event.address, false, typing.keepsAsking);
+    typing.start(event.address, tab.controller.status);
+    return this.navigateOwnAsync(tab, event.address, false, typing.keepsAsking, typing.address);
   }
 
-  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
+  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean, keepsAsking: boolean, enteredAddress: string | null): Promise<WebViewNavigation> {
     this.starting = tab;
     try {
-      return tab.controller.navigateAsync(url, true, opensLocal, keepsAsking);
+      return tab.controller.navigateAsync(url, true, opensLocal, keepsAsking, enteredAddress);
     }
     finally {
       this.starting = null;
@@ -1181,14 +1192,20 @@ export class Pages {
     this.endTyping(tab, place);
   }
 
-  private endGoing(tab: PaneTab, place: PagePlace, typing: TypedLoad): void {
-    typing.answer();
-    if (typing.isAnswered && this.typing.get(tab) === typing && tab.controller.status.state !== PaneState.Loading)
+  private endGoing(tab: PaneTab, place: PagePlace, typing: TypedLoad, navigation: WebViewNavigation | null): void {
+    typing.answer(navigation?.kind === WebViewNavigationKind.Started);
+    if (this.typing.get(tab) === typing && typing.isOver(tab.controller.status))
       this.endTyping(tab, place);
+  }
+
+  private leaveTyping(tab: PaneTab, place: PagePlace, typing: TypedLoad): void {
+    if (this.typing.get(tab) === typing)
+      this.endTyping(tab, place, false);
   }
 
   private endTyping(tab: PaneTab, place: PagePlace, mayJoin: boolean = true): void {
     this.typing.delete(tab);
+    tab.controller.leaveRedirect();
     if (!this.passing.delete(tab))
       return;
     const status: PaneStatus = tab.controller.status;
@@ -1441,7 +1458,7 @@ export class Pages {
         else
           this.fileTabs.delete(tab.id);
       }
-      if (status.state !== PaneState.Loading && this.typing.get(tab)?.isAnswered === true)
+      if (this.typing.get(tab)?.isOver(status) === true)
         this.endTyping(tab, place);
       if (status.state === PaneState.Loading)
         this.dismissRefusal(tab.id);
