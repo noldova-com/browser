@@ -1151,7 +1151,9 @@ export class Pages {
   }
 
   private async goOnAsync(tab: PaneTab, place: PagePlace, typing: TypedLoad, event: ViewRefusalEvent): Promise<WebViewNavigation | null> {
-    const isLatest = (): boolean => this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.typing.get(tab) === typing;
+    // Stop, another navigation or a newer entry may have come while the answer was awaited, before a newer load of its own.
+    const isLatest = (): boolean => this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.entries.get(tab) === typing.entry
+      && this.typing.get(tab) === typing;
     let answer: TypedAddressAnswer;
     this.passing.add(tab);
     try {
@@ -1159,10 +1161,14 @@ export class Pages {
     } catch (error: unknown) {
       if (isLatest())
         this.refuseRedirect(tab, place, event);
+      else
+        this.leaveTyping(tab, place, typing);
       throw error;
     }
-    if (!isLatest())
+    if (!isLatest()) {
+      this.leaveTyping(tab, place, typing);
       return null;
+    }
     if (answer.kind === TypedAddressAnswerKind.Refused) {
       this.refuseRedirect(tab, place, event);
       return null;
@@ -1192,8 +1198,14 @@ export class Pages {
       this.endTyping(tab, place);
   }
 
+  private leaveTyping(tab: PaneTab, place: PagePlace, typing: TypedLoad): void {
+    if (this.typing.get(tab) === typing)
+      this.endTyping(tab, place, false);
+  }
+
   private endTyping(tab: PaneTab, place: PagePlace, mayJoin: boolean = true): void {
     this.typing.delete(tab);
+    tab.controller.leaveRedirect();
     if (!this.passing.delete(tab))
       return;
     const status: PaneStatus = tab.controller.status;

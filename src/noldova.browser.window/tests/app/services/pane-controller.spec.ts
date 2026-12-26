@@ -723,6 +723,23 @@ describe("PaneController", () => {
     expect([afterLoad, led, atStart, awaited, shown, controller.loadingAddress]).toEqual([null, null, "https://two.example/", "https://two.example/", "https://one.example/", null]);
   });
 
+  it("says the entered address no more once the redirect it led to is left, and goes on saying one whose load no redirect ended", async () => {
+    const { surface, view, controller } = open();
+    surface.script("https://two.example/", { kind: "awaited" });
+    controller.onRefusedRedirect(() => true);
+    await controller.navigateAsync("https://one.example/");
+    controller.leaveRedirect();
+    await controller.navigateAsync("https://two.example/", true, false, false, "https://two.example/");
+    controller.leaveRedirect();
+    const loading: string | null = controller.loadingAddress;
+
+    view.emit(new ViewRefusalEvent("https://www.two.example/", "https://www.two.example", true));
+    const led: string | null = controller.loadingAddress;
+    controller.leaveRedirect();
+
+    expect([loading, led, controller.loadingAddress]).toEqual(["https://two.example/", "https://two.example/", null]);
+  });
+
   it("says the entered address no more once its load ended without a page, was stopped, refused or failed to start, or another navigation began", async () => {
     const { surface, view, controller } = open();
     surface.script("https://two.example/", { kind: "awaited" });

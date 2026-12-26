@@ -202,6 +202,12 @@ export class PaneController {
     return this.followAnswer(await view.stopAsync(), null);
   }
 
+  // The redirect of the entered address leads nowhere after all, so the pane says its page's own address again.
+  public leaveRedirect(): void {
+    if (this.entered()?.isPassing === true)
+      this.entered.set(null);
+  }
+
   public async zoomInAsync(): Promise<number> {
     const view: IWebViewHandle = this.requireView();
     this.isZoomed = true;

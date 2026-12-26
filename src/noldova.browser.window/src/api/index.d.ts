@@ -1957,6 +1957,22 @@ export declare class PaneController {
   public stopAsync(): Promise<WebViewNavigation>;
 
   /**
+   * Ends the wait for the page of an entered address whose site led to another one, once nobody goes on there, so {@link PaneController.loadingAddress}
+   * is null again. Without such a wait nothing changes.
+   *
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function giveUp(controller: PaneController): string {
+   *   controller.leaveRedirect();
+   *   return controller.loadingAddress ?? controller.status.url;
+   * }
+   * ```
+   */
+  public leaveRedirect(): void;
+
+  /**
    * Steps the view's zoom in to Noldova Desktop's next step, as the person's Ctrl+= does; zoom listeners hear of the change.
    *
    * @returns A promise of the zoom the view took, as a factor, which stays at 5 at the greatest step, and which rejects when the view is closed or the pane has no view.

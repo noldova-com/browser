@@ -2545,6 +2545,89 @@ describe("Pages", () => {
       expect([viewOf(tab).calls, tab.controller.status.url]).toEqual([["navigate https://example.com/", "navigate https://example.org/"], "https://example.org/"]);
     });
 
+    describe("a redirect the runtime part still judges", () => {
+      const page: string = "https://docs.example.com/";
+      const second: string = "https://www.example.com/";
+      let judged: PromiseWithResolvers<JsonValue>;
+      let allowed: PromiseWithResolvers<JsonValue>;
+
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        judged = Promise.withResolvers<JsonValue>();
+        allowed = Promise.withResolvers<JsonValue>();
+        context.answerRequest = (method, parameters) => method === BrowserMethods.passTypedRedirect ? judged.promise
+          : method !== BrowserMethods.allowTypedAddress ? declared(method, parameters)
+            : typedUrlOf(parameters) === "https://example.org/" ? allowed.promise : Promise.resolve(answer);
+        surface().script("https://example.com/", { kind: "awaited" });
+      });
+
+      async function leadAsync(): Promise<PaneTab> {
+        const tab: PaneTab = await openAsync(page);
+        await vi.advanceTimersByTimeAsync(0);
+        await pages.goToAsync(tab, "example.com");
+        viewOf(tab).emit(new ViewRefusalEvent(second, new URL(second).origin, true));
+        await vi.advanceTimersByTimeAsync(0);
+        expect([passed(), tab.controller.status.state, tab.controller.loadingAddress]).toEqual([[second], PaneState.Loading, "https://example.com/"]);
+        return tab;
+      }
+
+      const answers: readonly [string, () => void][] = [
+        ["allows", () => judged.resolve(answer)],
+        ["refuses", () => judged.resolve({ kind: "Refused", reason: "Local" })],
+        ["fails to judge", () => judged.reject(new RangeError("The runtime part is gone."))]
+      ];
+
+      it.each(answers)("goes nowhere and refuses nothing once the person pressed Stop, when the runtime part %s it", async (_name, settle) => {
+        const tab: PaneTab = await leadAsync();
+
+        pages.leaveEntry(tab);
+        await tab.controller.stopAsync();
+        settle();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([viewOf(tab).calls.at(-1), tab.controller.status.state, tab.controller.status.url, tab.controller.status.refusedOrigin, tab.controller.loadingAddress])
+          .toEqual(["stop", PaneState.Loaded, page, null, null]);
+        expect(joinsAndEnds()).toEqual(["https://example.com/", "end"]);
+      });
+
+      it.each(answers)("goes nowhere and refuses nothing once another navigation began, when the runtime part %s it", async (_name, settle) => {
+        const tab: PaneTab = await leadAsync();
+
+        await tab.controller.reloadAsync();
+        settle();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([viewOf(tab).calls.at(-1), tab.controller.status.url, tab.controller.status.refusedOrigin, tab.controller.loadingAddress]).toEqual(["reload", page, null, null]);
+        expect(joinsAndEnds()).toEqual(["https://example.com/", "end"]);
+      });
+
+      it.each(answers)("leaves a newer entry that waits for its own answer as it is, when the runtime part %s it", async (_name, settle) => {
+        const tab: PaneTab = await leadAsync();
+
+        const going: Promise<EntryAnswer> = pages.goToAsync(tab, "example.org");
+        settle();
+        await vi.advanceTimersByTimeAsync(0);
+        const waiting: readonly unknown[] = [viewOf(tab).calls.at(-1), tab.controller.status.refusedOrigin, tab.controller.loadingAddress];
+        allowed.resolve(answer);
+
+        expect([await going, waiting]).toEqual([EntryAnswer.Gone, ["navigate https://example.com/", null, null]]);
+        expect([viewOf(tab).calls.at(-1), tab.controller.status.url]).toEqual(["navigate https://example.org/", "https://example.org/"]);
+      });
+
+      it.each(answers)("says the page's own address again once a teammate's read begins, when the runtime part %s it", async (_name, settle) => {
+        const tab: PaneTab = await leadAsync();
+
+        context.emit(BrowserEvents.pageActivity, { instance: tab.id, activity: "call-1", agentName: "Builder", action: "Reading", box: null, point: null, refusal: null, isHandedOver: false, state: "Acting" });
+        const atRead: string | null = tab.controller.loadingAddress;
+        viewOf(tab).emit(new ViewStateEvent(page, "", false, false, false));
+        settle();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([atRead, tab.controller.loadingAddress, tab.controller.status.state, tab.controller.status.url, viewOf(tab).calls.at(-1)])
+          .toEqual([null, null, PaneState.Loaded, page, "navigate https://example.com/"]);
+      });
+    });
+
     it("logs a redirect whose judging fails after the person entered another address, and leaves that address's page as it is", async () => {
       const judged = Promise.withResolvers<JsonValue>();
       context.answerRequest = (method, parameters) => method === BrowserMethods.passTypedRedirect && redirectUrlOf(parameters) === "https://www.example.com/" ? judged.promise
