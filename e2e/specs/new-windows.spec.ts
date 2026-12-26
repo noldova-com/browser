@@ -71,7 +71,8 @@ function openFromDockAsync(app: TestApp): Promise<void> {
 async function expectReopenAsync(window: Page): Promise<void> {
   const commands = window.locator(".nol-search-pane");
   await window.keyboard.press(COMMANDS_KEY);
-  await expect(commands, "The window's commands didn't open.").toBeVisible();
+  // The commands show a moment before their field takes the focus, and until then a key goes to whatever had it.
+  await expect(commands.getByRole("combobox"), "The window's commands didn't open.").toBeFocused();
   await window.keyboard.type(REOPEN_TITLE);
   await expect(commands.locator("[role=option][data-item='desktop.commands/browser.reopenClosedTab']"), "The window doesn't know of the closed tab.").toHaveCount(1);
   await window.keyboard.press("Escape");
