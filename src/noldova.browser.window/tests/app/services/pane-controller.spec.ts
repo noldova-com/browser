@@ -285,6 +285,23 @@ describe("PaneController", () => {
     expect(counts).toEqual([0, 1, 0, 1]);
   });
 
+  it("says that the list refused Back and Forward in a tab still held after a restart, until the person's own step", async () => {
+    const surface: FakeWebViews = new FakeWebViews();
+    const controller: PaneController = new PaneController(surface.open("links"), () => true);
+    controller.bringBack("https://one.example/");
+    const said: (readonly [string | null, RefusalCause])[] = [];
+    for (const isAsked of [false, true]) {
+      surface.script("https://one.example/", { kind: "load", title: "One" });
+      await controller.navigateAsync("https://one.example/");
+      await controller.navigateAsync("https://two.example/", isAsked);
+      surface.script("https://one.example/", { kind: "refuse" });
+      await controller.goBackAsync();
+      said.push([controller.status.refusedOrigin, controller.status.refusalCause]);
+    }
+
+    expect(said).toEqual([["https://one.example", RefusalCause.Sites], ["https://one.example", RefusalCause.Address]]);
+  });
+
   it("gives each refusal its cause by whether the pane keeps to its workspace's sites as it comes", async () => {
     const surface: FakeWebViews = new FakeWebViews();
     const view: FakeWebView = surface.open("links");

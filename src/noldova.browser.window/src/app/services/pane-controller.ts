@@ -165,14 +165,14 @@ export class PaneController {
     const resuming: Promise<void> | null = this.resumeInHistory();
     if (resuming !== null)
       await resuming;
-    return this.followAnswer(await this.startNavigation().goBackAsync(), null);
+    return this.followHistory(await this.startNavigation().goBackAsync());
   }
 
   public async goForwardAsync(): Promise<WebViewNavigation> {
     const resuming: Promise<void> | null = this.resumeInHistory();
     if (resuming !== null)
       await resuming;
-    return this.followAnswer(await this.startNavigation().goForwardAsync(), null);
+    return this.followHistory(await this.startNavigation().goForwardAsync());
   }
 
   // Noldova Desktop brings a crashed page back only by a navigation, and answers its reload with no history, as it does after a refused
@@ -288,6 +288,14 @@ export class PaneController {
   // Back and Forward are the person's own step in a tab an agent acted in, but not among the pages the tab came back with after a restart.
   private resumeInHistory(): Promise<void> | null {
     return this.isBroughtBack ? null : this.resume();
+  }
+
+  // A page from before the restart opened once, so a tab still held to its workspace's sites refuses it for the list, and the person may type its address.
+  private followHistory(answer: WebViewNavigation): WebViewNavigation {
+    if (!this.isBroughtBack || !this.keepsToList() || answer.kind !== WebViewNavigationKind.Refused || answer.origin === null)
+      return this.followAnswer(answer, null);
+    this.refuseNavigation(answer.origin, null, RefusalCause.Sites);
+    return answer;
   }
 
   // A redirect chose its address, not the person, so a page left there by a refused one isn't brought back as theirs.

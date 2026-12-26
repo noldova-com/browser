@@ -128,6 +128,11 @@ export class FakeWebView implements IWebViewHandle {
     return () => void this.dismissals.delete(listener);
   }
 
+  // Browser's parts don't follow the link under the pointer.
+  public watchLink(): () => void {
+    return () => undefined;
+  }
+
   // Ends every wait with what the person, or a navigation, did in the page, as the host does.
   public raiseDismissal(reason: WebViewDismissal): void {
     const told: readonly ((reason: WebViewDismissal) => void)[] = [...this.dismissals];
