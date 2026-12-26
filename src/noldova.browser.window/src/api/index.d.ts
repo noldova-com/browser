@@ -1956,6 +1956,7 @@ export declare class PaneController {
 
   /**
    * Ends the question whether to send the page's form again, as after the person's Cancel, so the failed load's state shows again.
+   * Does nothing before the question was asked.
    *
    * @example
    * ```ts

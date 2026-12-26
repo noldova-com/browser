@@ -192,7 +192,8 @@ export class PaneController {
   }
 
   public endFormQuestion(): void {
-    this.turnFormQuestion(FormQuestion.None);
+    if (this.formQuestion === FormQuestion.Asked)
+      this.turnFormQuestion(FormQuestion.None);
   }
 
   public async stopAsync(): Promise<WebViewNavigation> {

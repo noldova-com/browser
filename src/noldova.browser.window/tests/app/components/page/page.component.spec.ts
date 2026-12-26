@@ -1505,7 +1505,10 @@ describe("PageComponent", () => {
     await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
 
     await vi.waitFor(() => expect([view.isShown, view.formQuestions, stateActions("Try again").length]).toEqual([true, 1, 0]));
+    window.dispatchEvent(new FocusEvent("blur"));
+    expect(view.isShown).toBe(true);
     find("webview").focus();
+    window.dispatchEvent(new FocusEvent("blur"));
     await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Reload");
     expect(view.formQuestions).toBe(1);

@@ -268,6 +268,7 @@ describe("PaneController", () => {
     await controller.askFormAsync();
     expect([asked, view.calls.filter(t => t === "reload")]).toEqual([[], []]);
     await controller.reloadAsync();
+    controller.endFormQuestion();
     expect([controller.asksForm, controller.status.state, view.formQuestions]).toEqual([true, PaneState.Failed, 0]);
     view.show();
     await controller.askFormAsync();

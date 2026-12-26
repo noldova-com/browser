@@ -48,7 +48,8 @@ import { RequestNoticeComponent } from "../request-notice/request-notice.compone
   host: {
     "class": "nol-browser-page",
     "[attr.data-instance]": "instance()",
-    "(keydown)": "pressKey($event)"
+    "(keydown)": "pressKey($event)",
+    "(window:blur)": "endFormQuestion()"
   }
 })
 export class PageComponent {
@@ -311,11 +312,12 @@ export class PageComponent {
     this.toolbar()?.focusReload();
   }
 
-  // The box that asks whether to send a form again gives the page the focus as it closes, and says nothing of the person's Cancel. After their
+  // The box that asks whether to send a form again gives the page the focus as it closes, and says nothing of the person's Cancel. The engine
+  // moves that focus into the page's own frame, so the view's element hears no focus event, but the window loses its own. After the person's
   // yes, the page's load shows it again at once.
-  protected endFormQuestion(event: FocusEvent): void {
+  protected endFormQuestion(): void {
     const tab = this.tab();
-    if (Object.isNull(tab) || !tab.controller.asksForm || event.target !== this.webView())
+    if (Object.isNull(tab) || !tab.controller.asksForm || this.host.ownerDocument.activeElement !== this.webView())
       return;
     tab.controller.endFormQuestion();
     this.focusToolbar();
