@@ -10,7 +10,7 @@ import { Component, ErrorHandler, type Signal, type WritableSignal, signal, view
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BlockedHost, BlockingState, Bookmark, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
 import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting, WebViewZooms } from "@noldova/desktop.protocol";
-import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, TextFieldComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -60,6 +60,10 @@ class HostComponent {
   public left: number = 0;
   public findings: number = 0;
   public readonly toolbar: Signal<PaneToolbarComponent> = viewChild.required(PaneToolbarComponent);
+}
+
+@Component({ imports: [TextFieldComponent], template: `<input class="kit-field" nol-text-field type="text"><input class="kit-refused" nol-text-field type="text" aria-invalid="true">` })
+class KitFieldsComponent {
 }
 
 describe("PaneToolbarComponent", () => {
@@ -1879,7 +1883,37 @@ describe("PaneToolbarComponent", () => {
       await userEvent.click(field());
       await fixture.whenStable();
 
-      expect([style.backgroundColor, style.borderTopColor, style.outlineColor, style.outlineStyle]).toEqual([probe.backgroundColor, probe.outlineColor, probe.outlineColor, "solid"]);
+      expect([style.backgroundColor, style.borderTopColor]).toEqual([probe.backgroundColor, probe.outlineColor]);
+    });
+
+    it(`draws one line around the edited and the refused address, the same as the kit's text field does, in the ${mode} theme`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await showAsync(state("https://docs.example.com/pricing"));
+      await measuredAsync();
+      const lineOf = (selector: string): readonly string[] => {
+        const style: CSSStyleDeclaration = getComputedStyle(find(selector));
+        return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderTopStyle, style.borderTopColor, style.outlineStyle, style.boxShadow];
+      };
+      await userEvent.click(field());
+      await fixture.whenStable();
+      const edited: readonly string[] = lineOf(".nol-browser-toolbar-address");
+      field().select();
+      await userEvent.keyboard("file:///etc/hosts{Enter}");
+      controller.refuseAddress(TypedAddressRefusal.NotWeb);
+      await fixture.whenStable();
+      const refused: readonly string[] = lineOf(".nol-browser-toolbar-address");
+      const [accent, error]: string[] = [getComputedStyle(find(".probe")).outlineColor, getComputedStyle(find(".error")).borderTopColor];
+      // A second component takes the first one off the page.
+      const kit: ComponentFixture<KitFieldsComponent> = TestBed.createComponent(KitFieldsComponent);
+      await kit.whenStable();
+      find(".kit-field").focus();
+      const kitFocused: readonly string[] = lineOf(".kit-field");
+      find(".kit-refused").focus();
+      const kitRefused: readonly string[] = lineOf(".kit-refused");
+      kit.destroy();
+
+      expect([edited, refused]).toEqual([kitFocused, kitRefused]);
+      expect([edited.slice(4), refused.slice(4)]).toEqual([["solid", accent, "none", "none"], ["solid", error, "none", "none"]]);
     });
 
     it(`draws the site's name stronger than the rest of the address, and a stronger fill of the same size under the pointer, all readable, in the ${mode} theme`, async () => {
