@@ -951,6 +951,7 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
   A move whose load doesn't come by the time to read it while the view still shows the page it left says that its target is still loading, under that page's address, so the page it left never reads as the one it opened.
 - **Dialogs:** a page's alert, confirmation or prompt waits in Noldova Desktop's box over that page, and only the person answers it: Noldova Desktop lets no module declare `Page.handleJavaScriptDialog`, so no tool can dismiss or accept one.
   A page that a teammate controls gets "no" at once, without a box.
+  Noldova Desktop reports a box it didn't show as the refused request `box`, and Browser ignores it: a person who chose to see no more boxes of a page gets no notice in their place.
   **Not yet:** a tool's result doesn't say that a page asked.
 - **No script:** no tool runs script in the page, so no tool needs `Runtime.evaluate`; `Runtime.callFunctionOn` runs only the pinned functions the module ships, the page changes', the element facts and the wait's text check, in the module's own isolated worlds.
 - **Results:** what a result may carry, how secret values are masked and how page content is marked untrusted are in [SECURITY-MODEL.md](SECURITY-MODEL.md#results-and-logs).

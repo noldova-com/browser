@@ -282,7 +282,7 @@ describe("Pages", () => {
       if (isRefused)
         link.reject(new Error("refused"));
       else
-        declared(BrowserMethods.allowTypedAddress, null).then(link.resolve, link.reject);
+        link.resolve({ kind: "Allowed", origin: "https://link.example" });
       await Promise.all([starting, settled]);
       opened.push(context.opened.slice(before).map(t => t.title));
     }
