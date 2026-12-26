@@ -410,14 +410,6 @@ export class RuntimePart implements IRuntimePart {
           return null;
         }
       });
-      // Everything the sites of the person's own tabs saved, with what the person answered them. The window clears each by itself.
-      context.registerMethod(BrowserMethods.clearSiteData, {
-        handleAsync: async t => {
-          RuntimePart.fromWindow(t);
-          await context.webViews.clearProfileAsync(Resources.linkProfile);
-          return null;
-        }
-      });
       context.registerMethod(BrowserMethods.readHistory, {
         handleAsync: async t => (await history.listAsync(PageRequests.readHistory(RuntimePart.fromWindow(t).payload))).toJson()
       });

@@ -167,12 +167,6 @@ describe("RuntimePart's history", () => {
     expect([surface.clearedProfiles, surface.keptAnswers, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([["links"], ["links"], []]);
   });
 
-  it("deletes what sites saved in the person's own tabs with the answers, by the request for both", async () => {
-    expect(await requestAsync(BrowserMethods.clearSiteData, null)).toBeNull();
-
-    expect([surface.clearedProfiles, surface.keptAnswers]).toEqual([["links"], []]);
-  });
-
   it("fails to delete what sites saved when Noldova Desktop couldn't", async () => {
     const failure: Error = new Error("The profile wasn't cleared.");
     surface.webViews.answer("clearProfileAsync", () => Promise.reject(failure));
