@@ -245,6 +245,7 @@ describe("Pages for a search", () => {
     const before: string | null = type("ga");
 
     context.emit(BrowserEvents.historyRemoved, null);
+    context.emit(BrowserEvents.historyChanged, null);
     const removed: string | null = type("gar");
     answers.at(-1)?.resolve({ hosts: ["gardens.test"] });
     await vi.waitFor(() => expect(pages.completableSites.hosts).toEqual(["gardens.test"]));

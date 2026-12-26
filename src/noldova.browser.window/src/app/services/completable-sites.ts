@@ -47,10 +47,10 @@ export class CompletableSites {
   }
 
   // A site the person removed completes no more from then on, so neither the list from before stays, nor an answer to a read that began before.
+  // The history's change, which the runtime part tells right after, reads the list again.
   private drop(): void {
     this.kept = [];
     this.removals++;
-    this.read();
   }
 
   private async readAsync(): Promise<void> {

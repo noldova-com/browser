@@ -38,6 +38,12 @@ describe("CompletableSites", () => {
     sites = new CompletableSites(context);
   });
 
+  // As the runtime part tells of a removal.
+  function tellRemoval(): void {
+    context.emit(BrowserEvents.historyRemoved, null);
+    context.emit(BrowserEvents.historyChanged, null);
+  }
+
   it("reads the sites as the window starts and after each change of the history, and has the last ones until the next answer", async () => {
     const before: readonly string[] = sites.hosts;
     await answerAsync(0, ["one.example"]);
@@ -71,7 +77,7 @@ describe("CompletableSites", () => {
   it("has none after a removal until the next answer, also when a read from before it answers later", async () => {
     await answerAsync(0, ["removed.example", "one.example"]);
     sites.read();
-    context.emit(BrowserEvents.historyRemoved, null);
+    tellRemoval();
     const removed: readonly string[] = sites.hosts;
     answers[1]?.resolve({ hosts: ["removed.example", "one.example"] });
     await vi.waitFor(() => expect(reads()).toBe(3));
@@ -79,6 +85,15 @@ describe("CompletableSites", () => {
     await answerAsync(2, ["one.example"]);
 
     expect([removed, answered, sites.hosts]).toEqual([[], [], ["one.example"]]);
+  });
+
+  it("reads the sites once for a removal, and has none until then", async () => {
+    await answerAsync(0, ["removed.example", "one.example"]);
+    tellRemoval();
+    const removed: readonly string[] = sites.hosts;
+    await answerAsync(1, ["one.example"]);
+
+    expect([removed, reads()]).toEqual([[], 2]);
   });
 
   it("reads no more after it closed", async () => {
