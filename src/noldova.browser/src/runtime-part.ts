@@ -16,7 +16,7 @@ import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, 
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
-import type { TabOpener } from "./enums/tab-opener.ts";
+import { TabOpener } from "./enums/tab-opener.ts";
 import { KeptTabsNotClearedException } from "./exceptions/kept-tabs-not-cleared.exception.ts";
 import { TabNotPersonsException } from "./exceptions/tab-not-persons.exception.ts";
 import { BrowserLimits } from "./models/browser-limits.ts";
