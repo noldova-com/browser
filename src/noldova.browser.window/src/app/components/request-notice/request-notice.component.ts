@@ -54,9 +54,9 @@ export class RequestNoticeComponent {
       ? new RequestNotice(Resources.pdfGlyph, Resources.pdfWaiting, null)
       : new RequestNotice(Resources.pdfGlyph, Resources.pdfReady, Resources.showPdf);
   });
-  // The person can close a line that stays above the page: a file's, which may stop being true, and the one about an address a page asked for.
+  // The person can close a line that stays above the page: a file's, which may stop being true, a closed pop-up's, and the one about an address a page asked for.
   // An address they typed keeps its line until they change it.
-  protected readonly canClose: Signal<boolean> = computed(() => this.isPageAddress() || Resources.fileRequests.some(t => t === this.current().refusedRequest));
+  protected readonly canClose: Signal<boolean> = computed(() => this.isPageAddress() || Resources.closableRequests.some(t => t === this.current().refusedRequest));
 
   public readonly controller = input.required<PaneController>();
   public readonly browserName = input<string | null>(null);

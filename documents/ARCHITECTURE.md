@@ -238,6 +238,7 @@ Its look follows the app's design, whose rules this section writes out.
   It says the app's browser doesn't have what the page asked for yet, such as "Sign-in dialogs aren't available in this app's browser yet.", that the page can't [download files](#downloads) here, or why it didn't get a file or a folder, as [SECURITY-MODEL.md](SECURITY-MODEL.md#files-for-a-page) says, with Open in external browser; a refused address's notice has no action; a blocked pop-up shows no notice, only the toolbar's sign, as **New windows** says.
   When Noldova Desktop closes a [sign-in pop-up](SECURITY-MODEL.md#sign-in-pop-ups) that moved on to a site its tab doesn't allow, the notice of the tab that opened it names that site, by its origin only.
   For a public site it offers Allow, which adds the site to the workspace as typing its address does and leaves the tab where it is, so the person's next press opens the pop-up again; for any other address it says why the browser doesn't open it, with no action.
+  The person can close this notice, and it has the same height with Allow and without it.
   At the pane's 10rem, and at 200% zoom, its glyph stays beside the text, its action wraps under it, whole, and nothing scrolls sideways.
   The window part asks the runtime part once for the app's name, with `browser.readAppName`, which answers from the build's product file; while it has none, the notice says "this browser".
   The latest notice replaces the one before, and the page's next load removes it, moving the focus it held to the toolbar's Reload, or Stop in its place.

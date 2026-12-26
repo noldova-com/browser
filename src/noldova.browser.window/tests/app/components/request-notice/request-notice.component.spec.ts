@@ -175,8 +175,9 @@ describe("RequestNoticeComponent", () => {
   it("names no workspace for a closed pop-up in an app that is a browser itself, and says why a page can't open a local address there", async () => {
     fixture.componentInstance.isBrowserApp.set(true);
     await loadAsync();
+    fixture.componentInstance.browserName.set("Fixture Browser");
     const notices: ReturnType<typeof shown>[] = [];
-    for (const origin of ["https://sso.company.example", "http://192.168.1.20", "null"]) {
+    for (const origin of ["https://sso.company.example", "http://192.168.1.20", "http://169.254.169.254", "null"]) {
       fixture.componentInstance.controller().refuseRequest(RefusedRequest.PopupSite, origin);
       await fixture.whenStable();
       notices.push(shown());
@@ -185,7 +186,8 @@ describe("RequestNoticeComponent", () => {
     expect(notices).toEqual([
       ["block", "A pop-up was closed because it went to https://sso.company.example. This tab doesn't allow that site yet. Allow it, then open the pop-up again.", ["Allow"]],
       ["block", "A pop-up was closed because it went to http://192.168.1.20. It is on this computer or its network, so a page can't open it.", []],
-      ["block", "A pop-up was closed because it went to a page Fixture App's browser doesn't open.", []]
+      ["block", "A pop-up was closed because it went to http://169.254.169.254. Fixture Browser never opens this address.", []],
+      ["block", "A pop-up was closed because it went to a page Fixture Browser doesn't open.", []]
     ]);
   });
 
@@ -356,9 +358,9 @@ describe("RequestNoticeComponent", () => {
     expect([shown()[1], previous.status.refusedRequest]).toEqual(["Pages shown inside other pages aren't available in Fixture App's browser yet.", RefusedRequest.NewWindow]);
   });
 
-  it("closes a file's line with its own button, and gives no other line one", async () => {
+  it("closes a file's and a closed pop-up's line with its own button, and gives no other line one", async () => {
     const lines: [string | null | undefined, string | undefined, number][] = [];
-    for (const request of Resources.fileRequests) {
+    for (const request of Resources.closableRequests) {
       await refuseAsync(request);
       const close: HTMLElement = find("button.nol-browser-request-notice-close");
       const leaves: number = fixture.componentInstance.leaves;
@@ -368,12 +370,29 @@ describe("RequestNoticeComponent", () => {
       lines.push([close.getAttribute("aria-label"), shown()[1], fixture.componentInstance.leaves - leaves]);
     }
     const others: string[] = [];
-    for (const request of Object.values(RefusedRequest).filter(t => !Resources.fileRequests.includes(t))) {
+    for (const request of Object.values(RefusedRequest).filter(t => !Resources.closableRequests.includes(t))) {
       await refuseAsync(request);
       others.push(...[...element.querySelectorAll(".nol-browser-request-notice-close")].map(() => request));
     }
 
-    expect([lines, others]).toEqual([Resources.fileRequests.map(() => ["Close", undefined, 1]), []]);
+    expect([lines, others]).toEqual([Resources.closableRequests.map(() => ["Close", undefined, 1]), []]);
+    expect([fixture.componentInstance.sites, fixture.componentInstance.links]).toEqual([[], []]);
+  });
+
+  it("gives a closed pop-up's line the same height with Allow and without it, on one row", async () => {
+    find(".frame").style.width = `${AppearanceFixture.toPixels(80)}px`;
+    await loadAsync();
+    const heights: number[] = [];
+    for (const origin of ["https://sso.company.example", "http://192.168.1.20"]) {
+      fixture.componentInstance.controller().refuseRequest(RefusedRequest.PopupSite, origin);
+      await fixture.whenStable();
+      const bar: DOMRect = find(".nol-browser-request-notice-bar").getBoundingClientRect();
+      const close: DOMRect = find("button.nol-browser-request-notice-close").getBoundingClientRect();
+      heights.push(rem(bar.height));
+      expect([Math.round(close.top - bar.top) === Math.round(bar.bottom - close.bottom), rem(bar.right - close.right)]).toEqual([true, 0.8125]);
+    }
+
+    expect([heights[1], shown()[2]]).toEqual([heights[0], []]);
   });
 
   it("closes the line about an address a page asked for, shows it again for the next one, and gives a typed address's line no button", async () => {

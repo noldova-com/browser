@@ -488,6 +488,7 @@ export class Resources {
   public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites, RefusedRequest.TrackingSites, RefusedRequest.SitePermissions,
     RefusedRequest.SystemPermission];
   public static readonly fileRequests: readonly RefusedRequest[] = [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder, RefusedRequest.FolderWithoutSite];
+  public static readonly closableRequests: readonly RefusedRequest[] = [...Resources.fileRequests, RefusedRequest.PopupSite];
   public static readonly refusedAddressGlyph: IconName = "error";
   public static readonly pdfGlyph: IconName = "picture_as_pdf";
   public static readonly pdfWaiting: string = "This page is a PDF. You can see it once the agent stops using this tab.";
@@ -781,9 +782,10 @@ export class Resources {
     const closed: string = `A pop-up was closed because it went to ${origin}.`;
     if (Resources.isPublicWebOrigin(origin))
       return `${closed} This ${isBrowserApp ? "tab" : "workspace"} doesn't allow that site yet. Allow it, then open the pop-up again.`;
-    return isBrowserApp && Resources.isLocalAddress(origin)
-      ? `${closed} It is on this computer or its network, so a page can't open it.`
-      : `${closed} ${Resources.formatBrowserStart(browserName)} doesn't open that address.`;
+    if (isBrowserApp && Resources.isLocalAddress(origin))
+      return `${closed} It is on this computer or its network, so a page can't open it.`;
+    return `${closed} ${isBrowserApp ? Resources.refusedAddresses[AddressRefusal.NeverAllowed](Resources.formatBrowserStart(browserName), origin)
+      : `${Resources.formatBrowserStart(browserName)} doesn't open that address.`}`;
   }
 
   // A tab an agent acted in downloads nothing until the person takes it over, their own press included.
