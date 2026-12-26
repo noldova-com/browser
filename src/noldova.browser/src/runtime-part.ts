@@ -12,7 +12,7 @@ import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, ty
   BrowserMethods, BrowsingDataPart, type BrowsingDataRequest, ClosedPage, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
-import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
@@ -402,7 +402,7 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: async t => {
           const { profileKey, part, since }: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
           if (part === BrowsingDataPart.SiteData)
-            await context.webViews.clearProfileAsync(profileKey, true);
+            await context.webViews.clearProfileAsync(profileKey, [WebViewDataKind.SiteData]);
           else
             await clearHistoryAsync(since);
           if (Object.isNull(since) && (part === BrowsingDataPart.History) === (profileKey === Resources.linkProfile))
