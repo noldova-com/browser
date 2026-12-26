@@ -336,7 +336,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   In a tab of the person's own the kinds are History with a time, which is the last hour, day or week or all of it, Cookies and sign-ins, and Your answers to sites, of which the first two are chosen.
   A workspace has no history of its own, so its window has only the other two, and its texts say whose data goes.
   Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
-  History and Cookies and sign-ins each send the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes; the answers go through Noldova Desktop's `clearPermissionsAsync` in the window.
+  Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
+  Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
   The time counts for the history and the closed tabs. The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.
   The runtime part sends the profile key in `browser.iconsCleared`, so every window removes the icons, including those on unloaded tabs.
@@ -635,6 +636,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   A tab that kept to the allowed origins because of an agent still does, as [SECURITY-MODEL.md](SECURITY-MODEL.md#closed-tabs) says.
   When the window can't open it, the window sends it back with `browser.rememberPage` and `browser.forgetPage`, which puts it on the list again.
 - **Clearing:** clearing the history empties the list, clearing its last hour, day or week takes off the tabs closed in that time, and removing a page or a site from the history takes its tabs off it.
+  A tab from the last time that a start puts away counts as closed at that start, so clearing the last hour soon after a start takes it off too.
 
 ### Ad blocking
 

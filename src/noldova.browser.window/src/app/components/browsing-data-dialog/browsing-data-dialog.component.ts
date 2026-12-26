@@ -52,8 +52,6 @@ export class BrowsingDataDialogComponent {
   }
 
   protected clear(): void {
-    if (this.isClearing() || !this.hasChosen())
-      return;
     this.isClearing.set(true);
     this.problem.set(null);
     this.clearing().clearAsync(this.chosen(), this.range()).then(left => {

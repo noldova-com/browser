@@ -1651,6 +1651,11 @@ export declare const BrowsingDataPart: {
    * What the sites saved: cookies, sign-ins and stored data. What the person answered the sites stays.
    */
   readonly SiteData: "SiteData";
+
+  /**
+   * What the person answered the sites, such as an allowed camera, also when the answer was for once. The questions that are open end without an answer.
+   */
+  readonly Answers: "Answers";
 };
 
 /** One of the values of {@link BrowsingDataPart}. */

@@ -7,7 +7,7 @@
  */
 
 import { BrowserEvents, BrowserMethods, PageAction } from "@noldova/browser.protocol";
-import { FailureCode, ShellClients, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
+import { FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
 import { ClientClosure, type IMethodHandler, MethodFailureException, MethodRegisteredException, ModuleDeactivatedException, ProductFileException, ProductInfo,
   RequestContext, ToolRegisteredException, type ToolSession, WebViewFailureException } from "@noldova/desktop.runtime";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
@@ -478,6 +478,24 @@ describe("RuntimePart", () => {
     expect(context.events.get(BrowserEvents.iconsCleared)).toEqual(["workspace-1"]);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance })).toEqual(record);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance: other.instance })).toEqual(other);
+  });
+
+  it.each(["workspace-1", "links"])("clears what the person answered the sites of %s, and keeps what they saved and the tabs' icons", async profileKey => {
+    const surface: ScriptedViews = viewsOf(["view-1"]);
+    const clears: unknown[] = [];
+    surface.webViews.answer("clearProfileAsync", (...t: readonly unknown[]) => {
+      clears.push(t);
+      return Promise.resolve();
+    });
+    const context: BrowserContext = new BrowserContext(surface);
+    await new RuntimePart().activateAsync(context);
+    const record = { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", profileKey, url: "https://docs.example.com/", image: "data:image/png;base64,iVBORw0KGgo=" };
+    await requestAsync(context, BrowserMethods.rememberPage, record);
+
+    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey, part: "Answers", since: null })).toBeNull();
+
+    expect([clears, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([[[profileKey, [WebViewDataKind.Permissions]]], []]);
+    expect(await requestAsync(context, BrowserMethods.readPage, { instance: record.instance })).toEqual(record);
   });
 
   it("refuses the page and browsing-data requests from the command line, a module's own entry or no window, and keeps or clears nothing", async () => {

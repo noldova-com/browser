@@ -232,4 +232,25 @@ test.describe("what a page may use", () => {
 
     await site.expectGotAsync(`read ${COPIED}`);
   });
+
+  test("a site that was allowed the camera once asks again after the person cleared their answers to sites", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
+    await site.pressAsync(50);
+    await PersonAnswer.pressAsync(site.question, "Allow once");
+    await site.expectGotAsync("camera");
+    await site.pressAsync(50);
+    await site.expectGotAsync("camera, camera");
+
+    await app.window.getByRole("button", { name: "More", exact: true }).filter({ visible: true }).click();
+    await app.window.getByRole("menuitem", { name: "Clear browsing data…", exact: true }).click();
+    for (const [name, isChosen] of [[/^History/u, false], [/^Cookies and sign-ins/u, false], [/^Your answers to sites/u, true]] as const)
+      await dialog.getByRole("checkbox", { name }).setChecked(isChosen);
+    await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(dialog, "The window stays after the clearing.").toHaveCount(0);
+    await site.pressAsync(50);
+
+    await expect(site.question, "The answer for once still counts.").toBeVisible();
+    await site.expectGotAsync("camera, camera");
+  });
 });

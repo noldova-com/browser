@@ -348,7 +348,6 @@ export class Resources {
   };
   public static readonly keptWhenClearing: string = "Your bookmarks and downloaded files stay.";
   public static readonly keptWhenClearingWorkspace: string = "Your history, bookmarks and downloaded files stay.";
-  public static readonly dataNotCleared: string = "Noldova Desktop didn't forget the person's answers to sites.";
   public static readonly clearData: string = "Clear";
   public static readonly cancel: string = "Cancel";
   public static readonly clearDataInitialFocus: string = ".nol-browser-clear-data-cancel";

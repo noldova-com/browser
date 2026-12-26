@@ -74,7 +74,6 @@ describe("BrowsingDataDialogComponent", () => {
     ends = 0;
     context = new WindowContext();
     context.answer("isBrowserApp", true);
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(true));
     TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (t: unknown) => errors.push(t) } }] });
   });
 
@@ -115,8 +114,7 @@ describe("BrowsingDataDialogComponent", () => {
     await vi.waitFor(() => expect(ends).toBe(1));
 
     expect(meanwhile).toEqual([0, true, true]);
-    expect(context.requests.map(t => t.parameters)).toEqual([{ profileKey: "links", part: "History", since: expect.any(Number) }]);
-    expect(context.webViews.callsOf("clearPermissionsAsync")).toEqual([["links"]]);
+    expect(context.requests.map(t => t.parameters)).toEqual([{ profileKey: "links", part: "History", since: expect.any(Number) }, { profileKey: "links", part: "Answers", since: null }]);
   });
 
   it("can't clear with nothing chosen, and leaves without clearing", async () => {
@@ -132,18 +130,18 @@ describe("BrowsingDataDialogComponent", () => {
   });
 
   it("stays and says what wasn't cleared, with only that chosen, and ends once a second try clears it", async () => {
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(false));
+    context.answerRequest = (_method, parameters) => JSON.stringify(parameters).includes("Answers") ? Promise.reject(new Error("The profile wasn't cleared.")) : Promise.resolve(null);
     await openAsync("links", [ClearingChoice.History, ClearingChoice.SiteData, ClearingChoice.Answers]);
     find(".nol-browser-clear-data-clear").focus();
     await pressAsync(find(".nol-browser-clear-data-clear"));
     await vi.waitFor(() => expect(problem()).toBe("Not cleared: Your answers to sites. Try again. If that doesn't help, restart the app and try once more."));
     await stableAsync();
     const failed: readonly unknown[] = [ends, rows().map(t => t[2]), document.activeElement === find(".nol-browser-clear-data-clear")];
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(true));
+    context.answerRequest = () => Promise.resolve(null);
     await pressAsync(find(".nol-browser-clear-data-clear"));
     await vi.waitFor(() => expect(ends).toBe(1));
 
-    expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, true], true], undefined, 2]);
+    expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, true], true], undefined, 4]);
   });
 
   it("hands an unexpected failure to the error handler, and can be used again", async () => {

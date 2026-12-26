@@ -348,7 +348,6 @@ describe("BrowserWindowPart", () => {
 
   it("registers browser.deleteSiteData, Delete what sites saved…, which opens the window that clears browsing data with only what sites saved chosen, and clears nothing by itself", async () => {
     const context: WindowContext = new WindowContext();
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(true));
     const openDialogAsync = async <T>(load: () => Promise<Type<T>>, initialFocus?: string): Promise<IWindowDialog<T>> => {
       const component: Type<T> = await load();
       expect(component).toBe(BrowsingDataDialogComponent);

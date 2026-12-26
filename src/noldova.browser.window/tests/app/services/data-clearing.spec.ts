@@ -24,7 +24,6 @@ describe("DataClearing", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"], now: NOW });
     context = new WindowContext();
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(true));
   });
 
   afterEach(() => void vi.useRealTimers());
@@ -41,13 +40,13 @@ describe("DataClearing", () => {
     const saved: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     context.answerRequest = (_method, parameters) => JSON.stringify(parameters).includes("SiteData") ? saved.promise : Promise.resolve(null);
     const clearing: Promise<readonly ClearingChoice[]> = new DataClearing(context, "links").clearAsync(EVERYTHING, HistoryRange.All);
-    await vi.waitFor(() => expect(context.webViews.callsOf("clearPermissionsAsync")).toEqual([["links"]]));
+    await vi.waitFor(() => expect(context.requests).toHaveLength(3));
     const meanwhile: readonly unknown[] = notes();
     saved.resolve(null);
 
     expect(await clearing).toEqual([]);
     expect(requests()).toEqual([[BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }],
-      [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null }]]);
+      [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null }], [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "Answers", since: null }]]);
     expect(meanwhile).toEqual([["browser.siteData", "Deleting…"]]);
     expect(notes().slice(1)).toEqual([["browser.siteData", expect.stringMatching(/^Deleted .*\d.*\. An open page may look signed in until you reload it\.$/u)]]);
   });
@@ -59,11 +58,10 @@ describe("DataClearing", () => {
   });
 
   it("names every choice that wasn't cleared, clears the others, and logs none of the data", async () => {
-    context.answerRequest = (_method, parameters) => JSON.stringify(parameters).includes("SiteData") ? Promise.reject(new RangeError("https://example.com/")) : Promise.resolve(null);
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(false));
+    context.answerRequest = (_method, parameters) => JSON.stringify(parameters).includes("History") ? Promise.resolve(null) : Promise.reject(new RangeError("https://example.com/"));
 
-    expect(await new DataClearing(context, "links").clearAsync(EVERYTHING, HistoryRange.All)).toEqual([ClearingChoice.SiteData, ClearingChoice.Answers]);
-    expect(context.logs).toEqual(expect.arrayContaining(["Clearing the browsing data left SiteData: RangeError.", "Clearing the browsing data left Answers: DataNotClearedException."]));
+    expect(await new DataClearing(context, "links").clearAsync(EVERYTHING, HistoryRange.Hour)).toEqual([ClearingChoice.SiteData, ClearingChoice.Answers]);
+    expect(context.logs).toEqual(expect.arrayContaining(["Clearing the browsing data left SiteData: RangeError.", "Clearing the browsing data left Answers: RangeError."]));
     expect(notes().at(-1)).toEqual(["browser.siteData", "Not everything was deleted, so you may still be signed in to some sites. Try again. If that doesn't help, restart the app and try once more."]);
   });
 
@@ -72,8 +70,7 @@ describe("DataClearing", () => {
     await clearing.clearAsync(clearing.choices, HistoryRange.All);
 
     expect([clearing.isOwn, clearing.choices, notes()]).toEqual([false, [ClearingChoice.SiteData, ClearingChoice.Answers], []]);
-    expect(requests()).toEqual([[BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null }]]);
-    expect(context.webViews.callsOf("clearPermissionsAsync")).toEqual([["workspace-1"]]);
+    expect(requests()).toEqual(["SiteData", "Answers"].map(t => [BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: t, since: null }]));
   });
 
   it.each([["links", true, "Sites"], ["links", false, "The sites in your own tabs"], ["workspace-1", false, "The sites opened in this workspace"]])("says whose data goes, for %s in an app that is a browser itself: %s", (profileKey, isBrowserApp, sites) => {

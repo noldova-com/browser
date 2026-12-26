@@ -164,16 +164,18 @@ test.describe("Delete what sites saved…", () => {
     await searchAsync(app);
     const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
     const field = dialog.locator(".nol-select-button");
-    const edgesOf = async (part: Locator): Promise<readonly number[]> => part.evaluate(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right].map(u => Math.round(u)));
+    const edgesOf = async (part: Locator): Promise<readonly number[]> => part.evaluate(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
+    // Two boxes on one line can still differ by a part of a pixel.
+    const isOnLineAsync = async (part: Locator, line: readonly number[]): Promise<boolean> => (await edgesOf(part)).every((t, index) => Math.abs(t - (line[index] ?? Number.NaN)) < 1);
     await field.waitFor();
     await dialog.evaluate(t => Promise.all(t.getAnimations({ subtree: true }).map(u => u.finished)).then(() => undefined));
     const edges = await edgesOf(field);
     for (const time of ["Last hour", "Last day", "Last week", "All time"]) {
       await field.click();
-      await expect.poll(() => edgesOf(app.window.locator(".nol-select-list")), { message: "The list of times doesn't line up with its field." }).toEqual(edges);
+      await expect.poll(() => isOnLineAsync(app.window.locator(".nol-select-list"), edges), { message: "The list of times doesn't line up with its field." }).toBe(true);
       await app.window.getByRole("option", { name: time, exact: true }).click();
       await expect(field).toHaveText(new RegExp(time));
-      expect(await edgesOf(field), `The field moved with "${time}".`).toEqual(edges);
+      expect(await isOnLineAsync(field, edges), `The field moved with "${time}".`).toBe(true);
       expect(await field.locator(".nol-select-value").evaluate(t => t.scrollWidth <= t.clientWidth), `"${time}" is cut.`).toBe(true);
     }
   });

@@ -14,7 +14,8 @@ import { BrowsingDataRequest } from "../../src/models/browsing-data-request.ts";
 
 describe("BrowsingDataRequest", () => {
   it.each([
-    { profileKey: "folder-1", part: "SiteData", since: null }, { profileKey: "links", part: "History", since: null }, { profileKey: "links", part: "History", since: 1_798_000_000_000 }
+    { profileKey: "folder-1", part: "SiteData", since: null }, { profileKey: "folder-1", part: "Answers", since: null }, { profileKey: "links", part: "History", since: null },
+    { profileKey: "links", part: "History", since: 1_798_000_000_000 }
   ])("reads its wire form and writes the same: %j", value => {
     const request: BrowsingDataRequest = BrowsingDataRequest.fromJson(value);
 
@@ -33,6 +34,7 @@ describe("BrowsingDataRequest", () => {
     ["since", { profileKey: "links", part: "History" }],
     ["since", { profileKey: "links", part: "History", since: "yesterday" }],
     ["since", { profileKey: "links", part: "SiteData", since: 1 }],
+    ["since", { profileKey: "links", part: "Answers", since: 1 }],
     ["instance", { profileKey: "folder-1", part: "SiteData", since: null, instance: "page" }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, value) => {
     expect(() => BrowsingDataRequest.fromJson(value)).toThrow(JsonException);

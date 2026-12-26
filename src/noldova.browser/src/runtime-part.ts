@@ -397,15 +397,15 @@ export class RuntimePart implements IRuntimePart {
         cleared.publish(profileKey);
       };
       // The icons and the ended downloads of the person's own tabs go with the whole history, and stay with a part of it, since neither has a time. A workspace has no
-      // history, so there they go with what the sites saved. What the person answered the sites is theirs, and the window clears it by itself.
+      // history, so there they go with what the sites saved. What the person answered the sites is theirs and goes only as a part of its own, with an answer for once.
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
           const { profileKey, part, since }: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
-          if (part === BrowsingDataPart.SiteData)
-            await context.webViews.clearProfileAsync(profileKey, [WebViewDataKind.SiteData]);
-          else
+          if (part === BrowsingDataPart.History)
             await clearHistoryAsync(since);
-          if (Object.isNull(since) && (part === BrowsingDataPart.History) === (profileKey === Resources.linkProfile))
+          else
+            await context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]);
+          if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
             clearIcons(profileKey);
           return null;
         }

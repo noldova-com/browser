@@ -8,7 +8,8 @@
 
 export const BrowsingDataPart = {
   History: "History",
-  SiteData: "SiteData"
+  SiteData: "SiteData",
+  Answers: "Answers"
 } as const;
 
 export type BrowsingDataPart = (typeof BrowsingDataPart)[keyof typeof BrowsingDataPart];
