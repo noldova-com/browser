@@ -56,6 +56,10 @@ class PhotosSite {
     return site;
   }
 
+  public get url(): string {
+    return this.server.url("/");
+  }
+
   public async waitForPageAsync(): Promise<void> {
     await expect.poll(() => this.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)").catch(() => "none"),
       { message: "The page never painted." }).toBe("true");
@@ -243,7 +247,7 @@ test.describe("what a page may use", () => {
     // An early yes that counted would have given the page the camera.
     await PersonAnswer.pressAsync(site.question, "Block");
 
-    await site.expectGotAsync("NotAllowedError");
+    await expect.poll(() => app.viewPages.runAtAsync(site.url, "window.got.join(\", \")"), { message: "The page got something else." }).toBe("NotAllowedError");
   });
 
   test("a site reads what the person copied only after their press and their yes", async ({ app, servers }) => {
