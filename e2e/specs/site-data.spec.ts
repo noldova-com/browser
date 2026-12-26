@@ -10,6 +10,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { BookmarkListing, HistoryListing } from "@noldova/browser.protocol";
+import { NotificationState } from "@noldova/desktop.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -66,6 +67,11 @@ async function searchAsync(app: TestApp): Promise<void> {
   await expect(app.window.getByRole("option").first(), "The search doesn't offer the command first.").toHaveAttribute("data-item", "desktop.commands/browser.deleteSiteData");
   await app.window.keyboard.press("Enter");
   await confirmAsync(app, "Delete");
+}
+
+async function failuresAsync(app: TestApp): Promise<number> {
+  const { notifications } = NotificationState.fromJson(await app.requestAsync("desktop.notifications", null));
+  return notifications.filter(t => t.post.kind.text === "browser.siteDataNotDeleted").length;
 }
 
 async function answerAsync(app: TestApp, row: Locator, answer: string): Promise<void> {
@@ -141,22 +147,29 @@ test.describe("Delete what sites saved…", () => {
     expect(await app.viewPages.viewCookiesAsync(chat.url("/"), chat.origin), "The chat's page lost its sign-in.").toEqual(["session"]);
   });
 
-  test("says in a notification that stays that not everything was deleted, also when it was started from the window's search with Settings closed", async ({ app, servers }) => {
+  test("says in a notification that stays that not everything was deleted, and opens Settings at the row, when it was started from the window's search, and a deletion that works after a reload takes it back", async ({ app, servers }) => {
     const garden = await startAsync(servers);
     await app.requestAsync("agent-double.shareTab", { url: garden.url("/"), agentName: "Scout" });
     await signInAsync(app, garden);
     const failure = app.window.locator("[data-notification]").filter({ hasText: "Not everything was deleted, so you may still be signed in to some sites." });
     await app.viewPages.refuseClearingAsync(true);
+    await expect(app.window.locator(ROW), "Settings is open before the search, so the test proves nothing.").toHaveCount(0);
 
     await searchAsync(app);
 
     await expect(failure, "Nothing says that the deletion failed.").toContainText("Try again. If that doesn't help, restart the app and try once more.");
-    await expect(app.window.locator(ROW), "Settings is open, so the test proves nothing.").toHaveCount(0);
+    await expect(app.window.locator(ROW), "The row isn't in view.").toBeInViewport();
+    await expect(app.window.locator(ROW), "The row doesn't say that the deletion failed.").toContainText("Not everything was deleted");
     await showsAsync(app, garden, SIGNED_IN, "The refused deletion signed the person out.");
     await app.viewPages.refuseClearingAsync(false);
+    expect(await failuresAsync(app), "The app doesn't keep the notification.").toBe(1);
+    await app.window.reload();
+    await app.waitForStartAsync();
+    expect(await failuresAsync(app), "The reload alone took the notification away.").toBe(1);
     await searchAsync(app);
-    await expect(failure, "The failure stays after the deletion worked.").toHaveCount(0);
-    expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "The second try didn't delete the cookie.").toEqual([]);
+    await expect.poll(() => failuresAsync(app), { message: "The failure stays after the deletion worked." }).toBe(0);
+    await backToTabAsync(app);
+    await showsAsync(app, garden, SIGNED_OUT, "The second try didn't sign the person out.");
   });
 
   test("works in a start that can't open the saved sign-ins, and the next start keeps sign-ins again", async ({ app, servers }) => {
