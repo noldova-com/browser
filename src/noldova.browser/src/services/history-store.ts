@@ -168,6 +168,10 @@ export class HistoryStore {
     return this.removeZooms(() => this.change(Resources.removeZoomsStatement, profileKey));
   }
 
+  public noteRemoval(): void {
+    this.database.run(Resources.noteRemovalStatement);
+  }
+
   public forgetRemoval(): void {
     this.database.run(Resources.forgetRemovalStatement);
   }

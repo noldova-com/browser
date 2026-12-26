@@ -85,6 +85,21 @@ describe("SiteZoomBook", () => {
     await vi.waitFor(() => expect(book.hostsOf("links")).toEqual(new Map([["docs.example", 1.5]])));
   });
 
+  it("follows the runtime part in every window, once it can't keep zooms and once it can again", async () => {
+    const other: SiteZoomBook = new SiteZoomBook(context, () => undefined);
+    await Promise.all([book.prepareAsync("links"), other.prepareAsync("links")]);
+    const zooms: ReadonlyMap<string, JsonValue> = kept;
+
+    kept = new Map<string, JsonValue>([["links", { hosts: null }]]);
+    context.emit(BrowserEvents.siteZoomsChanged, null);
+    await vi.waitFor(() => expect([book.hostsOf("links"), other.hostsOf("links")]).toEqual([null, null]));
+    kept = zooms;
+    context.emit(BrowserEvents.siteZoomsChanged, null);
+
+    const hosts: ReadonlyMap<string, number> = new Map([["docs.example", 1.5]]);
+    await vi.waitFor(() => expect([book.hostsOf("links"), other.hostsOf("links")]).toEqual([hosts, hosts]));
+  });
+
   it("leaves what was read before the person's latest change", async () => {
     let answer: (value: JsonValue) => void = () => undefined;
     context.answerRequest = method => method === BrowserMethods.readSiteZooms ? new Promise<JsonValue>(resolve => { answer = resolve; }) : new Promise<JsonValue>(() => undefined);

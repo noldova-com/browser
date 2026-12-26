@@ -254,7 +254,7 @@ describe("History", () => {
 
     await history.clearAsync([]);
 
-    expect([none, await history.readZoomsAsync("links"), zoomChanges]).toEqual([[null, null, 0], new Map(), 1]);
+    expect([none, await history.readZoomsAsync("links"), zoomChanges]).toEqual([[null, null, 1], new Map(), 2]);
   });
 
   it("says that no zoom can be kept once one wasn't saved, and tells the windows to read them again after the next change that is", async () => {
@@ -270,8 +270,29 @@ describe("History", () => {
     history.add(visit("https://example.com/b"));
     await urlsAsync();
 
-    expect([lost, await history.readZoomsAsync("links"), zoomChanges]).toEqual([[null, 1], new Map([["example.com", 1.25]]), 2]);
+    expect([lost, await history.readZoomsAsync("links"), zoomChanges]).toEqual([[null, 2], new Map([["example.com", 1.25]]), 3]);
     expect(writtenTo(log)).toEqual(["A change of the browsing history wasn't saved: Error: database or disk is full"]);
+  });
+
+  it("has the zooms again once the person clears a workspace's, or by itself within a minute, and tells the windows", async () => {
+    history.rememberZoom("links", "example.com", 1.25);
+    history.rememberZoom("workspace-1", "example.com", 2);
+    await openAgainAsync();
+    await urlsAsync();
+    fakeTimers();
+    vi.spyOn(HistoryStore.prototype, "writeZoom").mockImplementation(() => {
+      throw Object.assign(new Error("database or disk is full"), { errcode: 13 });
+    });
+    history.rememberZoom("workspace-1", "example.com", 3);
+    const first: unknown[] = [await history.readZoomsAsync("links"), zoomChanges];
+    await history.clearZoomsAsync("workspace-1");
+    const cleared: unknown[] = [await history.readZoomsAsync("links"), await history.readZoomsAsync("workspace-1"), zoomChanges];
+    history.rememberZoom("workspace-1", "example.com", 3);
+    const second: unknown[] = [await history.readZoomsAsync("links"), zoomChanges];
+    await passAsync(60_000);
+
+    expect([first, cleared, second]).toEqual([[null, 3], [new Map([["example.com", 1.25]]), new Map(), 4], [null, 5]]);
+    expect([await history.readZoomsAsync("links"), zoomChanges]).toEqual([new Map([["example.com", 1.25]]), 6]);
   });
 
   it("writes the file anew without a zoom that was one too many, and without one of no entry that got too old, which it tells of", async () => {

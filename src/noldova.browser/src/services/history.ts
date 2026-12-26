@@ -33,7 +33,7 @@ export class History implements Disposable {
   private cleaning: NodeJS.Timeout | null = null;
   private overwriting: NodeJS.Timeout | null = null;
   private isClosed: boolean = false;
-  // A zoom couldn't be read or saved, so the file doesn't say what the person chose. The next change that is saved ends it.
+  // A zoom couldn't be read or saved, so the file doesn't say what the person chose. The next change that is saved ends it, and one is tried each minute.
   private areZoomsLost: boolean = false;
 
   public constructor(folder: string, isSaving: () => boolean, publish: () => void, publishZooms: () => void, log: IModuleLog) {
@@ -158,7 +158,7 @@ export class History implements Disposable {
     catch (error) {
       if (!(error instanceof HistoryNotOpenedException))
         throw error;
-      this.areZoomsLost = true;
+      this.turnZooms(true);
       return null;
     }
   }
@@ -189,6 +189,7 @@ export class History implements Disposable {
     if (!await this.runAsync(store => store.clearZooms(profileKey)))
       return;
     this.overwriteLater(Resources.overwriteMilliseconds);
+    this.areZoomsLost = false;
     this.publishZooms();
   }
 
@@ -202,10 +203,13 @@ export class History implements Disposable {
   }
 
   private changeZoom(change: () => boolean): boolean {
-    this.areZoomsLost = true;
-    const isChanged: boolean = change();
-    this.areZoomsLost = false;
-    return isChanged;
+    try {
+      return change();
+    }
+    catch (error) {
+      this.turnZooms(true);
+      throw error;
+    }
   }
 
   // The person may turn saving off while the change waits for its turn.
@@ -220,7 +224,7 @@ export class History implements Disposable {
         if (!isChanged)
           return;
         publish();
-        this.findZooms();
+        this.turnZooms(false);
       })
       .catch((error: unknown) => {
         // The log has said once that the file can't be opened.
@@ -249,12 +253,15 @@ export class History implements Disposable {
     return changed;
   }
 
-  // The file takes changes again, so the windows read its zooms.
-  private findZooms(): void {
-    if (!this.areZoomsLost)
+  // Every window reads the zooms again, so all of them follow the sites' zooms, or none does. An app with workspaces may save nothing for long, so
+  // the file is tried again by itself.
+  private turnZooms(areLost: boolean): void {
+    if (this.areZoomsLost === areLost)
       return;
-    this.areZoomsLost = false;
+    this.areZoomsLost = areLost;
     this.publishZooms();
+    if (areLost && Object.isNull(this.overwriting))
+      this.overwriteLater(Resources.overwriteAgainMilliseconds);
   }
 
   // The zoom of a site goes with its last entry.
@@ -336,6 +343,10 @@ export class History implements Disposable {
 
   // Writes the file anew without what was removed. The file notes that a removal waits until neither it nor its log holds one any more.
   private async overwriteAsync(store: HistoryStore, database: HistoryDatabase): Promise<void> {
+    if (this.areZoomsLost) {
+      store.noteRemoval();
+      this.turnZooms(false);
+    }
     this.cancelOverwrite();
     if (!store.hasRemoval())
       return;
