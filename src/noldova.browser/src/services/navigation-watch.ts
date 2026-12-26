@@ -51,6 +51,11 @@ export class NavigationWatch implements Disposable {
     return this.requests.promise;
   }
 
+  // Whether the page asked for the navigation by now.
+  public get isAsked(): boolean {
+    return this.isRequested;
+  }
+
   // Whether the page is done with what the input started: at once when the page asked for no navigation, and otherwise once the navigation
   // loaded or ended, or `false` when `until` comes first.
   public waitAsync(until: number, signal: AbortSignal): Promise<boolean> {

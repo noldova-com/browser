@@ -32,7 +32,7 @@ LICENSE file in the root directory of this source tree.
     <nol-browser-request-notice [controller]="tab.controller" [messageId]="noticeId" [browserName]="browserName()" [isBrowserApp]="isBrowserApp" [isHeld]="isHeld()"
       [isAgents]="activity() !== null" (focusLeaving)="focusToolbar()" (externalOpened)="openExternal($event)" (pdfAsked)="reloadPage()" />
   }
-  <div #view class="nol-browser-page-view">
+  <div #view class="nol-browser-page-view" [class.nol-browser-page-view-whole]="isBrowserApp">
     @if (isElsewhere()) {
       <nol-browser-page-state [isElsewhere]="true" (closed)="close()" />
     } @else if (isForgotten()) {
