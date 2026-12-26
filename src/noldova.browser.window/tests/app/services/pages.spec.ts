@@ -10,7 +10,7 @@ import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
 import type { WebViewNavigation } from "@noldova/desktop.protocol";
-import { DocumentTone, type StatusBarItemState } from "@noldova/desktop.window";
+import { DocumentMarkerTone, DocumentTone, type StatusBarItemState } from "@noldova/desktop.window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
@@ -1265,7 +1265,7 @@ describe("Pages", () => {
     viewOf(tab).emit(new ViewNewWindowEvent("https://status.example.com/", true, "https://docs.example.com", false, true));
 
     expect(tab.title).toBe("http://intranet.example");
-    expect(context.opened.slice(1).map(t => t.marker)).toEqual([{ glyph: "subdirectory_arrow_right", label: "Opened from Plans and pricing" }]);
+    expect(context.opened.slice(1).map(t => t.marker)).toEqual([{ glyph: "subdirectory_arrow_right", label: "Opened from Plans and pricing", tone: DocumentMarkerTone.Neutral }]);
   });
 
   it("names a new tab as one again when the address after its refused first one ends without a page", async () => {
@@ -1856,7 +1856,7 @@ describe("Pages", () => {
     viewOf(tab).emit(new ViewNewWindowEvent("https://ads.example.com/", false, null));
 
     expect(context.opened.slice(1).map(t => [t.title, t.after, t.marker]))
-      .toEqual([["https://status.example.com/", tab.id, { glyph: "subdirectory_arrow_right", label: "Opened from Plans and pricing" }]]);
+      .toEqual([["https://status.example.com/", tab.id, { glyph: "subdirectory_arrow_right", label: "Opened from Plans and pricing", tone: DocumentMarkerTone.Neutral }]]);
     expect(tab.controller.status.popup).toStrictEqual(new PopupOffer("https://ads.example.com/", null));
     const opener: PaneTab = shownOf(await pages.showAsync(lastOpened()));
     expect(viewOf(opener).profileKey).toBe("workspace-2");
