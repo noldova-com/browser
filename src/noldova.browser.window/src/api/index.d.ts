@@ -7,7 +7,7 @@
  */
 
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
-import type { WebViewNavigation } from "@noldova/desktop.protocol";
+import type { WebViewAction, WebViewNavigation } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWindowPart, WebViewDismissal } from "@noldova/desktop.window";
 
 /**
@@ -202,6 +202,11 @@ export declare const ViewEventKind: {
   readonly Key: "Key";
 
   /**
+   * The person asked for the page before or after, from the `History` event, value `"History"`.
+   */
+  readonly History: "History";
+
+  /**
    * The view's zoom changed, from the `Zoom` event, value `"Zoom"`.
    */
   readonly Zoom: "Zoom";
@@ -368,6 +373,69 @@ export declare class ViewCrashEvent extends ViewEvent {
    *
    * const hearing: PaneHearing = new PaneHearing(() => undefined);
    * new ViewCrashEvent().followIn(hearing);
+   * ```
+   */
+  public followIn(hearing: PaneHearing): void;
+}
+
+/**
+ * The person asked for the page before or after, with the mouse's side buttons, the system's keys for back and forward or a swipe.
+ *
+ * @remarks
+ * The pane reads it from Noldova Desktop's `History` web view event, which the host sends once per press since the module's `webViews.json`
+ * declares `history`; an agent's press never sends it. Nothing has moved yet: the pane goes back or forward as its toolbar's buttons do.
+ */
+export declare class ViewHistoryEvent extends ViewEvent {
+  /**
+   * Names this event's kind among the {@link ViewEvent} classes.
+   */
+  public readonly kind: typeof ViewEventKind.History;
+
+  /**
+   * Whether the person asked for the page before, `Back`, or after, `Forward`.
+   */
+  public readonly action: WebViewAction.Back | WebViewAction.Forward;
+
+  /**
+   * Makes the event.
+   *
+   * @param action `Back` or `Forward`.
+   * @example
+   * ```ts
+   * import { ViewHistoryEvent } from "@noldova/browser.window";
+   * import { WebViewAction } from "@noldova/desktop.protocol";
+   *
+   * const back: ViewHistoryEvent = new ViewHistoryEvent(WebViewAction.Back);
+   * ```
+   */
+  public constructor(action: WebViewAction.Back | WebViewAction.Forward);
+
+  /**
+   * Gives the status unchanged: the pane's status follows the page once it moves.
+   *
+   * @param status The status before the event.
+   * @returns This same status: the event changes nothing shown.
+   * @example
+   * ```ts
+   * import { PaneStatus, ViewHistoryEvent } from "@noldova/browser.window";
+   * import { WebViewAction } from "@noldova/desktop.protocol";
+   *
+   * const after: PaneStatus = new ViewHistoryEvent(WebViewAction.Back).applyTo(PaneStatus.empty);
+   * ```
+   */
+  public applyTo(status: PaneStatus): PaneStatus;
+
+  /**
+   * Tells the hearing's history listeners of the press, as {@link PaneHearing.moveInHistory} does.
+   *
+   * @param hearing The pane's hearing.
+   * @example
+   * ```ts
+   * import { PaneHearing, ViewHistoryEvent } from "@noldova/browser.window";
+   * import { WebViewAction } from "@noldova/desktop.protocol";
+   *
+   * const hearing: PaneHearing = new PaneHearing(() => undefined);
+   * new ViewHistoryEvent(WebViewAction.Back).followIn(hearing);
    * ```
    */
   public followIn(hearing: PaneHearing): void;
@@ -1713,6 +1781,22 @@ export declare class PaneController {
   public onKey(listener: (event: ViewKeyEvent) => void): () => void;
 
   /**
+   * Tells the listener each time the person asks for the page before or after, until it stops listening or the controller closes.
+   *
+   * @param listener Called with each press.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneController, ViewHistoryEvent } from "@noldova/browser.window";
+   *
+   * function follow(controller: PaneController): () => void {
+   *   return controller.onHistory((event: ViewHistoryEvent) => console.log(event.action));
+   * }
+   * ```
+   */
+  public onHistory(listener: (event: ViewHistoryEvent) => void): () => void;
+
+  /**
    * Tells the listener of each change of the view's zoom, by the zoom calls, the person's keys or the wheel, once each, without a change of status,
    * until it stops listening or the controller closes.
    *
@@ -2296,6 +2380,22 @@ export declare class PaneHearing {
   public onKey(listener: (event: ViewKeyEvent) => void): () => void;
 
   /**
+   * Tells the listener each time the person asks for the page before or after, until it stops listening or the hearing is cleared.
+   *
+   * @param listener Called with each press.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneHearing, ViewHistoryEvent } from "@noldova/browser.window";
+   *
+   * function follow(hearing: PaneHearing): () => void {
+   *   return hearing.onHistory((event: ViewHistoryEvent) => console.log(event.action));
+   * }
+   * ```
+   */
+  public onHistory(listener: (event: ViewHistoryEvent) => void): () => void;
+
+  /**
    * Tells the listener of each change of the view's zoom, once each, until it stops listening or the hearing is cleared.
    *
    * @param listener Called with each factor.
@@ -2400,6 +2500,21 @@ export declare class PaneHearing {
    * ```
    */
   public pressKey(event: ViewKeyEvent): void;
+
+  /**
+   * Tells each history listener that the person asked for the page before or after.
+   *
+   * @param event The press.
+   * @example
+   * ```ts
+   * import { PaneHearing, ViewHistoryEvent } from "@noldova/browser.window";
+   * import { WebViewAction } from "@noldova/desktop.protocol";
+   *
+   * const hearing: PaneHearing = new PaneHearing(() => undefined);
+   * hearing.moveInHistory(new ViewHistoryEvent(WebViewAction.Back));
+   * ```
+   */
+  public moveInHistory(event: ViewHistoryEvent): void;
 
   /**
    * Keeps the view's new zoom and tells each zoom listener of it, once: a zoom equal to the one kept tells none.

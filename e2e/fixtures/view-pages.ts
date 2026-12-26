@@ -142,6 +142,10 @@ interface IViewDeviceChoice {
   preventDefault(): void;
 }
 
+interface IWorldScript {
+  readonly code: string;
+}
+
 interface IViewPageContents {
   readonly id: number;
   readonly mainFrame: IViewFrame;
@@ -153,6 +157,7 @@ interface IViewPageContents {
   isLoading(): boolean;
   readonly navigationHistory: IViewHistory;
   executeJavaScript(code: string, userGesture: boolean): Promise<unknown>;
+  executeJavaScriptInIsolatedWorld(worldId: number, scripts: readonly IWorldScript[]): Promise<unknown>;
   getOSProcessId(): number;
   isCrashed(): boolean;
   sendInputEvent(event: IViewKeyEvent): void;
@@ -236,6 +241,11 @@ interface IKeyRequest {
   url: string;
   keyCode: string;
   modifiers: readonly string[];
+}
+
+interface IButtonRequest {
+  url: string;
+  button: "back" | "forward";
 }
 
 interface IViewPageRecord {
@@ -692,6 +702,29 @@ export class ViewPages {
     }, { url, keyCode, modifiers });
   }
 
+  // Moves the mouse over the one view at the URL, near its top left corner, which the engine keeps from a page until it painted.
+  public async hoverAtAsync(url: string): Promise<void> {
+    await this.application.evaluate(async ({ webContents }, pageUrl: string): Promise<void> => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === pageUrl);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${pageUrl}, not one.`);
+      await view.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 60, y: 30 });
+    }, url);
+  }
+
+  // Presses and lets go one of the mouse's side buttons over the one view at the URL, as the person's mouse does.
+  public async pressSideButtonAtAsync(url: string, button: "back" | "forward"): Promise<void> {
+    await this.application.evaluate(async ({ webContents }, request: IButtonRequest): Promise<void> => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.url);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${request.url}, not one.`);
+      for (const type of ["mousePressed", "mouseReleased"])
+        await view.debugger.sendCommand("Input.dispatchMouseEvent", { type, x: 60, y: 30, button: request.button, clickCount: 1 });
+    }, { url, button });
+  }
+
   // From now on, keeps each command the base sends the one view at the URL until its answer comes, so a test can see
   // which calls wait on the page.
   public async watchCommandsAtAsync(url: string): Promise<void> {
@@ -747,6 +780,18 @@ export class ViewPages {
         throw new Error(`The view at ${pageUrl} has no renderer process of its own to end: ${pid}.`);
       process.kill(pid, "SIGKILL");
     }, url);
+  }
+
+  // Runs the script beside the page's own code, in a world of its own where the page's document has what the engine gives every page, also
+  // what Noldova Desktop takes away from the page.
+  public async runBesideAsync(url: string, script: string): Promise<string> {
+    return this.application.evaluate(async ({ webContents }, request: IScriptRequest): Promise<string> => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.url);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${request.url}, not one.`);
+      return String(await view.executeJavaScriptInIsolatedWorld(1077, [{ code: request.code }]));
+    }, { url, code: script });
   }
 
   public async runAsync(script: string): Promise<string> {

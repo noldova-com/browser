@@ -86,6 +86,15 @@ describe("FakeWebViews' scripts", () => {
     expect(view.calls).toEqual(["openDeveloperTools", "closeDeveloperTools"]);
   });
 
+  it("records that it was given the zoom of its sites, and keeps its own", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+
+    await view.setZoomsAsync();
+
+    expect(view.calls).toEqual(["setZooms"]);
+    expect(await view.getZoomAsync()).toBe(1);
+  });
+
   it("follows a scripted redirect with the target's address and title", async () => {
     const surface: FakeWebViews = new FakeWebViews();
     surface.script("https://old.example/", { kind: "redirect", to: "https://new.example/", title: "New" });

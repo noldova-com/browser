@@ -7,6 +7,7 @@
  */
 
 import type { ViewEvent } from "../models/view-event.ts";
+import type { ViewHistoryEvent } from "../models/view-history-event.ts";
 import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import type { ViewLoadFailureEvent } from "../models/view-load-failure-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
@@ -19,6 +20,7 @@ export class PaneHearing {
   private readonly redirectListeners: Set<(event: ViewRefusalEvent) => boolean> = new Set<(event: ViewRefusalEvent) => boolean>();
   private readonly pressListeners: Set<(event: ViewRefusalEvent) => boolean> = new Set<(event: ViewRefusalEvent) => boolean>();
   private readonly keyListeners: Set<(event: ViewKeyEvent) => void> = new Set<(event: ViewKeyEvent) => void>();
+  private readonly historyListeners: Set<(event: ViewHistoryEvent) => void> = new Set<(event: ViewHistoryEvent) => void>();
   private readonly zoomListeners: Set<(factor: number) => void> = new Set<(factor: number) => void>();
   private readonly faviconListeners: Set<(image: string | null) => void> = new Set<(image: string | null) => void>();
   private cancelled: string | null = null;
@@ -53,6 +55,11 @@ export class PaneHearing {
     return () => this.keyListeners.delete(listener);
   }
 
+  public onHistory(listener: (event: ViewHistoryEvent) => void): () => void {
+    this.historyListeners.add(listener);
+    return () => this.historyListeners.delete(listener);
+  }
+
   public onZoom(listener: (factor: number) => void): () => void {
     this.zoomListeners.add(listener);
     return () => this.zoomListeners.delete(listener);
@@ -84,6 +91,11 @@ export class PaneHearing {
 
   public pressKey(event: ViewKeyEvent): void {
     for (const listener of [...this.keyListeners])
+      listener(event);
+  }
+
+  public moveInHistory(event: ViewHistoryEvent): void {
+    for (const listener of [...this.historyListeners])
       listener(event);
   }
 
@@ -128,6 +140,7 @@ export class PaneHearing {
     this.redirectListeners.clear();
     this.pressListeners.clear();
     this.keyListeners.clear();
+    this.historyListeners.clear();
     this.zoomListeners.clear();
     this.faviconListeners.clear();
   }

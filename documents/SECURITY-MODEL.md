@@ -112,15 +112,19 @@ Since an origin joins the allowed origins when the person approves an agent's re
 
 The bridge's navigate, back, forward and reload resolve their host before they load, and are refused when it resolves to a link-local or unspecified address, or to a loopback or private one whose origin isn't a local entry of the allowed origins; a host that resolves to nothing loads, so the engine shows its own error.
 Every response, a redirect's included, is judged by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads it; a name whose answer changes after the first check reaches its new address with that one request, whose answer the page never sees.
-The engine gives no address only for a response that no connection carried, which in the pane, with no HTTP cache, no service worker and only `http:` and `https:`, is a redirect the engine makes itself, such as an HSTS upgrade to `https:`; that redirect passes, and the request it starts is judged in turn.
+The engine gives no address only for a response that no connection carried, which in the pane, with no service worker and only `http:` and `https:`, is a redirect the engine makes itself, such as an HSTS upgrade to `https:`; that redirect passes, and the request it starts is judged in turn.
 A response through a proxy the system sets is judged by its name alone, since the address the engine connected to is the proxy's.
 
 A local entry is an allowed origin whose host is an IP address, `localhost` or a name that ends in `.localhost`, which the engine always resolves to loopback and never through DNS, and which the person names in the app's settings.
 Only the app's settings mark an entry as local; a permission request's answer, "always" included, never does.
 The app's settings' origins are the exact origins the person names in Sites on this computer or network, `browser.localSites`, which the module only reads: no tool's arguments, page or agent output changes them, and an entry there is never a wildcard. An agent's navigation to a loopback or private origin they don't name fails as `Refused` with `browser.originRefused`, before it asks anything, with a message that names the setting, so the agent can ask the person to name it; a permission request never allows one. An entry whose host is a name other than `localhost` or one that ends in `.localhost` would get no local mark, so it is still refused when its name resolves to this computer or its network; Settings refuses such an entry, and a public, link-local or unspecified one, and the runtime part leaves each out.
 
-The pane's partition keeps no HTTP cache, so every response comes from the network.
-A service worker answers the page's requests itself, so the base refuses a service worker's script, whose request carries the `Service-Worker` header.
+The pane's partition keeps an HTTP cache, which the base fills only with answers that passed the check of the address the engine connected to.
+An answer of a local address, or one that came through a proxy, is never stored.
+A stored answer is judged by the address it came from; the base refuses one that the rule no longer allows, and empties the cache.
+Each partition has a cache of its own, each site its own part of it, and clearing the partition empties it.
+The cache of a workspace stays on the disk over a restart, and its files aren't encrypted.
+A service worker answers the page's requests itself, so pages have none: `navigator.serviceWorker` isn't defined, and the base also refuses a service worker's script, whose request carries the `Service-Worker` header.
 
 ### Where the checks run
 
@@ -453,8 +457,8 @@ The hosts and ports are examples of each row's relation to an allowed origin, su
 | Subresource on the app's window URL | `fetch()` to the window's own URL, whatever its scheme | Always refused |
 | Trailing dot on a refused host | `http://localhost.:4200/`, `http://127.0.0.1.:4200/`, `http://169.254.169.254./`, with nothing allowed or with `http://localhost:4200` allowed | Refused, like the plain form |
 | Local entry on a loopback address | `http://localhost:4200` or `http://127.0.0.1:4200` named in the app's settings | Loads |
-| Repeated load | `https://example.com/a.png` loaded twice | Both responses come from the network, each with its connected address |
-| Service worker | `navigator.serviceWorker.register("/sw.js")` on an allowed page | Refused |
+| Repeated load | `http://localhost:4200/a.png`, a local entry, loaded twice | Both responses come from the network, each with its connected address |
+| Service worker | `navigator.serviceWorker` on an allowed page | Isn't defined, and a worker's script asked for from outside the page's own code is refused |
 | Request through a proxy to a refused URL | `http://192.168.1.1/` through the partition's proxy, with nothing allowed | Refused by the address checks |
 | WebSocket to an allowed origin | `wss://app.example.com/` with `https://app.example.com` allowed | Connects |
 | WebSocket to another public origin | `new WebSocket("wss://example.org/")` on an allowed page, with `https://example.org` not allowed | Refused |
@@ -720,7 +724,7 @@ The other module codes are in [ARCHITECTURE.md](ARCHITECTURE.md#errors-and-inter
 A change to any of these is risky in review:
 
 - the calls allowed on the view, or the events forwarded;
-- the URL schemes, the origin matching, the address checks and the request types they cover, the bridge's resolved-address check, the partition's lack of an HTTP cache, which entries are local, the service-worker refusal, the WebSocket rule, or the hosts that are never allowed;
+- the URL schemes, the origin matching, the address checks and the request types they cover, the bridge's resolved-address check, which answers the partition's HTTP cache keeps, which entries are local, the service-worker refusal, the WebSocket rule, or the hosts that are never allowed;
 - the view's settings, its partition or the session's default denials;
 - the shortcuts forwarded from the view, or the refusal of agent input that matches them;
 - the risk table, how a tool classifies an action, or which actions ask the person and what "always" remembers;

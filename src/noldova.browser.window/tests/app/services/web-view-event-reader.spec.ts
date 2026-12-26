@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
+import { WebViewAction, WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
 import { describe, expect, it } from "vitest";
 
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
@@ -15,6 +15,7 @@ import { ViewCrashEvent } from "../../../src/app/models/view-crash-event.ts";
 import { ViewFaviconEvent } from "../../../src/app/models/view-favicon-event.ts";
 import type { ViewEvent } from "../../../src/app/models/view-event.ts";
 import { ViewFilesEvent } from "../../../src/app/models/view-files-event.ts";
+import { ViewHistoryEvent } from "../../../src/app/models/view-history-event.ts";
 import { ViewKeyEvent } from "../../../src/app/models/view-key-event.ts";
 import { ViewLoadFailureEvent } from "../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
@@ -137,6 +138,11 @@ describe("WebViewEventReader", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.Key, { name: "reload" }))).toStrictEqual(new ViewKeyEvent("reload"));
   });
 
+  it("reads whether the person asked for the page before or after", () => {
+    expect([WebViewAction.Back, WebViewAction.Forward].map(t => WebViewEventReader.read(event(WebViewEventKind.History, { action: t }))))
+      .toStrictEqual([new ViewHistoryEvent(WebViewAction.Back), new ViewHistoryEvent(WebViewAction.Forward)]);
+  });
+
   it("reads the view's new zoom factor", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.Zoom, { factor: 1.25 }))).toStrictEqual(new ViewZoomEvent(1.25));
   });
@@ -189,7 +195,8 @@ describe("WebViewEventReader", () => {
       malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, fromPress: "yes" }),
       malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, fromLink: 1 }),
       malformed(WebViewEventKind.Key, { name: 1 }),
+      malformed(WebViewEventKind.History, { action: "Reload" }),
       malformed(WebViewEventKind.Zoom, { factor: "125%" })
-    ].map(t => WebViewEventReader.read(t))).toEqual([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]);
+    ].map(t => WebViewEventReader.read(t))).toEqual([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]);
   });
 });
