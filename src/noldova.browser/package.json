@@ -1,6 +1,6 @@
 {
   "name": "@noldova/browser",
-  "version": "0.0.25",
+  "version": "0.0.26",
   "description": "The browser module for apps on Noldova Desktop: web pages in the window, and agent tools that read and act on them through permission requests.",
   "type": "module",
   "license": "MIT",
@@ -57,8 +57,8 @@
   },
   "dependencies": {
     "@ghostery/adblocker": "2.20.3",
-    "@noldova/browser.protocol": "0.0.25",
-    "@noldova/browser.window": "0.0.25"
+    "@noldova/browser.protocol": "0.0.26",
+    "@noldova/browser.window": "0.0.26"
   },
   "peerDependencies": {
     "@noldova/desktop.protocol": ">=0.0.85 <0.1.0",
