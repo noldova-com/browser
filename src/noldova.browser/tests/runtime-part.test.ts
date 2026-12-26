@@ -136,7 +136,7 @@ function partOf(): ActivePart {
 
 async function databaseWithAsync(profileKey: string, origins: readonly string[]): Promise<SqliteModuleDatabase> {
   const database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration,
-    DatabasePageStore.titleMigration, DatabaseAskingStore.migration, DatabaseLastTabStore.migration]);
+    DatabasePageStore.titleMigration, DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations]);
   await new DatabaseOriginStore(database).writeAsync(profileKey, origins);
   return database;
 }
