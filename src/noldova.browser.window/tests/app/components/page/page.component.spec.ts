@@ -416,7 +416,7 @@ describe("PageComponent", () => {
     });
   }
 
-  it("takes the view's place to the document's sides and bottom, with no rounded corners, in an app that is a browser itself, and leaves a notice its place above it", async () => {
+  it("takes the view to the document's sides and bottom, with no rounded corners, in an app that is a browser itself, below a notice", async () => {
     context.answer("isBrowserApp", true);
     AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
     const view: FakeWebView = await placeAsync();
@@ -429,9 +429,23 @@ describe("PageComponent", () => {
     const bar = find(".nol-browser-request-notice-bar").getBoundingClientRect();
     const below = place.getBoundingClientRect();
 
-    expect([area.left - box.left, box.right - area.right, box.bottom - area.bottom, Math.round(area.top - find("nol-browser-toolbar").getBoundingClientRect().bottom)]).toEqual([0, 0, 0, 0]);
+    const toolbar = find("nol-browser-toolbar").getBoundingClientRect();
+    expect([area.left - box.left, box.right - area.right, box.bottom - area.bottom]).toEqual([0, 0, 0]);
+    expect(Math.round(area.top - toolbar.bottom)).toBe(0);
     expect(getComputedStyle(place).borderRadius).toBe("0px");
     expect([rem(bar.left - box.left), rem(below.top - bar.bottom), box.bottom - below.bottom]).toEqual([0.25, 0.25, 0]);
+  });
+
+  it("draws Back, Forward, Reload and More as high as the address field, 1.5rem, in line with it", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    await placeAsync();
+    const field = find(".nol-browser-toolbar-address").getBoundingClientRect();
+
+    for (const control of [button("Back"), button("Forward"), button("Reload", "Stop"), button("More")]) {
+      const box = control.getBoundingClientRect();
+      expect([rem(box.width), rem(box.height), rem(box.top - field.top), rem(box.bottom - field.bottom)]).toEqual([1.5, 1.5, 0, 0]);
+    }
+    expect(rem(field.height)).toBe(1.5);
   });
 
   it("mounts a new page's view in the view's place at once, hidden, and its first address loads only once it is mounted", async () => {
