@@ -44,7 +44,7 @@ class PhotosSite {
   }
 
   public static async openAsync(app: TestApp, servers: FixtureServers, isBrowser: boolean = false): Promise<PhotosSite> {
-    const server = await servers.startAsync("photos.localhost", { "/": PAGE });
+    const server = await servers.startAsync("photos.localhost", { "/": PAGE, "/outside": PAGE });
     // The system's own question, which no test may bring up, answered yes as macOS keeps it.
     await app.application.evaluate(({ systemPreferences }): void => {
       systemPreferences.askForMediaAccess = () => Promise.resolve(true);
@@ -68,12 +68,15 @@ class PhotosSite {
   }
 
   public async openFromOutsideAsync(): Promise<void> {
-    await this.app.launchAgainAsync("--open-web-link", "--", this.url);
+    const outside = this.server.url("/outside");
+    await this.app.launchAgainAsync("--open-web-link", "--", outside);
     await expect(this.app.window.getByRole("tab", { name: /Photos/u })).toHaveCount(2);
+    await this.waitForPageAsync(outside);
   }
 
-  public async waitForPageAsync(): Promise<void> {
-    await expect.poll(() => this.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)").catch(() => "none"),
+  public async waitForPageAsync(url?: string): Promise<void> {
+    const painted = "String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)";
+    await expect.poll(() => (Object.isUndefined(url) ? this.runAsync(painted) : this.app.viewPages.runAtAsync(url, painted)).catch(() => "none"),
       { message: "The page never painted." }).toBe("true");
   }
 
