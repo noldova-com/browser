@@ -1,0 +1,14 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (shown(); as address) {
+  <span class="nol-browser-link-label-part nol-browser-link-label-scheme">{{ address.scheme }}</span>
+  <span class="nol-browser-link-label-part nol-browser-link-label-host">{{ address.host }}</span>
+  <span #start class="nol-browser-link-label-part nol-browser-link-label-start">{{ address.start }}</span>
+  <span class="nol-browser-link-label-part nol-browser-link-label-end">{{ address.end }}</span>
+}

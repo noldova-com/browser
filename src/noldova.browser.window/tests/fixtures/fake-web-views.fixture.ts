@@ -9,7 +9,7 @@
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
+import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewLink, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
 import { ViewEventKind } from "../../src/app/enums/view-event-kind.ts";
@@ -76,6 +76,7 @@ export class FakeWebView implements IWebViewHandle {
   private readonly scripts: Map<string, NavigationScript>;
   private readonly listeners: Set<(event: WebViewEvent) => void> = new Set<(event: WebViewEvent) => void>();
   private readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set<(reason: WebViewDismissal) => void>();
+  private readonly links: Set<(link: IWebViewLink | null) => void> = new Set<(link: IWebViewLink | null) => void>();
   private readonly history: string[] = [];
   private index: number = -1;
   private current: ViewStateEvent = new ViewStateEvent("", "", false, false, false);
@@ -115,6 +116,26 @@ export class FakeWebView implements IWebViewHandle {
     this.pane = pane;
     this.profileKey = profileKey;
     this.scripts = scripts;
+  }
+
+  public get linkWatches(): number {
+    return this.links.size;
+  }
+
+  public watchLink(listener: (link: IWebViewLink | null) => void): () => void {
+    this.links.add(listener);
+    return () => void this.links.delete(listener);
+  }
+
+  // Tells the link under the person's mouse at a place in the view, or the one they reached with the keyboard, or that there is none.
+  public pointAt(address: string | null, x: number | null = null, y: number = 0): void {
+    for (const listener of [...this.links])
+      listener(address === null ? null : { address, pointer: x === null ? null : { x, y } });
+  }
+
+  public turnFullScreen(isFullScreen: boolean): void {
+    this.isFullScreen = isFullScreen;
+    this.emitOther(WebViewEventKind.FullScreen, { isFullScreen, origin: null });
   }
 
   public get dismissalWatches(): number {

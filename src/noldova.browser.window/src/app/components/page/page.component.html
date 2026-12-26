@@ -32,7 +32,7 @@ LICENSE file in the root directory of this source tree.
     <nol-browser-request-notice [controller]="tab.controller" [messageId]="noticeId" [browserName]="browserName()" [externalTitle]="externalTitle" [isHeld]="isHeld()"
       [isAgents]="activity() !== null" (focusLeaving)="focusToolbar()" (externalOpened)="openExternal($event)" (pdfAsked)="reloadPage()" />
   }
-  <div #view class="nol-browser-page-view" [class.nol-browser-page-view-whole]="isBrowserApp">
+  <div #view class="nol-browser-page-view" [class.nol-browser-page-view-whole]="isBrowserApp" [style.anchor-name]="pageAnchor">
     @if (isElsewhere()) {
       <nol-browser-page-state [isElsewhere]="true" (closed)="close()" />
     } @else if (isForgotten()) {
@@ -46,4 +46,5 @@ LICENSE file in the root directory of this source tree.
       }
     }
   </div>
+  <nol-browser-link-label [view]="placedTab()?.view ?? null" [page]="view" [anchor]="pageAnchor" />
 </div>
