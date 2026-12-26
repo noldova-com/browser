@@ -601,6 +601,14 @@ export class Resources {
   public static readonly insertAskingPageStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) VALUES (?)";
   public static readonly insertAllAskingPagesStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) SELECT instance FROM pages";
   public static readonly deleteAskingPageStatement: string = "DELETE FROM asking_pages WHERE instance = ?";
+  public static readonly lastTabMigrationId: string = "create-last-tab";
+  public static readonly createLastTabTable: string =
+    "CREATE TABLE last_tab (id INTEGER PRIMARY KEY CHECK (id = 1), url TEXT NOT NULL, title TEXT NOT NULL, image TEXT, held INTEGER NOT NULL, asking INTEGER NOT NULL) STRICT";
+  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking FROM last_tab";
+  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking) VALUES (1, ?, ?, ?, ?, ?)";
+  public static readonly deleteLastTabStatement: string = "DELETE FROM last_tab";
+  public static readonly heldColumn: string = "held";
+  public static readonly askingColumn: string = "asking";
   public static readonly instanceColumn: string = "instance";
   public static readonly maximumClosedTabs: number = 25;
   public static readonly bookmarksMigrationId: string = "create-bookmarks";
