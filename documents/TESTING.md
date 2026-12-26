@@ -272,6 +272,7 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
   macOS gives a program's processor share over the last minute at most, and Linux over the program's whole life.
   Reading it stops after 10 seconds, and a listing that failed says why in its place.
   `e2e/tests/machine-state.test.ts` checks the reading, and `failure-logs.spec.ts` the attachment.
+- A test that checks what the app leaves once it has quit, such as its files, gives that check to the `quitChecks` fixture (`e2e/fixtures/quit-checks.ts`), so the shared fixture still quits the app when the test fails, and the loopback guard reads its requests first.
 - On a GitHub-hosted Mac, `e2e/fixtures/machine-reporter.ts` also writes the same state every 30 seconds into `_build/e2e/machine-over-time.txt`, so the run's report shows what took the machine before the first test failed.
 - There, when Playwright still waits for an app's start after 30 seconds, `e2e/fixtures/hanging-start.ts` records once per run, in `_build/e2e/hanging-start/`, what the start waits for, while it still hangs ([noldova-com/teamrun#2437](https://github.com/noldova-com/teamrun/issues/2437)).
   `processes.txt` has the state of the app, its helpers and the system services that a start can need, `stacks.txt` what `spindump` says each of them waits for, and `system-log.txt` their last five minutes in the system log.

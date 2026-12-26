@@ -44,6 +44,40 @@ describe("LinkLabelComponent", () => {
     return [drawn.left, drawn.right, drawn.bottom, drawn.height].map(t => Math.round(t * 100) / 100);
   }
 
+  // What the label draws: its characters that show whole, the dots of a cut, and a "|" for one of which only a part shows.
+  function drawn(): string {
+    const around: DOMRect = label.getBoundingClientRect();
+    return [...label.querySelectorAll("span")].map(part => {
+      if (part.classList.contains("nol-browser-link-label-dots"))
+        return part.getBoundingClientRect().width > 0 ? "\u2026" : "";
+      const text: ChildNode | null = part.firstChild;
+      if (!(text instanceof Text))
+        return "";
+      const own: DOMRect = part.getBoundingClientRect();
+      const left: number = Math.max(own.left, around.left);
+      const right: number = Math.min(own.right, around.right);
+      return Array.from(text.data, (character, index) => {
+        const range: Range = document.createRange();
+        range.setStart(text, index);
+        range.setEnd(text, index + 1);
+        const at: DOMRect = range.getBoundingClientRect();
+        if (at.left >= left - 0.25 && at.right <= right + 0.25)
+          return character;
+        return at.right <= left + 0.25 || at.left >= right - 0.25 ? "" : "|";
+      }).join("");
+    }).join("");
+  }
+
+  async function resizeAsync(width: number): Promise<void> {
+    fixture.componentInstance.width.set(width);
+    await fixture.whenStable();
+    // The engine tells a new size once in each frame: the page's first, then the label's.
+    for (let frame: number = 0; frame < 3; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      await fixture.whenStable();
+    }
+  }
+
   function isShown(): boolean {
     return label.matches(":popover-open");
   }
@@ -136,20 +170,19 @@ describe("LinkLabelComponent", () => {
   it("cuts a long address in the middle within the page, so the website's name and the end show whole", async () => {
     await showAsync(LONG);
     const parts: readonly HTMLElement[] = [...label.querySelectorAll("span")];
-    const isWhole = parts.map(t => t.scrollWidth <= t.clientWidth);
 
     const [left, right = 0] = box();
     expect([left, right <= 640 - rem(), right > 640 - 2 * rem()]).toEqual([40 + 0.375 * rem(), true, true]);
-    expect(parts.map(t => t.textContent)).toEqual(["", "shops.example", LONG.slice(21, -16), "y-post?sort=near"]);
-    expect(isWhole).toEqual([true, true, false, true]);
+    expect(parts.map(t => t.textContent)).toEqual(["", "shops.example", LONG.slice(21, -16), "", "y-post?sort=near"]);
     expect(getComputedStyle(parts[3] ?? label, "::before").content).toBe("\"\u2026\"");
+    expect(drawn()).toMatch(/^shops\.example\/tea\/[a-z/]+\u2026y-post\?sort=near$/);
   });
 
   it("cuts right after a whole character, so the dots follow it with no space, and shows no dots once the address fits", async () => {
     await showAsync(LONG);
-    const [, , start, end] = [...label.querySelectorAll("span")];
+    const [, , start, dots] = [...label.querySelectorAll("span")];
     const text: ChildNode | null | undefined = start?.firstChild;
-    if (start === undefined || end === undefined || !(text instanceof Text))
+    if (start === undefined || dots === undefined || !(text instanceof Text))
       throw new Error("The label has no parts.");
     const range: Range = document.createRange();
     range.setStart(text, 0);
@@ -158,7 +191,7 @@ describe("LinkLabelComponent", () => {
       fixture.componentInstance.width.set(width);
       view.pointAt(LONG, width, 0);
       await fixture.whenStable();
-      const room: number = end.getBoundingClientRect().left - start.getBoundingClientRect().left;
+      const room: number = dots.getBoundingClientRect().left - start.getBoundingClientRect().left;
       spaces.push(Math.min(...Array.from(text.data, (_, index) => {
         range.setEnd(text, index);
         return Math.abs(room - range.getBoundingClientRect().width);
@@ -169,17 +202,94 @@ describe("LinkLabelComponent", () => {
 
     expect(spaces).toHaveLength(20);
     expect(spaces.filter(t => t > 0.25)).toEqual([]);
-    expect(getComputedStyle(end, "::before").content).toBe("none");
+    expect(drawn()).toBe("shops.example/tea");
+  });
+
+  it("keeps the address's last characters where only a part of its end fits, then the website's name alone, and no part of a character", async () => {
+    const address: string = "https://shops.example/tea/leaves/spring-harvest-list.pdf";
+    fixture.componentInstance.width.set(240);
+    await showAsync(address);
+    const seen: string[] = [];
+    for (let x: number = 10; x < 124; x += 3) {
+      view.pointAt(address, x, 290);
+      await fixture.whenStable();
+      seen.push(drawn());
+    }
+    const cutNames: readonly string[] = seen.filter(t => !t.startsWith("shops.example"));
+    const cutEnds: readonly string[] = seen.filter(t => (t.split("\u2026")[1]?.length ?? 16) < 16);
+
+    expect(seen.filter(t => t.includes("|"))).toEqual([]);
+    expect(seen.filter(t => !address.endsWith(t.split("\u2026")[1] ?? "") || !address.slice(8).startsWith(t.split("\u2026")[0] ?? ""))).toEqual([]);
+    expect(seen).toEqual(expect.arrayContaining(["shops.example\u2026.pdf", "shops.example\u2026t.pdf"]));
+    expect(cutEnds.filter(t => t.split("\u2026")[0] !== "shops.example" && !t.endsWith("\u2026"))).toEqual([]);
+    expect([cutNames.length > 0, cutNames.filter(t => !t.endsWith("\u2026"))]).toEqual([true, []]);
+  });
+
+  it("finds its place and its cut again as the page gets narrower and wider under a link that stays", async () => {
+    const address: string = `${TEA}/leaves/spring-harvest-list.pdf`;
+    await showAsync(address);
+    const whole: string = drawn();
+    await resizeAsync(220);
+    const cut: string = drawn();
+    const [, cutRight] = box();
+    await resizeAsync(600);
+
+    expect(whole).toBe(address.slice(8));
+    expect(cut).toMatch(/^shops\.example.*\u2026.*\.pdf$/);
+    expect(cutRight).toBeLessThanOrEqual(40 + 220 - rem());
+    expect(drawn()).toBe(whole);
+  });
+
+  it("finds its place again beside the mouse as the page gets wider", async () => {
+    fixture.componentInstance.width.set(300);
+    await showAsync(LONG, 120, 290);
+    const narrow: readonly number[] = box();
+    await resizeAsync(500);
+
+    expect(narrow[1]).toBeLessThanOrEqual(340 - rem());
+    expect([box()[1], (box()[0] ?? 0) >= 160 + rem(), drawn().endsWith("\u2026y-post?sort=near")]).toEqual([540 - rem(), true, true]);
+  });
+
+  it("finds its cut again as the text gets larger and smaller", async () => {
+    const address: string = `${TEA}/leaves/spring-harvest-list.pdf`;
+    fixture.componentInstance.width.set(380);
+    await showAsync(address);
+    expect(drawn()).toBe(address.slice(8));
+    const root: HTMLElement = document.documentElement;
+    const before: string = root.style.fontSize;
+    try {
+      root.style.fontSize = "24px";
+      await vi.waitFor(() => expect(drawn()).toMatch(/^shops\.example.*\u2026.*\.pdf$/));
+      root.style.fontSize = before;
+      await vi.waitFor(() => expect(drawn()).toBe(address.slice(8)));
+    }
+    finally {
+      root.style.fontSize = before;
+    }
+  });
+
+  it("finds its cut again in full screen as the window changes its size", async () => {
+    await showAsync(TEA);
+    view.turnFullScreen(true);
+    await fixture.whenStable();
+    const [, , start] = [...label.querySelectorAll("span")];
+    if (start === undefined)
+      throw new Error("The label has no path.");
+    start.style.maxWidth = "0px";
+
+    window.dispatchEvent(new Event("resize"));
+    await fixture.whenStable();
+
+    expect(drawn()).toBe("shops.example/tea");
   });
 
   it("keeps the website's name longest where there is room for little, and stays beside the mouse", async () => {
     fixture.componentInstance.width.set(300);
     await showAsync(LONG, 120, 290);
-    const host: HTMLElement | undefined = [...label.querySelectorAll("span")][1];
 
     const [left = 0, right = 0] = box();
-    expect([left >= 160 + rem(), right]).toEqual([true, 340 - rem()]);
-    expect(host === undefined ? null : host.scrollWidth <= host.clientWidth).toBe(true);
+    expect([left >= 160 + rem(), right <= 340 - rem(), right > 340 - 2 * rem()]).toEqual([true, true, true]);
+    expect(drawn()).toMatch(/^shops\.example\u2026/);
   });
 
   it("shows over a page in full screen in the window's corner, again after full screen began, and back in the page's after it", async () => {

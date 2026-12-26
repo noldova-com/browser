@@ -57,30 +57,30 @@
 }
 
 .nol-browser-link-label-part {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: none;
   overflow: hidden;
-}
-
-.nol-browser-link-label-scheme {
-  flex-shrink: 0;
 }
 
 .nol-browser-link-label-host {
   color: var(--nol-text-strong);
   font-weight: var(--nol-weight-emphasis);
-  text-overflow: ellipsis;
-}
-
-.nol-browser-link-label-start {
-  flex-shrink: 1000000;
 }
 
 .nol-browser-link-label-end {
-  flex-shrink: 1000;
+  display: flex;
+  justify-content: flex-end;
 }
 
-:host(.nol-browser-link-label-cut) .nol-browser-link-label-end::before {
+.nol-browser-link-label-dots {
+  display: none;
+  flex: none;
+}
+
+:host(.nol-browser-link-label-cut) .nol-browser-link-label-dots {
+  display: block;
+}
+
+.nol-browser-link-label-dots::before {
   content: "\2026";
 }
 

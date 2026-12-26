@@ -14,6 +14,7 @@ import type { IWebViewHandle, IWebViewLink } from "@noldova/desktop.window";
 
 import { Resources } from "../../../resources.ts";
 import { LabelPlace } from "../../models/label-place.ts";
+import { LabelText } from "../../models/label-text.ts";
 import { LinkAddress } from "../../models/link-address.ts";
 
 // The address of the link the person points at or reached with the keyboard, over their page's corner. It is a popover, so it also shows over a
@@ -28,7 +29,8 @@ import { LinkAddress } from "../../models/link-address.ts";
     "popover": "manual",
     "[class.nol-browser-link-label-full]": "isFullScreen()",
     "[style.position-anchor]": "anchor()",
-    "(document:fullscreenchange)": "raise()"
+    "(document:fullscreenchange)": "raise()",
+    "(window:resize)": "resize()"
   }
 })
 export class LinkLabelComponent {
@@ -38,7 +40,14 @@ export class LinkLabelComponent {
   private readonly isDue: WritableSignal<boolean> = signal(false);
   private readonly address: Signal<string | null> = computed(() => this.link()?.address ?? null);
 
+  // Counts the changes of the room for the label and of its own size, after each of which it finds its place and its cut again.
+  private readonly resizes: WritableSignal<number> = signal(0);
+
+  private readonly scheme: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("scheme");
+  private readonly host: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("host");
   private readonly start: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("start");
+  private readonly dots: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("dots");
+  private readonly end: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("end");
 
   protected readonly isFullScreen: WritableSignal<boolean> = signal(false);
   protected readonly shown: Signal<LinkAddress | null> = computed(() => {
@@ -78,12 +87,20 @@ export class LinkLabelComponent {
         this.isDue.set(false);
       });
     });
+    effect(onCleanup => {
+      if (!this.isDue())
+        return;
+      const observer: ResizeObserver = new ResizeObserver(() => this.resize());
+      observer.observe(this.page());
+      observer.observe(this.element);
+      onCleanup(() => observer.disconnect());
+    });
     afterRenderEffect(() => {
       const isShown: boolean = !Object.isNull(this.shown());
       this.element.togglePopover(isShown);
       if (isShown) {
+        this.resizes();
         this.place(this.link()?.pointer ?? null, this.isFullScreen());
-        this.cut();
       }
     });
   }
@@ -96,45 +113,45 @@ export class LinkLabelComponent {
     this.element.togglePopover(true);
   }
 
+  protected resize(): void {
+    this.resizes.update(t => t + 1);
+  }
+
   private place(pointer: IWebViewLink["pointer"], isFullScreen: boolean): void {
     const window: Window & typeof globalThis = this.element.ownerDocument.defaultView ?? globalThis.window;
     const page: DOMRect = isFullScreen ? new DOMRect(0, 0, window.innerWidth, window.innerHeight) : this.page().getBoundingClientRect();
-    this.element.classList.remove(Resources.linkLabelCutClass);
-    this.start().nativeElement.style.maxWidth = "";
     const rem: number = Number.parseFloat(window.getComputedStyle(this.element.ownerDocument.documentElement).fontSize);
-    const words: number = [...this.element.children].reduce((sum, t) => sum + t.scrollWidth, 0);
     const style: CSSStyleDeclaration = window.getComputedStyle(this.element);
     const around: number = [style.paddingLeft, style.paddingRight, style.borderLeftWidth, style.borderRightWidth].reduce((sum, t) => sum + Number.parseFloat(t), 0);
+    const words: number = [this.scheme(), this.host(), this.start(), this.end()].reduce((sum, t) => sum + LabelText.of(t.nativeElement).width, 0);
     const place: LabelPlace = LabelPlace.find(pointer, words + around, page.width, page.height, rem);
     this.element.classList.toggle(Resources.linkLabelEndClass, place.isAtEnd);
     this.element.style.maxWidth = Object.isNull(place.limit) ? "" : `${place.limit}px`;
+    this.cut(words, around);
   }
 
-  // Cuts the address before its end when it doesn't fit, right after a whole character: the engine's own cut would leave the rest of a character's
-  // width empty after the dots, which would look like a space in the address.
-  private cut(): void {
+  // Cuts an address that doesn't fit. The path before its end goes first, then the end from its left, so the last characters stay longest, and the
+  // website's name last. Each cut is right beside a whole character: the engine's own would leave the rest of a character's width empty beside the
+  // dots, which would look like a space in the address.
+  private cut(words: number, around: number): void {
+    const host: HTMLElement = this.host().nativeElement;
     const start: HTMLElement = this.start().nativeElement;
-    const text: ChildNode | null = start.firstChild;
-    if (!(text instanceof Text) || start.scrollWidth <= start.clientWidth)
+    const end: HTMLElement = this.end().nativeElement;
+    for (const part of [host, start, end])
+      part.style.maxWidth = "";
+    this.element.classList.remove(Resources.linkLabelCutClass);
+    const room: number = this.element.getBoundingClientRect().width - around;
+    if (words <= room + Resources.linkLabelRounding)
       return;
     this.element.classList.add(Resources.linkLabelCutClass);
-    const room: number = start.getBoundingClientRect().width;
-    const range: Range = start.ownerDocument.createRange();
-    range.setStart(text, 0);
-    let width: number = 0;
-    let fits: number = 0;
-    let over: number = text.length;
-    while (over - fits > 1) {
-      const middle: number = Math.floor((fits + over) / 2);
-      range.setEnd(text, middle);
-      const measured: number = range.getBoundingClientRect().width;
-      if (measured > room)
-        over = middle;
-      else {
-        fits = middle;
-        width = measured;
-      }
-    }
-    start.style.maxWidth = `${width}px`;
+    const rest: number = room - LabelText.of(this.scheme().nativeElement).width - this.dots().nativeElement.getBoundingClientRect().width;
+    const name: LabelText = LabelText.of(host);
+    const last: LabelText = LabelText.of(end);
+    const nameWidth: number = name.firstWithin(rest);
+    const lastWidth: number = nameWidth < name.width ? 0 : last.lastWithin(rest - nameWidth);
+    const startWidth: number = lastWidth < last.width || nameWidth < name.width ? 0 : LabelText.of(start).firstWithin(rest - nameWidth - lastWidth);
+    host.style.maxWidth = `${nameWidth}px`;
+    start.style.maxWidth = `${startWidth}px`;
+    end.style.maxWidth = `${lastWidth}px`;
   }
 }

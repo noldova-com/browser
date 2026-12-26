@@ -84,6 +84,8 @@ export class Resources {
   public static readonly linkLabelDistance: number = 1;
   public static readonly linkLabelEndClass: string = "nol-browser-link-label-end-side";
   public static readonly linkLabelCutClass: string = "nol-browser-link-label-cut";
+  // How many pixels the parts' widths together may be over the label's by the engine's rounding.
+  public static readonly linkLabelRounding: number = 0.1;
   // The greatest number of characters after the place where the label cuts an address.
   public static readonly linkEndLength: number = 16;
   public static readonly secureProtocol: string = "https:";

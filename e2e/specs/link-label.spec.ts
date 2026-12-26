@@ -11,10 +11,8 @@ import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
-import { LaunchSettings } from "../fixtures/launch-settings.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
-import { TestAppLayout } from "../fixtures/test-app-layout.ts";
-import { TestApp } from "../fixtures/test-app.ts";
+import type { TestApp } from "../fixtures/test-app.ts";
 
 const LABEL = "nol-browser-link-label:popover-open";
 const VIEW = ".nol-browser-page-view";
@@ -187,10 +185,8 @@ test.describe("the label with a link's address", () => {
     }, { message: "The label isn't in the screen's bottom left corner." }).toBe(true);
   });
 
-  test("leaves the address in no file and no log of the app", async ({ loopbackProxy, servers }, testInfo) => {
+  test("leaves the address in no file and no log of the app", async ({ app, quitChecks, servers }) => {
     const target = "unkept-7431";
-    const app = await TestApp.launchAsync(TestAppLayout.FIXTURE_APP, testInfo, {}, LaunchSettings.forRun(loopbackProxy.address));
-    await app.waitForStartAsync();
     const docs = await servers.startAsync("docs.localhost", { "/": pageOf("Docs", target) });
     await app.allowLocalSitesAsync([docs.origin]);
     await openAsync(app, docs, "/", "Docs");
@@ -200,13 +196,13 @@ test.describe("the label with a link's address", () => {
     await app.window.mouse.move(view.x + 300, view.y + 200);
     await expect(app.window.locator(LABEL)).toHaveCount(0);
 
-    await app.quitAsync();
-
-    for (const folder of [app.dataDirectory, app.deviceDirectory]) {
-      const files = (await LiveFolder.entriesAsync(folder)).filter(t => t.isFile()).map(t => path.join(t.parentPath, t.name));
-      expect(files, `${folder} has no file.`).not.toEqual([]);
-      for (const file of files)
-        expect((await LiveFolder.readAsync(file))?.includes(target) ?? false, `${file} holds the link's address.`).toBe(false);
-    }
+    quitChecks.add(async () => {
+      for (const folder of [app.dataDirectory, app.deviceDirectory]) {
+        const files = (await LiveFolder.entriesAsync(folder)).filter(t => t.isFile()).map(t => path.join(t.parentPath, t.name));
+        expect(files, `${folder} has no file.`).not.toEqual([]);
+        for (const file of files)
+          expect((await LiveFolder.readAsync(file))?.includes(target) ?? false, `${file} holds the link's address.`).toBe(false);
+      }
+    });
   });
 });
