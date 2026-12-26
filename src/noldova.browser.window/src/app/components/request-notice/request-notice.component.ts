@@ -31,28 +31,18 @@ export class RequestNoticeComponent {
   private readonly announcer: Announcer = inject(Announcer);
   private readonly current: WritableSignal<PaneStatus> = signal(PaneStatus.unavailable);
   private readonly isPdfHidden: WritableSignal<boolean> = signal(false);
-  // Each status change makes a new notice, so its text alone decides whether it is announced again.
+  // Its text alone decides whether a notice is announced again.
   private readonly message: Signal<string | null> = computed(() => this.notice()?.message ?? null);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
-  protected readonly notice: Signal<RequestNotice | null> = computed(() => {
-    const status = this.current();
-    if (status.refusedAddress !== null)
-      return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.browserName(), status.refusedTarget), null);
-    if (status.refusedRequest === RefusedRequest.PopupSite) {
-      const origin: string = `${status.refusedTarget}`;
-      return new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedPopupSite(origin, this.browserName(), this.isBrowserApp()),
-        Resources.isPublicWebOrigin(origin) ? Resources.allowSite : null);
-    }
-    if (status.refusedRequest !== null)
-      return new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
-        this.isBrowserApp() || Resources.settingRequests.includes(status.refusedRequest) ? null : Resources.openExternal);
-    if (!this.isPdfHidden() || status.state !== PaneState.Loaded)
-      return null;
-    return this.isAgents()
-      ? new RequestNotice(Resources.pdfGlyph, Resources.pdfWaiting, null)
-      : new RequestNotice(Resources.pdfGlyph, Resources.pdfReady, Resources.showPdf);
+  // A notice that says and offers the same stays the one it was. Any other is a new one with buttons of its own, so a press that began on one never counts on the next.
+  protected readonly notice: Signal<RequestNotice | null> = computed(() => this.read(this.current()), {
+    equal: (a, b) => a === b || (a !== null && b !== null && a.isSame(b))
+  });
+  protected readonly notices: Signal<readonly RequestNotice[]> = computed(() => {
+    const notice = this.notice();
+    return notice === null ? [] : [notice];
   });
   // The person can close a line that stays above the page: a file's, which may stop being true, a closed pop-up's, and the one about an address a page asked for.
   // An address they typed keeps its line until they change it.
@@ -81,8 +71,14 @@ export class RequestNoticeComponent {
       const message = this.message();
       if (message !== null)
         this.announcer.announce(message, AnnouncementPoliteness.Polite);
-      else if (this.host.contains(document.activeElement))
+    });
+    let shown: RequestNotice | null = null;
+    // The buttons of a notice go with it, and so would the focus one of them holds.
+    effect(() => {
+      const notice = this.notice();
+      if (notice !== shown && this.host.contains(document.activeElement))
         this.focusLeaving.emit();
+      shown = notice;
     });
     let held: PaneController | null = null;
     // Once no agent uses the tab, the person can give the page the file.
@@ -95,14 +91,19 @@ export class RequestNoticeComponent {
     });
   }
 
-  protected close(): void {
+  protected close(notice: RequestNotice): void {
+    if (notice !== this.notice())
+      return;
     if (this.isPageAddress())
       this.controller().dismissAddress();
     else
       this.controller().dismissRequest();
   }
 
-  protected act(): void {
+  // The press is for the notice the person saw, which another may have replaced before the window drew that one.
+  protected act(notice: RequestNotice): void {
+    if (notice !== this.notice())
+      return;
     const status = this.current();
     if (status.refusedRequest === null)
       this.pdfAsked.emit();
@@ -110,6 +111,26 @@ export class RequestNoticeComponent {
       this.siteAllowed.emit(`${status.refusedTarget}`);
     else
       this.externalOpened.emit(status.refusedTarget ?? status.url);
+  }
+
+  private read(status: PaneStatus): RequestNotice | null {
+    if (status.refusedAddress !== null)
+      return this.make(status, Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.browserName(), status.refusedTarget), null);
+    if (status.refusedRequest === RefusedRequest.PopupSite) {
+      const origin: string = `${status.refusedTarget}`;
+      return this.make(status, Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedPopupSite(origin, this.browserName(), this.isBrowserApp()),
+        Resources.isPublicWebOrigin(origin) ? Resources.allowSite : null);
+    }
+    if (status.refusedRequest !== null)
+      return this.make(status, Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
+        this.isBrowserApp() || Resources.settingRequests.includes(status.refusedRequest) ? null : Resources.openExternal);
+    if (!this.isPdfHidden() || status.state !== PaneState.Loaded)
+      return null;
+    return this.isAgents() ? this.make(status, Resources.pdfGlyph, Resources.pdfWaiting, null) : this.make(status, Resources.pdfGlyph, Resources.pdfReady, Resources.showPdf);
+  }
+
+  private make(status: PaneStatus, glyph: string, message: string, action: string | null): RequestNotice {
+    return new RequestNotice(glyph, message, action, status.refusedTarget, this.controller());
   }
 
   private follow(controller: PaneController, status: PaneStatus): void {

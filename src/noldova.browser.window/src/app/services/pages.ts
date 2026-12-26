@@ -642,16 +642,23 @@ export class Pages {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (Object.isUndefined(place))
       return;
-    const stands = (): boolean => tab.controller.status.refusedRequest === RefusedRequest.PopupSite && tab.controller.status.refusedTarget === origin;
+    // The answer is for the notice the person pressed, not for a later one, even of the same site.
+    const names = (status: PaneStatus): boolean => status.refusedRequest === RefusedRequest.PopupSite && status.refusedTarget === origin;
+    let stands: boolean = names(tab.controller.status);
+    const stopFollowing: () => void = tab.controller.onChange(status => {
+      stands &&= names(status);
+    });
     let answer: TypedAddressAnswer;
     try {
       answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, origin).toJson()));
     } catch (error: unknown) {
-      if (stands())
+      if (stands)
         tab.controller.refuseAddress(AddressRefusal.Failed);
       throw error;
+    } finally {
+      stopFollowing();
     }
-    if (!stands())
+    if (!stands)
       return;
     if (answer.kind === TypedAddressAnswerKind.Refused)
       tab.controller.refuseAddress(answer.reason);

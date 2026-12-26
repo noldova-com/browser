@@ -379,6 +379,47 @@ describe("RequestNoticeComponent", () => {
     expect([fixture.componentInstance.sites, fixture.componentInstance.links]).toEqual([[], []]);
   });
 
+  it("counts a press only for the notice it was on, when another one took its place before the window drew it", async () => {
+    const controller: PaneController = fixture.componentInstance.controller();
+    await loadAsync();
+    const presses: [string, (() => void)][] = [
+      ["https://one.example", () => controller.refuseRequest(RefusedRequest.PopupSite, "https://two.example")],
+      ["https://one.example", () => controller.refuseRequest(RefusedRequest.Download)]
+    ];
+    for (const [origin, replace] of presses) {
+      controller.refuseRequest(RefusedRequest.PopupSite, origin);
+      await fixture.whenStable();
+      const [action, close]: HTMLElement[] = [find("button.nol-browser-request-notice-action"), find("button.nol-browser-request-notice-close")];
+      replace();
+      const replaced: RefusedRequest | null = controller.status.refusedRequest;
+      action?.click();
+      close?.click();
+      expect(controller.status.refusedRequest).toBe(replaced);
+      await fixture.whenStable();
+      expect([action?.isConnected, close?.isConnected]).toEqual([false, false]);
+    }
+
+    expect([fixture.componentInstance.sites, fixture.componentInstance.links]).toEqual([[], []]);
+  });
+
+  it("gives a new notice buttons of its own and lets the focus go, and keeps both through a change of the page's title", async () => {
+    const controller: PaneController = fixture.componentInstance.controller();
+    await loadAsync();
+    controller.refuseRequest(RefusedRequest.PopupSite, "https://one.example");
+    await fixture.whenStable();
+    const first: HTMLElement = find("button.nol-browser-request-notice-action");
+    first.focus();
+    view.emit(new ViewStateEvent("https://docs.example.com/pricing", "Plans and prices", false, false, false));
+    await fixture.whenStable();
+    const kept: [boolean, number] = [document.activeElement === find("button.nol-browser-request-notice-action"), fixture.componentInstance.leaves];
+    controller.refuseRequest(RefusedRequest.PopupSite, "https://two.example");
+    await fixture.whenStable();
+    const second: HTMLElement = find("button.nol-browser-request-notice-action");
+    second.click();
+
+    expect([kept, first.isConnected, second === first, fixture.componentInstance.leaves, fixture.componentInstance.sites]).toEqual([[true, 0], false, false, 1, ["https://two.example"]]);
+  });
+
   it("gives a closed pop-up's line the same height with Allow and without it, on one row", async () => {
     find(".frame").style.width = `${AppearanceFixture.toPixels(80)}px`;
     await loadAsync();

@@ -2278,25 +2278,49 @@ describe("Pages", () => {
       expect([before, tab.controller.status.refusedRequest]).toEqual([RefusedRequest.PopupSite, null]);
     });
 
-    it("leaves a notice alone that came meanwhile, whether the site was allowed or not", async () => {
-      const tab = await openAsync();
+    it("leaves a notice alone that came meanwhile, one of the same site too, whether the site was allowed, refused or neither", async () => {
       const failure: Error = new Error("The runtime part is gone.");
-      const seen: (string | null)[] = [];
-      for (const [target, end] of [["https://other.example", null], [origin, null], ["https://other.example", failure]] as const) {
-        const waiting = Promise.withResolvers<JsonValue>();
-        answer = waiting.promise;
-        tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
-        const allowing = pages.allowSiteAsync(tab, origin).catch((error: unknown) => expect(error).toBe(failure));
-        tab.controller.refuseRequest(target === origin ? RefusedRequest.NewWindow : RefusedRequest.PopupSite, target);
-        if (Object.isNull(end))
-          waiting.resolve({ kind: "Allowed", origin });
-        else
-          waiting.reject(end);
-        await allowing;
-        seen.push(tab.controller.status.refusedRequest, tab.controller.status.refusedTarget, tab.controller.status.refusedAddress);
-      }
+      const seen: (string | null)[][] = [];
+      const expected: (string | null)[][] = [];
+      for (const [next, back] of [["https://other.example", null], ["https://other.example", origin], [null, origin]] as const)
+        for (const end of [{ kind: "Allowed", origin }, { kind: "Refused", reason: "NeverAllowed" }, failure]) {
+          const tab = await openAsync();
+          const waiting = Promise.withResolvers<JsonValue>();
+          answer = waiting.promise;
+          tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+          const allowing = pages.allowSiteAsync(tab, origin).catch((error: unknown) => expect(error).toBe(failure));
+          if (Object.isNull(next))
+            tab.controller.dismissRequest();
+          else
+            tab.controller.refuseRequest(RefusedRequest.PopupSite, next);
+          if (!Object.isNull(back))
+            tab.controller.refuseRequest(RefusedRequest.PopupSite, back);
+          if (end instanceof Error)
+            waiting.reject(end);
+          else
+            waiting.resolve(end);
+          await allowing;
+          seen.push([tab.controller.status.refusedRequest, tab.controller.status.refusedTarget, tab.controller.status.refusedAddress]);
+          expected.push([RefusedRequest.PopupSite, back ?? next, null]);
+        }
 
-      expect(seen).toEqual([RefusedRequest.PopupSite, "https://other.example", null, RefusedRequest.NewWindow, origin, null, RefusedRequest.PopupSite, "https://other.example", null]);
+      expect(seen).toEqual(expected);
+    });
+
+    it("takes the pressed notice away though the page's title changed meanwhile", async () => {
+      const tab = await openAsync();
+      const waiting = Promise.withResolvers<JsonValue>();
+      answer = waiting.promise;
+      const { url } = tab.controller.status;
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+
+      const allowing = pages.allowSiteAsync(tab, origin);
+      viewOf(tab).emit(new ViewStateEvent(url, "Another title", false, false, false));
+      const before = [tab.controller.status.title, tab.controller.status.refusedRequest];
+      waiting.resolve({ kind: "Allowed", origin });
+      await allowing;
+
+      expect([before, tab.controller.status.refusedRequest]).toEqual([["Another title", RefusedRequest.PopupSite], null]);
     });
 
     it("says in the tab's notice why the runtime part refused the site", async () => {

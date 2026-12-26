@@ -6,15 +6,15 @@ This source code is licensed under the license found in the
 LICENSE file in the root directory of this source tree.
 -->
 
-@if (notice(); as notice) {
+@for (notice of notices(); track notice.id) {
   <div class="nol-browser-request-notice-bar">
     <span class="nol-browser-request-notice-glyph material-symbols-rounded" aria-hidden="true">{{ notice.glyph }}</span>
     <p class="nol-browser-request-notice-message" [attr.id]="messageId()">{{ notice.message }}</p>
     @if (notice.action; as action) {
-      <button nol-button type="button" class="nol-browser-request-notice-action" [variant]="secondary" (click)="act()">{{ action }}</button>
+      <button nol-button type="button" class="nol-browser-request-notice-action" [variant]="secondary" (click)="act(notice)">{{ action }}</button>
     }
     @if (canClose()) {
-      <button nol-toolbar-button type="button" class="nol-browser-request-notice-close" [icon]="resources.closeGlyph" [label]="resources.closeNotice" (click)="close()"></button>
+      <button nol-toolbar-button type="button" class="nol-browser-request-notice-close" [icon]="resources.closeGlyph" [label]="resources.closeNotice" (click)="close(notice)"></button>
     }
   </div>
 }

@@ -252,6 +252,42 @@ test.describe("a sign-in pop-up that moves on to a site the workspace doesn't al
       await leaving.startAsync(popUps, target, site.accounts.url("/company"));
       await expect.poll(() => popUps.listAsync(), { message: "The pop-up didn't go to the allowed site." }).toEqual([new PopUp(company.origin, target)]);
     });
+
+  for (const isMouse of [true, false])
+    test(`isn't allowed by a press with the ${isMouse ? "mouse" : "keyboard"} that began on another notice's button, in the same place`, async ({ app, servers }) => {
+      const site = await SignInSite.startAsync(servers);
+      const company = await servers.startAsync("sso.company.test", { [SIGN_IN]: "<!doctype html><title>Company</title><p>Company sign-in</p>" });
+      site.shop.serve("/notes", "Notes", { "content-type": "text/plain" });
+      const popUps = new PopUps(app.application);
+      await site.signInAsync(app, popUps);
+      await app.viewPages.runAtAsync(site.shop.url("/"), "Object.assign(document.createElement('a'), { href: '/notes', download: 'notes.txt' }).click(); ''");
+      const action = app.window.locator(ALLOW);
+      await expect(action, "The shop's refused download gave no notice.").toHaveText("Open in external browser");
+
+      if (isMouse) {
+        await action.hover();
+        await app.window.mouse.down();
+      }
+      else {
+        await action.focus();
+        await app.window.keyboard.down("Space");
+      }
+      await popUps.leaveForAsync(company.url(SIGN_IN));
+      await expect(action, "The pop-up's notice never came.").toHaveText("Allow");
+      if (isMouse) {
+        await action.hover();
+        await app.window.mouse.up();
+      }
+      else
+        await app.window.keyboard.up("Space");
+
+      await site.pressAsync(app);
+      await site.expectPopUpAsync(popUps);
+      await popUps.leaveForAsync(company.url(SIGN_IN));
+      await expect.poll(() => popUps.listAsync(), { message: "The pop-up went to a site nobody allowed." }).toEqual([]);
+      await expect(app.window.locator(NOTICE)).toContainText(company.origin);
+      expect(company.requests, "The refused site received a request.").toEqual([]);
+    });
 });
 
 test.describe("nothing of a page's open pop-up reaches an agent", () => {
