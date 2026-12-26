@@ -68,11 +68,24 @@ describe("CompletableSites", () => {
     expect(context.logs).toEqual(["The sites the person typed weren't read, so the address field completes none: RangeError."]);
   });
 
+  it("has none after a removal until the next answer, also when a read from before it answers later", async () => {
+    await answerAsync(0, ["removed.example", "one.example"]);
+    sites.read();
+    context.emit(BrowserEvents.historyRemoved, null);
+    const removed: readonly string[] = sites.hosts;
+    answers[1]?.resolve({ hosts: ["removed.example", "one.example"] });
+    await vi.waitFor(() => expect(reads()).toBe(3));
+    const answered: readonly string[] = sites.hosts;
+    await answerAsync(2, ["one.example"]);
+
+    expect([removed, answered, sites.hosts]).toEqual([[], [], ["one.example"]]);
+  });
+
   it("reads no more after it closed", async () => {
     context.emit(BrowserEvents.historyChanged, null);
     sites.close();
     await answerAsync(0, ["one.example"]);
 
-    expect([reads(), context.listenersOf(BrowserEvents.historyChanged)]).toEqual([1, 0]);
+    expect([reads(), context.listenersOf(BrowserEvents.historyChanged), context.listenersOf(BrowserEvents.historyRemoved)]).toEqual([1, 0, 0]);
   });
 });

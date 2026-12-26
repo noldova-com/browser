@@ -16,15 +16,16 @@ import { PageAnswers } from "./page-answers.ts";
 // completes the first letters at once, without waiting for the runtime part.
 export class CompletableSites {
   private readonly context: IWindowPartContext;
-  private readonly stop: () => void;
+  private readonly stops: readonly (() => void)[];
   private kept: readonly string[] = [];
   private isReading: boolean = false;
   // The sites may have changed since the read under way began.
   private isStale: boolean = false;
+  private removals: number = 0;
 
   public constructor(context: IWindowPartContext) {
     this.context = context;
-    this.stop = context.onEvent(BrowserEvents.historyChanged, () => this.read());
+    this.stops = [context.onEvent(BrowserEvents.historyChanged, () => this.read()), context.onEvent(BrowserEvents.historyRemoved, () => this.drop())];
     this.read();
   }
 
@@ -41,14 +42,25 @@ export class CompletableSites {
 
   public close(): void {
     this.isStale = false;
-    this.stop();
+    for (const stop of this.stops)
+      stop();
+  }
+
+  // A site the person removed completes no more from then on, so neither the list from before stays, nor an answer to a read that began before.
+  private drop(): void {
+    this.kept = [];
+    this.removals++;
+    this.read();
   }
 
   private async readAsync(): Promise<void> {
     this.isReading = true;
     while (this.isStale) {
       this.isStale = false;
-      this.kept = await this.readOnceAsync();
+      const removals: number = this.removals;
+      const hosts: readonly string[] = await this.readOnceAsync();
+      if (removals === this.removals)
+        this.kept = hosts;
     }
     this.isReading = false;
   }

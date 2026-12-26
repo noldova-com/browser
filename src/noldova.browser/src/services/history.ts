@@ -23,7 +23,7 @@ import { HistoryStore } from "./history-store.ts";
 export class History implements Disposable {
   private readonly folder: string;
   private readonly isSaving: () => boolean;
-  private readonly publish: () => void;
+  private readonly publish: (isRemoval: boolean) => void;
   private readonly publishZooms: () => void;
   private readonly log: IModuleLog;
   private database: HistoryDatabase | null = null;
@@ -37,7 +37,7 @@ export class History implements Disposable {
   // before, one is tried each minute.
   private areZoomsLost: boolean = false;
 
-  public constructor(folder: string, isSaving: () => boolean, publish: () => void, publishZooms: () => void, log: IModuleLog) {
+  public constructor(folder: string, isSaving: () => boolean, publish: (isRemoval: boolean) => void, publishZooms: () => void, log: IModuleLog) {
     this.folder = folder;
     this.isSaving = isSaving;
     this.publish = publish;
@@ -266,12 +266,12 @@ export class History implements Disposable {
   }
 
   // Something was saved, which ends the time without zooms. That and a change of the zooms themselves are told as one, since every window reads
-  // all of them again each time. A removal of entries may change both, as the zoom of a site goes with its last entry.
+  // all of them again each time. Only a removal of entries is told as a change of both, as the zoom of a site goes with its last entry.
   private tellSaved(areEntriesChanged: boolean, areZoomsChanged: boolean): void {
     const areZoomsRead: boolean = areZoomsChanged || this.areZoomsLost;
     this.areZoomsLost = false;
     if (areEntriesChanged)
-      this.publish();
+      this.publish(areZoomsChanged);
     if (areZoomsRead)
       this.publishZooms();
   }

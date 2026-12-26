@@ -74,7 +74,7 @@ describe("RuntimePart's history", () => {
 
     expect(await listAsync()).toEqual(new HistoryListing([expect.objectContaining({ url: "https://example.com/a", title: "Garden" })], [new SiteIcon("example.com", ICON)], false));
     expect((await listAsync(BrowserMethods.suggestVisits, "gar")).visits).toHaveLength(1);
-    expect(context.events.get(BrowserEvents.historyChanged)).toEqual([null, null, null]);
+    expect([context.events.get(BrowserEvents.historyChanged), context.events.get(BrowserEvents.historyRemoved)]).toEqual([[null, null, null], []]);
   });
 
   it("keeps the first page of a new tab whose load came before its view told of loads", async () => {
@@ -135,6 +135,7 @@ describe("RuntimePart's history", () => {
 
     expect([[...afterEntry].sort(), afterSite, afterAll, again]).toEqual([["https://one.example/a", "https://two.example/"], { hosts: ["two.example"] }, { hosts: [] }, { hosts: ["one.example"] }]);
     expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["one.example", "two.example"] });
+    expect(context.events.get(BrowserEvents.historyRemoved)).toEqual([null, null, null]);
   });
 
   it("clears the person's own history, all of it with the icons or only since a time without them, and what the sites saved stays", async () => {

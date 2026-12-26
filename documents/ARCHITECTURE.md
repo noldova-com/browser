@@ -410,7 +410,9 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before.
   No page needs to be open or kept for it.
   The window keeps the list for all its tabs and reads it as it starts, when the history changes and as a field takes the focus.
-  So a new tab's field has it before the first letter, and the field never changes on its own.
+  So a new tab's field has it before the first letter, but for a moment after the app starts and after a visit or a removal, until the runtime part has answered.
+  Letters typed in that moment complete with the next one, since the field never changes on its own: a completion that came late could change what Enter does as the person presses it.
+  When entries of the history are removed, the window drops the list at once, and any answer to a read from before, so a removed site doesn't complete again.
   It completes the first site of the list that goes on from the text, with or without its `www.`, and Enter opens that site's front page at the address on the list: "goo" becomes `google.com` and opens `https://www.google.com/`.
   A completion the person takes with Tab or the right arrow opens that address too, until they edit it.
   The field writes a name alone, so the list leaves out a site with a port of its own and one without `https:`.
@@ -574,6 +576,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   A press opens an entry in a new tab of the person's own, and a middle, Ctrl or Cmd click opens it behind.
   The rows are one Tab stop, at which the arrow keys, Home and End move and Delete removes; the menu of a row opens it, copies its address, or removes everything from its site.
   The runtime part says in `browser.historyChanged`, which carries nothing, that the history changed, and each open page reads its entries again.
+  Before it, `browser.historyRemoved`, which carries nothing either, says that entries were removed.
 - **In the address field's list** the pages of the history that fit stand after open tabs and bookmarks that fit as well, with the note History, as [Searches](#searches) says.
   The window part asks `browser.suggestVisits` 0.05 seconds after the person's last key and drops an answer for older text or after the person moved in the list, and Enter never waits for it.
 - **Removing** an entry, a site or all of it ends once no list shows what was removed.

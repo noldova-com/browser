@@ -224,6 +224,35 @@ describe("Pages for a search", () => {
     expect([completion, context.listenersOf(BrowserEvents.historyChanged)]).toEqual(["garden.test", 0]);
   });
 
+  it("completes a removed site no more from the first letter on, and leaves a field as typed when the list comes after its letters", async () => {
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    const answers: PromiseWithResolvers<JsonValue>[] = [];
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.readTypedSites)
+        return declared(method, parameters);
+      const answer: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      answers.push(answer);
+      return answer.promise;
+    };
+    const suggester: EntrySuggester = pages.suggesterFor(await openAsync(null));
+    const type = (text: string): string | null => {
+      suggester.type(new FieldEdit(text, "insertText", text.slice(-1), false, true));
+      return suggester.completion;
+    };
+    context.emit(BrowserEvents.historyChanged, null);
+    answers.at(-1)?.resolve({ hosts: ["garden.test"] });
+    await vi.waitFor(() => expect(pages.completableSites.hosts).toEqual(["garden.test"]));
+    const before: string | null = type("ga");
+
+    context.emit(BrowserEvents.historyRemoved, null);
+    const removed: string | null = type("gar");
+    answers.at(-1)?.resolve({ hosts: ["gardens.test"] });
+    await vi.waitFor(() => expect(pages.completableSites.hosts).toEqual(["gardens.test"]));
+    const late: string | null = suggester.completion;
+
+    expect([before, removed, late, type("gard")]).toEqual(["garden.test", null, null, "gardens.test"]);
+  });
+
   it("suggests the window's other tabs, and brings the chosen one forward", async () => {
     const tab: PaneTab = await openAsync(null);
     const other: PaneTab = await openAsync(null);
