@@ -11,21 +11,29 @@ import type { PaneStatus } from "./pane-status.ts";
 
 // An address the person entered, while the pane still shows the page before it.
 export class EnteredAddress {
-  private readonly before: PaneStatus;
+  private before: PaneStatus;
+  private isEndDue: boolean;
   private isLoading: boolean = false;
-  private isPassing: boolean = false;
+  private hasPassed: boolean = false;
 
   public readonly url: string;
 
-  // The status is the pane's as the navigation starts.
-  public constructor(url: string, before: PaneStatus) {
+  // The status is the pane's as the navigation starts. The end of a load whose redirect Noldova Desktop refused comes on its own, maybe only after
+  // the next navigation started, while a load another one replaces has no end.
+  public constructor(url: string, before: PaneStatus, isEndDue: boolean = false) {
     this.url = url;
     this.before = before;
+    this.isEndDue = isEndDue && before.state === PaneState.Loading;
   }
 
-  // Its site led to another one, where the pane goes next, so the end of this load isn't the end of the wait.
+  // Whether its site led to another one, where the pane goes next.
+  public get isPassing(): boolean {
+    return this.hasPassed;
+  }
+
+  // The end of this load isn't the end of the wait then.
   public pass(): void {
-    this.isPassing = true;
+    this.hasPassed = true;
   }
 
   // Whether the wait for its page is over: the pane shows another address than before, or its load ended without one, as after Stop or for a download.
@@ -34,10 +42,15 @@ export class EnteredAddress {
     if (status.url !== "" && status.url !== this.before.url)
       return true;
     if (status.state === PaneState.Loading) {
-      this.isLoading = true;
+      this.isLoading = !this.isEndDue;
       return false;
     }
-    if (this.isPassing)
+    if (this.isEndDue && status.state === PaneState.Loaded) {
+      this.isEndDue = false;
+      this.before = status;
+      return false;
+    }
+    if (this.hasPassed)
       return status.state === PaneState.Refused;
     return this.isLoading || (this.before.state === PaneState.Loading ? isStarted : status.state !== this.before.state);
   }

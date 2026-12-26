@@ -48,6 +48,29 @@ describe("TypedLoad", () => {
     expect([load.isOver(loaded), load.isOver(loaded.show(stateOf(page, false, "News"))), load.isOver(loading), load.isOver(loaded)]).toEqual([false, false, false, true]);
   });
 
+  it("lets the end of the load whose redirect it follows pass once, also after the next navigation is answered", () => {
+    const load: TypedLoad = new TypedLoad({});
+    load.answer(true);
+    load.follow();
+    load.start("https://two.example/", loading);
+    load.answer(true);
+
+    expect([loading, loaded, loaded, loading, loaded].map(t => load.isOver(t))).toEqual([false, false, false, false, true]);
+  });
+
+  it("is over once the pane shows another address or a failure, also where the followed load's end never came", () => {
+    const isOverAt = (status: PaneStatus): boolean => {
+      const load: TypedLoad = new TypedLoad({});
+      load.answer(true);
+      load.follow();
+      load.start("https://two.example/", loading);
+      load.answer(true);
+      return load.isOver(status);
+    };
+
+    expect([isOverAt(loaded.show(stateOf("https://two.example/", false))), isOverAt(loading.crash())]).toEqual([true, true]);
+  });
+
   it("is over with the answer where the navigation didn't start, an earlier load was still going, or the address stays on the page", () => {
     const isOverAfter = (url: string, status: PaneStatus, isStarted: boolean): boolean => {
       const load: TypedLoad = new TypedLoad({});

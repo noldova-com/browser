@@ -31,14 +31,16 @@ export class TypedLoad {
   }
 
   // Noldova Desktop may answer that a navigation started before the pane hears that it loads, and the page before it is no end of that load.
+  // A load that another one replaces has no end of its own, but one whose redirect Noldova Desktop refused has, maybe only after the next one started.
   public start(url: string, status: PaneStatus): void {
-    this.before = status.state === PaneState.Loading || TypedLoad.staysOnPage(url, status.url) ? null : status;
+    const isReplaced: boolean = status.state === PaneState.Loading && this.redirects === 0;
+    this.before = isReplaced || TypedLoad.staysOnPage(url, status.url) ? null : status;
   }
 
   // Whether nothing loads any more and no answer is still to come.
   public isOver(status: PaneStatus): boolean {
     if (this.before !== null && (status.state !== this.before.state || status.url !== this.before.url))
-      this.before = null;
+      this.before = TypedLoad.endsRefused(this.before, status) ? status : null;
     return this.waiting === 0 && this.before === null && status.state !== PaneState.Loading;
   }
 
@@ -51,6 +53,10 @@ export class TypedLoad {
     this.waiting--;
     if (!isStarted)
       this.before = null;
+  }
+
+  private static endsRefused(before: PaneStatus, status: PaneStatus): boolean {
+    return before.state === PaneState.Loading && status.state === PaneState.Loaded && status.url === before.url;
   }
 
   // An address that differs from the page's only in its part after the # may load nothing.

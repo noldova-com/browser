@@ -43,11 +43,27 @@ describe("EnteredAddress", () => {
     expect([entered.isOver(loaded, false), entered.isOver(loaded, true)]).toEqual([false, true]);
   });
 
+  it("lets the end of the load before it pass once where its site led on from there, and is over with its own", () => {
+    const entered: EnteredAddress = new EnteredAddress(url, loading, true);
+    const ends: readonly boolean[] = [entered.isOver(loading, true), entered.isOver(loaded, false), entered.isOver(loaded, true), entered.isOver(loading, false), entered.isOver(loaded, false)];
+
+    expect(ends).toEqual([false, false, false, false, true]);
+  });
+
+  it("has no end to let pass where the load before it had ended already", () => {
+    const entered: EnteredAddress = new EnteredAddress(url, loaded, true);
+    entered.isOver(loading, true);
+
+    expect(entered.isOver(loaded, false)).toBe(true);
+  });
+
   it("waits past the end of a load whose site led on to another one, until that one is refused or arrives", () => {
     const entered: EnteredAddress = new EnteredAddress(url, loaded);
     entered.isOver(loading, true);
+    const wasPassing: boolean = entered.isPassing;
     entered.pass();
 
+    expect([wasPassing, entered.isPassing]).toEqual([false, true]);
     expect([entered.isOver(loaded, true), entered.isOver(loaded.refuse("https://three.example"), true), entered.isOver(loading.show(stateOf("https://three.example/", true)), true)])
       .toEqual([false, true, true]);
   });

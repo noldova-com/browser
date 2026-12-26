@@ -144,8 +144,9 @@ export class PaneController {
     enteredAddress: string | null = null): Promise<WebViewNavigation> {
     if (opensLocal)
       this.openedLocal = new URL(url).origin;
+    const isPassing: boolean = this.entered()?.isPassing === true;
     const view: IWebViewHandle = this.startNavigation();
-    const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current);
+    const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
     this.entered.set(entered);
     let isStarted: boolean = false;
     try {

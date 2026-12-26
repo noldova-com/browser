@@ -2307,7 +2307,7 @@ describe("Pages", () => {
       expect([tab.controller.status.state, tab.controller.status.title, tab.controller.status.refusedOrigin, tab.controller.status.failureReason]).toEqual([PaneState.Loaded, "Consent", null, null]);
     });
 
-    it("follows the typed address's redirect also where each navigation is answered before the view tells of its load", async () => {
+    it.each([["before", false], ["after", true]])("follows the typed address's redirect where each navigation is answered before the view tells of its load, and the first load ends %s the next one starts", async (_when, isLate) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const first: string = "https://example.com/";
       const second: string = "https://www.example.com/";
@@ -2320,16 +2320,19 @@ describe("Pages", () => {
       await pages.goToAsync(tab, "example.com");
       tell("https://docs.example.com/", true);
       viewOf(tab).emit(new ViewRefusalEvent(second, new URL(second).origin, true));
-      tell("https://docs.example.com/", false);
+      if (!isLate)
+        tell("https://docs.example.com/", false);
       await vi.advanceTimersByTimeAsync(0);
-      const waiting: readonly unknown[] = [viewOf(tab).calls.at(-1), joinsAndEnds(), tab.controller.status.refusedOrigin];
+      if (isLate)
+        tell("https://docs.example.com/", false);
+      const waiting: readonly unknown[] = [viewOf(tab).calls.at(-1), joinsAndEnds(), tab.controller.status.refusedOrigin, tab.controller.loadingAddress];
       tell("https://docs.example.com/", true);
       tell(second, true);
       tell(second, false);
 
       await vi.advanceTimersByTimeAsync(0);
 
-      expect([waiting, joinsAndEnds()]).toEqual([[`navigate ${second}`, [first], null], [first, second, "end"]]);
+      expect([waiting, joinsAndEnds(), tab.controller.loadingAddress]).toEqual([[`navigate ${second}`, [first], null, first], [first, second, "end"], null]);
     });
 
     it("shows the not-allowed page for a redirect the runtime part refuses, never the cancelled request's failure, and the hop it followed joins nothing", async () => {
