@@ -137,7 +137,7 @@ export declare const RefusalCause: {
   readonly Sites: "Sites";
 
   /**
-   * The tab opens any public site, so the site's name wasn't found or leads to this computer or its network, value `"Name"`.
+   * The tab may open the site, but its name wasn't found or leads to this computer or its network, value `"Name"`.
    */
   readonly Name: "Name";
 
@@ -940,12 +940,19 @@ export declare class ViewRefusalEvent extends ViewEvent {
   public readonly isFromPress: boolean;
 
   /**
+   * Whether the tab may open the site, but its name wasn't found or leads to this computer or its network, Noldova Desktop's `isUnreachable`;
+   * false for an event without it.
+   */
+  public readonly isUnreachable: boolean;
+
+  /**
    * Makes the event.
    *
    * @param address The address the check refused.
    * @param origin The address's origin, as the URL standard writes it.
    * @param isRedirect Whether a redirect led to the address.
    * @param isFromPress Whether the person's own click on a link started the navigation; false when left out.
+   * @param isUnreachable Whether the tab may open the site and only its name was the reason; false when left out.
    * @example
    * ```ts
    * import { ViewRefusalEvent } from "@noldova/browser.window";
@@ -953,7 +960,7 @@ export declare class ViewRefusalEvent extends ViewEvent {
    * const refused: ViewRefusalEvent = new ViewRefusalEvent("https://www.example.com/", "https://www.example.com", false);
    * ```
    */
-  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress?: boolean);
+  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress?: boolean, isUnreachable?: boolean);
 
   /**
    * Gives the status with this origin refused, as {@link PaneStatus.refuse} does; when the pane isn't loading, the refusal holds the page's load.

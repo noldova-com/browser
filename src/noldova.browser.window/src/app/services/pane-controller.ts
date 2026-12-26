@@ -415,10 +415,13 @@ export class PaneController {
       this.entered()?.pass();
   }
 
-  // The answer doesn't say why, so one in a tab that keeps to its workspace's sites gives no cause, while an open tab has only one left.
+  // An answer says only when the site's name was the reason, so any other in a tab that keeps to its workspace's sites gives no cause, while an
+  // open tab has only that one left.
   private followAnswer(answer: WebViewNavigation, address: string | null): WebViewNavigation {
-    if (answer.kind === WebViewNavigationKind.Refused && answer.origin !== null && !this.isClosed)
-      this.update(this.current.refuse(answer.origin, false, address, this.keepsToList() ? RefusalCause.Address : Resources.refusalCauseOf(address ?? answer.origin, false)));
+    if (answer.kind === WebViewNavigationKind.Refused && answer.origin !== null && !this.isClosed) {
+      const saysNoCause: boolean = this.keepsToList() && !answer.isUnreachable;
+      this.update(this.current.refuse(answer.origin, false, address, saysNoCause ? RefusalCause.Address : Resources.refusalCauseOf(address ?? answer.origin, false)));
+    }
     return answer;
   }
 
