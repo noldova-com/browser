@@ -127,6 +127,48 @@ test.describe("the tabs at the start and the pages' zoom", () => {
     await expect(newTabs(app), "The window that loaded again opened one more tab.").toHaveCount(1);
   });
 
+  test("brings a tab opened behind back at its address, though nobody looked at it, after a restart, at a start with one new tab and once it closed", async ({ app, servers }) => {
+    const server = await servers.startAsync("garden.open.test", {
+      "/": "<!doctype html><title>Garden</title><body style=\"margin:0\"><a href=\"/roses\" style=\"display:inline-block;width:100px;height:40px\">Roses</a>",
+      "/roses": "<!doctype html><title>Roses</title>"
+    });
+    const roses = server.url("/roses");
+    const unseen = app.window.getByRole("tab", { name: roses, exact: true });
+    await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
+    await expect(tabOf(app, "Garden"), "The tab never showed Garden.").toHaveCount(1);
+    const openBehindAsync = async (): Promise<void> => {
+      await expect.poll(() => app.viewPages.runAtAsync(server.url("/"), "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: "The page never painted." }).toBe("true");
+      await app.window.locator(".nol-browser-page-view").filter({ visible: true }).click({ button: "middle", position: { x: 50, y: 20 } });
+      await expect(app.window.getByRole("tab", { name: roses, exact: true }), "The link opened no tab behind.").toHaveAttribute("aria-selected", "false");
+    };
+
+    await openBehindAsync();
+    await unseen.click({ button: "middle" });
+    await expect(unseen, "The tab opened behind didn't close.").toHaveCount(0);
+    await app.window.keyboard.press(REOPEN_KEY);
+    await expect(tabOf(app, "Roses"), "The key didn't bring the unseen tab back.").toHaveAttribute("aria-selected", "true");
+    await tabOf(app, "Roses").click({ button: "middle" });
+    await expect(tabOf(app, "Garden")).toHaveAttribute("aria-selected", "true");
+
+    await openBehindAsync();
+    const before = server.pagePaths.length;
+    await app.restartAsync();
+    const back = app.window.getByRole("tab", { name: roses, exact: true });
+    await expect(back, "The unseen tab didn't come back after the restart.").toHaveAttribute("aria-selected", "false");
+    expect(server.pagePaths.slice(before), "The unseen tab loaded its page before anybody looked at it.").not.toContain("/roses");
+    await back.click();
+    await expect(tabOf(app, "Roses"), "The unseen tab didn't open its page.").toHaveAttribute("aria-selected", "true");
+    await tabOf(app, "Roses").click({ button: "middle" });
+    await expect(tabOf(app, "Garden")).toHaveAttribute("aria-selected", "true");
+
+    await openBehindAsync();
+    await app.setSettingAsync("browser.startTabs", "NewTab");
+    await app.restartAsync();
+    await expect(newTabs(app), "No new tab opened at the start.").toHaveAttribute("aria-selected", "true");
+    await expect(app.window.getByRole("tab"), "A tab from last time is still open.").toHaveCount(1);
+    expect(ClosedPageListing.fromJson(await app.requestAsync("browser.readClosedPages", null)).pages.map(t => t.url)).toContain(roses);
+  });
+
   test("opens an empty tab that shows no closed tabs, with the focus in its address field", async ({ app, servers }) => {
     await openLastTabsAsync(app, servers);
     await app.setSettingAsync("browser.startTabs", "EmptyTab");
