@@ -8,6 +8,7 @@
 
 import type { IRuntimeWebViews, WebViewProtocolEvent } from "@noldova/desktop.runtime";
 
+import { TabOpener } from "../enums/tab-opener.ts";
 import type { FrameFacts } from "../models/frame-facts.ts";
 import { Visit } from "../models/visit.ts";
 import { VisitQuota } from "../models/visit-quota.ts";
@@ -30,6 +31,7 @@ export class VisitWatch implements Disposable {
   private readonly origins: WorkspaceOrigins;
   private readonly history: History;
   private readonly readFrame: (viewId: string) => string | null;
+  private readonly tellShown: (instance: string) => void;
   private readonly tabs: Map<string, WatchedTab> = new Map<string, WatchedTab>();
   private readonly stops: Map<string, () => void> = new Map<string, () => void>();
   // The address each restored tab shows again first, which is no new visit.
@@ -40,11 +42,13 @@ export class VisitWatch implements Disposable {
   private readonly chosen: Map<string, string> = new Map<string, string>();
   private readonly quota: VisitQuota = new VisitQuota();
 
-  public constructor(webViews: IRuntimeWebViews, origins: WorkspaceOrigins, history: History, readFrame: (viewId: string) => string | null) {
+  // The last function hears of each page a tab shows, also one the history doesn't keep.
+  public constructor(webViews: IRuntimeWebViews, origins: WorkspaceOrigins, history: History, readFrame: (viewId: string) => string | null, tellShown: (instance: string) => void) {
     this.webViews = webViews;
     this.origins = origins;
     this.history = history;
     this.readFrame = readFrame;
+    this.tellShown = tellShown;
   }
 
   // Follows the view of a tab of the person's own, from its opening, or from the module's start for one that was open before.
@@ -65,7 +69,7 @@ export class VisitWatch implements Disposable {
     this.show(tab, Object.isNull(shown.failedUrl) ? Visit.read(shown.url, Date.now()) : null, null);
     this.kept.delete(tab.instance);
     if (Object.isNull(shown.failedUrl))
-      tab.endOpening();
+      this.endOpening(tab);
   }
 
   public forget(viewId: string): void {
@@ -73,6 +77,22 @@ export class VisitWatch implements Disposable {
     this.tabs.get(viewId)?.stopWaiting();
     this.stops.delete(viewId);
     this.tabs.delete(viewId);
+  }
+
+  // The tab comes back at this address. One that never showed a page opens as it would have before, so its first page is a new visit.
+  public expectBack(instance: string, url: string, unseenFrom: TabOpener | null): void {
+    if (Object.isNull(unseenFrom))
+      this.expectKept(instance, url);
+    else if (unseenFrom === TabOpener.Page)
+      this.expectOpenedByPage(instance);
+  }
+
+  // Who opened a tab that has shown no page yet. Null for one that has, also before a restart.
+  public unseenFrom(instance: string): TabOpener | null {
+    const tab: WatchedTab | undefined = [...this.tabs.values()].find(t => t.instance === instance);
+    if (this.kept.has(instance) || tab?.hasShown === true)
+      return null;
+    return this.openedByPage.has(instance) || tab?.isOpenedByPage === true ? TabOpener.Page : TabOpener.Person;
   }
 
   public expectKept(instance: string, url: string): void {
@@ -180,8 +200,13 @@ export class VisitWatch implements Disposable {
     if (NavigationEvents.committedAddressOf(event) !== Resources.blank) {
       this.kept.delete(tab.instance);
       if (!VisitWatch.isFailed(event))
-        tab.endOpening();
+        this.endOpening(tab);
     }
+  }
+
+  private endOpening(tab: WatchedTab): void {
+    tab.endOpening();
+    this.tellShown(tab.instance);
   }
 
   // The tab shows another document, whose visit is null when the history doesn't keep it, and whose start is null when it went unseen.

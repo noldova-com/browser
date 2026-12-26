@@ -16,13 +16,13 @@ import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, 
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
+import type { TabOpener } from "./enums/tab-opener.ts";
 import { KeptTabsNotClearedException } from "./exceptions/kept-tabs-not-cleared.exception.ts";
 import { TabNotPersonsException } from "./exceptions/tab-not-persons.exception.ts";
 import { BrowserLimits } from "./models/browser-limits.ts";
 import { ClosedTab } from "./models/closed-tab.ts";
 import type { FrameFacts } from "./models/frame-facts.ts";
 import { PageHolders } from "./models/page-holders.ts";
-import type { SessionPage } from "./models/session-page.ts";
 import { SessionStates } from "./models/session-states.ts";
 import type { TabShare } from "./models/tab-share.ts";
 import { TabShares } from "./models/tab-shares.ts";
@@ -55,6 +55,7 @@ import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
 import { TrackingProtection } from "./services/tracking-protection.ts";
 import { TypedAddressPolicy } from "./services/typed-address-policy.ts";
+import { UnseenTabs } from "./services/unseen-tabs.ts";
 import { VisitWatch } from "./services/visit-watch.ts";
 import { WorkspaceOrigins } from "./services/workspace-origins.ts";
 import { BrowserTools } from "./tools/browser-tools.ts";
@@ -66,7 +67,7 @@ export class RuntimePart implements IRuntimePart {
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
-    DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations];
+    DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations, UnseenTabs.migration, DatabaseLastTabStore.openerMigration];
   // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
   public readonly settlesRestore: boolean = true;
 
@@ -141,7 +142,7 @@ export class RuntimePart implements IRuntimePart {
       const kit: ToolKit = new ToolKit(context.webViews, sessions, origins, shares, t => activities.publish(t),
         t => {
           asking.note([t.instance]);
-          RuntimePart.recordAgent(pages, t, context.log);
+          RuntimePart.record(() => pages.writeAgent(t.instance, t.agentName), Resources.formatAgentNotRecorded, context.log);
         }, context.log);
       registrations.unshift(shares);
       context.publishService(Resources.shareTargetsService, shares.service);
@@ -157,7 +158,9 @@ export class RuntimePart implements IRuntimePart {
       const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, () => historyChanged.publish(null),
         () => zoomsChanged.publish(null), context.log);
       registrations.push(history);
-      const visits: VisitWatch = new VisitWatch(context.webViews, origins, history, t => kit.navigations.frameOf(t));
+      const unseen: UnseenTabs = new UnseenTabs(context.database);
+      const visits: VisitWatch = new VisitWatch(context.webViews, origins, history, t => kit.navigations.frameOf(t),
+        t => RuntimePart.record(() => unseen.remove(t), Resources.formatTabNotSeen, context.log));
       registrations.unshift(visits);
       context.settings.onChanged(Resources.saveHistorySetting, () => visits.dropMoves());
       history.start();
@@ -269,6 +272,9 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const record: PageRecord = PageRequests.readRecord(RuntimePart.fromWindow(t).payload);
           if (holders.claim(record.instance, t).isClaimed) {
+            const unseenFrom: TabOpener | null = record.profileKey === Resources.linkProfile && Object.isNull(pages.read(record.instance)) ? visits.unseenFrom(record.instance) : null;
+            if (!Object.isNull(unseenFrom))
+              unseen.add(record.instance, unseenFrom);
             pages.write(record);
             if (Object.isString(record.image)) {
               visits.noteIcon(record.instance, record.url, record.image);
@@ -286,9 +292,11 @@ export class RuntimePart implements IRuntimePart {
       });
       // The window has no title for a tab whose content is gone or never came back after a restart, so the kept one stands in.
       const closedTabOf = ({ instance, url, title, image }: PageRecord, shownTitle: string): ClosedTab =>
-        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null), origins.keepsToList(instance), asking.has(instance), Date.now());
+        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null), origins.keepsToList(instance), asking.has(instance), Date.now(),
+          unseen.openerOf(instance));
       const forget = (instance: string): void => {
         pages.delete(instance);
+        unseen.remove(instance);
         holders.letGo(instance);
         targets.release(instance);
         kit.stops.close(instance);
@@ -317,7 +325,7 @@ export class RuntimePart implements IRuntimePart {
             lastTab.drop();
           const record: PageRecord | null = isClaimed ? pages.read(instance) : null;
           if (!Object.isNull(record))
-            visits.expectKept(instance, record.url);
+            visits.expectBack(instance, record.url, unseen.openerOf(instance));
           return new PageClaim(isClaimed, isHere, record, isClaimed ? pages.readAgent(instance) : null).toJson();
         })
       });
@@ -393,7 +401,7 @@ export class RuntimePart implements IRuntimePart {
           asking.note([instance]);
         closedTabs.remove(tab);
         holders.claim(instance, window);
-        visits.expectKept(instance, url);
+        visits.expectBack(instance, url, tab.unseenFrom);
         return new ClosedPage(instance, url, title, image).toJson();
       };
       context.registerMethod(BrowserMethods.reopenClosedPage, {
@@ -827,14 +835,15 @@ export class RuntimePart implements IRuntimePart {
       }
   }
 
-  private static recordAgent(pages: DatabasePageStore, page: SessionPage, log: IModuleLog): void {
+  // Writes what the page goes on without.
+  private static record(write: () => void, describe: (error: string) => string, log: IModuleLog): void {
     try {
-      pages.writeAgent(page.instance, page.agentName);
+      write();
     }
     catch (error) {
       if (!RuntimePart.isDatabaseFailure(error))
         throw error;
-      log.write(Resources.formatAgentNotRecorded(String(error)));
+      log.write(describe(String(error)));
     }
   }
 

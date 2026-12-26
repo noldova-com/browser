@@ -13,6 +13,7 @@ import type { IModuleDatabase, Migration } from "@noldova/desktop.runtime";
 
 import { ClosedTab } from "../models/closed-tab.ts";
 import { Resources } from "../resources.ts";
+import { UnseenTabs } from "./unseen-tabs.ts";
 
 // The closed tab the app's last window closed with, for the next start, with what it is held to.
 export class DatabaseLastTabStore {
@@ -20,6 +21,8 @@ export class DatabaseLastTabStore {
     { id: Resources.lastTabMigrationId, statements: [Resources.createLastTabTable] },
     { id: Resources.lastTabTimeMigrationId, statements: [Resources.addLastTabTime] }
   ];
+
+  public static readonly openerMigration: Migration = { id: Resources.lastTabOpenerMigrationId, statements: [Resources.addLastTabOpener] };
 
   private readonly database: IModuleDatabase;
 
@@ -34,11 +37,12 @@ export class DatabaseLastTabStore {
       return null;
     const image: unknown = row[Resources.imageColumn];
     return new ClosedTab(new ClosedPage(randomUUID(), String(row[Resources.urlColumn]), String(row[Resources.titleColumn]), Object.isString(image) ? image : null),
-      isRestored || Number(row[Resources.heldColumn]) === 1, isRestored || Number(row[Resources.askingColumn]) === 1, Number(row[Resources.closedAtColumn]));
+      isRestored || Number(row[Resources.heldColumn]) === 1, isRestored || Number(row[Resources.askingColumn]) === 1, Number(row[Resources.closedAtColumn]),
+      UnseenTabs.readOpener(row[Resources.openerColumn]));
   }
 
   public write(tab: ClosedTab): void {
-    this.database.run(Resources.writeLastTabStatement, tab.page.url, tab.page.title, tab.page.image, Number(tab.isHeld), Number(tab.isAsking), tab.closedAt);
+    this.database.run(Resources.writeLastTabStatement, tab.page.url, tab.page.title, tab.page.image, Number(tab.isHeld), Number(tab.isAsking), tab.closedAt, tab.unseenFrom);
   }
 
   public delete(): void {
