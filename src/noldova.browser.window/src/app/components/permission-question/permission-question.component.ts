@@ -7,7 +7,7 @@
  */
 
 import { DOCUMENT } from "@angular/common";
-import { Component, DestroyRef, ElementRef, type Signal, type WritableSignal, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
+import { Component, DestroyRef, type EffectRef, ElementRef, EnvironmentInjector, type Signal, type WritableSignal, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
 import { WebViewPermissionAnswer } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ToolbarButtonComponent } from "@noldova/ui.components.angular";
@@ -53,7 +53,14 @@ export class PermissionQuestionComponent {
   public constructor() {
     const look = (): void => this.isWindowShown.set(!this.document.hidden);
     this.document.addEventListener("visibilitychange", look);
-    inject(DestroyRef).onDestroy(() => this.document.removeEventListener("visibilitychange", look));
+    // The tab's change detection rests while the tab is hidden, and the component's own effects with it, so this one belongs to the window.
+    // It runs before the component has its inputs, so it reads none.
+    const settling: EffectRef = effect(() => { this.shownAt = this.isInView() ? performance.now() : null; },
+      { injector: inject(EnvironmentInjector), manualCleanup: true });
+    inject(DestroyRef).onDestroy(() => {
+      settling.destroy();
+      this.document.removeEventListener("visibilitychange", look);
+    });
     effect(onCleanup => {
       const question: PermissionQuestion | null = this.question();
       const row: HTMLElement | undefined = this.row()?.nativeElement;
@@ -63,10 +70,6 @@ export class PermissionQuestionComponent {
       const watch: IntersectionObserver = new IntersectionObserver(entries => this.isRowInView.set(entries.at(-1)?.isIntersecting === true));
       watch.observe(row);
       onCleanup(() => watch.disconnect());
-    });
-    effect(() => {
-      this.question();
-      this.shownAt = this.isInView() ? performance.now() : null;
     });
     effect(() => {
       const message: string = this.message();

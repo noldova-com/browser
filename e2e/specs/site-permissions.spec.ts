@@ -229,29 +229,23 @@ test.describe("what a page may use", () => {
     await photos.click();
     await site.pressAsync(50);
     await expect(site.question).toBeVisible();
-    // Longer than the question waits as it first comes, so that it waits for its return.
-    await app.window.waitForTimeout(1_000);
+    // The window's clock, which the test moves on and holds. The question has been told that it is in view once an observer that came later has been.
+    await app.window.evaluate(async () => {
+      const row = document.querySelector("nol-browser-permission-question [role=group]");
+      await new Promise<void>(t => { new IntersectionObserver((_entries, observer) => { observer.disconnect(); t(); }).observe(row ?? document.body); });
+      const later = performance.now() + 1_000;
+      Object.defineProperty(performance, "now", { configurable: true, value: () => later });
+    });
     await app.window.getByRole("tab", { name: "New tab", exact: true }).click();
     await expect(allow).toHaveCount(0);
 
-    const pressed = app.window.evaluate(async () => {
-      const button = [...document.querySelectorAll<HTMLElement>("nol-browser-permission-question button")].find(t => t.textContent.trim() === "Allow");
-      const isInReach = (): boolean => {
-        const box = button?.getBoundingClientRect();
-        return box !== undefined && button?.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) === true;
-      };
-      while (!isInReach())
-        await new Promise(t => { requestAnimationFrame(t); });
-      button?.click();
-    });
     await photos.click();
-    await pressed;
-    await app.window.waitForTimeout(250);
+    await allow.click();
+    await app.window.evaluate(() => Reflect.deleteProperty(performance, "now"));
+    // An early yes that counted would have given the page the camera.
+    await PersonAnswer.pressAsync(site.question, "Block");
 
-    await expect(site.question, "The question didn't wait as it came back.").toBeVisible();
-    await site.expectGotAsync("");
-    await PersonAnswer.pressAsync(site.question, "Allow");
-    await site.expectGotAsync("camera");
+    await site.expectGotAsync("NotAllowedError");
   });
 
   test("a site reads what the person copied only after their press and their yes", async ({ app, servers }) => {
