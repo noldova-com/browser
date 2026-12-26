@@ -55,13 +55,13 @@ describe("RuntimePart in an app that is a browser", () => {
 
   it("marks a tab from another program before it opens so a saved Allow cannot carry over", async () => {
     const request = { profileKey: "links", instance: OWN, url: "http://localhost:3000/" };
-    for (const url of ["file:///page", "javascript:void(0)", "https://user@example.com", "http://169.254.1.1"])
-      expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url })).toBe(false);
-    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { profileKey: request.profileKey, url: request.url })).toBe(false);
-    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, profileKey: "other" })).toBe(false);
+    for (const [url, reason] of [["file:///page", "NotWeb"], ["javascript:void(0)", "NotWeb"], ["https://user@example.com", "Credentials"], ["http://169.254.1.1", "NeverAllowed"]] as const)
+      expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url })).toEqual({ kind: "Refused", reason });
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { profileKey: request.profileKey, url: request.url })).toEqual({ kind: "Left" });
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, profileKey: "other" })).toEqual({ kind: "Left" });
     expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [] });
 
-    expect(await requestAsync(BrowserMethods.prepareBrowserLink, request)).toBe(true);
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, request)).toEqual({ kind: "Allowed", origin: "http://localhost:3000" });
 
     expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [OWN], held: [], opened: [] });
   });
@@ -150,7 +150,7 @@ describe("RuntimePart in an app that is a browser", () => {
 
   it.each([["has agents", "permissions", "browser"], ["shows web pages through another module", null, "other"], ["is no browser", null, null]])("keeps the list whatever the history holds in an app that %s", async (_name, permissionsModule, browserModule) => {
     context.runIn(new ProductFile(permissionsModule, browserModule));
-    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { profileKey: "links", instance: OWN, url: "https://typed.example/" })).toBe(false);
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { profileKey: "links", instance: OWN, url: "https://typed.example/" })).toEqual({ kind: "Left" });
     context.changeSetting("browser.saveHistory", false);
     await visitAsync("https://typed.example/a", "https://pressed.example/b");
 

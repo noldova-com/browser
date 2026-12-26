@@ -93,7 +93,7 @@ export class Pages {
   private readonly focusing: Set<string> = new Set<string>();
   // The empty tabs a start opened, which show no favorites.
   private readonly blank: Set<string> = new Set<string>();
-  private readonly external: Set<string> = new Set<string>();
+  private readonly external: Map<string, AddressRefusal | null> = new Map<string, AddressRefusal | null>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
   // The new tabs whose address on this computer or its network the person chose themself, until they go there.
@@ -297,10 +297,22 @@ export class Pages {
   private async openExternalAsync(address: string): Promise<void> {
     const instance: string = crypto.randomUUID();
     const request = new TypedAddressRequest(Resources.linkProfile, address, instance);
-    if (!this.context.isBrowserApp || await this.context.requestAsync(BrowserMethods.prepareBrowserLink, request.toJson()) !== true || this.isClosed)
+    if (!this.context.isBrowserApp)
       return;
-    this.external.add(instance);
-    this.open(Resources.linkProfile, address, instance);
+    let refusal: AddressRefusal | null;
+    try {
+      const answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.prepareBrowserLink, request.toJson()));
+      if (answer.kind === TypedAddressAnswerKind.Left)
+        return;
+      refusal = answer.kind === TypedAddressAnswerKind.Refused ? answer.reason : null;
+    } catch {
+      this.context.log(Resources.externalLinkFailure);
+      refusal = AddressRefusal.ExternalLinkFailed;
+    }
+    if (this.isClosed)
+      return;
+    this.external.set(instance, refusal);
+    this.open(Resources.linkProfile, Object.isNull(refusal) ? address : null, instance);
   }
 
   private async openCheckedLinkAsync(url: string, isBehind: boolean, isChosen: boolean): Promise<void> {
@@ -1262,7 +1274,12 @@ export class Pages {
     if (place.profileKey === Resources.linkProfile)
       void this.targets.refreshAsync();
     this.noteShown();
-    if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
+    const refusal: AddressRefusal | null | undefined = this.external.get(instance);
+    if (!Object.isUndefined(refusal) && !Object.isNull(refusal)) {
+      this.external.delete(instance);
+      tab.controller.refuseAddress(refusal);
+    }
+    else if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
       tab.controller.waitForPerson(place.url, place.title);
     else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place);

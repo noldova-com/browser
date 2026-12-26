@@ -450,6 +450,8 @@ The answer can differ between the two schemes or be unknown.
 Noldova Desktop delivers links from other programs to `openBrowserLink` in the last used window.
 The window part waits for startup to finish, then handles the links in order, each in a new foreground tab.
 Before opening a tab it sends the address and a fresh instance to `browser.prepareBrowserLink` for the [external link checks](SECURITY-MODEL.md#links).
+If the address is refused, a new tab shows the same reason as the address field without loading the address.
+If the check fails, the tab and the log say “Browser couldn’t open the link from another program.” without the address or the error text.
 
 The window part is Noldova Desktop's in-app browser: a web link the person opens anywhere in the app, such as in a chat, a Markdown file or a terminal, reaches it through Noldova Desktop's open-link path.
 

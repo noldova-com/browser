@@ -233,11 +233,12 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.prepareBrowserLink, {
         handleAsync: t => RuntimePart.answer(() => {
           const request: TypedAddressRequest = PageRequests.readTypedAddress(RuntimePart.fromWindow(t).payload);
-          if (Object.isNull(request.instance) || request.profileKey !== Resources.linkProfile || RuntimePart.keepsSites(context, request.profileKey) ||
-            TypedAddressPolicy.judge(request.url, [], true).kind !== TypedAddressAnswerKind.Allowed)
-            return false;
-          asking.note([request.instance]);
-          return true;
+          if (Object.isNull(request.instance) || request.profileKey !== Resources.linkProfile || RuntimePart.keepsSites(context, request.profileKey))
+            return new TypedAddressLeft().toJson();
+          const answer: TypedAddressAnswer = TypedAddressPolicy.judge(request.url, [], true);
+          if (answer.kind === TypedAddressAnswerKind.Allowed)
+            asking.note([request.instance]);
+          return answer.toJson();
         })
       });
       context.registerMethod(BrowserMethods.openFromPage, {

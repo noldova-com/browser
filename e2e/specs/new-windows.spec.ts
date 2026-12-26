@@ -85,6 +85,13 @@ async function openFromLauncherAsync(app: TestApp, beside: string): Promise<Page
 }
 
 browserAppTest.describe("the windows of an app that is a browser", () => {
+  browserAppTest("a refused link from another program shows the address refusal in its own tab", async ({ app }) => {
+    await expectNewTabAsync(app.window, "at startup");
+    await app.launchAgainAsync("--open-web-link", "--", "http://0.0.0.0/");
+    await expect(tabsOf(app.window)).toHaveCount(2);
+    await expect(app.window.getByText("never opens this address.", { exact: false })).toBeVisible();
+  });
+
   browserAppTest("a cold link opens once in front and later links open in the last used window", async ({ app, servers }) => {
     const server = await servers.startAsync("docs.open.test", {
       "/first": "<!doctype html><title>First link</title>",

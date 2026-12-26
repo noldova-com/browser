@@ -202,7 +202,8 @@ An address the person types in a page's address field and enters is the person's
 An address from another program is untrusted.
 Only the window of a browser app without a permissions module can prepare a link through `browser.prepareBrowserLink`.
 The runtime part checks the web address with the same rules as for a typed address, allowing a local web address for this load alone.
-It adds no origin to a workspace and records the new tab in the list that must ask again for site permissions before the window opens it.
+A refusal opens a tab with the reason and no address to load.
+For an allowed address, the runtime part adds no origin to a workspace and records the new tab in the list that must ask again for site permissions before the window opens it.
 The first navigation sets `opensLocal` and `keepsAsking` and counts no press.
 A saved Allow cannot give the page the camera or microphone.
 The usual sandbox requirement still applies.

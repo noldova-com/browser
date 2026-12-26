@@ -330,6 +330,13 @@ describe("RequestNoticeComponent", () => {
     expect([lines, others]).toEqual([Resources.fileRequests.map(() => ["Close", undefined, 1]), []]);
   });
 
+  it("explains a failed check of a link from another program", async () => {
+    fixture.componentInstance.controller().refuseAddress(AddressRefusal.ExternalLinkFailed);
+    await fixture.whenStable();
+
+    expect(shown()[1]).toBe("Browser couldn’t open the link from another program.");
+  });
+
   it("closes the line about an address a page asked for, shows it again for the next one, and gives a typed address's line no button", async () => {
     const controller: PaneController = fixture.componentInstance.controller();
     const lines: [string | undefined, number][] = [];

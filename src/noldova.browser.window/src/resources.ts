@@ -304,7 +304,7 @@ export class Resources {
   public static readonly permissionSettings: readonly SelectOption[] = [
     new SelectOption(WebViewPermissionSetting.Ask, "Ask"), new SelectOption(WebViewPermissionSetting.Allow, "Allow"), new SelectOption(WebViewPermissionSetting.Block, "Block")
   ];
-  public static readonly keptAsking: string = "“Allow” counts only in a page you open from the address field, since an agent may have used this tab.";
+  public static readonly keptAsking: string = "“Allow” counts only in a page you open from the address field.";
   public static readonly webSchemes: readonly string[] = ["http:", "https:"];
   public static readonly more: string = "More";
   public static readonly moreGlyph: IconName = "more_horiz";
@@ -556,6 +556,8 @@ export class Resources {
     ["ERR_ADDRESS_UNREACHABLE", "The server's address can't be reached from this network."]
   ]);
   public static readonly localStartPage: string = "The start page can be on this computer or its network only once Settings names its site, under Sites on this computer or network.";
+  public static readonly externalLinkFailure: string = "Browser couldn’t open the link from another program.";
+
   private static readonly refusedAddresses: Readonly<Record<AddressRefusal, (browser: string, site: string) => string>> = {
     [AddressRefusal.NotAnAddress]: () => "Type a web address, such as example.com.",
     [AddressRefusal.NotWeb]: t => `${t} opens only addresses that start with http: or https:.`,
@@ -565,6 +567,7 @@ export class Resources {
     [AddressRefusal.LocalFromPage]: (_browser, t) => `${t} is on this computer or its network, so a page can't open it. Type its address to open it.`,
     [AddressRefusal.NeverAllowed]: t => `${t} never opens this address.`,
     [AddressRefusal.Failed]: t => `${t} couldn't open this address. Try again.`,
+    [AddressRefusal.ExternalLinkFailed]: () => Resources.externalLinkFailure,
     [AddressRefusal.SearchFailed]: t => `${t} couldn't start the search. Try again.`,
     [AddressRefusal.SearchTooLong]: () => "This text is too long to search for."
   };
@@ -895,10 +898,6 @@ export class Resources {
     }
     const state = (value: boolean | null): string => Object.isNull(value) ? "unknown" : value ? "default" : "not default";
     return `HTTP: ${state(http)} · HTTPS: ${state(https)}`;
-  }
-
-  public static formatExternalLinkFailure(error: unknown): string {
-    return `A link from another program couldn’t open: ${Resources.kindOf(error)}.`;
   }
 
   public static formatLinkNotAllowed(error: unknown): string {

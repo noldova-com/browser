@@ -12,6 +12,7 @@ import { WebViewDismissal } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { SiteDetail } from "../../../src/app/models/site-detail.ts";
@@ -61,19 +62,41 @@ describe("Pages and what a page may use", () => {
     asking = [];
   });
 
-  it("opens no tab for a refused address or when the window closes before the answer", async () => {
+  it("opens no tab outside Browser, for a dropped request or after the window closes", async () => {
     pages = new Pages(context);
     await pages.openBrowserLinkAsync(PAGE);
     expect(context.requests.some(t => t.method === BrowserMethods.prepareBrowserLink)).toBe(false);
     context.answer("isBrowserApp", true);
     const answer = context.answerRequest;
-    context.answerRequest = (method, parameters) => method === BrowserMethods.prepareBrowserLink ? Promise.resolve(false) : answer(method, parameters);
+    context.answerRequest = (method, parameters) => method === BrowserMethods.prepareBrowserLink ? Promise.resolve({ kind: "Left" }) : answer(method, parameters);
     await pages.openBrowserLinkAsync(PAGE);
     context.answerRequest = answer;
     const pending = pages.openBrowserLinkAsync(PAGE);
     pages.close();
     await pending;
     expect(context.opened).toEqual([]);
+  });
+
+  it.each([AddressRefusal.NeverAllowed, AddressRefusal.ExternalLinkFailed])("shows %s in a separate tab without navigating to the external address", async reason => {
+    context.answer("isBrowserApp", true);
+    pages = new Pages(context);
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.prepareBrowserLink)
+        return answer(method, parameters);
+      return reason === AddressRefusal.ExternalLinkFailed ? Promise.reject(new TypeError(PAGE)) : Promise.resolve({ kind: "Refused", reason });
+    };
+    await pages.openBrowserLinkAsync(PAGE);
+    const opened = context.opened[0];
+    if (Object.isUndefined(opened))
+      throw new MissingPartError("refusal tab");
+    const tab = await pages.showAsync(opened.instance);
+    if (Object.isNull(tab))
+      throw new MissingPartError("refusal page");
+    viewOf(tab).mount(document.createElement("div"));
+    expect(tab.controller.status.refusedAddress).toBe(reason);
+    expect(viewOf(tab).calls).toEqual(["mount"]);
+    expect(context.logs.join()).not.toContain(PAGE);
   });
 
   it.each([PAGE, LOCAL])("opens %s from another program with no press and asks again despite a saved Allow", async address => {

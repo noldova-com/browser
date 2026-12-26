@@ -89,7 +89,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.readPage", null],
     ["browser.endTypedRedirects", null],
     ["browser.readyPage", null],
-    ["browser.prepareBrowserLink", true],
+    ["browser.prepareBrowserLink", { kind: "Allowed", origin: "https://example.com" }],
     ["browser.openFromPage", false],
     ["browser.rememberPage", null],
     ["browser.forgetPage", null],

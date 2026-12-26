@@ -269,7 +269,7 @@ export declare class BrowserMethods {
 
   /**
    * Checks an external address and records that the new tab must ask again for site permissions.
-   * Carries a {@link TypedAddressRequest} with the new tab's instance. Returns true only when the tab may open.
+   * Carries a {@link TypedAddressRequest} with the new tab's instance. Returns a {@link TypedAddressAnswer} with the decision and the reason for a refusal.
    *
    * @example
    * ```ts

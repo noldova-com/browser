@@ -193,7 +193,7 @@ export class BrowserWindowPart implements IWindowPart {
     const pages = this.pages;
     if (!Object.isNull(browser) && !Object.isNull(pages))
       this.links = this.links.then(() => pages === this.pages ? pages.openBrowserLinkAsync(address) : undefined)
-        .catch((error: unknown) => browser.log(Resources.formatExternalLinkFailure(error)));
+        .catch(() => browser.log(Resources.externalLinkFailure));
   }
 
   public deactivateAsync(): Promise<void> {

@@ -147,6 +147,22 @@ describe("BrowserWindowPart", () => {
     expect(context.opened.every(t => t.activate !== false)).toBe(true);
   });
 
+  it("keeps the address and the error out of the log if the tab cannot open", async () => {
+    const context = new WindowContext();
+    context.openDocuments = ["3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"];
+    context.answer("isBrowserApp", true);
+    const address = "https://failed.example/";
+    context.answer("openDocument", () => {
+      throw new Error(address);
+    });
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    part.openBrowserLink(address);
+
+    await vi.waitFor(() => expect(context.logs).toContain("Browser couldn’t open the link from another program."));
+    expect(context.logs.join()).not.toContain(address);
+  });
+
   it("opens the link after the startup tab and continues after a delivery fails", async () => {
     const context = new WindowContext();
     context.answer("isBrowserApp", true);
@@ -158,7 +174,7 @@ describe("BrowserWindowPart", () => {
     await part.activateAsync(context);
     part.openBrowserLink("https://failed.example/");
     part.openBrowserLink("https://example.com/");
-    await vi.waitFor(() => expect(context.opened.map(t => t.title)).toEqual(["New tab", "https://example.com/"]));
+    await vi.waitFor(() => expect(context.opened.map(t => t.title)).toEqual(["New tab", "New tab", "https://example.com/"]));
     expect(context.logs.some(t => t.includes("another program"))).toBe(true);
   });
 
