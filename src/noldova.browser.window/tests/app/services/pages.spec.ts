@@ -1402,6 +1402,7 @@ describe("Pages", () => {
     const release = surface().holdNextOpen();
     const instance: string = pages.open("workspace-1", null);
     const showing = pages.showAsync(instance);
+    await vi.waitFor(() => expect(surface().options).toHaveLength(1));
     pages.close();
     release();
 
@@ -1615,7 +1616,10 @@ describe("Pages", () => {
     await vi.advanceTimersByTimeAsync(4_999);
     const before: number = surface().views.length;
     await vi.advanceTimersByTimeAsync(1);
-    pages.release(shownOf(await showing));
+    const tab: PaneTab = shownOf(await showing);
+    place(tab);
+    await vi.advanceTimersByTimeAsync(0);
+    pages.release(tab);
     answerRestored("links", () => Promise.reject(new TypeError("The runtime part went away.")));
     await pages.showAsync(RESTORED);
 
