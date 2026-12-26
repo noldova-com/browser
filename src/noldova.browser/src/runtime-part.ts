@@ -16,7 +16,7 @@ import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, 
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
-import type { TabOpener } from "./enums/tab-opener.ts";
+import { TabOpener } from "./enums/tab-opener.ts";
 import { KeptTabsNotClearedException } from "./exceptions/kept-tabs-not-cleared.exception.ts";
 import { TabNotPersonsException } from "./exceptions/tab-not-persons.exception.ts";
 import { BrowserLimits } from "./models/browser-limits.ts";
@@ -361,6 +361,9 @@ export class RuntimePart implements IRuntimePart {
             lastTab.drop();
           if (isRestored)
             asking.note(held);
+          // A window that stayed while this part started again claims none of its tabs anew, so who opened one that nobody has looked at yet is told here.
+          for (const unlooked of held.filter(u => unseen.openerOf(u) === TabOpener.Page && !Object.isNull(visits.unseenFrom(u))))
+            visits.expectOpenedByPage(unlooked);
           for (const view of origins.meetTabs(held))
             RuntimePart.apply(origins, view.id, view.profileKey, context.log);
           if (held.length > 0)

@@ -162,6 +162,29 @@ describe("RuntimePart's history", () => {
     expect([first, second, last, added]).toEqual([[closed], [kept], [], [[closed, isByPage], [kept, isByPage]]]);
   });
 
+  it.each([true, false])("knows who opened a tab nobody has looked at when only this part starts again and the window names its tabs, by a page itself: %s", async isByPage => {
+    const url: string = "https://kept.example/roses";
+    await requestAsync(BrowserMethods.openFromPage, { instance: UNSEEN, opener: OWN, isByPage });
+    await requestAsync(BrowserMethods.rememberPage, { instance: UNSEEN, profileKey: "links", url });
+    await part.deactivateAsync();
+    surface = new ScriptedViews([]);
+    surface.acknowledge(...ScriptedViews.emptyReplies);
+    surface.serveWorlds();
+    surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "L1", url: "about:blank", securityOrigin: "null" } } });
+    context = new BrowserContext(surface, context.database);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+    const add = vi.spyOn(History.prototype, "add");
+    await requestAsync(BrowserMethods.holdPages, { instances: [UNSEEN] });
+    surface.instances.set("view-3", UNSEEN);
+    surface.open("view-3", "links");
+    load(url, "view-3");
+    const added: readonly (readonly unknown[])[] = add.mock.calls.map(([visit, byPage]) => [visit.url, byPage === true]);
+    add.mockRestore();
+
+    expect(added).toEqual([[url, isByPage]]);
+  });
+
   it("logs that it couldn't note a tab's first page, which the history still gets", async () => {
     await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a" });
     context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
