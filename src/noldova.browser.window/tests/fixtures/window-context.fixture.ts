@@ -71,7 +71,7 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
     "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
-    "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage"
+    "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
@@ -122,6 +122,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.removeBookmark", true],
     ["browser.readClosedPages", { pages: [] }],
     ["browser.reopenClosedPage", null],
+    ["browser.keepLastPage", null],
+    ["browser.reopenLastPage", null],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false, lacksScriptlets: false }]
   ]);
   private static readonly settingDefaults: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([

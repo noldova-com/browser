@@ -14,6 +14,7 @@ import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import { browserAppTest } from "../fixtures/browser-app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
@@ -185,7 +186,7 @@ browserAppTest("Delete what sites saved… in Noldova Browser signs the person o
   const garden = await startAsync(servers);
   const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
   await field.fill(garden.url("/"));
-  await field.press("Enter");
+  await EntryKey.pressAsync(app.window);
 
   await expectDeletedAsync(app, garden);
 });

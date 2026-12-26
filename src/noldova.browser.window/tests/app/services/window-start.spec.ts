@@ -56,6 +56,15 @@ describe("WindowStart", () => {
     expect(context.requests.map(t => t.method).filter(t => t === BrowserMethods.putAwayPages || t === BrowserMethods.holdPages)).toEqual([BrowserMethods.putAwayPages, BrowserMethods.holdPages]);
   });
 
+  it("is over once the window has its tabs, also when the part goes on in the same window", async () => {
+    const before: boolean = pages.start.isOver();
+    await pages.start.startAsync();
+    const other: Pages = new Pages(new WindowContext());
+    await other.start.resumeAsync();
+
+    expect([before, pages.start.isOver(), other.start.isOver()]).toEqual([false, true, true]);
+  });
+
   it("opens an empty tab that stays blank until it closes", async () => {
     context.settings.set("browser.startTabs", "EmptyTab");
     await pages.start.startAsync();

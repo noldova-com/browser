@@ -10,6 +10,7 @@ import type { Locator } from "playwright/test";
 
 import { expect } from "../fixtures/app-test.ts";
 import { browserAppTest } from "../fixtures/browser-app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 
@@ -32,7 +33,7 @@ function tabOf(app: TestApp, title: string): Locator {
 async function typeAsync(app: TestApp, address: string): Promise<void> {
   const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
   await field.fill(address);
-  await field.press("Enter");
+  await EntryKey.pressAsync(app.window);
 }
 
 async function pressLinkAsync(app: TestApp, url: string): Promise<void> {

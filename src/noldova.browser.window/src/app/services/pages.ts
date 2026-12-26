@@ -112,11 +112,16 @@ export class Pages {
   private readonly stopDownloadChoice: () => void;
   private readonly stopZoom: () => void;
   private readonly stopClosing: () => void;
+  private readonly stopListClosings: readonly (() => void)[];
   private isClosed: boolean = false;
+  // The page whose tab closed last in the window, or null when that was the history or the bookmarks.
+  private lastClosed: string | null = null;
   private arriving: PageActivity[] | null = null;
   private starting: PaneTab | null = null;
   private startingFirst: PaneTab | null = null;
   private linkTabs: Promise<void> = Promise.resolve();
+  // The tabs about to open, as while the runtime part checks a link's address.
+  private readonly arrivals: Set<Promise<unknown>> = new Set<Promise<unknown>>();
 
   public readonly targets: WindowTargets;
   public readonly blockings: PageBlockings;
@@ -146,7 +151,8 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
-    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t));
+    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
+      () => this.settleArrivalsAsync());
     this.start = new WindowStart(context, this);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
@@ -171,7 +177,13 @@ export class Pages {
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
     this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZoom([...this.shown.keys()]));
-    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t, true));
+    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
+      this.lastClosed = t;
+      this.forget(t, true);
+    });
+    this.stopListClosings = [Resources.historyDocument, Resources.bookmarksDocument].map(t => context.onDocumentClosed(t, () => {
+      this.lastClosed = null;
+    }));
     void this.readSharesAsync();
     void this.listings.readAsync();
     void this.downloads.readAsync();
@@ -273,7 +285,11 @@ export class Pages {
   }
 
   // The person chose the address when it is one of their bookmarks, visits or sites, rather than a link of another app's or the start page.
-  public async openLinkAsync(url: string, isBehind: boolean = false, isChosen: boolean = false): Promise<void> {
+  public openLinkAsync(url: string, isBehind: boolean = false, isChosen: boolean = false): Promise<void> {
+    return this.arriveAsync(this.openCheckedLinkAsync(url, isBehind, isChosen));
+  }
+
+  private async openCheckedLinkAsync(url: string, isBehind: boolean, isChosen: boolean): Promise<void> {
     const opensLocal: boolean = isChosen && this.waitsForPerson(Resources.linkProfile, url);
     const answer: TypedAddressAnswer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress,
       new TypedAddressRequest(Resources.linkProfile, url, null, false, opensLocal).toJson()));
@@ -431,7 +447,11 @@ export class Pages {
   }
 
   // A search a command runs, always in a new tab of the person's own.
-  public async searchInNewTabAsync(words: string): Promise<string> {
+  public searchInNewTabAsync(words: string): Promise<string> {
+    return this.arriveAsync(this.openNewSearchAsync(words));
+  }
+
+  private async openNewSearchAsync(words: string): Promise<string> {
     const instance: string = crypto.randomUUID();
     const { url }: SearchOpening = PageAnswers.readSearchOpening(await this.context.requestAsync(BrowserMethods.openSearch, new SearchRequest(words, instance).toJson()));
     if (this.isClosed)
@@ -686,11 +706,51 @@ export class Pages {
   }
 
   // Opens a closed tab again, or the one closed last for null, under a new instance. It takes the place of the given tab when that still has no page.
-  public async reopenAsync(instance: string | null, empty: PaneTab | null = null): Promise<void> {
+  public reopenAsync(instance: string | null, empty: PaneTab | null = null): Promise<void> {
+    return this.arriveAsync(this.reopenClosedAsync(instance, empty));
+  }
+
+  private async reopenClosedAsync(instance: string | null, empty: PaneTab | null): Promise<void> {
     const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenClosedPage, new ClosedPageRequest(instance).toJson()));
     // The runtime part has it no more, so what this window shows of it is out of date.
     if (Object.isNull(page))
       return await this.closedPages.readAsync();
+    this.openClosed(page);
+    if (Object.isNull(empty) || !this.shown.has(empty) || empty.controller.status.state !== PaneState.Empty)
+      return;
+    this.context.closeDocument(Resources.pageDocument, empty.id);
+    this.forget(empty.id);
+  }
+
+  // Keeps the tab that closed last here for the app's next start, since the window closes with it. When that was the history or the bookmarks, none comes back, not even
+  // one kept as the window was about to close before.
+  public async keepLastAsync(): Promise<void> {
+    await this.context.requestAsync(BrowserMethods.keepLastPage, new ClosedPageRequest(this.lastClosed).toJson());
+  }
+
+  private async arriveAsync<T>(arrival: Promise<T>): Promise<T> {
+    this.arrivals.add(arrival);
+    try {
+      return await arrival;
+    }
+    finally {
+      this.arrivals.delete(arrival);
+    }
+  }
+
+  private async settleArrivalsAsync(): Promise<void> {
+    while (this.arrivals.size > 0)
+      await Promise.allSettled([...this.arrivals]);
+  }
+
+  private async hasReopenedLastAsync(): Promise<boolean> {
+    const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenLastPage, null));
+    if (!Object.isNull(page))
+      this.openClosed(page);
+    return !Object.isNull(page);
+  }
+
+  private openClosed(page: ClosedPage): void {
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.browserName());
@@ -703,10 +763,6 @@ export class Pages {
       this.request(BrowserMethods.forgetPage, new PageClosingRequest(page.instance, page.title).toJson(), Resources.formatNotKept);
       throw error;
     }
-    if (Object.isNull(empty) || !this.shown.has(empty) || empty.controller.status.state !== PaneState.Empty)
-      return;
-    this.context.closeDocument(Resources.pageDocument, empty.id);
-    this.forget(empty.id);
   }
 
   public async clearBrowsingDataAsync(tab: PaneTab): Promise<void> {
@@ -852,6 +908,8 @@ export class Pages {
     this.stopDownloadChoice();
     this.stopZoom();
     this.stopClosing();
+    for (const stop of this.stopListClosings)
+      stop();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
     this.refused.set(new Map<string, RefusedPage>());
@@ -940,7 +998,7 @@ export class Pages {
     this.shownInstances.set(new Set<string>([...this.shown.keys()].filter(t => Pages.showsView(t)).map(t => t.id)));
   }
 
-  // A page with no view, whose controller starts Unavailable, or whose view is gone, opens no page beside it, as ARCHITECTURE.md's New page says.
+  // A page with no view, whose controller starts Unavailable, or whose view is gone, opens no page beside it, as ARCHITECTURE.md's New tab says.
   private static showsView(tab: PaneTab): boolean {
     return tab.controller.status.state !== PaneState.Unavailable;
   }

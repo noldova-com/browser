@@ -63,19 +63,19 @@ async function newPageSessionsAsync(app: TestApp, docs: FixtureServer): Promise<
 }
 
 test.describe("new page", () => {
-  test("the tab row's New page button sits flush before the group's own buttons at their size, names its key, and opens an empty page at the row's end on the page's workspace, its address field focused", async ({ app, servers }) => {
+  test("the tab row's New tab button sits flush before the group's own buttons at their size, names its key, and opens an empty page at the row's end on the page's workspace, its address field focused", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": `<!doctype html><title>${PAGE_TITLE}</title><p>Docs fixture page</p>` });
     await openDocsAsync(app, docs);
     const button = app.window.locator(NEW_PAGE);
     const tabs = app.window.locator("nol-tab-group", { has: button }).getByRole("tab");
 
     await expect(button).toHaveCount(1);
-    await expect(button).toHaveAccessibleName("New page");
+    await expect(button).toHaveAccessibleName("New tab");
     const geometry = await geometryOf(button);
     expect(geometry).toEqual(expect.objectContaining({ gap: 0, middleOffset: 0, isBeforeGroupButtons: true }));
-    expect(geometry.size, "The New page button's size differs from the group's own buttons.").toEqual(geometry.groupButtonSize);
+    expect(geometry.size, "The New tab button's size differs from the group's own buttons.").toEqual(geometry.groupButtonSize);
     await button.hover();
-    await expect(app.window.locator(TOOLTIP)).toHaveText(`New page (${KEY_LABEL})`);
+    await expect(app.window.locator(TOOLTIP)).toHaveText(`New tab (${KEY_LABEL})`);
     await expect(tabs).toHaveCount(1);
     await button.click();
 

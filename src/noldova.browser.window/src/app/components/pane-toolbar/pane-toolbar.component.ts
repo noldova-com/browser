@@ -15,7 +15,7 @@ import { BlockingState, type Bookmark, type PageBlocking, SiteList } from "@nold
 import { WebViewDismissal } from "@noldova/desktop.window";
 import {
   AnchoredOverlay, AnnouncementPoliteness, Announcer, ClipboardWriter, type CompletionChoice, CompletionListComponent, DropdownRadius, IconButtonComponent, type IconName, MenuComponent,
-  MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment, OverlayAnchoring, OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+  MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, OverlayAnchoring, OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -41,8 +41,8 @@ import { SiteDetailsComponent } from "../site-details/site-details.component.ts"
 @Component({
   selector: "nol-browser-toolbar",
   imports: [
-    BookmarkBoxComponent, CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent,
-    ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+    BookmarkBoxComponent, CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent,
+    SiteDetailsComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
   ],
   templateUrl: "./pane-toolbar.component.html",
   styleUrl: "./pane-toolbar.component.css",
@@ -179,7 +179,8 @@ export class PaneToolbarComponent {
 
   public readonly controller = input.required<PaneController>();
   public readonly openLink = input<((url: string) => Promise<void>) | null>(null);
-  public readonly externalTitle = input<string>(Resources.openExternal);
+  // An app that is a browser itself sends no page to another one.
+  public readonly isBrowserApp = input<boolean>(false);
   public readonly noticeId = input<string | null>(null);
   public readonly refusalId = input<string | null>(null);
   public readonly shownAddress = input<string | null>(null);

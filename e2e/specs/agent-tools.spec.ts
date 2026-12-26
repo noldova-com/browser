@@ -49,6 +49,16 @@ document.getElementById("q").addEventListener("focus", t => {
   t.target.replaceWith(fresh);
   fresh.focus();
 }, { once: true });</script>`;
+// A page that takes three seconds over each Escape, longer than a key's release has of its own.
+const SLOW_KEY = `<!doctype html><title>${START_TITLE}</title><p>Slow keys</p>
+<script>window.seen = [];
+addEventListener("keydown", t => {
+  if (t.key !== "Escape")
+    return;
+  const until = performance.now() + 3000;
+  while (performance.now() < until);
+  seen.push("handled " + t.key);
+});</script>`;
 // A page whose fields already hold text, with the caret at each one's start, as a form shows a saved value.
 const PREFILLED = `<!doctype html><title>${START_TITLE}</title>
 <input id="email" type="text" autocomplete="email" aria-label="Email" value="a@x.com">
@@ -276,6 +286,16 @@ test.describe("the agent tools on a real page", () => {
 
     expect(await app.viewPages.runAtAsync(docs.url("/"), "JSON.stringify([window.keys, document.getElementById('agree').checked, document.getElementById('level').value])"))
       .toBe(JSON.stringify([[], true, "30"]));
+  });
+
+  test("a key that the page takes three seconds over is pressed, and the page is done with it when the tool answers", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": SLOW_KEY });
+    const bindings = await openAsync(app, docs);
+    await app.requestAsync("agent-double.planAnswer", { action: "browser.pressKey", answer: "allowOnce" });
+
+    await callAsync(app, bindings, "browser_press_key", { key: "Escape" });
+
+    expect(await seenAsync(app, docs)).toEqual(["handled Escape"]);
   });
 
   // An element under a cover doesn't show at its centre, so the click scrolls to it first; the scroll can run the page's handlers, so the

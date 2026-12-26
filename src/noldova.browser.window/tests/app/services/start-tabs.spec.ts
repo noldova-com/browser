@@ -15,13 +15,17 @@ describe("StartTabs", () => {
   let context: WindowContext;
   let openTab: ReturnType<typeof vi.fn<() => void>>;
   let showUnusedAsync: ReturnType<typeof vi.fn<(pages: readonly string[]) => Promise<boolean>>>;
+  let reopenLastAsync: ReturnType<typeof vi.fn<() => Promise<boolean>>>;
+  let settleArrivalsAsync: ReturnType<typeof vi.fn<() => Promise<void>>>;
   let tabs: StartTabs;
 
   beforeEach(() => {
     context = new WindowContext();
     openTab = vi.fn<() => void>(() => void (context.openDocuments = ["page-1"]));
     showUnusedAsync = vi.fn<(pages: readonly string[]) => Promise<boolean>>(() => Promise.resolve(false));
-    tabs = new StartTabs(context, openTab, showUnusedAsync);
+    reopenLastAsync = vi.fn<() => Promise<boolean>>(() => Promise.resolve(false));
+    settleArrivalsAsync = vi.fn<() => Promise<void>>(() => Promise.resolve());
+    tabs = new StartTabs(context, openTab, showUnusedAsync, reopenLastAsync, settleArrivalsAsync);
   });
 
   it("opens nothing at the start or after the last tab closed, as the settings are", async () => {
@@ -58,6 +62,69 @@ describe("StartTabs", () => {
     await tabs.keepAsync();
 
     expect([atStart, openTab.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it("brings the tab the last window closed with back at the start of a window without one, and a new tab beside it only where the start asks for one", async () => {
+    context.answer("isBrowserApp", true);
+    context.settings.set("browser.lastTab", "CloseWindow");
+    reopenLastAsync.mockResolvedValue(true);
+    await tabs.startAsync();
+    const alone: number = openTab.mock.calls.length;
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
+    await tabs.startAsync();
+    const beside: number = openTab.mock.calls.length;
+    await tabs.startAsync();
+    context.openDocuments = [];
+    context.settings.set("browser.lastTab", "NewTab");
+    await tabs.keepAsync();
+
+    expect([alone, beside, openTab.mock.calls.length, reopenLastAsync.mock.calls.length]).toEqual([0, 1, 3, 2]);
+  });
+
+  it("opens a new tab when the last window's tab can't come back, which it logs, and none once the part closed meanwhile", async () => {
+    context.answer("isBrowserApp", true);
+    reopenLastAsync.mockRejectedValueOnce(new Error("gone"));
+    await tabs.startAsync();
+    const opened: number = openTab.mock.calls.length;
+    context.openDocuments = [];
+    reopenLastAsync.mockImplementationOnce(() => {
+      tabs.close();
+      return Promise.resolve(false);
+    });
+    await tabs.startAsync();
+
+    expect([opened, openTab.mock.calls.length, context.logs]).toEqual([1, 1, ["The tab the last window closed with didn't come back: Error."]]);
+  });
+
+  it.each([["none came back", () => Promise.resolve(false)], ["it can't come back", () => Promise.reject(new Error("gone"))]] as const)(
+    "opens no new tab beside one that opened while the last window's tab was asked for, though %s", async (_name, answerAsync) => {
+      context.answer("isBrowserApp", true);
+      const asked: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+      reopenLastAsync.mockImplementation(() => asked.promise.then(answerAsync));
+      const starting: Promise<void> = tabs.startAsync();
+      await vi.waitFor(() => expect(reopenLastAsync).toHaveBeenCalled());
+      context.openDocuments = ["shortcut"];
+      asked.resolve();
+      await starting;
+
+      expect(openTab).not.toHaveBeenCalled();
+    });
+
+  it("waits for a tab about to open before it opens a new one, and opens none once the tabs can't be read again", async () => {
+    context.answer("isBrowserApp", true);
+    settleArrivalsAsync.mockImplementationOnce(() => {
+      context.openDocuments = ["link"];
+      return Promise.resolve();
+    });
+    await tabs.startAsync();
+    context.openDocuments = [];
+    settleArrivalsAsync.mockImplementationOnce(() => {
+      context.openDocuments = null;
+      return Promise.resolve();
+    });
+    await tabs.startAsync();
+
+    expect(openTab).not.toHaveBeenCalled();
   });
 
   it("opens one new tab once every tab is closed, however many close at once, the history and the bookmarks among them", async () => {
