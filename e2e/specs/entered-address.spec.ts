@@ -43,7 +43,7 @@ async function recordAsync(app: TestApp): Promise<() => Promise<readonly string[
   const readings = await app.window.evaluateHandle(([field, toolbar, words]) => {
     const seen: string[] = [];
     const read = (): void => {
-      const shown = [...document.querySelectorAll<HTMLInputElement>(field)].find(t => t.getClientRects().length > 0);
+      const shown = [...document.querySelectorAll<HTMLInputElement>(field)].find(t => t.checkVisibility({ visibilityProperty: true }));
       const reading = shown === undefined ? "no field" : [shown.value, shown.closest(toolbar)?.querySelector(words)?.textContent ?? ""].join(" ").trim();
       if (seen.at(-1) !== reading)
         seen.push(reading);
@@ -86,6 +86,24 @@ test.describe("the address the person entered", () => {
       await expect(app.window.getByRole("button", { name: "Reload", exact: true }).filter({ visible: true })).toBeVisible();
       expect(await readAsync(), "The field showed something else between Enter and the page.").toEqual([url, `${url} Not secure`]);
     });
+
+  test("stays while its site leads on to another one, which hasn't answered yet", async ({ app, servers }) => {
+    const docs = await startAsync(servers, "docs.localhost");
+    await openAsync(app, docs);
+    const [first, second] = [await startAsync(servers, "first.open.test"), await startAsync(servers, "second.open.test")];
+    first.redirect("/go", second.url(SLOW));
+    const release = second.hold(SLOW);
+    await typeAsync(app, first.url("/go"));
+    const readAsync = await recordAsync(app);
+
+    await enterSlowAsync(app, second);
+    expect(await readAsync(), "The field didn't keep the entered address.").toEqual([first.url("/go")]);
+    release();
+
+    await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true }), "The field doesn't show where the address led.").toHaveValue(second.url(SLOW));
+    await expect(app.window.getByRole("button", { name: "Reload", exact: true }).filter({ visible: true })).toBeVisible();
+    expect(await readAsync(), "The field showed something else on the way.").toEqual([first.url("/go"), `${second.url(SLOW)} Not secure`]);
+  });
 
   test("stays while an address can't open, goes back to the page's own once the load is stopped, and never takes the place of what the person types", async ({ app, servers }) => {
     const docs = await startAsync(servers, "docs.localhost");

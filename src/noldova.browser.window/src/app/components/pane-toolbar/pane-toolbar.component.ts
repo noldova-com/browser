@@ -141,7 +141,8 @@ export class PaneToolbarComponent {
   protected readonly hasPage: Signal<boolean> = computed(() => this.status().state !== PaneState.Empty && this.status().state !== PaneState.Unavailable);
   protected readonly isFindable: Signal<boolean> = computed(() => Resources.findableStates.includes(this.status().state));
   protected readonly isAvailable: Signal<boolean> = computed(() => this.status().state !== PaneState.Unavailable);
-  protected readonly shown: Signal<string> = computed(() => this.shownAddress() ?? this.status().url);
+  // An address the person entered shows until its page arrives, and the lock speaks only of the page that shows.
+  protected readonly shown: Signal<string> = computed(() => this.controller().loadingAddress ?? this.shownAddress() ?? this.status().url);
   protected readonly shownHost: Signal<string | null> = computed(() => {
     const url: string = this.shown();
     if (!Object.isNull(this.draft()) || !URL.canParse(url))

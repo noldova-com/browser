@@ -512,7 +512,7 @@ export class Pages {
       tab.controller.refuseAddress(AddressRefusal.SearchTooLong);
       return EntryAnswer.Stayed;
     }
-    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url, false, false)).kind === WebViewNavigationKind.Started)
+    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url, false, false, opening.url)).kind === WebViewNavigationKind.Started)
       return EntryAnswer.Gone;
     if (!this.isLatest(tab, entry))
       return EntryAnswer.Stayed;
@@ -577,11 +577,11 @@ export class Pages {
       return EntryAnswer.Stayed;
     }
     // A link on a page an agent has controlled is no address of the person's own.
-    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey));
+    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey), isPressed ? null : reading.address);
     this.typing.set(tab, typing);
     let navigation: WebViewNavigation;
     try {
-      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal, typing.keepsAsking);
+      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal, typing.keepsAsking, typing.address);
     }
     finally {
       this.endGoing(tab, place, typing);
@@ -1163,13 +1163,13 @@ export class Pages {
       this.refuseRedirect(tab, place, event);
       return;
     }
-    await this.navigateOwnAsync(tab, event.address, false, typing.keepsAsking);
+    await this.navigateOwnAsync(tab, event.address, false, typing.keepsAsking, typing.address);
   }
 
-  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
+  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean, keepsAsking: boolean, enteredAddress: string | null): Promise<WebViewNavigation> {
     this.starting = tab;
     try {
-      return tab.controller.navigateAsync(url, true, opensLocal, keepsAsking);
+      return tab.controller.navigateAsync(url, true, opensLocal, keepsAsking, enteredAddress);
     }
     finally {
       this.starting = null;

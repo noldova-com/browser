@@ -12,10 +12,13 @@ export class TypedLoad {
 
   public readonly entry: object;
   public readonly keepsAsking: boolean;
+  // The address the person entered, or null for a link they pressed on a page.
+  public readonly address: string | null;
 
-  public constructor(entry: object, keepsAsking: boolean = false) {
+  public constructor(entry: object, keepsAsking: boolean = false, address: string | null = null) {
     this.entry = entry;
     this.keepsAsking = keepsAsking;
+    this.address = address;
   }
 
   public get hops(): number {

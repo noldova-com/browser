@@ -705,6 +705,55 @@ describe("PaneController", () => {
     expect(view.calls).toEqual(["close"]);
   });
 
+  it("says the address the person entered from the start of its navigation until its page arrives, and never one a page led to", async () => {
+    const { surface, view, controller } = open();
+    await controller.navigateAsync("https://one.example/", true, false, false, "https://one.example/");
+    const afterLoad: string | null = controller.loadingAddress;
+    surface.script("https://two.example/", { kind: "awaited" });
+
+    await controller.navigateAsync("https://two.example/");
+    const led: string | null = controller.loadingAddress;
+    await controller.stopAsync();
+    const navigation = controller.navigateAsync("https://two.example/", true, false, false, "https://two.example/");
+    const atStart: string | null = controller.loadingAddress;
+    await navigation;
+    const [awaited, shown] = [controller.loadingAddress, controller.status.url];
+    view.emit(new ViewStateEvent("https://two.example/landing", "", true, true, false));
+
+    expect([afterLoad, led, atStart, awaited, shown, controller.loadingAddress]).toEqual([null, null, "https://two.example/", "https://two.example/", "https://one.example/", null]);
+  });
+
+  it("says the entered address no more once its load ended without a page, was stopped, refused or failed to start, or another navigation began", async () => {
+    const { surface, view, controller } = open();
+    surface.script("https://two.example/", { kind: "awaited" });
+    surface.script("https://refused.example/", { kind: "refuse" });
+    surface.script("https://gone.example/", { kind: "fail", code: -105, description: "ERR_NAME_NOT_RESOLVED" });
+    const enterAsync = async (url: string): Promise<string | null> => {
+      await controller.navigateAsync(url, true, false, false, url);
+      return controller.loadingAddress;
+    };
+    await controller.navigateAsync("https://one.example/");
+    const said: (string | null)[] = [];
+    const ends: (() => unknown)[] = [
+      () => view.emit(new ViewStateEvent("https://one.example/", "", false, false, false)),
+      () => controller.stopAsync(),
+      () => view.emit(new ViewCrashEvent()),
+      () => controller.navigateAsync("https://three.example/")
+    ];
+    for (const end of ends) {
+      said.push(await enterAsync("https://two.example/"));
+      await end();
+      said.push(controller.loadingAddress);
+      await controller.navigateAsync("https://one.example/");
+    }
+    const others: (string | null)[] = [await enterAsync("https://refused.example/"), await enterAsync("https://gone.example/")];
+    view.failNextCall(new Error("The view is gone."));
+    await expect(enterAsync("https://two.example/")).rejects.toThrow("The view is gone.");
+
+    expect(said).toEqual(ends.flatMap(() => ["https://two.example/", null]));
+    expect([...others, controller.loadingAddress]).toEqual([null, null, null]);
+  });
+
   it("closes without a view, with nothing to tell", () => {
     const controller: PaneController = new PaneController(null);
     const statuses: PaneStatus[] = [];

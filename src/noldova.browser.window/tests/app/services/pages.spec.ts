@@ -2372,6 +2372,18 @@ describe("Pages", () => {
         .toEqual([["https://example.com/", "https://example.com/"], [], "navigate https://example.com/", "https://www.example.com"]);
     });
 
+    it("shows a typed address while it loads, and none a link the person pressed leads to", async () => {
+      for (const url of ["https://example.com/", "https://other.example/docs"])
+        surface().script(url, { kind: "awaited" });
+      const [typed, pressed] = [await openAsync(), await openAsync()];
+
+      await pages.goToAsync(typed, "example.com");
+      viewOf(pressed).emit(new ViewRefusalEvent("https://other.example/docs", "https://other.example", false, true));
+      await vi.waitFor(() => expect(viewOf(pressed).calls).toEqual(["navigate https://other.example/docs"]));
+
+      expect([typed.controller.loadingAddress, pressed.controller.loadingAddress]).toEqual(["https://example.com/", null]);
+    });
+
     it("goes to the address of a refused navigation the person's own click on a link started as a typed one, so its site joins, and shows a script's refusal", async () => {
       const tab = await openAsync();
 

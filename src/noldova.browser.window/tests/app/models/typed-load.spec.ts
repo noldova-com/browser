@@ -15,7 +15,7 @@ describe("TypedLoad", () => {
     const entry: object = {};
     const load: TypedLoad = new TypedLoad(entry);
 
-    expect([load.entry === entry, load.hops, load.isAnswered]).toEqual([true, 0, false]);
+    expect([load.entry === entry, load.hops, load.isAnswered, load.address]).toEqual([true, 0, false, null]);
   });
 
   it("counts each redirect it follows, and is answered once every navigation it waits for is", () => {

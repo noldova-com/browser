@@ -1638,6 +1638,12 @@ export declare class PaneController {
   public get favicon(): string | null;
 
   /**
+   * The address the person entered, from the start of its navigation until its page arrives or its load ends, and null otherwise. It reads a signal,
+   * so a computed value that reads it follows it.
+   */
+  public get loadingAddress(): string | null;
+
+  /**
    * Whether the page is a PDF that shows nothing, since an agent used the view when it loaded.
    */
   public get isPdfHidden(): boolean;
@@ -1851,6 +1857,8 @@ export declare class PaneController {
    * @param opensLocal Whether the person asked themselves for an address on this computer or its network, which an app that is a browser opens
    * for this load alone. False by default.
    * @param keepsAsking Whether the page asks the person again for what it may use, such as the camera, also when they allowed its site before. False by default.
+   * @param enteredAddress The address the person entered that leads to this one, most often the same, which {@link PaneController.loadingAddress} says while it loads.
+   * Null, the default, when a page or a link leads there.
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
@@ -1863,7 +1871,7 @@ export declare class PaneController {
    * }
    * ```
    */
-  public navigateAsync(url: string, isAsked?: boolean, opensLocal?: boolean, keepsAsking?: boolean): Promise<WebViewNavigation>;
+  public navigateAsync(url: string, isAsked?: boolean, opensLocal?: boolean, keepsAsking?: boolean, enteredAddress?: string | null): Promise<WebViewNavigation>;
 
   /**
    * Shows that the tab came back with an address on this computer or its network, which its Reload then opens; nothing loads until then.
