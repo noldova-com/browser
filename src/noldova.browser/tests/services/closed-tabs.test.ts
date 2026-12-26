@@ -14,11 +14,16 @@ import { ClosedTabs } from "../../src/services/closed-tabs.ts";
 
 describe("ClosedTabs", () => {
   let told: number;
+  let failure: Error | null;
   let tabs: ClosedTabs;
 
   beforeEach(() => {
     told = 0;
-    tabs = new ClosedTabs(() => told++);
+    failure = null;
+    tabs = new ClosedTabs(() => {
+      if (!Object.isNull(failure))
+        throw failure;
+    }, () => told++);
   });
 
   function tabOf(instance: string, url: string = "https://example.com/", closedAt: number = 0): ClosedTab {
@@ -88,5 +93,16 @@ describe("ClosedTabs", () => {
     tabs.clear(null);
 
     expect([left, toldOfSite, other, instances(), told]).toEqual(["b", 4, "d", "", 8]);
+  });
+
+  it("stays as it was, without a word, when what leaves it can't be settled, and removes it the next time", () => {
+    tabs.add(tabOf("a"));
+    failure = new Error("disk I/O error");
+    expect(() => tabs.clear(null)).toThrow(failure);
+    const kept: readonly (number | string)[] = [instances(), told];
+    failure = null;
+    tabs.clear(null);
+
+    expect([kept, instances(), told]).toEqual([["a", 1], "", 2]);
   });
 });

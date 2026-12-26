@@ -111,6 +111,40 @@ describe("NoTabComponent", () => {
     expect([closedBefore, context.callsOf("closeWindowAsync").length, context.logs]).toEqual([0, 1, ["The window's last tab wasn't kept for the next start: TypeError."]]);
   });
 
+  it.each([["is kept", null], ["can't be kept", new TypeError("gone")]] as const)("leaves the window open, without a word later, when a tab opens before the last one %s", async (_name, failure) => {
+    context.settings.set("browser.lastTab", "CloseWindow");
+    context.openDocuments = ["page-1"];
+    await pages.start.startAsync();
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    const keeping: PromiseWithResolvers<null> = Promise.withResolvers<null>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.keepLastPage ? keeping.promise : declared(method, parameters);
+    context.closeByPerson("page-1", "browser.page");
+    render();
+    fixture.destroy();
+    if (Object.isNull(failure))
+      keeping.resolve(null);
+    else
+      keeping.reject(failure);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([context.callsOf("closeWindowAsync"), vi.getTimerCount()]).toEqual([[], 0]);
+  });
+
+  it("starts no timer once a tab opened while the window was asked to close", async () => {
+    context.settings.set("browser.lastTab", "CloseWindow");
+    const closing: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    context.answer("closeWindowAsync", () => closing.promise);
+    context.openDocuments = ["page-1"];
+    await pages.start.startAsync();
+    render();
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.destroy();
+    closing.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([context.callsOf("closeWindowAsync").length, vi.getTimerCount()]).toEqual([1, 0]);
+  });
+
   it("logs a window that didn't close", async () => {
     context.settings.set("browser.lastTab", "CloseWindow");
     context.answer("closeWindowAsync", () => Promise.reject(new TypeError("gone")));

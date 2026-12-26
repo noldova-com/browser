@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
-  BrowserMethods, BrowsingDataPart, type BrowsingDataRequest, ClosedPage, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
+  BrowserMethods, BrowsingDataPart, type BrowsingDataRequest, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
@@ -162,10 +162,7 @@ export class RuntimePart implements IRuntimePart {
       const closedPagesChanged: EventChannel = context.declareEvent(BrowserEvents.closedPagesChanged);
       registrations.push(closedPagesChanged);
       const lastTab: LastTab = new LastTab(new DatabaseLastTabStore(context.database), isRestored);
-      const closedTabs: ClosedTabs = new ClosedTabs(t => {
-        lastTab.follow(t);
-        closedPagesChanged.publish(null);
-      });
+      const closedTabs: ClosedTabs = new ClosedTabs(t => lastTab.follow(t), () => closedPagesChanged.publish(null));
       if (!Object.isNull(lastTab.fromLastTime))
         closedTabs.add(lastTab.fromLastTime);
       const tellBookmarks = (isChanged: boolean): boolean => {
@@ -373,8 +370,11 @@ export class RuntimePart implements IRuntimePart {
       });
       context.registerMethod(BrowserMethods.keepLastPage, {
         handleAsync: t => RuntimePart.answer(() => {
-          const tab: ClosedTab | null = closedTabs.find(PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance);
-          if (!Object.isNull(tab))
+          const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
+          const tab: ClosedTab | null = Object.isNull(instance) ? null : closedTabs.find(instance);
+          if (Object.isNull(instance))
+            lastTab.release(t);
+          else if (!Object.isNull(tab))
             lastTab.keep(tab, t);
           return null;
         })
@@ -420,7 +420,11 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: async t => {
           const { id }: VisitRequest = PageRequests.readVisit(RuntimePart.fromWindow(t).payload);
           visits.dropMoves();
-          const url: string | null = await history.removeAsync(id);
+          // The closed tabs go first, while the visit can still say which: a removal that failed there is whole again when the person repeats it.
+          const url: string | null = await history.readUrlAsync(id);
+          if (!Object.isNull(url))
+            closedTabs.removePage(url);
+          await history.removeAsync(id);
           if (!Object.isNull(url))
             closedTabs.removePage(url);
           return null;

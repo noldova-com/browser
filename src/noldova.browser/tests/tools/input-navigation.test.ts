@@ -100,6 +100,20 @@ describe("an input that navigates", () => {
     expect(bench.surface.calls.filter(t => t.method === "Input.dispatchKeyEvent").length).toBe(2);
   });
 
+  it.each([true, false])("late, in a shared tab, to a site the person hasn't allowed there is reported by its host alone (started during the read: %s)", async (isStarting: boolean) => {
+    ShopPage.serve(bench, ShopPage.LINK);
+    RequestedNavigation.serveLate(bench, isStarting, false, "https://bank.test/statements?of=ada");
+    bench.surface.answer("Page.getNavigationHistory", CART_HISTORY);
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+
+    const result: ToolResult = await loadedAsync(bench.runAsync(new ClickTool(bench.kit), bench.call({ reference: reference(ShopPage.LINK), tab: "page-1" })));
+
+    expect([lastText(result), result.structured]).toEqual([Resources.formatUnallowedSite("https://bank.test"),
+      { page: { url: "https://bank.test/", title: "" }, element: { role: "link", name: "Help", isSecret: false } }]);
+    expect(JSON.stringify(result)).not.toMatch(/statements|ada/u);
+  });
+
   it("late, while the answer reads the page, is reported as still loading when the call's time ends before the load", async () => {
     ShopPage.serve(bench, ShopPage.SEARCH);
     RequestedNavigation.serveLate(bench, true, true);

@@ -121,6 +121,8 @@ export class Pages {
   private starting: PaneTab | null = null;
   private startingFirst: PaneTab | null = null;
   private linkTabs: Promise<void> = Promise.resolve();
+  // The tabs about to open, as while the runtime part checks a link's address.
+  private readonly arrivals: Set<Promise<unknown>> = new Set<Promise<unknown>>();
 
   public readonly targets: WindowTargets;
   public readonly blockings: PageBlockings;
@@ -150,7 +152,8 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
-    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync());
+    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
+      () => this.settleArrivalsAsync());
     this.start = new WindowStart(context, this);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
@@ -283,7 +286,11 @@ export class Pages {
   }
 
   // The person chose the address when it is one of their bookmarks, visits or sites, rather than a link of another app's or the start page.
-  public async openLinkAsync(url: string, isBehind: boolean = false, isChosen: boolean = false): Promise<void> {
+  public openLinkAsync(url: string, isBehind: boolean = false, isChosen: boolean = false): Promise<void> {
+    return this.arriveAsync(this.openCheckedLinkAsync(url, isBehind, isChosen));
+  }
+
+  private async openCheckedLinkAsync(url: string, isBehind: boolean, isChosen: boolean): Promise<void> {
     const opensLocal: boolean = isChosen && this.waitsForPerson(Resources.linkProfile, url);
     const answer: TypedAddressAnswer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress,
       new TypedAddressRequest(Resources.linkProfile, url, null, false, opensLocal).toJson()));
@@ -441,7 +448,11 @@ export class Pages {
   }
 
   // A search a command runs, always in a new tab of the person's own.
-  public async searchInNewTabAsync(words: string): Promise<string> {
+  public searchInNewTabAsync(words: string): Promise<string> {
+    return this.arriveAsync(this.openNewSearchAsync(words));
+  }
+
+  private async openNewSearchAsync(words: string): Promise<string> {
     const instance: string = crypto.randomUUID();
     const { url }: SearchOpening = PageAnswers.readSearchOpening(await this.context.requestAsync(BrowserMethods.openSearch, new SearchRequest(words, instance).toJson()));
     if (this.isClosed)
@@ -696,7 +707,11 @@ export class Pages {
   }
 
   // Opens a closed tab again, or the one closed last for null, under a new instance. It takes the place of the given tab when that still has no page.
-  public async reopenAsync(instance: string | null, empty: PaneTab | null = null): Promise<void> {
+  public reopenAsync(instance: string | null, empty: PaneTab | null = null): Promise<void> {
+    return this.arriveAsync(this.reopenClosedAsync(instance, empty));
+  }
+
+  private async reopenClosedAsync(instance: string | null, empty: PaneTab | null): Promise<void> {
     const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenClosedPage, new ClosedPageRequest(instance).toJson()));
     // The runtime part has it no more, so what this window shows of it is out of date.
     if (Object.isNull(page))
@@ -708,10 +723,25 @@ export class Pages {
     this.forget(empty.id);
   }
 
-  // Keeps the tab that closed last here for the app's next start, since the window closes with it.
+  // Keeps the tab that closed last here for the app's next start, since the window closes with it. When that was the history or the bookmarks, none comes back, not even
+  // one kept as the window was about to close before.
   public async keepLastAsync(): Promise<void> {
-    if (!Object.isNull(this.lastClosed))
-      await this.context.requestAsync(BrowserMethods.keepLastPage, new PageRequest(this.lastClosed).toJson());
+    await this.context.requestAsync(BrowserMethods.keepLastPage, new ClosedPageRequest(this.lastClosed).toJson());
+  }
+
+  private async arriveAsync<T>(arrival: Promise<T>): Promise<T> {
+    this.arrivals.add(arrival);
+    try {
+      return await arrival;
+    }
+    finally {
+      this.arrivals.delete(arrival);
+    }
+  }
+
+  private async settleArrivalsAsync(): Promise<void> {
+    while (this.arrivals.size > 0)
+      await Promise.allSettled([...this.arrivals]);
   }
 
   private async hasReopenedLastAsync(): Promise<boolean> {

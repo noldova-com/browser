@@ -138,7 +138,10 @@ describe("HistoryStore", () => {
       store.add(visit(url));
     for (const host of ["example.com", "example.org", "example.net"])
       store.writeIcon(host, ICON);
-    store.remove(list().visits.find(t => t.url === "https://example.org/")?.id ?? 0);
+    const id: number = list().visits.find(t => t.url === "https://example.org/")?.id ?? 0;
+    const url: string | null = store.readUrl(id);
+    store.remove(id);
+    expect([url, store.readUrl(id)]).toEqual(["https://example.org/", null]);
     const afterEntry: readonly unknown[] = [[...urlsOf(list())].sort(), database.readAll("SELECT host FROM visit_icons ORDER BY host"), store.readClearedHosts()];
     store.removeSite("example.com", true);
     store.removeSite("example.org", false);
