@@ -519,7 +519,7 @@ describe("RuntimePart", () => {
 
   it("says that a workspace's site data wasn't cleared when only its tabs' icons stayed", async () => {
     const context: BrowserContext = new BrowserContext(viewsOf(["view-1"]));
-    const posted: string[] = [];
+    const posted: (string | null)[] = [];
     context.answer("postNotification", post => {
       posted.push(post.key);
       return new NotificationHandle("n-1", () => true, () => undefined);
