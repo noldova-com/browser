@@ -7,8 +7,8 @@
  */
 
 import { BrowserEvents, BrowserMethods, PageAction } from "@noldova/browser.protocol";
-import { FailureCode, ShellClients, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
-import { ClientClosure, type IMethodHandler, MethodFailureException, MethodRegisteredException, ModuleDeactivatedException, ProductFileException, ProductInfo,
+import { FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
+import { ClientClosure, type IMethodHandler, MethodFailureException, MethodRegisteredException, ModuleDeactivatedException, NotificationHandle, ProductFileException, ProductInfo,
   RequestContext, ToolRegisteredException, type ToolSession, WebViewFailureException } from "@noldova/desktop.runtime";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
@@ -136,7 +136,7 @@ function partOf(): ActivePart {
 
 async function databaseWithAsync(profileKey: string, origins: readonly string[]): Promise<SqliteModuleDatabase> {
   const database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration,
-    DatabasePageStore.titleMigration, DatabaseAskingStore.migration, DatabaseLastTabStore.migration]);
+    DatabasePageStore.titleMigration, DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations]);
   await new DatabaseOriginStore(database).writeAsync(profileKey, origins);
   return database;
 }
@@ -297,7 +297,7 @@ describe("RuntimePart", () => {
 
   it("declares the allowed origins', the pages' and the held tabs' migrations in the order they shipped, each new one after them", () => {
     expect(new RuntimePart().migrations.map(t => t.id)).toEqual(["create-allowed-origins", "create-pages", "add-page-agent", "drop-starred-allowed-origins", "add-page-image",
-      "create-held-pages", "create-bookmarks", "mark-favorites", "add-page-title", "create-asking-pages", "create-last-tab"]);
+      "create-held-pages", "create-bookmarks", "mark-favorites", "add-page-title", "create-asking-pages", "create-last-tab", "add-last-tab-time"]);
   });
 
   it("keeps a page's record, which a later run reads, until the window forgets it", async () => {
@@ -462,7 +462,7 @@ describe("RuntimePart", () => {
     expect(await from(2, BrowserMethods.claimPage, { instance })).toEqual({ agentName: null, isClaimed: true, isHere: false, record });
   });
 
-  it("clears a workspace's browsing data", async () => {
+  it("clears what a workspace's sites saved and its tabs' icons, and keeps what the person answered the sites", async () => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const context: BrowserContext = new BrowserContext(surface);
     await new RuntimePart().activateAsync(context);
@@ -473,11 +473,65 @@ describe("RuntimePart", () => {
     const other = { ...record, instance: "6ba7b810-9dad-11d1-80b4-00c04fd430c8", profileKey: "workspace-2", image };
     await requestAsync(context, BrowserMethods.rememberPage, { ...record, image });
     await requestAsync(context, BrowserMethods.rememberPage, other);
-    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" })).toBeNull();
-    expect(surface.clearedProfiles).toEqual(["workspace-1"]);
+    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null })).toBeNull();
+    expect([surface.clearedProfiles, surface.keptAnswers]).toEqual([["workspace-1"], ["workspace-1"]]);
     expect(context.events.get(BrowserEvents.iconsCleared)).toEqual(["workspace-1"]);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance })).toEqual(record);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance: other.instance })).toEqual(other);
+  });
+
+  it.each(["workspace-1", "links"])("clears what the person answered the sites of %s, and keeps what they saved and the tabs' icons", async profileKey => {
+    const surface: ScriptedViews = viewsOf(["view-1"]);
+    const clears: unknown[] = [];
+    surface.webViews.answer("clearProfileAsync", (...t: readonly unknown[]) => {
+      clears.push(t);
+      return Promise.resolve();
+    });
+    const context: BrowserContext = new BrowserContext(surface);
+    await new RuntimePart().activateAsync(context);
+    const record = { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", profileKey, url: "https://docs.example.com/", image: "data:image/png;base64,iVBORw0KGgo=" };
+    await requestAsync(context, BrowserMethods.rememberPage, record);
+
+    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey, part: "Answers", since: null })).toBeNull();
+
+    expect([clears, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([[[profileKey, [WebViewDataKind.Permissions]]], []]);
+    expect(await requestAsync(context, BrowserMethods.readPage, { instance: record.instance })).toEqual(record);
+  });
+
+  it("says in a notification what wasn't cleared once a window asks for it, and nothing before", async () => {
+    const surface: ScriptedViews = viewsOf(["view-1"]);
+    surface.webViews.answer("clearProfileAsync", () => Promise.reject(new Error("The profile wasn't cleared.")));
+    const context: BrowserContext = new BrowserContext(surface);
+    const posted: string[] = [];
+    context.answer("postNotification", post => {
+      posted.push(post.title);
+      return new NotificationHandle("n-1", () => true, () => undefined);
+    });
+    await new RuntimePart().activateAsync(context);
+    const payload = { profileKey: "links", part: "Answers", since: null };
+
+    await expect(requestAsync(context, BrowserMethods.clearBrowsingData, payload)).rejects.toThrow("The profile wasn't cleared.");
+    const before: readonly string[] = [...posted];
+    expect(await requestAsync(context, BrowserMethods.sayNotCleared, payload)).toBeNull();
+
+    expect([before, posted]).toEqual([[], ["Not cleared: Your answers to sites."]]);
+  });
+
+  it("says that a workspace's site data wasn't cleared when only its tabs' icons stayed", async () => {
+    const context: BrowserContext = new BrowserContext(viewsOf(["view-1"]));
+    const posted: (string | null)[] = [];
+    context.answer("postNotification", post => {
+      posted.push(post.key);
+      return new NotificationHandle("n-1", () => true, () => undefined);
+    });
+    await new RuntimePart().activateAsync(context);
+    const payload = { profileKey: "workspace-1", part: "SiteData", since: null };
+    context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
+
+    await expect(requestAsync(context, BrowserMethods.clearBrowsingData, payload)).rejects.toThrow("The disk is full.");
+    await requestAsync(context, BrowserMethods.sayNotCleared, payload);
+
+    expect(posted).toEqual(["SiteData workspace-1"]);
   });
 
   it("refuses the page and browsing-data requests from the command line, a module's own entry or no window, and keeps or clears nothing", async () => {
@@ -489,8 +543,9 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.rememberPage, { instance, profileKey: "workspace-1", url: "" }),
       new MethodRequest(BrowserMethods.readPage, { instance }),
       new MethodRequest(BrowserMethods.forgetPage, { instance }),
-      new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" }),
-      new MethodRequest(BrowserMethods.clearSiteData, null),
+      new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null }),
+      new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }),
+      new MethodRequest(BrowserMethods.sayNotCleared, { profileKey: "workspace-1", part: "SiteData", since: null }),
       new MethodRequest(BrowserMethods.stopPage, { instance, isTakingOver: true }),
       new MethodRequest(BrowserMethods.readActivities, null),
       new MethodRequest(BrowserMethods.claimPage, { instance }),

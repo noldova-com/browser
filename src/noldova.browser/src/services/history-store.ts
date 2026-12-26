@@ -116,6 +116,18 @@ export class HistoryStore {
     });
   }
 
+  // The hosts are those the address field completes now. It goes on with the ones that keep an entry from before.
+  public clearSince(since: number, hosts: readonly string[]): void {
+    this.database.transaction(() => {
+      const visited: readonly string[] = this.database.readAll(Resources.readVisitedHostsSinceStatement, since).map(t => String(t[Resources.hostColumn]));
+      this.database.run(Resources.removeVisitsSinceStatement, since);
+      this.database.run(Resources.noteRemovalStatement);
+      this.database.run(Resources.removeUnusedIconsStatement);
+      for (const host of visited.filter(t => hosts.includes(t) && Object.isUndefined(this.database.read(Resources.readSiteVisitStatement, t))))
+        this.database.run(Resources.addClearedHostStatement, host);
+    });
+  }
+
   // Returns whether any entry was too old or one too many.
   public clean(now: number): boolean {
     return this.database.transaction(() => {

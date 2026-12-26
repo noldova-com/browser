@@ -367,31 +367,31 @@ export declare class BrowserMethods {
   public static readonly forgetPage: string;
 
   /**
-   * The request that clears a workspace's cookies, storage and cache, and ends the pending calls of its views.
-   * It carries an {@link BrowsingDataRequest} and is answered with null.
+   * The request that clears one part of a profile's browsing data, as {@link BrowsingDataPart} says.
+   * It carries a {@link BrowsingDataRequest} and is answered with null once that part is cleared; it fails when any of it wasn't.
    *
    * @example
    * ```ts
-   * import { BrowserMethods, BrowsingDataRequest } from "@noldova/browser.protocol";
+   * import { BrowserMethods, BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
    *
-   * const request: BrowsingDataRequest = new BrowsingDataRequest("folder-1");
+   * const request: BrowsingDataRequest = new BrowsingDataRequest("folder-1", BrowsingDataPart.SiteData);
    * const method: string = BrowserMethods.clearBrowsingData;
    * ```
    */
   public static readonly clearBrowsingData: string;
 
   /**
-   * The request that deletes what the sites in the person's own tabs saved: their cookies, sign-ins and stored data.
-   * The history, the bookmarks, the closed tabs and the open tabs stay. It carries nothing and is answered with null once the data is deleted; it fails when any of it wasn't.
+   * The request that has the runtime part say in a notification that a part wasn't cleared, for a window whose own place to say so has closed.
+   * It carries the {@link BrowsingDataRequest} that failed and is answered with null. Nothing is posted when a later try has cleared the part.
    *
    * @example
    * ```ts
    * import { BrowserMethods } from "@noldova/browser.protocol";
    *
-   * const method: string = BrowserMethods.clearSiteData;
+   * const method: string = BrowserMethods.sayNotCleared;
    * ```
    */
-  public static readonly clearSiteData: string;
+  public static readonly sayNotCleared: string;
 
   /**
    * The request for the name of the app the module runs in, as the app's build names it.
@@ -1665,42 +1665,77 @@ export declare class PageClaim {
 }
 
 /**
- * Names the workspace whose browsing data the person clears.
+ * A part of what a profile holds, which the person clears by itself.
+ */
+export declare const BrowsingDataPart: {
+  /**
+   * The pages the person visited in their own tabs and the tabs they closed.
+   */
+  readonly History: "History";
+
+  /**
+   * What the sites saved: cookies, sign-ins and stored data. What the person answered the sites stays.
+   */
+  readonly SiteData: "SiteData";
+
+  /**
+   * What the person answered the sites, such as an allowed camera, also when the answer was for once. The questions that are open end without an answer.
+   */
+  readonly Answers: "Answers";
+};
+
+/** One of the values of {@link BrowsingDataPart}. */
+export type BrowsingDataPart = (typeof BrowsingDataPart)[keyof typeof BrowsingDataPart];
+
+/**
+ * Names the part of a profile's browsing data that the person clears.
  */
 export declare class BrowsingDataRequest {
   /**
-   * The workspace's profile key.
+   * The profile's key: a workspace's, or `links` for the person's own tabs, the only one with a history.
    */
   public readonly profileKey: string;
 
   /**
+   * The part to clear.
+   */
+  public readonly part: BrowsingDataPart;
+
+  /**
+   * The time from which the history goes, in milliseconds since 1970, or null for all of it. Null for any other part.
+   */
+  public readonly since: number | null;
+
+  /**
    * Creates the request.
    *
-   * @param profileKey The workspace's profile key.
+   * @param profileKey The profile's key.
+   * @param part The part to clear.
+   * @param since The time from which the history goes; all of it when omitted.
    *
    * @example
    * ```ts
-   * import { BrowsingDataRequest } from "@noldova/browser.protocol";
+   * import { BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
    *
-   * const request: BrowsingDataRequest = new BrowsingDataRequest("folder-1");
+   * const lastHour: BrowsingDataRequest = new BrowsingDataRequest("links", BrowsingDataPart.History, Date.now() - 3_600_000);
    * ```
    */
-  public constructor(profileKey: string);
+  public constructor(profileKey: string, part: BrowsingDataPart, since?: number | null);
 
   /**
-   * Reads the request from its wire form, `{ profileKey }`.
+   * Reads the request from its wire form, `{ profileKey, part, since }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
    * @returns The request.
-   * @throws JsonException synchronously when the value isn't an object, `profileKey` is missing or isn't a string, or it holds another
-   * field, with the path of the field.
+   * @throws JsonException synchronously when the value isn't an object, a field is missing or isn't of its type, `since` is a time for another part than the
+   * history, or it holds another field, with the path of the field.
    *
    * @example
    * ```ts
    * import { BrowsingDataRequest } from "@noldova/browser.protocol";
    *
-   * const request: BrowsingDataRequest = BrowsingDataRequest.fromJson({ profileKey: "folder-1" });
+   * const request: BrowsingDataRequest = BrowsingDataRequest.fromJson({ profileKey: "folder-1", part: "SiteData", since: null });
    * ```
    */
   public static fromJson(value: unknown, path?: string): BrowsingDataRequest;
@@ -1708,14 +1743,14 @@ export declare class BrowsingDataRequest {
   /**
    * Writes the request in its wire form.
    *
-   * @returns A new JSON object with `profileKey`.
+   * @returns A new JSON object with `profileKey`, `part` and `since`.
    *
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
-   * import { BrowsingDataRequest } from "@noldova/browser.protocol";
+   * import { BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new BrowsingDataRequest("folder-1").toJson();
+   * const json: JsonObject = new BrowsingDataRequest("folder-1", BrowsingDataPart.SiteData).toJson();
    * ```
    */
   public toJson(): JsonObject;

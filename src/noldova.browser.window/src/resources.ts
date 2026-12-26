@@ -12,6 +12,8 @@ import { WebViewDownloadFailure, WebViewDownloadState, WebViewPermission, WebVie
 import { type IconName, SelectOption } from "@noldova/ui.components.angular";
 
 import { AddressRefusal } from "./app/enums/address-refusal.ts";
+import { ClearingChoice } from "./app/enums/clearing-choice.ts";
+import { HistoryRange } from "./app/enums/history-range.ts";
 import { PageStateAction } from "./app/enums/page-state-action.ts";
 import { PaneState } from "./app/enums/pane-state.ts";
 import { RefusalCause } from "./app/enums/refusal-cause.ts";
@@ -59,16 +61,13 @@ export class Resources {
   public static readonly makeDefaultTitle: string = "Make this the default browser";
   public static readonly deleteSiteDataCommand: string = "browser.deleteSiteData";
   public static readonly deleteSiteDataTitle: string = "Delete what sites saved…";
-  public static readonly deleteSiteDataQuestion: string = "Delete what sites saved?";
-  public static readonly deleteSiteDataDetail: string = "This signs you out of the sites in your own tabs: their cookies, sign-ins and other saved data are deleted. Your history, bookmarks and open tabs stay.";
-  public static readonly deleteSiteDataLabel: string = "Delete";
   public static readonly deletingSiteData: string = "Deleting…";
-  public static readonly siteDataNotDeleted: string = "Not everything was deleted, so you may still be signed in to some sites. Try again. If that doesn't help, restart the app and try once more.";
+  public static readonly tryClearingAgain: string = "Try again. If that doesn't help, restart the app and try once more.";
+  public static readonly siteDataNotDeleted: string = `Not everything was deleted, so you may still be signed in to some sites. ${Resources.tryClearingAgain}`;
   public static readonly siteDataSetting: string = "browser.siteData";
   public static readonly saveHistorySetting: string = "browser.saveHistory";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
-  public static readonly settingArgument: string = "setting";
   public static readonly browserSettingsPage: string = "Browser";
   public static readonly settingsTitle: string = "Settings";
   public static readonly settingsGlyph: IconName = "settings";
@@ -335,9 +334,23 @@ export class Resources {
   public static readonly externalGlyph: IconName = "open_in_new";
   public static readonly clearGlyph: IconName = "delete_sweep";
   public static readonly clearBrowsingData: string = "Clear browsing data…";
-  public static readonly clearDataTitle: string = "Clear browsing data?";
-  public static readonly clearDataDetail: string = "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your history stays.";
-  public static readonly clearOwnDataDetail: string = "The sites you opened in your own tabs forget you: their cookies, sign-ins and data are removed, and you sign in again. Your whole history is removed too.";
+  public static readonly clearDataTitle: string = "Clear browsing data";
+  public static readonly clearingNames: Readonly<Record<ClearingChoice, string>> = {
+    [ClearingChoice.History]: "History", [ClearingChoice.SiteData]: "Cookies and sign-ins", [ClearingChoice.Answers]: "Your answers to sites"
+  };
+  public static readonly clearingSites: string = "Sites";
+  public static readonly clearingOwnSites: string = "The sites in your own tabs";
+  public static readonly clearingWorkspaceSites: string = "The sites opened in this workspace";
+  public static readonly usualClearing: readonly ClearingChoice[] = [ClearingChoice.History, ClearingChoice.SiteData];
+  public static readonly historyRange: string = "Time";
+  public static readonly historyRanges: readonly SelectOption[] = [
+    new SelectOption(HistoryRange.Hour, "Last hour"), new SelectOption(HistoryRange.Day, "Last day"), new SelectOption(HistoryRange.Week, "Last week"), new SelectOption(HistoryRange.All, "All time")
+  ];
+  public static readonly historyRangeMilliseconds: Readonly<Record<HistoryRange, number | null>> = {
+    [HistoryRange.Hour]: 3_600_000, [HistoryRange.Day]: 86_400_000, [HistoryRange.Week]: 604_800_000, [HistoryRange.All]: null
+  };
+  public static readonly keptWhenClearing: string = "Your bookmarks and downloaded files stay.";
+  public static readonly keptWhenClearingWorkspace: string = "Your history, bookmarks and downloaded files stay.";
   public static readonly clearData: string = "Clear";
   public static readonly cancel: string = "Cancel";
   public static readonly clearDataInitialFocus: string = ".nol-browser-clear-data-cancel";
@@ -1229,12 +1242,23 @@ export class Resources {
     return `Deleted ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(deletedAt)}. An open page may look signed in until you reload it.`;
   }
 
-  public static formatSiteDataNotDeleted(error: unknown): string {
-    return `What the sites saved wasn't all deleted: ${Resources.kindOf(error)}.`;
+  public static formatClearingDetail(choice: ClearingChoice, sites: string): string {
+    switch (choice) {
+      case ClearingChoice.History:
+        return "The pages you visited and the tabs you closed.";
+      case ClearingChoice.SiteData:
+        return `${sites} forget you, and you sign in again.`;
+      case ClearingChoice.Answers:
+        return `${sites} ask again for the camera, the microphone and copied text.`;
+    }
   }
 
-  public static formatSiteDataSettingNotShown(error: unknown): string {
-    return `Settings didn't open at the deletion of what the sites saved: ${Resources.kindOf(error)}.`;
+  public static formatNotAllCleared(choices: readonly ClearingChoice[]): string {
+    return `Not cleared: ${choices.map(t => Resources.clearingNames[t]).join(", ")}. ${Resources.tryClearingAgain}`;
+  }
+
+  public static formatNotCleared(choice: ClearingChoice, error: unknown): string {
+    return `Clearing the browsing data left ${choice}: ${Resources.kindOf(error)}.`;
   }
 
   public static formatIgnoredPopupSites(places: readonly number[]): string {

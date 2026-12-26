@@ -105,6 +105,11 @@ export class History implements Disposable {
     await this.eraseAsync(store => store.clear(hosts));
   }
 
+  // Fails with a file that can't be opened, whose older entries the person keeps.
+  public clearSinceAsync(since: number, hosts: readonly string[]): Promise<void> {
+    return this.eraseAsync(store => store.clearSince(since, hosts));
+  }
+
   // Which of the hosts the address field may still complete. None while the file can't say what the person cleared.
   public async completableAsync(hosts: readonly string[]): Promise<readonly string[]> {
     try {

@@ -10,7 +10,6 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { BookmarkListing, HistoryListing } from "@noldova/browser.protocol";
-import { NotificationState } from "@noldova/desktop.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -66,29 +65,23 @@ async function searchAsync(app: TestApp): Promise<void> {
   await app.window.keyboard.type("Delete what sites saved");
   await expect(app.window.getByRole("option").first(), "The search doesn't offer the command first.").toHaveAttribute("data-item", "desktop.commands/browser.deleteSiteData");
   await app.window.keyboard.press("Enter");
-  await confirmAsync(app, "Delete");
-}
-
-async function failuresAsync(app: TestApp): Promise<number> {
-  const { notifications } = NotificationState.fromJson(await app.requestAsync("desktop.notifications", null));
-  return notifications.filter(t => t.post.kind.text === "browser.siteDataNotDeleted").length;
 }
 
 async function answerAsync(app: TestApp, row: Locator, answer: string): Promise<void> {
   await row.getByRole("button", { name: "Delete what sites saved…", exact: true }).click();
   await confirmAsync(app, answer);
+  await expect(app.window.getByRole("dialog", { name: "Clear browsing data", exact: true }), "The window stays.").toHaveCount(0);
 }
 
 async function confirmAsync(app: TestApp, answer: string): Promise<void> {
-  const question = app.window.getByRole("dialog", { name: "Delete what sites saved?", exact: true });
+  const question = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
   await expect(question.getByRole("button", { name: "Cancel", exact: true }), "The question's Cancel doesn't have the focus.").toBeFocused();
   await question.getByRole("button", { name: answer, exact: true }).click();
-  await expect(question).toHaveCount(0);
 }
 
 async function deleteAsync(app: TestApp): Promise<void> {
   const row = await openRowAsync(app);
-  await answerAsync(app, row, "Delete");
+  await answerAsync(app, row, "Clear");
   await expect(row, "The row never said that the data was deleted.").toContainText(/Deleted .+ An open page may look signed in until you reload it\./u);
 }
 
@@ -105,7 +98,7 @@ async function expectDeletedAsync(app: TestApp, garden: FixtureServer): Promise<
   await answerAsync(app, row, "Cancel");
   expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "Cancel deleted the site's cookie.").toEqual(["session"]);
   await expect(row, "The row says something was deleted after Cancel.").not.toContainText("Deleted ");
-  await answerAsync(app, row, "Delete");
+  await answerAsync(app, row, "Clear");
   await expect(row, "The row never said that the data was deleted.").toContainText(/Deleted .+ An open page may look signed in until you reload it\./u);
 
   expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "The row said so before the cookie was gone.").toEqual([]);
@@ -147,29 +140,44 @@ test.describe("Delete what sites saved…", () => {
     expect(await app.viewPages.viewCookiesAsync(chat.url("/"), chat.origin), "The chat's page lost its sign-in.").toEqual(["session"]);
   });
 
-  test("says in a notification that stays that not everything was deleted, and opens Settings at the row, when it was started from the window's search, and a deletion that works after a reload takes it back", async ({ app, servers }) => {
+  test("stays and says what wasn't cleared, also when it was started from the window's search with Settings closed, and clears it at the next try", async ({ app, servers }) => {
     const garden = await startAsync(servers);
     await app.requestAsync("agent-double.shareTab", { url: garden.url("/"), agentName: "Scout" });
     await signInAsync(app, garden);
-    const failure = app.window.locator("[data-notification]").filter({ hasText: "Not everything was deleted, so you may still be signed in to some sites." });
+    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
     await app.viewPages.refuseClearingAsync(true);
     await expect(app.window.locator(ROW), "Settings is open before the search, so the test proves nothing.").toHaveCount(0);
 
     await searchAsync(app);
+    await confirmAsync(app, "Clear");
 
-    await expect(failure, "Nothing says that the deletion failed.").toContainText("Try again. If that doesn't help, restart the app and try once more.");
-    await expect(app.window.locator(ROW), "The row isn't in view.").toBeInViewport();
-    await expect(app.window.locator(ROW), "The row doesn't say that the deletion failed.").toContainText("Not everything was deleted");
-    await showsAsync(app, garden, SIGNED_IN, "The refused deletion signed the person out.");
+    await expect(dialog.getByRole("alert"), "Nothing says that the clearing failed.").toHaveText("Not cleared: Cookies and sign-ins. Try again. If that doesn't help, restart the app and try once more.");
+    await expect(app.window.locator(ROW), "Settings is open, so the test proves nothing.").toHaveCount(0);
+    await showsAsync(app, garden, SIGNED_IN, "The refused clearing signed the person out.");
     await app.viewPages.refuseClearingAsync(false);
-    expect(await failuresAsync(app), "The app doesn't keep the notification.").toBe(1);
-    await app.window.reload();
-    await app.waitForStartAsync();
-    expect(await failuresAsync(app), "The reload alone took the notification away.").toBe(1);
+    await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(dialog, "The window stays after the clearing worked.").toHaveCount(0);
+    expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "The second try didn't delete the cookie.").toEqual([]);
+  });
+
+  test("shows the times for the history in a list as wide as its field, which no time moves or widens", async ({ app }) => {
     await searchAsync(app);
-    await expect.poll(() => failuresAsync(app), { message: "The failure stays after the deletion worked." }).toBe(0);
-    await backToTabAsync(app);
-    await showsAsync(app, garden, SIGNED_OUT, "The second try didn't sign the person out.");
+    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
+    const field = dialog.locator(".nol-select-button");
+    const edgesOf = async (part: Locator): Promise<readonly number[]> => part.evaluate(t => [t.getBoundingClientRect().left, t.getBoundingClientRect().right]);
+    // The list is a whole number of pixels wide and its field isn't, so their edges differ by half a pixel at most.
+    const isOnLineAsync = async (part: Locator, line: readonly number[]): Promise<boolean> => (await edgesOf(part)).every((t, index) => Math.abs(t - (line[index] ?? Number.NaN)) <= 0.5);
+    await field.waitFor();
+    await dialog.evaluate(t => Promise.all(t.getAnimations({ subtree: true }).map(u => u.finished)).then(() => undefined));
+    const edges = await edgesOf(field);
+    for (const time of ["Last hour", "Last day", "Last week", "All time"]) {
+      await field.click();
+      await expect.poll(() => isOnLineAsync(app.window.locator(".nol-select-list"), edges), { message: "The list of times doesn't line up with its field." }).toBe(true);
+      await app.window.getByRole("option", { name: time, exact: true }).click();
+      await expect(field).toHaveText(new RegExp(time));
+      expect(await isOnLineAsync(field, edges), `The field moved with "${time}".`).toBe(true);
+      expect(await field.locator(".nol-select-value").evaluate(t => t.scrollWidth <= t.clientWidth), `"${time}" is cut.`).toBe(true);
+    }
   });
 
   test("works in a start that can't open the saved sign-ins, and the next start keeps sign-ins again", async ({ app, servers }) => {

@@ -133,16 +133,23 @@ describe("RuntimePart's history", () => {
     expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["one.example", "two.example"] });
   });
 
-  it("clears the history with the browsing data of the person's own tabs, and not with a chat's", async () => {
+  it("clears the person's own history, all of it with the icons or only since a time without them, and what the sites saved stays", async () => {
+    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a", image: ICON });
     load("https://example.com/a");
-    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" });
-    const afterChat: readonly string[] = await urlsAsync();
-    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links" });
+    const clearAsync = (since: number | null): Promise<JsonValue> => requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since });
+    await clearAsync(Date.now() + 3_600_000);
+    const afterLater: readonly string[] = await urlsAsync();
+    await clearAsync(Date.now() - 3_600_000);
+    const afterHour: readonly unknown[] = [await urlsAsync(), await requestAsync(BrowserMethods.readPage, { instance: OWN }), [...(context.events.get(BrowserEvents.iconsCleared) ?? [])]];
+    load("https://example.com/b");
+    await clearAsync(null);
 
-    expect([afterChat, await urlsAsync()]).toEqual([["https://example.com/a"], []]);
+    expect([afterLater, afterHour]).toEqual([["https://example.com/a"], [[], expect.objectContaining({ image: ICON }), []]]);
+    expect([await urlsAsync(), context.events.get(BrowserEvents.iconsCleared), surface.clearedProfiles]).toEqual([[], ["links"], []]);
+    expect(await requestAsync(BrowserMethods.readPage, { instance: OWN })).not.toHaveProperty("image");
   });
 
-  it("deletes what sites saved in the person's own tabs alone, and keeps the history, the bookmarks, the closed tabs and the open tabs with their icons", async () => {
+  it("deletes what sites saved in the person's own tabs alone, and keeps the answers, the history, the bookmarks, the closed tabs and the open tabs with their icons", async () => {
     load("https://example.com/a");
     const closed: string = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
     await requestAsync(BrowserMethods.addBookmark, { url: "https://example.com/a", name: "Garden", image: ICON });
@@ -153,18 +160,18 @@ describe("RuntimePart's history", () => {
       requestAsync(BrowserMethods.readClosedPages, null), requestAsync(BrowserMethods.readPage, { instance: OWN })]);
     const before: readonly JsonValue[] = await kept();
 
-    expect(await requestAsync(BrowserMethods.clearSiteData, null)).toBeNull();
+    expect(await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null })).toBeNull();
 
     expect(JSON.stringify(before)).toContain("https://example.com/closed");
     expect(await kept()).toEqual(before);
-    expect([surface.clearedProfiles, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([["links"], []]);
+    expect([surface.clearedProfiles, surface.keptAnswers, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([["links"], ["links"], []]);
   });
 
   it("fails to delete what sites saved when Noldova Desktop couldn't", async () => {
     const failure: Error = new Error("The profile wasn't cleared.");
     surface.webViews.answer("clearProfileAsync", () => Promise.reject(failure));
 
-    await expect(requestAsync(BrowserMethods.clearSiteData, null)).rejects.toBe(failure);
+    await expect(requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null })).rejects.toBe(failure);
   });
 
   it("refuses requests it can't read", async () => {

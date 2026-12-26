@@ -208,7 +208,7 @@ test.describe("the page's view", () => {
     await expect.poll(() => ticksAsync(app, url), { message: "The page stopped under the menu." }).toBeGreaterThan(beforeMenu);
 
     await menu.getByRole("menuitem", { name: "Clear browsing data…", exact: true }).click();
-    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data?", exact: true });
+    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
     await expect(dialog).toBeVisible();
 
     expect(await liesOverViewAsync(app.window, dialog), "The dialog isn't drawn over the view.").toEqual([true, true]);

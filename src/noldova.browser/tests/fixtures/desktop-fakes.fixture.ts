@@ -136,7 +136,7 @@ export class BrowserContext extends FakeRuntimePartContext {
 
   public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
-    DatabaseAskingStore.migration, DatabaseLastTabStore.migration])) {
+    DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations])) {
     super();
     this.runIn(new ProductFile());
     this.answer("moduleId", ScriptedViews.moduleId);

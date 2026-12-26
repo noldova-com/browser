@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
+import { ClearingChoice } from "../../../src/app/enums/clearing-choice.ts";
+import { HistoryRange } from "../../../src/app/enums/history-range.ts";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import { LinkRefusedException } from "../../../src/app/exceptions/link-refused.exception.ts";
@@ -2208,14 +2210,15 @@ describe("Pages", () => {
     ]);
   });
 
-  it("clears the tab's workspace's browsing data, and nothing for a tab it let go of", async () => {
+  it("clears for the tab's workspace or the person's own tabs, and for no tab it let go of", async () => {
     const tab = await openAsync(null, "workspace-2");
-
-    await pages.clearBrowsingDataAsync(tab);
+    const own = await openAsync(null, "links");
+    const kinds: readonly (boolean | undefined)[] = [pages.clearingFor(tab)?.isOwn, pages.clearingFor(own)?.isOwn];
+    await pages.clearingFor(tab)?.clearAsync([ClearingChoice.SiteData], HistoryRange.All);
     pages.release(tab);
-    await pages.clearBrowsingDataAsync(tab);
 
-    expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-2" }]);
+    expect([kinds, pages.clearingFor(tab)]).toEqual([[false, true], null]);
+    expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-2", part: "SiteData", since: null }]);
   });
 
   it("closes a released tab's view and stops following it, and forgets its record once, as the person's close says", async () => {
@@ -2227,7 +2230,7 @@ describe("Pages", () => {
     pages.release(tab);
     loading(viewOf(tab), "https://docs.example.com/", false, "Plans and pricing");
     context.closeByPerson(tab.id);
-    await pages.clearBrowsingDataAsync(other);
+    expect(pages.clearingFor(other)).not.toBeNull();
 
     expect([viewOf(tab).calls, context.working, context.titles.filter(t => Object.isUndefined(t.update.image)).length]).toEqual([["close"], [], 1]);
     expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: tab.id, title: "" }]);
@@ -2239,9 +2242,9 @@ describe("Pages", () => {
 
     pages.release(tab);
     pages.close();
-    await pages.clearBrowsingDataAsync(other);
+    expect(pages.clearingFor(other)).not.toBeNull();
 
-    expect([requestsOf(BrowserMethods.clearBrowsingData), requestsOf(BrowserMethods.forgetPage)]).toEqual([[{ profileKey: "workspace-2" }], []]);
+    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([]);
   });
 
   describe("goToAsync", () => {

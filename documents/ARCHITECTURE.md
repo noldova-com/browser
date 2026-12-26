@@ -202,8 +202,7 @@ Its look follows the app's design, whose rules this section writes out.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
   Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
-  Clear browsing data… asks first, in the kit's dialog over the live page, with the focus on Cancel; Clear has the runtime part clear the workspace's partition with the request `browser.clearBrowsingData`, so every page of that workspace forgets its sites. The runtime clears saved images for that workspace and sends its profile key in `browser.iconsCleared` so every window removes the icons, including those on unloaded tabs.
-  In a tab of the person's own the dialog also says that the whole [history](#history) goes.
+  Clear browsing data… opens the window [Clear browsing data](#clearing-browsing-data) over the live page.
 - **Find bar:** a 2.5rem row under the toolbar, 0.375rem in from the document's sides, with the kit's text field, 20rem wide with a search glyph, then the count, then Previous match, Next match and Close find, the kit's toolbar buttons 0.125rem apart, each part 0.25rem after the last; it is a search region named Find on page, and it opens with the focus in its field.
   In a narrow pane the count gives way first, ending in an ellipsis, then the field shrinks, while the buttons stay whole inside the bar and nothing scrolls sideways, down to the pane's smallest width, 10rem, and at 200% zoom; the count keeps its whole text, which describes the field and is said.
   Each edit searches the page through the view's `findAsync`, and the count after the field shows the active match and the matches, such as "2 of 5", or "No matches", which describes the field and is said politely, a later count replacing an earlier one; an emptied field ends the search with `endFind`, and only the latest search's answer shows.
@@ -333,16 +332,21 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - **The profile key** is opaque and comes from the app, for example the identity of the folder or the conversation the pane serves.
   The module invents only one, `links`, the person's own browsing, for the pages that links open and those `browser.openPage` opens with no key, as [Links](#links) says.
 - **One partition per key:** Noldova Desktop builds the persistent partition's name from the module's id and the key; the module never names a partition itself.
-- **Clearing:** Noldova Desktop offers a call that clears a key's partition; a page's Clear browsing data… asks the runtime part to make it for the page's workspace.
-- **Deleting what sites saved:** the button Delete what sites saved… of the setting `browser.siteData`, on the Browser page's Site data group, runs the command `browser.deleteSiteData`, which asks first, in Noldova Desktop's own question with the focus on Cancel.
-  Delete has the runtime part clear the partition of `links` with the request `browser.clearSiteData`, with which Noldova Desktop also forgets what the person allowed those sites, such as the camera.
-  Nothing else goes: the history, the bookmarks, the closed tabs, the ended downloads and the open tabs with their icons stay.
+- <a id="clearing-browsing-data"></a>**Clearing browsing data:** Clear browsing data… in a page's More menu opens a small window with a check box for each kind of data, and only Clear removes anything; the focus starts on Cancel, and without a choice Clear is unavailable.
+  In a tab of the person's own the kinds are History with a time, which is the last hour, day or week or all of it, Cookies and sign-ins, and Your answers to sites, of which the first two are chosen.
+  A workspace has no history of its own, so its window has only the other two, and its texts say whose data goes.
+  Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
+  Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
+  When the tab or the app's window it was chosen in closes meanwhile, a part that fails is an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later try clears that part at least as far back.
+  The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
+  Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
+  Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
+  The time counts for the history and the closed tabs. The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.
+  The runtime part sends the profile key in `browser.iconsCleared`, so every window removes the icons, including those on unloaded tabs.
+- **Deleting what sites saved:** the button Delete what sites saved… of the setting `browser.siteData`, on the Browser page's Site data group, runs the command `browser.deleteSiteData`, which opens the same window for the person's own tabs with only Cookies and sign-ins chosen.
+  Then the history, the bookmarks, the closed tabs, the ended downloads, the open tabs with their icons and the person's answers stay.
   An open page stays as it is, and shows the person signed out the next time it loads.
-  The line under the setting says Deleting… until the answer comes, then when it was deleted, or that not everything was and what to do.
-  The command runs from the window's search too, so once the person says Delete, Settings opens at the setting, and then the deletion starts.
-  A failure is also an error notification of the kind `browser.siteDataNotDeleted`.
-  The runtime part posts it, so it stays until the person closes it or a later deletion works, in whichever window, also with Clear browsing data in a tab of the person's own.
-  These deletions run one after the other, so the last one asked for decides whether it stays.
+  The line under the setting says Deleting… until the answer comes, then when it was deleted, or that not everything was and what to do, also when the clearing started from a page's menu.
   In a start in which the saved sign-ins can't be opened, Noldova Desktop clears both the session that start uses and the saved one, so the next start opens the sites as usual.
 - What the isolation guarantees, and what Noldova Desktop refuses for the page by default, are in [SECURITY-MODEL.md](SECURITY-MODEL.md#isolation) and [its defaults](SECURITY-MODEL.md#denied-by-default).
 
@@ -497,7 +501,7 @@ A page of the person's own browsing, on the workspace `links`, downloads files; 
   One that breaks off but can go on says "The download was interrupted.", or that the disk is full, with Resume beside it, and never "Paused", which only the person does.
 - **A question** opens the list by itself, once, in the tab whose page asks; its Download button does nothing for its first half second, so a press meant for the page starts nothing.
 - **A tab for a file:** a tab that opened for a link and got a file instead of a page closes again once the file is on its way, unless the person typed in its address field.
-- **What is kept:** nothing after the window closes. Clear browsing data empties the ended rows too.
+- **What is kept:** nothing after the window closes. Clearing the whole history empties the ended rows too, and in a workspace clearing what its sites saved does.
 - **Closing:** a download goes on after its tab closes, and stops with its window.
   The runtime part reports running downloads as work, so quitting the app asks first; closing one window of several doesn't, since Noldova Desktop's close check can't tell a window's close from a tab's.
 - **Screen readers** hear once that a download asks, starts, ends or fails, from whichever tab shows.
@@ -545,7 +549,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   While that opening fails, each later call and each minute's try opens it again, and the log says so once.
   The file itself notes that a removal waits until neither it nor its log holds one, so when the app quits before that, the next start tries too, 10 seconds in.
   A clean-up that deletes entries, as too old or too many, notes a removal too and has the file written anew right then.
-  Clear browsing data in a tab of the person's own clears the history too.
+  [Clear browsing data](#clearing-browsing-data) in a tab of the person's own clears it too, all of it or the last hour, day or week. A page visited twice on one day is one entry with its last time, and goes with that.
   Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
   For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.
 
@@ -644,7 +648,8 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   The tab goes to its last address; its Back and Forward, scroll position and typed text don't come back yet ([desktop#1226](https://github.com/noldova-com/desktop/issues/1226)).
   A tab that kept to the allowed origins because of an agent still does, as [SECURITY-MODEL.md](SECURITY-MODEL.md#closed-tabs) says.
   When the window can't open it, the window sends it back with `browser.rememberPage` and `browser.forgetPage`, which puts it on the list again.
-- **Clearing:** Clear browsing data in a tab of the person's own and clearing the history empty the list, and removing a page or a site from the history takes its tabs off it.
+- **Clearing:** clearing the history empties the list, clearing its last hour, day or week takes off the tabs closed in that time, and removing a page or a site from the history takes its tabs off it.
+  A tab from the last time that a start puts away counts as closed at that start, so clearing the last hour soon after a start takes it off too.
 
 ### Ad blocking
 

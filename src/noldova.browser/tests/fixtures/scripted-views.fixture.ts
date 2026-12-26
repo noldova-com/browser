@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 
 import { PageChangeScript } from "@noldova/browser.protocol";
-import { QualifiedName, WebViewAction, WebViewDeclaration, WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, WebViewInfo,
+import { QualifiedName, WebViewAction, WebViewDataKind, WebViewDeclaration, WebViewEvent, WebViewEventKind, WebViewFailure, WebViewFailureKind, WebViewInfo,
   WebViewNavigation, WebViewNavigationKind, WebViewPane } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { WebViewFailureException, WebViewProtocolEvent } from "@noldova/desktop.runtime";
@@ -71,6 +71,8 @@ export class ScriptedViews {
   public readonly calls: IRelayCall[] = [];
   public readonly navigations: INavigationCall[] = [];
   public readonly clearedProfiles: string[] = [];
+  // Those of them that kept what the person answered the sites.
+  public readonly keptAnswers: string[] = [];
   public readonly allowedOrigins: Map<string, readonly string[]> = new Map();
   // The views whose last origins came with leave to open any website.
   public readonly publicViews: Set<string> = new Set();
@@ -96,7 +98,7 @@ export class ScriptedViews {
     this.webViews.answer("navigateAsync", (viewId, url) => this.navigateAsync(viewId, url));
     this.webViews.answer("actAsync", (viewId, action) => this.actAsync(viewId, action));
     this.webViews.answer("setAllowedOriginsAsync", (viewId, origins, allowPublicNavigation) => this.setAllowedOriginsAsync(viewId, origins, allowPublicNavigation === true));
-    this.webViews.answer("clearProfileAsync", profileKey => this.clearProfileAsync(profileKey));
+    this.webViews.answer("clearProfileAsync", (profileKey, kinds) => this.clearProfileAsync(profileKey, kinds?.includes(WebViewDataKind.Permissions) === false));
     this.webViews.answer("setControlledAsync", () => Promise.resolve());
     this.webViews.answer("setPrivacyAsync", () => Promise.resolve());
     this.webViews.answer("setDownloadsAsync", () => Promise.resolve());
@@ -307,8 +309,10 @@ export class ScriptedViews {
     waits.forEach(t => t([...origins]));
   }
 
-  private async clearProfileAsync(profileKey: string): Promise<void> {
+  private async clearProfileAsync(profileKey: string, keepsAnswers: boolean): Promise<void> {
     this.clearedProfiles.push(profileKey);
+    if (keepsAnswers)
+      this.keptAnswers.push(profileKey);
     const views: readonly string[] = [...this.views].filter(t => !this.isClosed(t) && this.profileKeyOf(t) === profileKey);
     for (const viewId of views)
       this.endPending(viewId, WebViewFailureKind.ProfileCleared);

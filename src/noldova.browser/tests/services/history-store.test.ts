@@ -154,6 +154,17 @@ describe("HistoryStore", () => {
     expect([urlsOf(list()), store.readClearedHosts(), database.readAll("SELECT host FROM visit_icons")]).toEqual([[], ["example.net"], []]);
   });
 
+  it("clears the entries since a time with the icons none needs any more, and marks a completed site only when no entry of it is left", () => {
+    for (const [url, time] of [["https://both.example/old", NOON - DAY], ["https://both.example/new", NOON], ["https://new.example/", NOON], ["https://unlisted.example/", NOON + 1], ["https://old.example/", NOON - 1]] as const)
+      store.add(visit(url, time));
+    for (const host of ["both.example", "new.example"])
+      store.writeIcon(host, ICON);
+    store.clearSince(NOON, ["both.example", "new.example", "old.example", "never.example"]);
+
+    expect([urlsOf(list()), store.readClearedHosts(), store.hasRemoval()]).toEqual([["https://old.example/", "https://both.example/old"], ["new.example"], true]);
+    expect(database.readAll("SELECT host FROM visit_icons")).toEqual([{ host: "both.example" }]);
+  });
+
   it("cleans away entries over 90 days old, and the oldest above 50,000, and notes a removal only when there were any", () => {
     store.add(visit("https://old.example/", NOON - 90 * DAY - 1));
     store.add(visit("https://kept.example/", NOON - 90 * DAY));
