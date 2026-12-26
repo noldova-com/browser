@@ -123,6 +123,7 @@ The pane's partition keeps an HTTP cache, which the base fills only with answers
 An answer of a local address, or one that came through a proxy, is never stored.
 A stored answer is judged by the address it came from; the base refuses one that the rule no longer allows, and empties the cache.
 Each partition has a cache of its own, each site its own part of it, and clearing the partition empties it.
+The cache of a workspace stays on the disk over a restart, and its files aren't encrypted.
 A service worker answers the page's requests itself, so pages have none: `navigator.serviceWorker` isn't defined, and the base also refuses a service worker's script, whose request carries the `Service-Worker` header.
 
 ### Where the checks run
