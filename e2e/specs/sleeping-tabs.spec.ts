@@ -143,6 +143,7 @@ test.describe("a tab that sleeps or may not sleep", () => {
     await expect(await rowAsync(app, "Roses"), "A tab with text in its address field may sleep.").toBeDisabled();
     await closeMenuAsync(app);
     await tabOf(app, "Roses").click();
+    await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true }), "The tab came back without the typed text.").toHaveValue("tulips");
     // The first closes the list of suggestions, and the second puts the page's address back.
     await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).press("Escape");
     await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).press("Escape");
