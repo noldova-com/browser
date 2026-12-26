@@ -11,6 +11,7 @@ export class ActionProgress {
   private granted: boolean = false;
   private inputSent: boolean = false;
   private onlyFocusSent: boolean = false;
+  private refused: boolean = false;
 
   public constructor(onSending: () => void) {
     this.onSending = onSending;
@@ -27,6 +28,15 @@ export class ActionProgress {
   // Whether every input sent so far only moved the focus, so the action's own input, such as its text, hasn't reached the page.
   public get isOnlyFocusSent(): boolean {
     return this.onlyFocusSent;
+  }
+
+  // Whether Noldova Desktop answered that the action started nothing, so whatever the call ends with, nothing reached the page.
+  public get isRefused(): boolean {
+    return this.refused;
+  }
+
+  public markRefused(): void {
+    this.refused = true;
   }
 
   public markGranted(): void {

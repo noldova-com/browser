@@ -7,11 +7,12 @@
  */
 
 import { type WritableSignal, signal } from "@angular/core";
-import { WebViewNavigationKind, type WebViewNavigation } from "@noldova/desktop.protocol";
+import { type WebViewEvent, WebViewEventKind, WebViewNavigationKind, type WebViewNavigation } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
 import type { AddressRefusal } from "../enums/address-refusal.ts";
+import { FormQuestion } from "../enums/form-question.ts";
 import { PaneState } from "../enums/pane-state.ts";
 import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
@@ -47,6 +48,7 @@ export class PaneController {
   private readonly ownZooms: number[] = [];
   private readonly permissions: PagePermissions;
   private readonly entered: WritableSignal<EnteredAddress | null> = signal(null);
+  private formQuestion: FormQuestion = FormQuestion.None;
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
     keepsAsking: () => boolean = () => false) {
@@ -64,6 +66,7 @@ export class PaneController {
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
       this.permissions.hear(t);
       this.follow(WebViewEventReader.read(t));
+      this.hearBox(t);
     });
   }
 
@@ -91,6 +94,11 @@ export class PaneController {
 
   public get isPdfHidden(): boolean {
     return this.hearing.isPdfHidden;
+  }
+
+  // Whether the view shows in the place of a failed load, so Noldova Desktop's question whether to send the page's form again can show over it.
+  public get asksForm(): boolean {
+    return this.formQuestion !== FormQuestion.None;
   }
 
   public onChange(listener: (status: PaneStatus) => void): () => void {
@@ -201,6 +209,26 @@ export class PaneController {
     return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isOpened, this.keepsAsking()) : answer;
   }
 
+  // Asks once the view shows, and once for each question that couldn't.
+  public async askFormAsync(): Promise<void> {
+    if (this.formQuestion !== FormQuestion.Due)
+      return;
+    this.formQuestion = FormQuestion.Asked;
+    let isStarted: boolean = false;
+    try {
+      isStarted = this.followAnswer(await this.requireView().reloadAsync(), this.current.url).kind === WebViewNavigationKind.Started;
+    }
+    finally {
+      if (!isStarted)
+        this.endFormQuestion();
+    }
+  }
+
+  public endFormQuestion(): void {
+    if (this.formQuestion === FormQuestion.Asked)
+      this.turnFormQuestion(FormQuestion.None);
+  }
+
   public async stopAsync(): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.requireView();
     this.entered.set(null);
@@ -293,6 +321,24 @@ export class PaneController {
     this.view?.close();
   }
 
+  // Noldova Desktop asks the person before it sends a form again, but not over a hidden view, as a failed load's is, and says so. One that
+  // couldn't show over the shown view either, as in a tab behind another, ends there.
+  private hearBox(event: WebViewEvent): void {
+    if (event.kind !== WebViewEventKind.RequestRefused || event.details[Resources.requestField] !== Resources.boxRequest)
+      return;
+    if (this.formQuestion === FormQuestion.Asked)
+      this.endFormQuestion();
+    else if (this.current.state === PaneState.Failed)
+      this.turnFormQuestion(FormQuestion.Due);
+  }
+
+  private turnFormQuestion(question: FormQuestion): void {
+    if (question === this.formQuestion)
+      return;
+    this.formQuestion = question;
+    this.notify();
+  }
+
   private async setOwnZoomAsync(view: IWebViewHandle, factor: number): Promise<number> {
     this.ownZooms.push(factor);
     try {
@@ -341,6 +387,8 @@ export class PaneController {
     this.current = status;
     if (this.entered()?.isOver(status, false) === true)
       this.entered.set(null);
+    if (status.state !== PaneState.Failed)
+      this.formQuestion = FormQuestion.None;
     this.notify();
   }
 

@@ -107,6 +107,10 @@ export class FakeWebView implements IWebViewHandle {
   public isShown: boolean = false;
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
+  public hasDeveloperTools: boolean = false;
+  // Whether the page came from a sent form, whose reload only asks the person, over a view that shows, and otherwise says that it couldn't.
+  public holdsForm: boolean = false;
+  public formQuestions: number = 0;
   public findAnswer: (call: string) => Promise<IWebViewFound> = () => Promise.resolve(FakeWebView.found(0, 0));
   public layerFailure: Error | null = null;
   public layersOpened: number = 0;
@@ -119,6 +123,21 @@ export class FakeWebView implements IWebViewHandle {
     this.pane = pane;
     this.profileKey = profileKey;
     this.scripts = scripts;
+  }
+
+  public get linkWatches(): number {
+    return this.links.size;
+  }
+
+  // Tells the link under the person's mouse at a place in the view, or the one they reached with the keyboard, or that there is none.
+  public pointAt(address: string | null, x: number | null = null, y: number = 0): void {
+    for (const listener of [...this.links])
+      listener(address === null ? null : { address, pointer: x === null ? null : { x, y } });
+  }
+
+  public turnFullScreen(isFullScreen: boolean): void {
+    this.isFullScreen = isFullScreen;
+    this.emitOther(WebViewEventKind.FullScreen, { isFullScreen, origin: null });
   }
 
   public get dismissalWatches(): number {
@@ -349,7 +368,13 @@ export class FakeWebView implements IWebViewHandle {
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.record("reload");
     this.refuseUnmounted();
-    return this.isCrashed ? WebViewValues.noHistory : this.move(0);
+    if (!this.holdsForm)
+      return this.isCrashed ? WebViewValues.noHistory : this.move(0);
+    if (this.isShown)
+      this.formQuestions++;
+    else
+      this.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
+    return WebViewValues.started;
   }
 
   public async stopAsync(): Promise<WebViewNavigation> {
@@ -364,6 +389,18 @@ export class FakeWebView implements IWebViewHandle {
   public async leaveFullScreenAsync(): Promise<void> {
     this.record("leaveFullScreen");
     this.isFullScreen = false;
+  }
+
+  public openDeveloperToolsAsync(): Promise<boolean> {
+    this.record("openDeveloperTools");
+    this.hasDeveloperTools = true;
+    return Promise.resolve(true);
+  }
+
+  public closeDeveloperToolsAsync(): Promise<void> {
+    this.record("closeDeveloperTools");
+    this.hasDeveloperTools = false;
+    return Promise.resolve();
   }
 
   public subscribe(listener: (event: WebViewEvent) => void): () => void {

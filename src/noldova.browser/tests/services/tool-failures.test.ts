@@ -18,6 +18,7 @@ import { CallRefusedException } from "../../src/exceptions/call-refused.exceptio
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
 import { ClipboardRefusedException } from "../../src/exceptions/clipboard-refused.exception.ts";
 import { DevicesInUseException } from "../../src/exceptions/devices-in-use.exception.ts";
+import { FormNotSentException } from "../../src/exceptions/form-not-sent.exception.ts";
 import { HandedOverException } from "../../src/exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../../src/exceptions/internal-failure.exception.ts";
 import { LoadFailedException } from "../../src/exceptions/load-failed.exception.ts";
@@ -191,13 +192,22 @@ describe("ToolFailures", () => {
   });
 
   it("maps a navigation outcome", () => {
-    const refused: unknown = ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.Refused, "https://example.test"));
+    const refused: unknown = ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.Refused, "https://example.test"), false);
     expect(refused).toBeInstanceOf(NavigationRefusedException);
     expect(refused).toMatchObject({ origin: "https://example.test" });
-    expect(ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.NoHistory))).toBeInstanceOf(NoHistoryException);
-    expect(ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.Started))).toBeNull();
+    expect(ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.NoHistory), false)).toBeInstanceOf(NoHistoryException);
+    expect(ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.Started), true)).toBeNull();
     expect(refused).toMatchObject({ reason: ToolFailureCode.Refused, message: "Navigation to https://example.test was refused.", moduleCode: null });
-    expect(ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.NoHistory))).toMatchObject({ reason: ToolFailureCode.Refused, moduleCode: "browser.noHistory" });
+    expect(ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.NoHistory), false)).toMatchObject({ reason: ToolFailureCode.Refused, moduleCode: "browser.noHistory" });
+    expect(ToolFailures.fromNavigation(new WebViewNavigation(WebViewNavigationKind.NoHistory), true)).toBeInstanceOf(FormNotSentException);
+  });
+
+  it("keeps a reload that would send a form again refused, since nothing was sent", () => {
+    const progress: ActionProgress = new ActionProgress(() => undefined);
+    progress.markInputSent();
+    progress.markRefused();
+
+    expect(ToolFailures.forCall(new FormNotSentException(), progress, true)).toEqual(new FormNotSentException().toFailure());
   });
 
   it("turns any thrown value into a call failure", () => {

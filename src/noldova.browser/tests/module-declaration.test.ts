@@ -46,7 +46,7 @@ describe("module.json", () => {
       "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
   });
 
-  it("declares the one notification the window part posts, that not everything the sites saved was deleted", async () => {
+  it("declares the one notification the runtime part posts, that not everything the sites saved was deleted", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { notifications: ["browser.siteDataNotDeleted"] } });
   });
 });

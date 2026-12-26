@@ -75,6 +75,17 @@ describe("FakeWebViews' scripts", () => {
     expect(view.calls).toEqual(["leaveFullScreen"]);
   });
 
+  it("opens and closes its developer tools", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+
+    const isOpened: boolean = await view.openDeveloperToolsAsync();
+    const isOpen: boolean = view.hasDeveloperTools;
+    await view.closeDeveloperToolsAsync();
+
+    expect([isOpened, isOpen, view.hasDeveloperTools]).toEqual([true, true, false]);
+    expect(view.calls).toEqual(["openDeveloperTools", "closeDeveloperTools"]);
+  });
+
   it("follows a scripted redirect with the target's address and title", async () => {
     const surface: FakeWebViews = new FakeWebViews();
     surface.script("https://old.example/", { kind: "redirect", to: "https://new.example/", title: "New" });

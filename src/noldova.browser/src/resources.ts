@@ -217,6 +217,7 @@ export class Resources {
   public static readonly expired: string = "The request expired before the person answered.";
   public static readonly withdrawn: string = "The request was withdrawn.";
   public static readonly noHistory: string = "There is no page to go to.";
+  public static readonly formNotSent: string = "The page came from a form, so a reload would send the form again, and only the person can do that. Nothing was sent.";
   public static readonly internalFailure: string = "The tool failed.";
   public static readonly toolIdentity: string = "A browser tool cannot choose its session or sharing recipient.";
   public static readonly identityFields: readonly string[] = ["session", "sessionId", "targetId", "targetLabel", "shareId", "shareTargetId", "bindings"];
@@ -234,6 +235,7 @@ export class Resources {
   public static readonly unknownFrameOrigin: string = "browser:unknown";
   public static readonly malformedReplyCode: string = "browser.malformedReply";
   public static readonly noHistoryCode: string = "browser.noHistory";
+  public static readonly formNotSentCode: string = "browser.formNotSent";
   public static readonly pageCrashedCode: string = "browser.pageCrashed";
   public static readonly profileClearedCode: string = "browser.profileCleared";
   public static readonly protocolCode: string = "browser.protocol";
@@ -266,6 +268,10 @@ export class Resources {
   public static readonly pageBinding: string = "page";
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
+  public static readonly siteDataNotDeletedKind: string = "browser.siteDataNotDeleted";
+  public static readonly siteDataNotDeletedKey: string = "last";
+  public static readonly siteDataNotDeletedTitle: string = "Not everything was deleted, so you may still be signed in to some sites.";
+  public static readonly siteDataNotDeletedAdvice: string = "Try again. If that doesn't help, restart the app and try once more.";
   public static readonly runningField: string = "running";
   public static readonly downloadWork: string = "Downloading a file";
   public static readonly downloadKindOne: string = "download";
@@ -993,6 +999,10 @@ export class Resources {
 
   public static formatNoViewToReady(instance: string): string {
     return `The window asked for the origins of page ${instance}, which has no open view, so its first address may be refused.`;
+  }
+
+  public static formatSiteDataFailureUnposted(error: string): string {
+    return `The notification that not everything was deleted wasn't posted: ${error}`;
   }
 
   public static formatLocalSitesNotApplied(error: string): string {

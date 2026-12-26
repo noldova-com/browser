@@ -372,7 +372,7 @@ describe("PageComponent", () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div", "nol-browser-link-label"]]);
   });
 
   it("keeps what the person chooses in Site details, and reports a choice that failed", async () => {
@@ -1515,6 +1515,35 @@ describe("PageComponent", () => {
     ]);
   });
 
+  it("shows a failed page's view for the question whether to send its form again, and puts the failed load's state back once the box gives the page the focus", async () => {
+    const view: FakeWebView = await stateAsync(PaneState.Failed);
+    view.holdsForm = true;
+
+    await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
+
+    await vi.waitFor(() => expect([view.isShown, view.formQuestions, stateActions("Try again").length]).toEqual([true, 1, 0]));
+    window.dispatchEvent(new FocusEvent("blur"));
+    expect(view.isShown).toBe(true);
+    find("webview").focus();
+    window.dispatchEvent(new FocusEvent("blur"));
+    await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Reload");
+    expect(view.formQuestions).toBe(1);
+  });
+
+  it("hands a question for a form that couldn't be asked to the error handler, and puts the failed load's state back, whose Try again asks again", async () => {
+    const view: FakeWebView = await stateAsync(PaneState.Failed);
+    view.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
+    const failure: Error = new Error("Gone.");
+    vi.spyOn(view, "reloadAsync").mockRejectedValueOnce(failure);
+
+    await vi.waitFor(() => expectErrors([failure]));
+    await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
+    view.holdsForm = true;
+    await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
+    await vi.waitFor(() => expect([view.isShown, view.formQuestions]).toEqual([true, 1]));
+  });
+
   it("keeps a failed load's state for typed text that isn't an address, and puts the refused state of a typed address the runtime part refuses in its place, so the page and its field name one address", async () => {
     await stateAsync(PaneState.Failed);
     refuseTyped("Local");
@@ -2054,6 +2083,35 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(resets()).toBe(3));
 
     expect(inField.defaultPrevented).toBe(true);
+  });
+
+  it("shows the address of the link the person points at over the page's corner, and neither logs it nor sends it to the runtime part", async () => {
+    const view: FakeWebView = await placeAsync();
+    const [requests, logs] = [context.requests.length, context.logs.length];
+
+    view.pointAt("https://two.example/tea", 10, 10);
+    await vi.waitFor(() => expect(find("nol-browser-link-label").matches(":popover-open")).toBe(true));
+    const label: DOMRect = find("nol-browser-link-label").getBoundingClientRect();
+    const area: DOMRect = find(".nol-browser-page-view").getBoundingClientRect();
+    const shown: readonly unknown[] = [find("nol-browser-link-label").textContent, rem(label.left - area.left), rem(area.bottom - label.bottom)];
+    view.pointAt(null);
+    await stableAsync();
+
+    expect(shown).toEqual(["two.example/tea", 0.375, 0.375]);
+    expect(find("nol-browser-link-label").matches(":popover-open")).toBe(false);
+    expect([context.requests.length, context.logs.length]).toEqual([requests, logs]);
+  });
+
+  it("ends the link's address as the page goes under a state", async () => {
+    const view: FakeWebView = await placeAsync();
+    view.pointAt("https://two.example/tea");
+    await vi.waitFor(() => expect(find("nol-browser-link-label").matches(":popover-open")).toBe(true));
+
+    view.crash();
+    await stableAsync();
+    await vi.waitFor(() => expect(view.isShown).toBe(false));
+
+    expect(find("nol-browser-link-label").matches(":popover-open")).toBe(false);
   });
 
   function findField(): HTMLInputElement {

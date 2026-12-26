@@ -33,7 +33,7 @@
     "@angular/core": "22.3.4",
     "@angular/forms": "22.3.4",
     "@angular/platform-browser": "22.3.4",
-    "@noldova/ui.components.angular": "0.0.129",
+    "@noldova/ui.components.angular": "0.0.130",
     "@noldova/desktop.protocol": "0.0.86",
     "@noldova/desktop.window": "0.0.86",
     "rxjs": "7.8.2",
