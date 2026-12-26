@@ -402,6 +402,25 @@ describe("RequestNoticeComponent", () => {
     expect([fixture.componentInstance.sites, fixture.componentInstance.links]).toEqual([[], []]);
   });
 
+  it("opens only the address the notice stood for as the press began, when the page changes its own without a load", async () => {
+    const controller: PaneController = fixture.componentInstance.controller();
+    await loadAsync();
+    controller.refuseRequest(RefusedRequest.Download);
+    await fixture.whenStable();
+    const first: HTMLElement = find("button.nol-browser-request-notice-action");
+    view.emit(new ViewStateEvent("https://docs.example.com/pricing", "Plans and prices", false, false, false));
+    await fixture.whenStable();
+    const isKept: boolean = find("button.nol-browser-request-notice-action") === first;
+    view.emit(new ViewStateEvent("https://docs.example.com/plans", "Plans and prices", false, false, false));
+    first.click();
+    await fixture.whenStable();
+    first.click();
+    const before: string[] = [...fixture.componentInstance.links];
+    find("button.nol-browser-request-notice-action").click();
+
+    expect([isKept, first.isConnected, before, fixture.componentInstance.links]).toEqual([true, false, [], ["https://docs.example.com/plans"]]);
+  });
+
   it("gives a new notice buttons of its own and lets the focus go, and keeps both through a change of the page's title", async () => {
     const controller: PaneController = fixture.componentInstance.controller();
     await loadAsync();

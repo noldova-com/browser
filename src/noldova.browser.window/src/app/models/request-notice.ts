@@ -16,11 +16,11 @@ export class RequestNotice {
   public readonly glyph: string;
   public readonly message: string;
   public readonly action: string | null;
-  // The address or origin its action is for, and the tab it stands in.
-  public readonly target: string | null;
+  // The address or origin its action is for, empty when it has none, and the tab it stands in.
+  public readonly target: string;
   public readonly tab: PaneController;
 
-  public constructor(glyph: string, message: string, action: string | null, target: string | null, tab: PaneController) {
+  public constructor(glyph: string, message: string, action: string | null, target: string, tab: PaneController) {
     RequestNotice.made += 1;
     this.id = RequestNotice.made;
     this.glyph = glyph;

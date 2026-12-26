@@ -104,13 +104,13 @@ export class RequestNoticeComponent {
   protected act(notice: RequestNotice): void {
     if (notice !== this.notice())
       return;
-    const status = this.current();
-    if (status.refusedRequest === null)
+    const request = this.current().refusedRequest;
+    if (request === null)
       this.pdfAsked.emit();
-    else if (status.refusedRequest === RefusedRequest.PopupSite)
-      this.siteAllowed.emit(`${status.refusedTarget}`);
+    else if (request === RefusedRequest.PopupSite)
+      this.siteAllowed.emit(notice.target);
     else
-      this.externalOpened.emit(status.refusedTarget ?? status.url);
+      this.externalOpened.emit(notice.target);
   }
 
   private read(status: PaneStatus): RequestNotice | null {
@@ -130,7 +130,8 @@ export class RequestNoticeComponent {
   }
 
   private make(status: PaneStatus, glyph: string, message: string, action: string | null): RequestNotice {
-    return new RequestNotice(glyph, message, action, status.refusedTarget, this.controller());
+    // An action that names no address of its own is for the page's, which the page can change without a load.
+    return new RequestNotice(glyph, message, action, action === null ? "" : status.refusedTarget ?? status.url, this.controller());
   }
 
   private follow(controller: PaneController, status: PaneStatus): void {
