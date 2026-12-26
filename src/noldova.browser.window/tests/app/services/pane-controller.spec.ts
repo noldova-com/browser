@@ -263,6 +263,28 @@ describe("PaneController", () => {
     expect([before, view.calls]).toEqual([[0, 1, 2], ["back", "forward", "reload"]]);
   });
 
+  it("keeps a tab that came back on its list through Back and Forward, until the person reloads it or types an address", async () => {
+    const counts: number[] = [];
+    for (const step of [(t: PaneController) => t.reloadAsync(), (t: PaneController) => t.navigateAsync("https://one.example/", true)]) {
+      let resumes: number = 0;
+      const controller: PaneController = new PaneController(new FakeWebViews().open("links"), () => true, () => {
+        resumes += 1;
+        return null;
+      });
+      controller.bringBack("https://one.example/");
+      await controller.navigateAsync("https://one.example/");
+      await controller.goBackAsync();
+      await controller.goForwardAsync();
+      counts.push(resumes);
+      await step(controller);
+      const stepped: number = resumes;
+      await controller.goBackAsync();
+      counts.push(resumes - stepped);
+    }
+
+    expect(counts).toEqual([0, 1, 0, 1]);
+  });
+
   it("gives each refusal its cause by whether the pane keeps to its workspace's sites as it comes", async () => {
     const surface: FakeWebViews = new FakeWebViews();
     const view: FakeWebView = surface.open("links");

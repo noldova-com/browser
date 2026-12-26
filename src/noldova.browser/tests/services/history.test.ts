@@ -83,6 +83,11 @@ describe("History", () => {
     return files.some(t => t.includes(text));
   }
 
+  // As once Noldova Desktop has taken what was removed out of what it keeps of the open tabs, which the notes of it are for.
+  async function settleAsync(): Promise<void> {
+    await history.forgetKeptRemovalsAsync((await history.keptRemovalsAsync()).at(-1)?.id ?? 0);
+  }
+
   beforeEach(async () => {
     folder = await TemporaryFolder.createAsync();
     log = new FakeModuleLog();
@@ -132,12 +137,15 @@ describe("History", () => {
     const wasThere: boolean = await holdsAsync("one.example/17");
     fakeTimers();
     await history.removeAsync(listing.visits[0]?.id ?? 0);
+    await settleAsync();
     await passAsync();
     const afterEntry: boolean = await holdsAsync("one.example/17");
     await history.removeSiteAsync("two.example", false);
+    await settleAsync();
     await passAsync();
     const afterSite: boolean = await holdsAsync("two.example");
     await history.clearAsync(["three.example"]);
+    await settleAsync();
     await passAsync();
 
     expect([wasThere, afterEntry, afterSite, await holdsAsync("three.example/"), await holdsAsync("one.example")]).toEqual([true, false, false, false, false]);
@@ -234,6 +242,7 @@ describe("History", () => {
     fakeTimers();
 
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     await passAsync();
 
     expect([await holdsAsync("removed.example"), await holdsAsync("kept1.example")]).toEqual([false, true]);
@@ -282,6 +291,7 @@ describe("History", () => {
     reader.prepare("SELECT count(*) FROM visits").get();
     fakeTimers();
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     await passAsync();
     const early: readonly unknown[] = [await urlsAsync(), writtenTo(log).length, await holdsAsync("removed.example")];
     reader.exec("COMMIT");
@@ -297,6 +307,7 @@ describe("History", () => {
     const erase = vi.spyOn(HistoryDatabase.prototype, "eraseAsync").mockResolvedValueOnce(EraseOutcome.TooLittleSpace);
     const told: number = changes;
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     await passAsync();
     const failed: readonly unknown[] = [await urlsAsync(), changes - told, writtenTo(log)];
     for (const quit of [1, 2]) {
@@ -333,6 +344,7 @@ describe("History", () => {
     fakeTimers();
     vi.spyOn(database.backgroundSaves, "eraseDeletedAsync").mockResolvedValue(EraseOutcome.Failed);
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     const erase = vi.spyOn(HistoryDatabase.prototype, "eraseAsync");
     for (const milliseconds of [1_000, 60_000, 60_000])
       await passAsync(milliseconds);
@@ -350,6 +362,7 @@ describe("History", () => {
     const erase = vi.spyOn(HistoryDatabase.prototype, "eraseAsync");
     const open = vi.spyOn(HistoryDatabase, "openAsync").mockRejectedValue(new Error("database or disk is full"));
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     for (const milliseconds of [1_000, 60_000])
       await expect(passAsync(milliseconds)).rejects.toThrow(HistoryNotOpenedException);
     open.mockRestore();

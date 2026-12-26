@@ -462,9 +462,9 @@ export class RuntimePart implements IRuntimePart {
         }
       });
       context.registerMethod(BrowserMethods.settleRemovals, {
-        handleAsync: t => {
+        handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          return keptTabs.settleAsync();
+          return await keptTabs.settleAsync();
         }
       });
       context.registerMethod(BrowserMethods.readBookmarks, {
