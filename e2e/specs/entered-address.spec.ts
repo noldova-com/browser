@@ -84,7 +84,7 @@ test.describe("the address the person entered", () => {
       await expect(app.window.locator(TOOLBAR).filter({ visible: true }).locator(WORDS), "The page's security isn't said.").toHaveText("Not secure");
       await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title)).toContain("Slow");
       await expect(app.window.getByRole("button", { name: "Reload", exact: true }).filter({ visible: true })).toBeVisible();
-      expect(await readAsync(), "The field showed something else between Enter and the page.").toEqual([url, `${url} Not secure`]);
+      await expect.poll(readAsync, { message: "The field showed something else between Enter and the page." }).toEqual([url, `${url} Not secure`]);
     });
 
   test("stays while its site leads on to another one, which hasn't answered yet", async ({ app, servers }) => {
@@ -102,7 +102,7 @@ test.describe("the address the person entered", () => {
 
     await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true }), "The field doesn't show where the address led.").toHaveValue(second.url(SLOW));
     await expect(app.window.getByRole("button", { name: "Reload", exact: true }).filter({ visible: true })).toBeVisible();
-    expect(await readAsync(), "The field showed something else on the way.").toEqual([first.url("/go"), `${second.url(SLOW)} Not secure`]);
+    await expect.poll(readAsync, { message: "The field showed something else on the way." }).toEqual([first.url("/go"), `${second.url(SLOW)} Not secure`]);
   });
 
   test("stays while an address can't open, goes back to the page's own once the load is stopped, and never takes the place of what the person types", async ({ app, servers }) => {

@@ -2307,6 +2307,31 @@ describe("Pages", () => {
       expect([tab.controller.status.state, tab.controller.status.title, tab.controller.status.refusedOrigin, tab.controller.status.failureReason]).toEqual([PaneState.Loaded, "Consent", null, null]);
     });
 
+    it("follows the typed address's redirect also where each navigation is answered before the view tells of its load", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const first: string = "https://example.com/";
+      const second: string = "https://www.example.com/";
+      for (const url of [first, second])
+        surface().script(url, { kind: "unheard" });
+      const tab = await openAsync("https://docs.example.com/");
+      await vi.advanceTimersByTimeAsync(0);
+      const tell = (address: string, isLoading: boolean): void => viewOf(tab).emit(new ViewStateEvent(address, "", isLoading, false, false));
+
+      await pages.goToAsync(tab, "example.com");
+      tell("https://docs.example.com/", true);
+      viewOf(tab).emit(new ViewRefusalEvent(second, new URL(second).origin, true));
+      tell("https://docs.example.com/", false);
+      await vi.advanceTimersByTimeAsync(0);
+      const waiting: readonly unknown[] = [viewOf(tab).calls.at(-1), joinsAndEnds(), tab.controller.status.refusedOrigin];
+      tell("https://docs.example.com/", true);
+      tell(second, true);
+      tell(second, false);
+
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect([waiting, joinsAndEnds()]).toEqual([[`navigate ${second}`, [first], null], [first, second, "end"]]);
+    });
+
     it("shows the not-allowed page for a redirect the runtime part refuses, never the cancelled request's failure, and the hop it followed joins nothing", async () => {
       context.answerRequest = (method, parameters) => method !== BrowserMethods.allowTypedAddress && method !== BrowserMethods.passTypedRedirect ? declared(method, parameters)
         : Promise.resolve((method === BrowserMethods.allowTypedAddress ? typedUrlOf(parameters) : redirectUrlOf(parameters)) === "http://192.168.1.1/" ? { kind: "Refused", reason: "Local" } : answer);

@@ -31,6 +31,8 @@ export type NavigationScript =
   | { readonly kind: "pending" }
   // The site hasn't answered, so the view still tells of the page it shows.
   | { readonly kind: "awaited" }
+  // The navigation is answered before the view tells of its load, which the test does.
+  | { readonly kind: "unheard" }
   | { readonly kind: "refuse" }
   | { readonly kind: "fail"; readonly code: number; readonly description: string };
 
@@ -310,6 +312,8 @@ export class FakeWebView implements IWebViewHandle {
         return WebViewValues.started;
       case "awaited":
         this.change({ isLoading: true });
+        return WebViewValues.started;
+      case "unheard":
         return WebViewValues.started;
       case "load":
         this.commit(url, script.title);
