@@ -99,7 +99,7 @@ describe("PaneToolbarComponent's suggestions", () => {
       .toEqual(["true", find(".nol-browser-toolbar-suggestions").id, options()[0]?.id]);
   });
 
-  it("is one surface with the field while it is open: one background, no line between them, round only outside, and one shadow around both", async () => {
+  it("is one surface with the field while it is open: one background, no line between them, round only outside, and one line and one shadow around both", async () => {
     await userEvent.click(field());
     const box: HTMLElement = find(".nol-browser-toolbar-address");
     const alone: readonly string[] = [getComputedStyle(box).borderBottomLeftRadius, getComputedStyle(box).borderTopColor];
@@ -112,6 +112,7 @@ describe("PaneToolbarComponent's suggestions", () => {
     expect([address.borderTopColor, address.borderBottomColor, list.borderTopWidth, list.borderLeftColor, list.boxShadow]).toEqual([clear, clear, "0px", clear, "none"]);
     expect([address.borderBottomLeftRadius, address.borderBottomRightRadius, list.borderTopLeftRadius, list.borderTopRightRadius]).toEqual(["0px", "0px", "0px", "0px"]);
     expect([address.borderTopLeftRadius, list.borderBottomLeftRadius, shade.borderTopLeftRadius]).toEqual([alone[0], alone[0], alone[0]]);
+    expect([shade.outlineStyle, shade.outlineColor === clear]).toEqual(["solid", false]);
     expect([shade.boxShadow === "none", Math.round(Number.parseFloat(shade.height))]).toEqual([false, Math.round(box.getBoundingClientRect().height + find(".nol-browser-toolbar-suggestions").getBoundingClientRect().height)]);
     await pressAsync("{Escape}");
     expect([getComputedStyle(box).borderBottomLeftRadius, alone[1] === clear]).toEqual([alone[0], false]);
