@@ -1018,10 +1018,16 @@ export declare class PageOpeningRequest {
   public readonly opener: string;
 
   /**
+   * Whether the page there opened it by itself, so no link the person pressed names its address.
+   */
+  public readonly isByPage: boolean;
+
+  /**
    * Creates the request.
    *
    * @param instance The new page document's instance.
    * @param opener The instance of the page document it opens from.
+   * @param isByPage Whether the page there opened it by itself; `false` by default.
    *
    * @example
    * ```ts
@@ -1030,15 +1036,15 @@ export declare class PageOpeningRequest {
    * const request: PageOpeningRequest = new PageOpeningRequest("7c9e6679-7425-40de-944b-e07fc1f90ae7", "0f8fad5b-d9cb-469f-a165-70867728950e");
    * ```
    */
-  public constructor(instance: string, opener: string);
+  public constructor(instance: string, opener: string, isByPage?: boolean);
 
   /**
-   * Reads the request from its wire form, `{ instance, opener }`.
+   * Reads the request from its wire form, `{ instance, opener, isByPage? }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
-   * @returns The request.
-   * @throws JsonException synchronously when the value isn't an object, a field is missing, of the wrong type or not one of these two,
+   * @returns The request, its `isByPage` `false` when the wire form has none.
+   * @throws JsonException synchronously when the value isn't an object, `instance` or `opener` is missing, or a field is of the wrong type or not one of these three,
    * with the path of the field.
    *
    * @example
@@ -1053,7 +1059,7 @@ export declare class PageOpeningRequest {
   /**
    * Writes the request in its wire form.
    *
-   * @returns A new JSON object with `instance` and `opener`.
+   * @returns A new JSON object with `instance` and `opener`, and `isByPage` when it is `true`.
    *
    * @example
    * ```ts
@@ -3646,19 +3652,20 @@ export declare class SearchOpening {
 }
 
 /**
- * The sites of the person's own browsing they typed the address of or pressed a link to, which the address field may complete.
+ * The sites of the person's own browsing they typed the address of or pressed a link to, which the address field completes, the one they went to most and lately first.
  * In an app that is a browser and has no agents, the sites its history counts as the person's own.
+ * A site is left out when it has a port of its own or isn't reached over `https:`.
  */
 export declare class TypedSites {
   /**
-   * Each site's host, with its port when it isn't the scheme's own.
+   * Each site's host, in the order the address field tries them.
    */
   public readonly hosts: readonly string[];
 
   /**
    * Creates the message.
    *
-   * @param hosts Each site's host, with its port when it isn't the scheme's own.
+   * @param hosts Each site's host, in the order the address field tries them.
    *
    * @example
    * ```ts

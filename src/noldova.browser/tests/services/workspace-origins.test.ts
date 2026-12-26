@@ -89,6 +89,13 @@ describe("WorkspaceOrigins", () => {
     ]);
   });
 
+  it("gives the hosts of the origins the address field can complete, so none with a port of its own or without https", async () => {
+    keep("workspace-1", ["https://kept.example", "https://kept.example:8443", "http://plain.example"]);
+
+    expect([await origins.readSecureHostsAsync("workspace-1"), [...await origins.readHostsAsync("workspace-1")].sort()])
+      .toEqual([["docs.example", "kept.example"], ["docs.example", "kept.example", "kept.example:8443", "localhost:3000", "plain.example"]]);
+  });
+
   it("keeps an origin once, and keeps none that the app's settings already give", async () => {
     await origins.allowTypedAsync(new TypedAddressRequest("workspace-1", "https://example.com/a"));
     await origins.allowTypedAsync(new TypedAddressRequest("workspace-1", "https://example.com/b"));

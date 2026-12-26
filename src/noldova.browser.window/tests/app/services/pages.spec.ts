@@ -1957,7 +1957,16 @@ describe("Pages", () => {
 
     expect([before, context.opened.slice(1).map(t => [t.title, t.after, t.activate])])
       .toEqual([1, [["https://login.example.com/", tab.id, false], ["https://ads.example.com/", context.opened[1]?.instance, undefined]]]);
-    expect(requestsOf(BrowserMethods.openFromPage)).toEqual(context.opened.slice(1).map(t => ({ instance: t.instance, opener: tab.id })));
+    expect(requestsOf(BrowserMethods.openFromPage)).toEqual(context.opened.slice(1).map(t => ({ instance: t.instance, opener: tab.id, isByPage: true })));
+  });
+
+  it("doesn't call a tab the page's own when the person pressed the link it opens", async () => {
+    const tab = await openAsync("https://docs.example.com/", "links");
+
+    viewOf(tab).emit(new ViewNewWindowEvent("https://pressed.example.com/", true, null, true, true, true));
+    await vi.waitFor(() => expect(context.opened).toHaveLength(2));
+
+    expect(requestsOf(BrowserMethods.openFromPage)).toEqual([{ instance: context.opened[1]?.instance, opener: tab.id }]);
   });
 
   it("says a page opened from a tab a teammate acts in was refused for the workspace's sites, one from another tab for its name, and neither for an address the browser never opens", async () => {

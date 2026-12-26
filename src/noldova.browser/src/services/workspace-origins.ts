@@ -258,6 +258,11 @@ export class WorkspaceOrigins {
     return [...new Set([...await this.readAsync(profileKey)].map(t => new URL(t).host))];
   }
 
+  // The sites the address field can complete, since it writes a name without scheme and port.
+  public async readSecureHostsAsync(profileKey: string): Promise<readonly string[]> {
+    return [...await this.readAsync(profileKey)].map(t => new URL(t)).filter(t => t.protocol === Resources.secureScheme && String.isNullOrEmpty(t.port)).map(t => t.host);
+  }
+
   public isPassing(viewId: string): boolean {
     return this.passing.has(viewId);
   }

@@ -208,7 +208,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.readTypedSites, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          return new TypedSites(RuntimePart.keepsSites(context, Resources.linkProfile) ? await history.completableAsync(await origins.readHostsAsync(Resources.linkProfile))
+          return new TypedSites(RuntimePart.keepsSites(context, Resources.linkProfile) ? await history.completableAsync(await origins.readSecureHostsAsync(Resources.linkProfile))
             : await history.visitedHostsAsync()).toJson();
         }
       });
@@ -245,6 +245,8 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const request: PageOpeningRequest = PageRequests.readOpening(RuntimePart.fromWindow(t).payload);
           asking.noteOpening(request.instance, request.opener);
+          if (request.isByPage)
+            visits.expectOpenedByPage(request.instance);
           return origins.noteOpening(request.instance, request.opener);
         })
       });

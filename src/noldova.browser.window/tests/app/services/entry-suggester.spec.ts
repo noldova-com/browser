@@ -19,6 +19,7 @@ describe("EntrySuggester", () => {
   let context: WindowContext;
   let open: readonly [string, string][];
   let isBeside: boolean;
+  let hosts: readonly string[];
   let phrases: () => Promise<JsonValue>;
   let visits: () => Promise<JsonValue>;
   let suggester: EntrySuggester;
@@ -47,7 +48,8 @@ describe("EntrySuggester", () => {
     phrases = () => Promise.resolve({ phrases: ["rust", "rust lang", "rust book"] });
     visits = () => Promise.resolve(listingOf([]));
     context.answerRequest = (method, parameters) => method === BrowserMethods.suggest ? phrases() : method === BrowserMethods.suggestVisits ? visits()
-      : method === BrowserMethods.readTypedSites ? Promise.resolve({ hosts: ["github.com"] }) : declared(method, parameters);
+      : method === BrowserMethods.readTypedSites ? Promise.resolve({ hosts }) : declared(method, parameters);
+    hosts = ["github.com"];
     open = [];
     isBeside = false;
     suggester = new EntrySuggester(context, [{ find: typed => open.map(([url, title], index) => SuggestedSite.match(typed, url, title, `tab-${index}`)).filter(t => !Object.isNull(t)) }],
@@ -107,6 +109,39 @@ describe("EntrySuggester", () => {
     expect([completed, deleted, suggester.completion]).toEqual([["Github.com", "Git"], null, null]);
     expect(shown.slice(0, 2)).toEqual(["Github.com", "Search for “Git”"]);
     expect(asked()).toEqual([{ text: "Git" }]);
+  });
+
+  it("completes a site that is neither open nor kept, the first of the list that fits, and opens it at the address the person knows", async () => {
+    hosts = ["news.test", "www.google.com", "google.test"];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+
+    type("goo");
+    const shown: readonly unknown[] = [suggester.completion, rows(), suggester.rows()[0]?.value, suggester.active()];
+    type("google.t", "t");
+    const next: string | null = suggester.completion;
+    type("google.", null, "deleteContentBackward");
+
+    expect(shown).toEqual(["google.com", [["google.com", "Go to address"], ["Search for “goo”", "DuckDuckGo"]], "https://www.google.com/", 0]);
+    expect([next, suggester.completion]).toEqual(["google.test", null]);
+  });
+
+  it("completes no name that the field wouldn't open as an address", async () => {
+    hosts = ["intranet", "in.test"];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+
+    type("in");
+
+    expect(suggester.completion).toBe("in.test");
+  });
+
+  it("completes nothing for a letter typed before the list of sites came, so the field never changes on its own", async () => {
+    suggester.begin();
+    type("git");
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(suggester.completion).toBeNull();
   });
 
   it("sends nothing of a completion the person takes, nor of what follows it", async () => {
@@ -266,7 +301,6 @@ describe("EntrySuggester", () => {
 
   it("keeps the pages of the history that still fit until the next answer, completes none of them, and takes no answer once the person chose or left", async () => {
     visits = () => Promise.resolve(listingOf([["https://github.com/", "GitHub"], ["https://gitlab.test/", "GitLab"]]));
-    suggester.begin();
     type("git");
     await vi.advanceTimersByTimeAsync(50);
     const { promise, resolve } = Promise.withResolvers<JsonValue>();

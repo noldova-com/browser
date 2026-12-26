@@ -280,6 +280,37 @@ describe("VisitWatch", () => {
     expect(done).toEqual([`add ${ONE}`]);
   });
 
+  it("counts the first page of a tab that a page opened by itself as the page's, and the next as the person's own", () => {
+    watch.expectOpenedByPage("page-1");
+    watch.follow("view-2", "page-2", true);
+    const other = (method: string, params: JsonObject): void => surface.emitProtocolEvent("view-2", method, params);
+    begin(ONE);
+    commit(ONE);
+    watch.forget("view-1");
+    watch.follow("view-1", "page-1", true);
+    commit("about:blank");
+    begin(ONE);
+    commit(TWO);
+    begin(ONE);
+    commit(ONE);
+    other("Page.frameNavigated", { frame: { id: "main", url: TWO }, type: "Navigation" });
+
+    expect([done, byPage]).toEqual([[`add ${ONE}`, `add ${TWO}`, `add ${ONE}`, `add ${TWO}`], [false, true, false, false]]);
+  });
+
+  it("counts such a page as the page's when its load came unseen, and forgets a tab that is gone before it opened", () => {
+    watch.expectOpenedByPage("page-2");
+    watch.follow("view-2", "page-2", true);
+    watch.meet("view-2", shownAt(ONE));
+    watch.forget("view-2");
+    watch.expectOpenedByPage("page-2");
+    watch.forgetPage("page-2");
+    watch.follow("view-2", "page-2", true);
+    watch.meet("view-2", shownAt(TWO));
+
+    expect(byPage).toEqual([true, false]);
+  });
+
   it("follows a view that was open before by the main frame its frame tree named", () => {
     watch.follow("view-2", "page-2", false);
     for (const frameId of ["inner", "main"])

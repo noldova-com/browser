@@ -153,6 +153,15 @@ describe("History", () => {
     expect([cleared, await history.completableAsync(["example.com", "example.org"])]).toEqual([["example.net"], ["example.org"]]);
   });
 
+  it("completes first the site the person went to most and lately, and last one the history doesn't hold", async () => {
+    const now: number = Date.now();
+    for (const [url, days] of [["https://seldom.example/", 0], ["https://often.example/", 0], ["https://often.example/", 1]] as const)
+      history.add(visit(url, now - days * 86_400_000));
+
+    expect([await history.completableAsync(["unknown.example", "seldom.example", "often.example"]), await history.visitedHostsAsync()])
+      .toEqual([["often.example", "seldom.example", "unknown.example"], ["often.example", "seldom.example"]]);
+  });
+
   it("starts over with a damaged file, as it opens and later, and keeps nothing of it", async () => {
     await writeFile(path.join(folder.path, "history.sqlite"), "no database ".repeat(1_000));
     history.add(visit("https://example.com/a"));

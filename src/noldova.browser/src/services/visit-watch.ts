@@ -32,6 +32,8 @@ export class VisitWatch implements Disposable {
   private readonly stops: Map<string, () => void> = new Map<string, () => void>();
   // The address each restored tab shows again first, which is no new visit.
   private readonly kept: Map<string, string> = new Map<string, string>();
+  // The tabs that a page opened by itself and whose view hasn't opened yet.
+  private readonly openedByPage: Set<string> = new Set<string>();
   private readonly quota: VisitQuota = new VisitQuota();
 
   public constructor(webViews: IRuntimeWebViews, origins: WorkspaceOrigins, history: History, readFrame: (viewId: string) => string | null) {
@@ -45,7 +47,7 @@ export class VisitWatch implements Disposable {
   public follow(viewId: string, instance: string, isNew: boolean): void {
     if (this.tabs.has(viewId))
       return;
-    const tab: WatchedTab = new WatchedTab(instance, isNew);
+    const tab: WatchedTab = new WatchedTab(instance, isNew, this.openedByPage.delete(instance));
     this.tabs.set(viewId, tab);
     this.stops.set(viewId, this.webViews.relay.onProtocolEvent(viewId, (event: WebViewProtocolEvent) => this.receive(viewId, tab, event)));
   }
@@ -58,6 +60,7 @@ export class VisitWatch implements Disposable {
     tab.frameId = shown.frameId;
     this.show(tab, Object.isNull(shown.failedUrl) ? Visit.read(shown.url, Date.now()) : null, null);
     this.kept.delete(tab.instance);
+    tab.isOpenedByPage = false;
   }
 
   public forget(viewId: string): void {
@@ -71,8 +74,14 @@ export class VisitWatch implements Disposable {
     this.kept.set(instance, url);
   }
 
+  // The page chose the address that the tab opens at, so its site isn't the person's own until they go there themself.
+  public expectOpenedByPage(instance: string): void {
+    this.openedByPage.add(instance);
+  }
+
   public forgetPage(instance: string): void {
     this.kept.delete(instance);
+    this.openedByPage.delete(instance);
   }
 
   // The person pressed a link in the tab. Its load may have begun already.
@@ -161,8 +170,10 @@ export class VisitWatch implements Disposable {
     tab.start = null;
     this.show(tab, VisitWatch.visitOf(event), start);
     // Whatever page came, no later one is the restored tab's first. A new view's own empty page comes before that one.
-    if (NavigationEvents.committedAddressOf(event) !== Resources.blank)
+    if (NavigationEvents.committedAddressOf(event) !== Resources.blank) {
       this.kept.delete(tab.instance);
+      tab.isOpenedByPage = false;
+    }
   }
 
   // The tab shows another document, whose visit is null when the history doesn't keep it, and whose start is null when it went unseen.
@@ -179,7 +190,9 @@ export class VisitWatch implements Disposable {
     tab.entry = isCounted ? visit : null;
     if (Object.isNull(tab.entry))
       return;
-    if (!isRepeat)
+    if (!isRepeat && tab.isOpenedByPage)
+      this.history.add(tab.entry, true);
+    else if (!isRepeat)
       this.save(tab.entry, start?.isByPage === true, entry);
     this.nameEntry(tab);
   }

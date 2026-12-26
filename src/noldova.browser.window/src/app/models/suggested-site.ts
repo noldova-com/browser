@@ -8,8 +8,6 @@
 
 import { SiteFit } from "@noldova/browser.protocol";
 
-import { Resources } from "../../resources.ts";
-
 // A site the person knows that fits what they type: the lower its rank, the better it fits.
 export class SuggestedSite {
   public readonly url: URL;
@@ -31,13 +29,5 @@ export class SuggestedSite {
   public static match(typed: string, address: string, title: string, instance: string | null, isBookmark: boolean = false): SuggestedSite | null {
     const rank: number | null = SiteFit.rankOf(typed, address, title);
     return Object.isNull(rank) ? null : new SuggestedSite(new URL(address), title, instance, isBookmark, rank);
-  }
-
-  // The host the typed beginning names, as the person writes it, so without a `www.` they left out.
-  public completionOf(typed: string): string | null {
-    if (this.url.protocol !== Resources.secureScheme || !String.isNullOrEmpty(this.url.port))
-      return null;
-    const start: string = typed.toLowerCase();
-    return [this.url.host, SiteFit.withoutPrefix(this.url.host)].find(t => t.length > start.length && t.startsWith(start)) ?? null;
   }
 }

@@ -16,6 +16,7 @@ import type { ISiteSource } from "../interfaces/i-site-source.ts";
 import type { EntryReading } from "../models/entry-reading.ts";
 import { EntryRow } from "../models/entry-row.ts";
 import type { FieldEdit } from "../models/field-edit.ts";
+import { SiteCompletion } from "../models/site-completion.ts";
 import { SuggestedSite } from "../models/suggested-site.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { PageAnswers } from "./page-answers.ts";
@@ -33,9 +34,10 @@ export class EntrySuggester {
   private readonly visits: WritableSignal<readonly SuggestedSite[]> = signal([]);
   private readonly phrases: WritableSignal<readonly string[]> = signal([]);
   private readonly current: WritableSignal<number> = signal(-1);
-  private hosts: ReadonlySet<string> = new Set<string>();
+  // The sites the field completes, the one the person goes to most first.
+  private hosts: readonly string[] = [];
   private typed: string = "";
-  private completed: string | null = null;
+  private completed: SiteCompletion | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private visitTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private serial: number = 0;
@@ -54,7 +56,7 @@ export class EntrySuggester {
 
   // The typed beginning followed by the rest of the address it completes, or null while it completes none.
   public get completion(): string | null {
-    return this.completed;
+    return this.completed?.text ?? null;
   }
 
   public get text(): string {
@@ -65,7 +67,7 @@ export class EntrySuggester {
   public begin(): void {
     this.context.requestAsync(BrowserMethods.readTypedSites, null)
       .then(t => {
-        this.hosts = new Set<string>(PageAnswers.readTypedSites(t).hosts);
+        this.hosts = PageAnswers.readTypedSites(t).hosts;
       })
       .catch((error: unknown) => this.context.log(Resources.formatTypedSitesNotRead(error)));
   }
@@ -86,7 +88,7 @@ export class EntrySuggester {
 
   // The person takes the completed address, which they didn't type, so none of it goes to the engine.
   public accept(): void {
-    this.typed = this.completed ?? this.typed;
+    this.typed = this.completion ?? this.typed;
     this.record.forget();
     this.suggest(false);
   }
@@ -140,13 +142,12 @@ export class EntrySuggester {
   private suggest(canComplete: boolean): void {
     const words: string = this.typed.trim();
     const known: readonly SuggestedSite[] = String.isNullOrEmpty(words) ? [] : EntrySuggester.order(this.sources.flatMap(t => t.find(words)));
-    // Only an open tab or a bookmark completes: a page of the history is found after the letter is typed, and would change the field on its own.
-    const completed: string | null = canComplete ? this.complete(known) : null;
+    const completed: SiteCompletion | null = canComplete ? this.complete() : null;
     const typed: EntryReading = EntryReader.read(this.typed, this.localOrigins);
-    const entered: EntryReading = Object.isNull(completed) ? typed : EntryReader.read(completed, this.localOrigins);
+    const entered: EntryReading = Object.isNull(completed) ? typed : EntryReader.read(completed.text, this.localOrigins);
     this.completed = completed;
     this.own.set([
-      ...entered.kind === EntryKind.Address ? [EntryRow.address(entered.text)] : [],
+      ...entered.kind === EntryKind.Address ? [EntryRow.address(entered.text, completed?.address)] : [],
       ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : []
     ]);
     this.known.set(known);
@@ -188,11 +189,16 @@ export class EntrySuggester {
     }
   }
 
-  // With agents, only a site the person chose themself before completes, so no page, and no agent, puts an address of its own under their Enter.
-  // An app that is a browser completes the sites its history counts as the person's own: also one in a tab a page opened, and one a server's redirect ended at.
-  private complete(sites: readonly SuggestedSite[]): string | null {
-    const host: string | null = sites.filter(t => this.hosts.has(t.url.host)).map(t => t.completionOf(this.typed)).find(t => !Object.isNull(t)) ?? null;
-    return Object.isNull(host) ? null : `${this.typed}${host.slice(this.typed.length)}`;
+  // The runtime part's list, which the field has before the first letter, so it never changes on its own.
+  // It holds only sites the person chose themself, so no page, and no agent, puts an address of its own under their Enter.
+  private complete(): SiteCompletion | null {
+    const local: readonly string[] = this.localOrigins;
+    for (const host of this.hosts) {
+      const completion: SiteCompletion | null = SiteCompletion.match(this.typed, host);
+      if (!Object.isNull(completion) && EntryReader.read(completion.text, local).kind === EntryKind.Address)
+        return completion;
+    }
+    return null;
   }
 
   // The phrases still shown fit the text until the engine answers for it.

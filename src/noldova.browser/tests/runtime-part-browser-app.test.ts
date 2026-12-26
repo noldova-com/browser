@@ -98,6 +98,20 @@ describe("RuntimePart in an app that is a browser", () => {
     expect(kept()).toEqual([]);
   });
 
+  it("completes no site of a tab that a page opened by itself, until the person goes there themself", async () => {
+    const opener: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    surface.emitViewEvent("view-2", WebViewEventKind.Closed, {});
+    await requestAsync(BrowserMethods.openFromPage, { instance: OWN, opener, isByPage: true });
+    surface.emitViewEvent("view-2", WebViewEventKind.Opened, {});
+    load("https://looks-known.example/");
+    const opened: JsonValue = await requestAsync(BrowserMethods.readTypedSites, null);
+    const { visits }: HistoryListing = HistoryListing.fromJson(await requestAsync(BrowserMethods.readHistory, { text: "", before: null }));
+    await visitAsync("https://looks-known.example/", "https://also.example/b");
+
+    expect([opened, visits.map(t => t.url)]).toEqual([{ hosts: [] }, ["https://looks-known.example/"]]);
+    expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["also.example", "looks-known.example"] });
+  });
+
   it("writes no site down while the person has the history off", async () => {
     context.changeSetting("browser.saveHistory", false);
     await visitAsync("https://typed.example/a", "https://pressed.example/b");

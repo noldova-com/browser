@@ -1633,7 +1633,7 @@ export class Pages {
   // keep to the workspace's sites too. When it doesn't take that, nothing opens.
   private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, isAsked: boolean): Promise<void> {
     const instance: string = crypto.randomUUID();
-    if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, tab.id).toJson()) === true)
+    if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, tab.id, !isAsked).toJson()) === true)
       this.listed.add(instance);
     if (isAsked) {
       this.asked.add(instance);
