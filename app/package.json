@@ -159,14 +159,14 @@
     "@noldova/context.json": "0.0.24",
     "@noldova/context.processes": "0.0.24",
     "@noldova/context.text": "0.0.24",
-    "@noldova/desktop.cli": "0.0.84",
-    "@noldova/desktop.electron": "0.0.84",
-    "@noldova/desktop.protocol": "0.0.84",
-    "@noldova/desktop.runtime": "0.0.84"
+    "@noldova/desktop.cli": "0.0.85",
+    "@noldova/desktop.electron": "0.0.85",
+    "@noldova/desktop.protocol": "0.0.85",
+    "@noldova/desktop.runtime": "0.0.85"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.5",
-    "@noldova/desktop.build": "0.0.84",
+    "@noldova/desktop.build": "0.0.85",
     "@types/node": "26.6.6",
     "electron": "45.8.2",
     "electron-builder": "26.16.1",
