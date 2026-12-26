@@ -11,6 +11,7 @@ import {
   signal, untracked, viewChild
 } from "@angular/core";
 import { type Bookmark, PageAction, type PageActivity, PageActivityState, type PageBlocking, type PageShare } from "@noldova/browser.protocol";
+import { WebViewAction } from "@noldova/desktop.protocol";
 import { type IWebViewHandle, type IWindowPartContext, LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
 import { Announcer, DialogService } from "@noldova/ui.components.angular";
 
@@ -258,6 +259,11 @@ export class PageComponent {
       if (!Object.isNull(tab))
         onCleanup(tab.controller.onKey(t => untracked(() => this.runKey(tab, t.name))));
     });
+    effect(onCleanup => {
+      const tab = this.tab();
+      if (!Object.isNull(tab))
+        onCleanup(tab.controller.onHistory(t => untracked(() => this.moveInHistory(t.action))));
+    });
     effect(() => {
       if (!Object.isNull(this.placedTab()) && this.host.querySelector(Resources.pageStateSelector)?.contains(this.host.ownerDocument.activeElement) === true)
         untracked(() => this.focusToolbar());
@@ -429,6 +435,10 @@ export class PageComponent {
     afterNextRender(() => this.focusToolbar(), { injector: this.injector });
   }
 
+  protected allowSite(tab: PaneTab, origin: string): void {
+    this.pages.allowSiteAsync(tab, origin).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected openExternal(url: string): void {
     this.context.openLinkAsync(url, { place: LinkPlace.System }).catch((error: unknown) => this.errors.handleError(error));
   }
@@ -556,6 +566,13 @@ export class PageComponent {
 
   private webView(): HTMLElement | null {
     return this.view().nativeElement.querySelector<HTMLElement>(Resources.webViewSelector);
+  }
+
+  private moveInHistory(action: WebViewAction.Back | WebViewAction.Forward): void {
+    if (action === WebViewAction.Back)
+      this.toolbar()?.goBack();
+    else
+      this.toolbar()?.goForward();
   }
 
   private runKey(tab: PaneTab, name: string): void {

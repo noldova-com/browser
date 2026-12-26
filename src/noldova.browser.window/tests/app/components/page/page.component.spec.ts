@@ -23,6 +23,7 @@ import { PaneState } from "../../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
 import type { PaneTab } from "../../../../src/app/models/pane-tab.ts";
 import { ViewFaviconEvent } from "../../../../src/app/models/view-favicon-event.ts";
+import type { PaneTab } from "../../../../src/app/models/pane-tab.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../../src/app/models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";
@@ -316,6 +317,15 @@ describe("PageComponent", () => {
     return view;
   }
 
+  async function placeClosedPopupAsync(): Promise<FakeWebView> {
+    const showing = vi.spyOn(pages, "showAsync");
+    const view: FakeWebView = await placeAsync();
+    const tab: PaneTab | null = await showing.mock.results[0]?.value;
+    tab?.controller.refuseRequest(RefusedRequest.PopupSite, "https://sso.company.example");
+    await stableAsync();
+    return view;
+  }
+
   async function stateAsync(name: typeof PaneState.Failed | typeof PaneState.Refused | typeof PaneState.Crashed): Promise<FakeWebView> {
     const view: FakeWebView = await placeAsync();
     await view.navigateAsync("https://two.example/");
@@ -572,6 +582,23 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(view.calls).toContain("back"));
   });
 
+  it("goes back and forward as its toolbar does when the person asks for it with the mouse, a key or a swipe, and nowhere at the end of the history", async () => {
+    const view: FakeWebView = await placeAsync();
+    await view.navigateAsync("https://two.example/");
+    await stableAsync();
+    const moves = (): readonly string[] => view.calls.filter(t => t === "back" || t === "forward");
+
+    view.emitOther(WebViewEventKind.History, { action: "Forward" });
+    view.emitOther(WebViewEventKind.History, { action: "Back" });
+    await vi.waitFor(() => expect(button("Forward").getAttribute("aria-disabled")).toBeNull());
+    const atStart = moves();
+    view.emitOther(WebViewEventKind.History, { action: "Back" });
+    view.emitOther(WebViewEventKind.History, { action: "Forward" });
+    await vi.waitFor(() => expect(button("Back").getAttribute("aria-disabled")).toBeNull());
+
+    expect([atStart, moves()]).toEqual([["back"], ["back", "forward"]]);
+  });
+
   it("shows the state's message in place of the view, and places the view again once its page loads", async () => {
     const view: FakeWebView = await stateAsync(PaneState.Crashed);
 
@@ -672,6 +699,27 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(context.links).toEqual(["https://one.example/"]));
     expect(context.linkPlaces).toEqual([LinkPlace.System]);
     expect(errors).toEqual([]);
+  });
+
+  it("allows the site a pop-up was closed for from the notice's Allow, keeps the page where it is and takes the notice away", async () => {
+    const view: FakeWebView = await placeClosedPopupAsync();
+    const calls: string[] = [...view.calls];
+
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+    await stableAsync();
+
+    expect(context.requests.filter(t => t.method === BrowserMethods.allowTypedAddress).at(-1)?.parameters).toEqual({ profileKey: "workspace-1", url: "https://sso.company.example" });
+    expect([notice(), view.calls, context.links, errors]).toEqual([undefined, calls, [], []]);
+  });
+
+  it("hands a failure to allow a closed pop-up's site to the error handler", async () => {
+    await placeClosedPopupAsync();
+    const failure: Error = new Error("The runtime part is gone.");
+    allowed = failure;
+
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+
+    await vi.waitFor(() => expectErrors([failure]));
   });
 
   it("hands a link the window part failed to open from the notice to the error handler", async () => {

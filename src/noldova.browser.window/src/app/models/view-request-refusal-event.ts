@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { RefusedRequest } from "../enums/refused-request.ts";
+import { RefusedRequest } from "../enums/refused-request.ts";
 import { ViewEventKind } from "../enums/view-event-kind.ts";
 import type { PaneHearing } from "../services/pane-hearing.ts";
 import type { PaneStatus } from "./pane-status.ts";
@@ -25,7 +25,8 @@ export class ViewRequestRefusalEvent extends ViewEvent {
   }
 
   public applyTo(status: PaneStatus): PaneStatus {
-    return status.refuseRequest(this.request);
+    // Only a closed pop-up's notice names the site it was refused.
+    return status.refuseRequest(this.request, this.request === RefusedRequest.PopupSite ? this.origin : null);
   }
 
   public followIn(hearing: PaneHearing): void {

@@ -137,6 +137,10 @@ describe("webViews.json", () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ privacy: { settings: true, partitionConnections: true } });
   });
 
+  it("declares that its pages move through their own history", async () => {
+    expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ history: true });
+  });
+
   it("declares Escape as the loading key that stops a loading page, which reaches the page once it has loaded", async () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ loadingKeys: [{ name: "stop", keys: ["Escape"] }] });
   });

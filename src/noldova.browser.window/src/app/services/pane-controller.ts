@@ -21,6 +21,7 @@ import { EnteredAddress } from "../models/entered-address.ts";
 import { PaneStatus } from "../models/pane-status.ts";
 import { PopupOffer } from "../models/popup-offer.ts";
 import type { ViewEvent } from "../models/view-event.ts";
+import type { ViewHistoryEvent } from "../models/view-history-event.ts";
 import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
@@ -111,6 +112,10 @@ export class PaneController {
 
   public onKey(listener: (event: ViewKeyEvent) => void): () => void {
     return this.hearing.onKey(listener);
+  }
+
+  public onHistory(listener: (event: ViewHistoryEvent) => void): () => void {
+    return this.hearing.onHistory(listener);
   }
 
   public onZoom(listener: (factor: number) => void): () => void {
