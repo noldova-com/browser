@@ -269,6 +269,24 @@ test.describe("navigation", () => {
     await expectRefusedAsync(app, result, first, second, before);
   });
 
+  test("the bridge's reload never sends a form again, and says that only the person can", async ({ app, servers }) => {
+    const gone = await servers.startAsync("gone.localhost", { "/order": PAGE });
+    const allowed = await servers.startAsync("allowed.localhost", { "/": `<!doctype html><title>${TITLE}</title><form method="post" action="${gone.url("/order")}"></form>` });
+    await app.allowLocalSitesAsync([allowed.origin, gone.origin]);
+    const page = await app.openPageAsync(allowed.url("/"));
+    await expectAtAsync(app, allowed, "The view never showed the form's page.");
+    await gone.closeAsync();
+    await app.viewPages.runAsync("document.forms[0].submit(); true");
+    await expect(app.window.locator("h2.nol-browser-page-state-heading"), "The form's load never failed.").toHaveText(`Can't reach gone.localhost:${String(gone.port)}`);
+    await gone.reopenAsync();
+    await app.requestAsync("agent-double.planAnswer", { action: "browser.navigate", answer: "allowOnce" });
+
+    const result = await navigateAsync(app, page, { action: "reload" });
+
+    expect(result, "The reload didn't say why it sent nothing.").toEqual(expect.objectContaining({ isFailure: true, code: "Refused", moduleCode: "browser.formNotSent" }));
+    expect(gone.methodLog, "The form was sent again.").toEqual([]);
+  });
+
   test("the bridge's reload refuses a page whose origin left the list", async ({ app, servers }) => {
     const allowed = await servers.startAsync("allowed.localhost", { "/": PAGE });
     const other = await servers.startAsync("other.localhost", { "/": PAGE });

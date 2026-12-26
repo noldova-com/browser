@@ -26,6 +26,16 @@ describe("ActionProgress", () => {
     expect(sendings).toBe(1);
   });
 
+  it("keeps that Noldova Desktop refused the action, also after its input counted as sent", () => {
+    const progress: ActionProgress = new ActionProgress(() => undefined);
+    progress.markInputSent();
+    const before: boolean = progress.isRefused;
+
+    progress.markRefused();
+
+    expect([before, progress.isRefused, progress.isInputSent]).toEqual([false, true, true]);
+  });
+
   it("notes whether every input sent so far only moved the focus", () => {
     const focused: ActionProgress = new ActionProgress(() => undefined);
     const typed: ActionProgress = new ActionProgress(() => undefined);
