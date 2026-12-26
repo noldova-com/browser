@@ -4,9 +4,19 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
-## 0.0.26
+## 0.0.27
 
-Noldova Browser 0.0.2 has this version.
+Noldova Browser 0.0.2 has this version, with everything 0.0.26 brought.
+
+- Browser requires Noldova Desktop 0.0.87 or later, in the range `>=0.0.87 <0.1.0`, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.130 (#594, #596, #604).
+  An app takes this version and that Desktop together.
+- A small label shows where a link goes when the person points at it or reaches it with the keyboard (#584).
+- When a sent form's page couldn't be reached, "Try again" and Reload ask "Send the form again?", and the form goes only after Send again (#590).
+  An agent that reloads such a page is told that only the person can send the form again.
+- "Delete what sites saved…" opens Settings at its own row before the deletion starts, and the notification of an earlier failure goes once a later deletion works (#588).
+- The half second before a site's question can be answered starts again each time the question comes into view (#600).
+
+## 0.0.26
 
 - Browser requires Noldova Desktop 0.0.86 or later, in the range `>=0.0.86 <0.1.0`, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.127 (#578).
   An app takes this version and that Desktop together.

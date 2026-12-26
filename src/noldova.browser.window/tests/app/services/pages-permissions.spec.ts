@@ -12,6 +12,7 @@ import { WebViewDismissal } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { SiteDetail } from "../../../src/app/models/site-detail.ts";
@@ -59,6 +60,60 @@ describe("Pages and what a page may use", () => {
   beforeEach(() => {
     context = new WindowContext();
     asking = [];
+  });
+
+  it("opens no tab outside Browser, for a dropped request or after the window closes", async () => {
+    pages = new Pages(context);
+    await pages.openBrowserLinkAsync(PAGE);
+    expect(context.requests.some(t => t.method === BrowserMethods.prepareBrowserLink)).toBe(false);
+    context.answer("isBrowserApp", true);
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.prepareBrowserLink ? Promise.resolve({ kind: "Left" }) : answer(method, parameters);
+    await pages.openBrowserLinkAsync(PAGE);
+    context.answerRequest = answer;
+    const pending = pages.openBrowserLinkAsync(PAGE);
+    pages.close();
+    await pending;
+    expect(context.opened).toEqual([]);
+  });
+
+  it.each([AddressRefusal.NeverAllowed, AddressRefusal.ExternalLinkFailed])("shows %s in a separate tab without navigating to the external address", async reason => {
+    context.answer("isBrowserApp", true);
+    pages = new Pages(context);
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.prepareBrowserLink)
+        return answer(method, parameters);
+      return reason === AddressRefusal.ExternalLinkFailed ? Promise.reject(new TypeError(PAGE)) : Promise.resolve({ kind: "Refused", reason });
+    };
+    await pages.openBrowserLinkAsync(PAGE);
+    const opened = context.opened[0];
+    if (Object.isUndefined(opened))
+      throw new MissingPartError("refusal tab");
+    const tab = await pages.showAsync(opened.instance);
+    if (Object.isNull(tab))
+      throw new MissingPartError("refusal page");
+    viewOf(tab).mount(document.createElement("div"));
+    expect(tab.controller.status.refusedAddress).toBe(reason);
+    expect(viewOf(tab).calls).toEqual(["mount"]);
+    expect(context.logs.join()).not.toContain(PAGE);
+  });
+
+  it.each([PAGE, LOCAL])("opens %s from another program with no press and asks again despite a saved Allow", async address => {
+    context.answer("isBrowserApp", true);
+    pages = new Pages(context);
+    await pages.listings.readAsync();
+    await pages.openBrowserLinkAsync(address);
+    const opened = context.opened[0];
+    if (Object.isUndefined(opened))
+      throw new MissingPartError("external tab");
+    const tab = await pages.showAsync(opened.instance);
+    if (Object.isNull(tab))
+      throw new MissingPartError("external page");
+    const view = viewOf(tab);
+    view.mount(document.createElement("div"));
+    await vi.waitFor(() => expect(view.calls).toContain(`navigate ${address}`));
+    expect([view.asked, view.openedLocal, view.keptAsking]).toEqual([[], [address], [address]]);
   });
 
   it("asks again in a restored tab an agent has controlled, on a link the person pressed there and its redirects, but not at an address they type", async () => {

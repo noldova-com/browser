@@ -344,7 +344,10 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   In a tab of the person's own the kinds are History with a time, which is the last hour, day or week or all of it, Cookies and sign-ins, and Your answers to sites, of which the first two are chosen.
   A workspace has no history of its own, so its window has only the other two, and its texts say whose data goes.
   Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
-  History and Cookies and sign-ins each send the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes; the answers go through Noldova Desktop's `clearPermissionsAsync` in the window.
+  Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
+  When the tab or the app's window it was chosen in closes meanwhile, a part that fails is an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later try clears that part at least as far back.
+  The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
+  Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
   The time counts for the history and the closed tabs. What a restart keeps of the tabs' pages has no time, so any of the history's choices removes all of it.
   The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.
@@ -451,6 +454,17 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A workspace with no open view yet, such as `links` before a link's page opens on it, keeps the origin, and its first view gets it as it opens, since a link's origin is allowed before its page exists.
 
 ### Links
+
+In an app that names this module as its browser, Noldova Desktop reports the HTTP and HTTPS defaults to `defaultBrowserChanged` on startup, on focus and after a choice.
+The Links group in Settings shows the result beside `browser.defaultBrowser`.
+The action `browser.makeDefault` asks the system only on a person's press.
+The answer can differ between the two schemes or be unknown.
+
+Noldova Desktop delivers links from other programs to `openBrowserLink` in the last used window.
+The window part waits for startup to finish, then handles the links in order, each in a new foreground tab.
+Before opening a tab it sends the address and a fresh instance to `browser.prepareBrowserLink` for the [external link checks](SECURITY-MODEL.md#links).
+If the address is refused, a new tab shows the same reason as the address field without loading the address.
+If the check fails, the tab and the log say “Browser couldn’t open the link from another program.” without the address or the error text.
 
 The window part is Noldova Desktop's in-app browser: a web link the person opens anywhere in the app, such as in a chat, a Markdown file or a terminal, reaches it through Noldova Desktop's open-link path.
 
@@ -669,6 +683,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   A tab that kept to the allowed origins because of an agent still does, as [SECURITY-MODEL.md](SECURITY-MODEL.md#closed-tabs) says.
   When the window can't open it, the window sends it back with `browser.rememberPage` and `browser.forgetPage`, which puts it on the list again.
 - **Clearing:** clearing the history empties the list, clearing its last hour, day or week takes off the tabs closed in that time, and removing a page or a site from the history takes its tabs off it.
+  A tab from the last time that a start puts away counts as closed at that start, so clearing the last hour soon after a start takes it off too.
 
 ### Ad blocking
 

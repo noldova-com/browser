@@ -12,7 +12,6 @@ import type { IWindowPartContext } from "@noldova/desktop.window";
 import { Resources } from "../../resources.ts";
 import { ClearingChoice } from "../enums/clearing-choice.ts";
 import type { HistoryRange } from "../enums/history-range.ts";
-import { DataNotClearedException } from "../exceptions/data-not-cleared.exception.ts";
 
 // Clears what the person chose of one profile, each choice by itself, so one that fails keeps none of the others. For the person's own tabs, the line under the setting
 // What sites saved says how it went too, and "deleted" only once it's true.
@@ -45,6 +44,11 @@ export class DataClearing {
     return choices.filter((_, index) => outcomes[index] !== true);
   }
 
+  // Says what wasn't cleared in a notification, for a window of the choices that closed before it could.
+  public async sayNotClearedAsync(choices: readonly ClearingChoice[]): Promise<void> {
+    await Promise.all(choices.map(t => this.context.requestAsync(BrowserMethods.sayNotCleared, new BrowsingDataRequest(this.profileKey, BrowsingDataPart[t]).toJson())));
+  }
+
   private async isClearedAsync(choice: ClearingChoice, range: HistoryRange): Promise<boolean> {
     const isNoted: boolean = this.isOwn && choice === ClearingChoice.SiteData;
     if (isNoted)
@@ -64,14 +68,8 @@ export class DataClearing {
   }
 
   private async clearChoiceAsync(choice: ClearingChoice, range: HistoryRange): Promise<void> {
-    if (choice === ClearingChoice.Answers) {
-      if (!await this.context.webViews.clearPermissionsAsync(this.profileKey))
-        throw new DataNotClearedException();
-      return;
-    }
-    const milliseconds: number | null = Resources.historyRangeMilliseconds[range];
-    const request: BrowsingDataRequest = choice === ClearingChoice.SiteData ? new BrowsingDataRequest(this.profileKey, BrowsingDataPart.SiteData)
-      : new BrowsingDataRequest(this.profileKey, BrowsingDataPart.History, Object.isNull(milliseconds) ? null : Date.now() - milliseconds);
+    const milliseconds: number | null = choice === ClearingChoice.History ? Resources.historyRangeMilliseconds[range] : null;
+    const request: BrowsingDataRequest = new BrowsingDataRequest(this.profileKey, BrowsingDataPart[choice], Object.isNull(milliseconds) ? null : Date.now() - milliseconds);
     await this.context.requestAsync(BrowserMethods.clearBrowsingData, request.toJson());
   }
 

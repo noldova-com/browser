@@ -9,6 +9,7 @@
 import type { DialogRef } from "@angular/cdk/dialog";
 import { ApplicationRef, ErrorHandler } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
+import { BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { DialogService } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,7 +75,6 @@ describe("BrowsingDataDialogComponent", () => {
     ends = 0;
     context = new WindowContext();
     context.answer("isBrowserApp", true);
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(true));
     TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (t: unknown) => errors.push(t) } }] });
   });
 
@@ -115,8 +115,7 @@ describe("BrowsingDataDialogComponent", () => {
     await vi.waitFor(() => expect(ends).toBe(1));
 
     expect(meanwhile).toEqual([0, true, true]);
-    expect(context.requests.map(t => t.parameters)).toEqual([{ profileKey: "links", part: "History", since: expect.any(Number) }]);
-    expect(context.webViews.callsOf("clearPermissionsAsync")).toEqual([["links"]]);
+    expect(context.requests.map(t => t.parameters)).toEqual([{ profileKey: "links", part: "History", since: expect.any(Number) }, { profileKey: "links", part: "Answers", since: null }]);
   });
 
   it("can't clear with nothing chosen, and leaves without clearing", async () => {
@@ -132,18 +131,36 @@ describe("BrowsingDataDialogComponent", () => {
   });
 
   it("stays and says what wasn't cleared, with only that chosen, and ends once a second try clears it", async () => {
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(false));
+    context.answerRequest = (_method, parameters) => JSON.stringify(parameters).includes("Answers") ? Promise.reject(new Error("The profile wasn't cleared.")) : Promise.resolve(null);
     await openAsync("links", [ClearingChoice.History, ClearingChoice.SiteData, ClearingChoice.Answers]);
     find(".nol-browser-clear-data-clear").focus();
     await pressAsync(find(".nol-browser-clear-data-clear"));
     await vi.waitFor(() => expect(problem()).toBe("Not cleared: Your answers to sites. Try again. If that doesn't help, restart the app and try once more."));
     await stableAsync();
     const failed: readonly unknown[] = [ends, rows().map(t => t[2]), document.activeElement === find(".nol-browser-clear-data-clear")];
-    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(true));
+    context.answerRequest = () => Promise.resolve(null);
     await pressAsync(find(".nol-browser-clear-data-clear"));
     await vi.waitFor(() => expect(ends).toBe(1));
 
-    expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, true], true], undefined, 2]);
+    expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, true], true], undefined, 4]);
+  });
+
+  it.each([[true, []], [false, ["SiteData"]]])("has a notification say what wasn't cleared when it closed meanwhile, and nothing when all was: %s", async (isCleared, said) => {
+    const answered: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.clearBrowsingData && JSON.stringify(parameters).includes("SiteData") ? answered.promise : Promise.resolve(null);
+    await openAsync();
+    await pressAsync(find(".nol-browser-clear-data-clear"));
+    dialog?.close();
+    await stableAsync();
+    if (isCleared)
+      answered.resolve(null);
+    else
+      answered.reject(new Error("The profile wasn't cleared."));
+    await vi.waitFor(() => expect(context.callsOf("setSettingNote")).toHaveLength(2));
+    await stableAsync();
+
+    expect([context.requests.filter(t => t.method === BrowserMethods.sayNotCleared).map(t => t.parameters), ends, errors])
+      .toEqual([said.map(t => ({ profileKey: "links", part: t, since: null })), 0, []]);
   });
 
   it("hands an unexpected failure to the error handler, and can be used again", async () => {

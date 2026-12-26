@@ -7,8 +7,8 @@
  */
 
 import { BrowserEvents, BrowserMethods, PageAction } from "@noldova/browser.protocol";
-import { FailureCode, ShellClients, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
-import { ClientClosure, type IMethodHandler, MethodFailureException, MethodRegisteredException, ModuleDeactivatedException, ProductFileException, ProductInfo,
+import { FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, WebViewFailure, WebViewFailureKind } from "@noldova/desktop.protocol";
+import { ClientClosure, type IMethodHandler, MethodFailureException, MethodRegisteredException, ModuleDeactivatedException, NotificationHandle, ProductFileException, ProductInfo,
   RequestContext, ToolRegisteredException, type ToolSession, WebViewFailureException } from "@noldova/desktop.runtime";
 import { afterEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
@@ -480,6 +480,60 @@ describe("RuntimePart", () => {
     expect(await requestAsync(context, BrowserMethods.readPage, { instance: other.instance })).toEqual(other);
   });
 
+  it.each(["workspace-1", "links"])("clears what the person answered the sites of %s, and keeps what they saved and the tabs' icons", async profileKey => {
+    const surface: ScriptedViews = viewsOf(["view-1"]);
+    const clears: unknown[] = [];
+    surface.webViews.answer("clearProfileAsync", (...t: readonly unknown[]) => {
+      clears.push(t);
+      return Promise.resolve();
+    });
+    const context: BrowserContext = new BrowserContext(surface);
+    await new RuntimePart().activateAsync(context);
+    const record = { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", profileKey, url: "https://docs.example.com/", image: "data:image/png;base64,iVBORw0KGgo=" };
+    await requestAsync(context, BrowserMethods.rememberPage, record);
+
+    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey, part: "Answers", since: null })).toBeNull();
+
+    expect([clears, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([[[profileKey, [WebViewDataKind.Permissions]]], []]);
+    expect(await requestAsync(context, BrowserMethods.readPage, { instance: record.instance })).toEqual(record);
+  });
+
+  it("says in a notification what wasn't cleared once a window asks for it, and nothing before", async () => {
+    const surface: ScriptedViews = viewsOf(["view-1"]);
+    surface.webViews.answer("clearProfileAsync", () => Promise.reject(new Error("The profile wasn't cleared.")));
+    const context: BrowserContext = new BrowserContext(surface);
+    const posted: string[] = [];
+    context.answer("postNotification", post => {
+      posted.push(post.title);
+      return new NotificationHandle("n-1", () => true, () => undefined);
+    });
+    await new RuntimePart().activateAsync(context);
+    const payload = { profileKey: "links", part: "Answers", since: null };
+
+    await expect(requestAsync(context, BrowserMethods.clearBrowsingData, payload)).rejects.toThrow("The profile wasn't cleared.");
+    const before: readonly string[] = [...posted];
+    expect(await requestAsync(context, BrowserMethods.sayNotCleared, payload)).toBeNull();
+
+    expect([before, posted]).toEqual([[], ["Not cleared: Your answers to sites."]]);
+  });
+
+  it("says that a workspace's site data wasn't cleared when only its tabs' icons stayed", async () => {
+    const context: BrowserContext = new BrowserContext(viewsOf(["view-1"]));
+    const posted: (string | null)[] = [];
+    context.answer("postNotification", post => {
+      posted.push(post.key);
+      return new NotificationHandle("n-1", () => true, () => undefined);
+    });
+    await new RuntimePart().activateAsync(context);
+    const payload = { profileKey: "workspace-1", part: "SiteData", since: null };
+    context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
+
+    await expect(requestAsync(context, BrowserMethods.clearBrowsingData, payload)).rejects.toThrow("The disk is full.");
+    await requestAsync(context, BrowserMethods.sayNotCleared, payload);
+
+    expect(posted).toEqual(["SiteData workspace-1"]);
+  });
+
   it("refuses the page and browsing-data requests from the command line, a module's own entry or no window, and keeps or clears nothing", async () => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const context: BrowserContext = new BrowserContext(surface);
@@ -491,6 +545,7 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.forgetPage, { instance }),
       new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null }),
       new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }),
+      new MethodRequest(BrowserMethods.sayNotCleared, { profileKey: "workspace-1", part: "SiteData", since: null }),
       new MethodRequest(BrowserMethods.stopPage, { instance, isTakingOver: true }),
       new MethodRequest(BrowserMethods.readActivities, null),
       new MethodRequest(BrowserMethods.claimPage, { instance }),
