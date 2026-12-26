@@ -7,8 +7,8 @@
  */
 
 import {
-  Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input, linkedSignal,
-  signal, untracked, viewChild
+  Component, DestroyRef, type EffectRef, ElementRef, EnvironmentInjector, ErrorHandler, Injector, type OnInit, type Signal, type WritableSignal, afterNextRender, afterRenderEffect,
+  computed, effect, inject, input, linkedSignal, signal, untracked, viewChild
 } from "@angular/core";
 import { type Bookmark, PageAction, type PageActivity, PageActivityState, type PageBlocking, type PageShare } from "@noldova/browser.protocol";
 import { type IWebViewHandle, type IWindowPartContext, LinkPlace, WindowPartTokens } from "@noldova/desktop.window";
@@ -52,14 +52,16 @@ import { RequestNoticeComponent } from "../request-notice/request-notice.compone
     "(keydown)": "pressKey($event)"
   }
 })
-export class PageComponent {
+export class PageComponent implements OnInit {
   private static count: number = 0;
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly injector: Injector = inject(Injector);
+  private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly pages: Pages = Pages.of(this.context);
   private readonly version: WritableSignal<number> = signal(0);
   private readonly view: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("view");
@@ -74,7 +76,6 @@ export class PageComponent {
   private entered: EnteredLoad | null = null;
   private readonly isMarked: Signal<boolean> = computed(() => !Object.isNull(this.mark()));
   private readonly zoom: WritableSignal<number> = signal(1);
-  private readonly isInView: WritableSignal<boolean> = signal(false);
   private readonly showsNewPage: WritableSignal<boolean> = signal(this.readNewPage());
 
   protected readonly pageId: string = `${Resources.pageId}${PageComponent.count++}`;
@@ -177,14 +178,13 @@ export class PageComponent {
         this.pages.release(tab);
       this.pages.releaseAsleep(this.instance());
     });
-    this.watchView();
     effect(() => {
       const instance = this.instance();
       untracked(() => this.show(instance));
     });
     // A tab that slept opens its page again as it comes into view.
     effect(() => {
-      const isWaking: boolean = this.isInView() && this.pages.sleeping.instances().has(this.instance());
+      const isWaking: boolean = this.isShown() && this.pages.sleeping.instances().has(this.instance());
       if (isWaking)
         untracked(() => {
           this.isFinding.set(false);
@@ -303,6 +303,10 @@ export class PageComponent {
       if (isPlaced)
         untracked(() => this.focusPlaced());
     });
+  }
+
+  public ngOnInit(): void {
+    this.watchView();
   }
 
   protected pressKey(event: KeyboardEvent): void {
@@ -485,16 +489,16 @@ export class PageComponent {
     return shown instanceof TargetRecipient ? shown.shareId : shown;
   }
 
-  // Noldova Desktop takes a tab that isn't in front out of the window's page, so its element is then in no view, whatever group or split it is in.
+  // Noldova Desktop keeps a tab that isn't in front in its place and only hides it, with no change detection, so an effect of this component would
+  // wait until the tab shows again.
   private watchView(): void {
-    const observer: IntersectionObserver = new IntersectionObserver(entries => {
-      const isInView: boolean = entries.at(-1)?.isIntersecting === true;
-      this.pages.sleeping.noteView(this.instance(), isInView);
-      this.isInView.set(isInView);
-    });
-    observer.observe(this.host);
+    const watch: EffectRef = effect(() => {
+      const instance: string = this.instance();
+      const isShown: boolean = this.isShown();
+      untracked(() => this.pages.sleeping.noteView(instance, isShown));
+    }, { injector: this.environment });
     this.destroyRef.onDestroy(() => {
-      observer.disconnect();
+      watch.destroy();
       this.pages.sleeping.noteView(this.instance(), false);
     });
   }

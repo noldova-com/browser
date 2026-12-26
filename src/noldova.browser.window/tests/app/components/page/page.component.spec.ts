@@ -150,6 +150,7 @@ describe("PageComponent", () => {
   let errors: unknown[];
   let checkedErrors: number;
   let allowed: Error | null;
+  let isShown: WritableSignal<boolean>;
 
   function expectErrors(expected: readonly unknown[]): void {
     expect(errors).toEqual(expected);
@@ -339,6 +340,7 @@ describe("PageComponent", () => {
     errors = [];
     checkedErrors = 0;
     allowed = null;
+    isShown = signal(true);
     fixture = null;
     context = new WindowContext();
     const answer: (method: string, parameters: JsonValue) => Promise<JsonValue> = context.answerRequest;
@@ -349,7 +351,8 @@ describe("PageComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
-        { provide: WindowPartTokens.context, useValue: context }
+        { provide: WindowPartTokens.context, useValue: context },
+        { provide: WindowPartTokens.shown, useValue: isShown }
       ]
     });
   });
@@ -2184,7 +2187,6 @@ describe("PageComponent", () => {
     await showAsync(instance);
     const first: FakeWebView | undefined = surface().views.at(-1);
     await vi.waitFor(() => expect(first?.isShown).toBe(true));
-    const frame: HTMLElement = find(".frame");
     const sleepAsync = async (): Promise<readonly string[]> => {
       await pages.sleeping.sleepAsync(instance);
       return [...pages.sleeping.instances()];
@@ -2192,14 +2194,14 @@ describe("PageComponent", () => {
     const inView: readonly string[] = await sleepAsync();
     field().value = "roses";
     field().dispatchEvent(new Event("input", { bubbles: true }));
-    frame.style.display = "none";
-    await expect.poll(() => pages.sleeping.isInView(instance)).toBe(false);
+    isShown.set(false);
+    await stableAsync();
     const typed: readonly string[] = await sleepAsync();
     press(field(), { key: "Escape" });
     const free: readonly string[] = await sleepAsync();
     await stableAsync();
     const whileAsleep: number = surface().views.length;
-    frame.style.display = "";
+    isShown.set(true);
     await vi.waitFor(() => expect(surface().views.at(-1)?.isShown).toBe(true));
 
     expect([inView, typed, free, whileAsleep, surface().views.length, first?.isClosed, [...pages.sleeping.instances()]]).toEqual([[], [], [instance], 1, 2, true, []]);
@@ -2335,7 +2337,7 @@ describe("PageComponent colors", () => {
     context = new WindowContext();
     pages = new Pages(context);
     AppearanceFixture.apply();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
   });
 
   afterEach(async () => {

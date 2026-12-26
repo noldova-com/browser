@@ -607,7 +607,7 @@ A tab of the person's own that nobody has looked at for a while gives back its p
   Selecting it opens the page as [a tab that comes back after a restart](#kept-tabs) does: at the same address, with its Back and Forward, its scroll and the zoom the person gave it.
   Where the system has no secret storage, Noldova Desktop holds these in memory only, so they last until the app ends.
 - **When:** `SleepingTabs` looks once a minute at the tabs open in its window.
-  The time starts when a tab was last in view, in any group or split, or when its page opened; `PageComponent` tells of it from whether its element is in view.
+  The time starts when a tab was last in view, in any group or split, or when its page opened; `PageComponent` tells of it from Noldova Desktop's `WindowPartTokens.shown`.
 - **What keeps a tab awake,** checked right before it would sleep, and once more by Noldova Desktop as it ends the page:
   - Browser knows of: a tab in view, a page of an app's workspace, a page that loads, failed or was refused, a page on this computer or its network, a site on the person's list, text in the address field that wasn't entered, a tab shared with an agent or one an agent acts or acted in, a permission the site was given or asks for, and a download from it that hasn't ended.
   - Noldova Desktop knows of the rest, with `sleepAsync`: sound, an upload, a sign-in pop-up, a question that waits, developer tools, a PDF with changes, typed text, and a page that asks before it closes, which is asked without a word to the person.
