@@ -47,6 +47,9 @@
 }
 
 .nol-browser-toolbar-address {
+  /* The bar's buttons stand inside its border. */
+  --nol-icon-button-inset-face: calc(var(--nol-icon-button) - var(--nol-border-width) * 4);
+
   display: flex;
   flex: 1;
   align-items: center;
@@ -56,7 +59,8 @@
   height: var(--nol-field-height);
   margin: 0 var(--nol-space-1);
   padding: 0 var(--nol-space-2);
-  overflow: hidden;
+  /* Not hidden: the last button's box reaches under the border, and a hidden overflow would scroll it into view. */
+  overflow: clip;
   border: var(--nol-border-width) solid var(--nol-input-border);
   border-radius: var(--nol-radius-small);
   background: var(--nol-input);
@@ -194,6 +198,15 @@
 .nol-browser-toolbar-popup {
   flex: none;
   margin-inline-end: calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2);
+}
+
+/* The last button's face keeps the same distance from the bar's end as from its top and bottom. The bar's border takes the button's
+ * outermost pixel there, so the button gets it back at its start. */
+:is(.nol-browser-toolbar-star, .nol-browser-toolbar-blocking, .nol-browser-toolbar-popup):last-child {
+  min-width: calc(var(--nol-icon-button-target) + var(--nol-border-width));
+  margin-inline-start: calc(var(--nol-border-width) * -1);
+  padding-inline-start: var(--nol-border-width);
+  margin-inline-end: calc(var(--nol-border-width) - var(--nol-space-2) - (var(--nol-icon-button-target) - var(--nol-icon-button-inset-face)) / 2);
 }
 
 /* The glyph stands inside the kit's button. */
