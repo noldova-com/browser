@@ -637,6 +637,36 @@ export class Pages {
     this.openPopup(tab, url);
   }
 
+  // The person allows the site a pop-up of the tab was closed for, as if they typed its address, though the tab itself stays where it is.
+  // The notice stands until the site is allowed, so the press that opens the pop-up again finds it so.
+  public async allowSiteAsync(tab: PaneTab, origin: string): Promise<void> {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (Object.isUndefined(place))
+      return;
+    // The answer is for the notice the person pressed, not for a later one, even of the same site.
+    const names = (status: PaneStatus): boolean => status.refusedRequest === RefusedRequest.PopupSite && status.refusedTarget === origin;
+    let stands: boolean = names(tab.controller.status);
+    const stopFollowing: () => void = tab.controller.onChange(status => {
+      stands &&= names(status);
+    });
+    let answer: TypedAddressAnswer;
+    try {
+      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, origin).toJson()));
+    } catch (error: unknown) {
+      if (stands)
+        tab.controller.refuseAddress(AddressRefusal.Failed);
+      throw error;
+    } finally {
+      stopFollowing();
+    }
+    if (!stands)
+      return;
+    if (answer.kind === TypedAddressAnswerKind.Refused)
+      tab.controller.refuseAddress(answer.reason);
+    else
+      tab.controller.dismissRequest();
+  }
+
   // The page loads again for the change to reach what it already loaded or left out.
   public async turnBlockingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
     try {

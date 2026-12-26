@@ -22,6 +22,7 @@ import { PageComponent } from "../../../../src/app/components/page/page.componen
 import { PaneState } from "../../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
 import { ViewFaviconEvent } from "../../../../src/app/models/view-favicon-event.ts";
+import type { PaneTab } from "../../../../src/app/models/pane-tab.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../../src/app/models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";
@@ -312,6 +313,15 @@ describe("PageComponent", () => {
   async function placeAsync(width: number = 640): Promise<FakeWebView> {
     const view: FakeWebView = await openAsync("https://one.example/", width);
     await vi.waitFor(() => expect(view.isShown).toBe(true));
+    return view;
+  }
+
+  async function placeClosedPopupAsync(): Promise<FakeWebView> {
+    const showing = vi.spyOn(pages, "showAsync");
+    const view: FakeWebView = await placeAsync();
+    const tab: PaneTab | null = await showing.mock.results[0]?.value;
+    tab?.controller.refuseRequest(RefusedRequest.PopupSite, "https://sso.company.example");
+    await stableAsync();
     return view;
   }
 
@@ -671,6 +681,27 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(context.links).toEqual(["https://one.example/"]));
     expect(context.linkPlaces).toEqual([LinkPlace.System]);
     expect(errors).toEqual([]);
+  });
+
+  it("allows the site a pop-up was closed for from the notice's Allow, keeps the page where it is and takes the notice away", async () => {
+    const view: FakeWebView = await placeClosedPopupAsync();
+    const calls: string[] = [...view.calls];
+
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+    await stableAsync();
+
+    expect(context.requests.filter(t => t.method === BrowserMethods.allowTypedAddress).at(-1)?.parameters).toEqual({ profileKey: "workspace-1", url: "https://sso.company.example" });
+    expect([notice(), view.calls, context.links, errors]).toEqual([undefined, calls, [], []]);
+  });
+
+  it("hands a failure to allow a closed pop-up's site to the error handler", async () => {
+    await placeClosedPopupAsync();
+    const failure: Error = new Error("The runtime part is gone.");
+    allowed = failure;
+
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+
+    await vi.waitFor(() => expectErrors([failure]));
   });
 
   it("hands a link the window part failed to open from the notice to the error handler", async () => {
