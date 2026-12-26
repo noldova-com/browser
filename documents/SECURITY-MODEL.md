@@ -251,11 +251,12 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 
 - A page can ask the person for the camera, the microphone, or to read what they copied: `webViews.json` names the three under `permissions`, and Noldova Desktop holds the rules, as its [PERMISSIONS.md](https://github.com/noldova-com/desktop/blob/main/documents/PERMISSIONS.md) says.
   Everything else a page may ask for, location among it, is refused without a question.
+  The page's notice says so only when the person's own press asked for it; the page's console says it otherwise.
 - The question is a row above the page that names its site. It holds Block, Allow once, Allow and Cancel, and takes no press until it has been in view for half a second.
   Only the page itself can ask, never a frame in it.
 - Allow and Block are kept for the site in the person's own browsing. Site details shows and changes them, except while an agent acts in the tab.
 - No agent answers a question, changes a choice or gets any of the three.
-  While an agent acts in a tab, its page is refused, and the notice says so.
+  While an agent acts in a tab, its page is refused, and only the page's console says so.
   An earlier answer doesn't count in a page an agent has controlled: the person is asked again there, and the question then offers no Allow.
 - A page the person let use the camera or the microphone takes no agent until it loads again: the agent's call fails with `browser.devicesInUse`, and Browser never loads the page by itself.
 - The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or a new page has loaded after the person took the choice back in Site details.

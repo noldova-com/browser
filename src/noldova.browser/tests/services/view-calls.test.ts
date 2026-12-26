@@ -22,6 +22,7 @@ import { ViewClosedException } from "../../src/exceptions/view-closed.exception.
 import { ActionProgress } from "../../src/models/action-progress.ts";
 import { CallOptions } from "../../src/models/call-options.ts";
 import { ViewCalls } from "../../src/services/view-calls.ts";
+import type { JsonObject } from "../../src/types/json-value.ts";
 import { ScriptedViews } from "../fixtures/scripted-views.fixture.ts";
 
 function options(changes: Partial<CallOptions> = {}): CallOptions {
@@ -84,6 +85,22 @@ describe("ViewCalls", () => {
 
     expect(failure).toBeInstanceOf(PageAnswerTimedOutException);
     expect([failure.reason, surface.calls.map(t => t.params["type"])]).toEqual(["TimedOut", ["keyDown", "keyUp"]]);
+  });
+
+  it.each([["the call's time", 5_000, 3_000], ["two seconds once the call's time is nearly over", 20, 1_900]])("gives a release that the page takes long over %s", async (_limit: string, time: number, taken: number) => {
+    const surface: ScriptedViews = new ScriptedViews(["view"]);
+    const released: PromiseWithResolvers<JsonObject> = Promise.withResolvers<JsonObject>();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    surface.answerWith("Input.dispatchKeyEvent", params => params["type"] === "keyUp" ? released.promise : {});
+
+    const pressing: Promise<void> = new ViewCalls(surface.relay).pressAsync("view", "Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Escape" },
+      { type: "keyUp", key: "Escape" }, options({ deadline: Date.now() + time }));
+    const ended: Promise<void> = expect(pressing).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(taken);
+    released.resolve({});
+
+    await ended;
+    expect(surface.calls.map(t => t.params["type"])).toEqual(["rawKeyDown", "keyUp"]);
   });
 
   it("keeps a failed press's failure over its release's, and sends no release for a press that never went out", async () => {

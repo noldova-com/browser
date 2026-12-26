@@ -12,6 +12,7 @@ import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delayAsync } from "node:timers/promises";
 
+import "@noldova/context.core";
 import { test as textTest } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -58,6 +59,7 @@ const DOWNLOAD_NOTICE = "This page can't download files here.";
 const FILE_CHOOSER_NOTICE = "This page didn't get the file. Only you can add files, and not while an agent uses this tab.";
 const AUTHENTICATION_NOTICE = /^Sign-in dialogs aren't available in .+ yet\.$/;
 const CERTIFICATE_NOTICE = /^This page's certificate wasn't accepted, so .+ didn't open it\.$/;
+const VIEW = ".nol-browser-page-view";
 const POPUP_SIGN = "button.nol-browser-toolbar-popup";
 
 const PAGE_SCRIPT = `
@@ -81,10 +83,11 @@ const POSITION = `new Promise((resolve, reject) => navigator.geolocation.getCurr
 
 const BLUETOOTH = `"bluetooth" in navigator ? navigator.bluetooth.requestDevice({ acceptAllDevices: true }) : Promise.reject({ name: "Absent" })`;
 
+// A page that asks to read the clipboard from the person's press gets a question instead, so it asks without one here.
 const REFUSED_ASKS: readonly IRefusedAsk[] = [
   { title: "location", attempt: POSITION, outcome: "rejected PositionError 1", query: `{ name: "geolocation" }`, isNoticed: true },
   { title: "notifications", attempt: "Notification.requestPermission()", outcome: `resolved ${DENIED}`, query: `{ name: "notifications" }`, isNoticed: true },
-  { title: "clipboard reading", attempt: "navigator.clipboard.readText()", outcome: NOT_ALLOWED, query: `{ name: "clipboard-read" }`, isNoticed: true },
+  { title: "clipboard reading", attempt: "navigator.clipboard.readText()", outcome: NOT_ALLOWED, query: `{ name: "clipboard-read" }`, isNoticed: false },
   { title: "USB devices", attempt: "navigator.usb.requestDevice({ filters: [] })", outcome: NOT_FOUND, query: null, isNoticed: false },
   { title: "serial ports", attempt: "navigator.serial.requestPort()", outcome: NOT_FOUND, query: null, isNoticed: false },
   { title: "HID devices", attempt: "navigator.hid.requestDevice({ filters: [] }).then(t => t.length)", outcome: "resolved 0", query: null, isNoticed: false },
@@ -115,6 +118,18 @@ async function openAsync(app: TestApp, servers: FixtureServers, body: string = "
   await app.openPageAsync(allowed.url("/"));
   await expect.poll(() => app.viewPages.listAsync(), { message: "The view never showed the allowed page." }).toEqual([new ViewPage(allowed.url("/"), PAGE_TITLE)]);
   return allowed;
+}
+
+// Asks from the person's own press in the page: only such a refusal gets the pane's notice.
+async function askByPressAsync(app: TestApp, attempt: string): Promise<string> {
+  await app.viewPages.runAsync(`document.addEventListener("click", () => { window.asked = window.outcomeAsync(() => ${attempt}); }, { once: true });
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve("drawn"))))`);
+  const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
+  if (Object.isNull(box))
+    throw new Error("The page's view has no box.");
+  await app.window.mouse.click(box.x + 50, box.y + 50);
+  await expect.poll(() => app.viewPages.runAsync("String(window.asked !== undefined)"), { message: "The person's press never reached the page." }).toBe("true");
+  return app.viewPages.runAsync("window.asked");
 }
 
 async function openAgainAsync(app: TestApp, allowed: FixtureServer): Promise<void> {
@@ -151,12 +166,15 @@ test.describe("denied by default", () => {
       await openAsync(app, servers);
       const before = await beforeAsync(app);
 
-      expect(await app.viewPages.runAsync(`window.outcomeAsync(() => ${ask.attempt})`), `The page wasn't refused ${ask.title}.`).toBe(ask.outcome);
+      const outcome = ask.isNoticed ? await askByPressAsync(app, ask.attempt) : await app.viewPages.runAsync(`window.outcomeAsync(() => ${ask.attempt})`);
+      expect(outcome, `The page wasn't refused ${ask.title}.`).toBe(ask.outcome);
 
       if (ask.query !== null)
         expect(await app.viewPages.runAsync(`window.permissionAsync(${ask.query})`), `The engine doesn't report ${ask.title} as denied.`).toBe(DENIED);
       if (ask.isNoticed)
         await expect(app.window.locator(NOTICE_MESSAGE), `The pane never said it refused ${ask.title}.`).toHaveText(PERMISSION_NOTICE);
+      else
+        await expect(app.window.locator(NOTICE_MESSAGE), `The pane showed a notice for ${ask.title}.`).toHaveCount(0);
       await expectNothingOpenedAsync(app, before, ask.title);
     });
 
