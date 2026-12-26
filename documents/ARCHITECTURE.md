@@ -1034,6 +1034,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.clipboardRefused` | `Refused` | An agent's key or click would paste, copy or cut, which Noldova Desktop refuses; type the text with `browser_type` |
 | `browser.devicesInUse` | `Refused` | The person let the page use the camera or the microphone, so no agent acts there until the person loads it again |
 | `browser.unsavedPdf` | `Refused` | The page is a PDF with changes the person hasn't saved, or one that didn't say in time whether it has any, so Noldova Desktop kept the view from the agent; the message is Desktop's, and nothing was done |
+| `browser.pagePaused` | `Unavailable` | The person paused the page in the developer tools, so it takes no input until they let it go on; the message is Desktop's; past the point of no return, the call's result is `OutcomeUncertain` with this code in its message |
 | `browser.previewRefused` | `Refused` | The action is refused in the preview: a download, an upload, a new window, a site permission, an authentication prompt or a certificate error |
 | `browser.staleReference` | `Refused` | An element reference out of date, of another document or view, or whose element left the page, before any request; take a new snapshot |
 | `browser.unknownReference` | `Refused` | An element reference no snapshot of the session gave, such as one from another session, before any request; take a snapshot and use a reference from it |

@@ -34,6 +34,7 @@ import { PageAnswerTimedOutException } from "../../src/exceptions/page-answer-ti
 import { PageChangedAfterGrantException } from "../../src/exceptions/page-changed-after-grant.exception.ts";
 import { PageCrashedException } from "../../src/exceptions/page-crashed.exception.ts";
 import { PageNotShowingException } from "../../src/exceptions/page-not-showing.exception.ts";
+import { PagePausedException } from "../../src/exceptions/page-paused.exception.ts";
 import { PermissionDeniedException } from "../../src/exceptions/permission-denied.exception.ts";
 import { PermissionExpiredException } from "../../src/exceptions/permission-expired.exception.ts";
 import { PermissionWithdrawnException } from "../../src/exceptions/permission-withdrawn.exception.ts";
@@ -100,10 +101,10 @@ describe("ToolFailures", () => {
   it("maps each relay failure to its own exception", () => {
     expect([
       WebViewFailureKind.NotOwned, WebViewFailureKind.NotAllowed, WebViewFailureKind.ShortcutRefused, WebViewFailureKind.ClipboardRefused, WebViewFailureKind.DevicesInUse, WebViewFailureKind.TimedOut, WebViewFailureKind.TooLarge,
-      WebViewFailureKind.ViewClosed, WebViewFailureKind.Crashed, WebViewFailureKind.ProfileCleared, WebViewFailureKind.Unavailable, WebViewFailureKind.UnsavedPdf
+      WebViewFailureKind.ViewClosed, WebViewFailureKind.Crashed, WebViewFailureKind.ProfileCleared, WebViewFailureKind.Unavailable, WebViewFailureKind.UnsavedPdf, WebViewFailureKind.PagePaused
     ].map(t => fromKind(t).constructor)).toEqual([
       CallRefusedException, CallRefusedException, ShortcutRefusedException, ClipboardRefusedException, DevicesInUseException, PageAnswerTimedOutException, ReplyTooLargeException, ViewClosedException,
-      PageCrashedException, ProfileClearedException, ViewsUnavailableException, UnsavedPdfException
+      PageCrashedException, ProfileClearedException, ViewsUnavailableException, UnsavedPdfException, PagePausedException
     ]);
     expect([
       fromRelay(new WebViewFailure(WebViewFailureKind.Protocol, -32000, "Other")),
@@ -128,6 +129,15 @@ describe("ToolFailures", () => {
       .toEqual(new OutcomeUncertainException("browser.internal", refused, "Only the person can allow sites.").toFailure());
     expect(ToolFailures.forCall(relayed(new WebViewFailure(WebViewFailureKind.NotAllowed)), sent, true))
       .toEqual(new OutcomeUncertainException("browser.internal", refused).toFailure());
+  });
+
+  it("passes on Noldova Desktop's reason for a paused page, and calls input that may have been sent uncertain", () => {
+    const paused: WebViewFailureException = relayed(new WebViewFailure(WebViewFailureKind.PagePaused, null, "The person has paused the page."));
+    const sent: ActionProgress = granted();
+    sent.markInputSent();
+
+    expect(ToolFailures.forCall(paused, granted(), true)).toEqual(new ToolFailure(ToolFailureCode.Unavailable, "The person has paused the page.", "browser.pagePaused"));
+    expect(ToolFailures.forCall(paused, sent, true)).toEqual(new OutcomeUncertainException("browser.pagePaused", paused).toFailure());
   });
 
   it("refuses a key that is one of the app's shortcuts", () => {
