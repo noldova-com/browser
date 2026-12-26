@@ -10,7 +10,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { BookmarkListing, HistoryListing } from "@noldova/browser.protocol";
-import { NotificationList } from "@noldova/desktop.protocol";
+import { NotificationState } from "@noldova/desktop.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -70,7 +70,7 @@ async function searchAsync(app: TestApp): Promise<void> {
 }
 
 async function failuresAsync(app: TestApp): Promise<number> {
-  const { notifications } = NotificationList.fromJson(await app.requestAsync("desktop.notifications", null));
+  const { notifications } = NotificationState.fromJson(await app.requestAsync("desktop.notifications", null));
   return notifications.filter(t => t.post.kind.text === "browser.siteDataNotDeleted").length;
 }
 
