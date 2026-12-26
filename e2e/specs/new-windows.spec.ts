@@ -6,8 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { spawn } from "node:child_process";
-import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -31,8 +29,6 @@ const TITLE = "Docs";
 const VIEW = ".nol-browser-page-view";
 const FILES_PAGE = "<!doctype html><title>Files</title><link rel=\"icon\" href=\"data:,\"><a href=\"/file\" style=\"position:fixed;inset:0\">File</a>";
 const FILE = "half a file ".repeat(50_000);
-// Playwright's own switches, which belong to the app it started.
-const DEBUGGING_SWITCHES: readonly string[] = ["--inspect", "--remote-debugging"];
 
 function windowsOf(app: TestApp): readonly Page[] {
   return app.application.windows().filter(t => t.url().startsWith(WINDOW_ADDRESS));
@@ -80,22 +76,45 @@ async function expectReopenAsync(window: Page): Promise<void> {
   await expect(commands, "The window's commands didn't close.").toHaveCount(0);
 }
 
-async function startAgainAsync(app: TestApp, ...more: readonly string[]): Promise<void> {
-  const [program = "", ...parameters] = await app.application.evaluate(() => [process.execPath, ...process.argv.slice(1)]);
-  const start = spawn(program, [...parameters.filter(t => !DEBUGGING_SWITCHES.some(u => t.startsWith(u))), ...more], { stdio: "ignore" });
-  await once(start, "exit");
-}
-
 // The person's way to one more window with the system's own means: the Dock icon's menu on macOS, and another start elsewhere.
 async function openFromLauncherAsync(app: TestApp, beside: string): Promise<Page> {
   const how = `${process.platform === "darwin" ? "from the Dock" : "by another start"} ${beside}`;
-  const window = await openWindowAsync(app, how, () => process.platform === "darwin" ? openFromDockAsync(app) : startAgainAsync(app));
+  const window = await openWindowAsync(app, how, () => process.platform === "darwin" ? openFromDockAsync(app) : app.launchAgainAsync());
   await expectNewTabAsync(window, how);
   return window;
 }
 
 browserAppTest.describe("the windows of an app that is a browser", () => {
-  // One test, so only one part of a run builds the app.
+  browserAppTest("a refused link from another program shows the address refusal in its own tab", async ({ app }) => {
+    await expectNewTabAsync(app.window, "at startup");
+    await app.launchAgainAsync("--open-web-link", "--", "http://0.0.0.0/");
+    await expect(tabsOf(app.window)).toHaveCount(2);
+    await expect(app.window.getByText("never opens this address.", { exact: false })).toBeVisible();
+  });
+
+  browserAppTest("a cold link opens once in front and later links open in the last used window", async ({ app, servers }) => {
+    const server = await servers.startAsync("docs.open.test", {
+      "/first": "<!doctype html><title>First link</title>",
+      "/second": "<!doctype html><title>Second link</title>",
+      "/third": "<!doctype html><title>Third link</title>"
+    });
+    await app.restartAsync(undefined, server.url("/first"));
+    await expect(app.window.getByRole("tab", { name: "First link", selected: true })).toHaveCount(1);
+    const other = await openWindowAsync(app, "with the key", () => app.window.keyboard.press(NEW_WINDOW_KEY));
+    await expectNewTabAsync(other, "with the key");
+    await other.bringToFront();
+    await app.launchAgainAsync("--open-web-link", "--", server.url("/second"), server.url("/third"));
+    await expect(tabsOf(other)).toHaveCount(3);
+    const selected = other.getByRole("tab", { name: /Second link|Third link/u, selected: true });
+    await expect(selected).toHaveCount(1);
+    const remaining = (await selected.innerText()).includes("Second link") ? "Third link" : "Second link";
+    await other.getByRole("tab", { selected: false }).filter({ hasNotText: "New tab" }).click();
+    await expect(other.getByRole("tab", { name: remaining, selected: true })).toHaveCount(1);
+    await expect(app.window.getByRole("tab", { name: "First link" })).toHaveCount(1);
+    await expect(app.window.getByRole("tab", { name: /Second link|Third link/u })).toHaveCount(0);
+    expect(windowsOf(app)).toHaveLength(2);
+  });
+
   browserAppTest("each start with a new tab whose address field has the focus, though the person wants no tab after the last one closed", async ({ app, servers }) => {
     await app.setSettingAsync("browser.lastTab", "NoTab");
 

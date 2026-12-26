@@ -64,7 +64,7 @@ export class WindowContext extends FakeWindowPartContext {
 
   public static readonly appName: string = "Fixture App";
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
-    "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage",
+    "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.prepareBrowserLink", "browser.openFromPage", "browser.rememberPage",
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.sayNotCleared", "browser.readAppName", "browser.stopPage", "browser.readActivities",
     "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
@@ -74,7 +74,7 @@ export class WindowContext extends FakeWindowPartContext {
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
-    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData"
+    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault"
   ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
   private static readonly declaredStatusBarItems: ReadonlySet<string> = new Set<string>(["browser.agentPages"]);
@@ -87,6 +87,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.readPage", null],
     ["browser.endTypedRedirects", null],
     ["browser.readyPage", null],
+    ["browser.prepareBrowserLink", { kind: "Allowed", origin: "https://example.com" }],
     ["browser.openFromPage", false],
     ["browser.rememberPage", null],
     ["browser.forgetPage", null],

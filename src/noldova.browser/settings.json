@@ -1,6 +1,22 @@
 {
   "settings": [
     {
+      "name": "browser.defaultBrowser",
+      "title": "Default browser",
+      "description": "Open web links from other programs in this browser.",
+      "type": {
+        "kind": "Action",
+        "command": "browser.makeDefault",
+        "label": "Make default"
+      },
+      "default": null,
+      "locality": "Shared",
+      "scopes": [],
+      "shownWith": "BrowserModule",
+      "page": "Browser",
+      "group": "Links"
+    },
+    {
       "name": "browser.linkClick",
       "title": "Open a link you click",
       "description": "Where a link you click in the app opens. Ctrl+click, Cmd+click on macOS, opens it in the other place.",

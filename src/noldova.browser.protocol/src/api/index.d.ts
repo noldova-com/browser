@@ -268,6 +268,19 @@ export declare class BrowserMethods {
   public static readonly passTypedRedirect: string;
 
   /**
+   * Checks an external address and records that the new tab must ask again for site permissions.
+   * Carries a {@link TypedAddressRequest} with the new tab's instance. Returns a {@link TypedAddressAnswer} with the decision and the reason for a refusal.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const method: string = BrowserMethods.prepareBrowserLink;
+   * ```
+   */
+  public static readonly prepareBrowserLink: string;
+
+  /**
    * The request that names the page a new page opens from, before the new page opens.
    * While an agent acts on a tab of the person's, or on one it opened from, the new page may open only the workspace's allowed sites too.
    * It carries a {@link PageOpeningRequest} and is answered with a boolean, whether the new page may open only those sites.

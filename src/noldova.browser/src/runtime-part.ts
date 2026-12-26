@@ -52,6 +52,7 @@ import { ScriptletArchive } from "./services/scriptlet-archive.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
 import { TrackingProtection } from "./services/tracking-protection.ts";
+import { TypedAddressPolicy } from "./services/typed-address-policy.ts";
 import { VisitWatch } from "./services/visit-watch.ts";
 import { WorkspaceOrigins } from "./services/workspace-origins.ts";
 import { BrowserTools } from "./tools/browser-tools.ts";
@@ -228,6 +229,17 @@ export class RuntimePart implements IRuntimePart {
             context.log.write(Resources.formatNoViewToReady(instance));
           return null;
         }
+      });
+      context.registerMethod(BrowserMethods.prepareBrowserLink, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const request: TypedAddressRequest = PageRequests.readTypedAddress(RuntimePart.fromWindow(t).payload);
+          if (Object.isNull(request.instance) || request.profileKey !== Resources.linkProfile || RuntimePart.keepsSites(context, request.profileKey))
+            return new TypedAddressLeft().toJson();
+          const answer: TypedAddressAnswer = TypedAddressPolicy.judge(request.url, [], true);
+          if (answer.kind === TypedAddressAnswerKind.Allowed)
+            asking.note([request.instance]);
+          return answer.toJson();
+        })
       });
       context.registerMethod(BrowserMethods.openFromPage, {
         handleAsync: t => RuntimePart.answer(() => {

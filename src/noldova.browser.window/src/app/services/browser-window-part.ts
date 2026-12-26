@@ -29,6 +29,9 @@ import { StartPage } from "./start-page.ts";
 
 export class BrowserWindowPart implements IWindowPart {
   private pages: Pages | null = null;
+  private browser: IWindowPartContext | null = null;
+  private links: Promise<void> = Promise.resolve();
+  private askDefaultAsync: (() => Promise<void>) | null = null;
   private updates: FilterListUpdates | null = null;
   private hasStarted: boolean = false;
 
@@ -115,6 +118,11 @@ export class BrowserWindowPart implements IWindowPart {
       await BrowserWindowPart.askToClearAsync(context);
       return null;
     }));
+    this.browser = context.isBrowserApp ? context : null;
+    context.registerCommand(new CommandContribution(Resources.makeDefaultCommand, Resources.makeDefaultTitle, null, null, async () => {
+      await this.askDefaultAsync?.();
+      return null;
+    }, () => !Object.isNull(this.askDefaultAsync), null, () => context.isBrowserApp));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
@@ -128,7 +136,7 @@ export class BrowserWindowPart implements IWindowPart {
       () => import("../components/filter-lists/filter-lists.component.ts").then(t => t.FilterListsComponent)));
     context.setSettingsRows(Resources.filterListsPage, [new SettingsRow(Resources.updateListsRow, Resources.filterListsTitle, Resources.filterListsDescription)]);
     this.pages = pages;
-    void (this.hasStarted ? pages.start.resumeAsync() : pages.start.startAsync());
+    this.links = this.hasStarted ? pages.start.resumeAsync() : pages.start.startAsync();
     this.hasStarted = true;
     return Promise.resolve();
   }
@@ -183,7 +191,24 @@ export class BrowserWindowPart implements IWindowPart {
     return !Object.isUndefined(share) && share.session === request.session;
   }
 
+  public defaultBrowserChanged(http: boolean | null, https: boolean | null, askAsync: () => Promise<void>): void {
+    if (Object.isNull(this.browser))
+      return;
+    this.askDefaultAsync = http && https ? null : askAsync;
+    this.browser.setSettingNote(Resources.defaultBrowserSetting, Resources.formatBrowserDefault(http, https));
+  }
+
+  public openBrowserLink(address: string): void {
+    const browser = this.browser;
+    const pages = this.pages;
+    if (!Object.isNull(browser) && !Object.isNull(pages))
+      this.links = this.links.then(() => pages === this.pages ? pages.openBrowserLinkAsync(address) : undefined)
+        .catch(() => browser.log(Resources.externalLinkFailure));
+  }
+
   public deactivateAsync(): Promise<void> {
+    this.askDefaultAsync = null;
+    this.browser = null;
     if (!Object.isNull(this.pages))
       this.pages.close();
     this.updates?.close();
