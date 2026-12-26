@@ -169,20 +169,17 @@ test.describe("the label with a link's address", () => {
     await expect.poll(() => app.window.evaluate(() => [document.elementFromPoint(2, 2)?.tagName, document.elementFromPoint(innerWidth - 2, innerHeight - 2)?.tagName]), { message: "The page never filled the screen." })
       .toEqual(["WEBVIEW", "WEBVIEW"]);
 
-    // The window changes its size a few times on its way to the full screen, and a move in between never reaches the page.
+    // The window still changes its size on its way to the full screen, and a move in between can reach the page and yet bring no label, so the mouse
+    // moves on until the label stands in its place.
     let moves = 0;
     await expect.poll(async () => {
       moves += 1;
       await app.window.mouse.move(50 + moves % 2, 20);
-      return await app.viewPages.runAsync("document.querySelector('a:hover') !== null");
-    }, { message: "The mouse never reached the page's link." }).toBe("true");
-
-    await expect(app.window.locator(LABEL)).toHaveText(docs.url("/tea/green"));
-    await expect.poll(async () => {
-      const box = await PageBox.ofAsync(app.window.locator(LABEL));
-      const bottom = await app.window.evaluate(() => innerHeight);
-      return [Math.abs(box.x - EDGE), Math.abs(bottom - box.bottom - EDGE)].every(t => t <= ROUNDING);
-    }, { message: "The label isn't in the screen's bottom left corner." }).toBe(true);
+      return await app.window.locator(LABEL).evaluateAll((labels, [edge, rounding]) => labels.map(t => {
+        const box = t.getBoundingClientRect();
+        return [t.textContent, [box.left, innerHeight - box.bottom].every(gap => Math.abs(gap - edge) <= rounding) ? "in the corner" : `at ${box.left} ${box.bottom} of ${innerHeight}`];
+      }), [EDGE, ROUNDING] as const);
+    }, { message: "The label never showed the link's address in the screen's bottom left corner." }).toEqual([[docs.url("/tea/green"), "in the corner"]]);
   });
 
   test("leaves the address in no file and no log of the app", async ({ app, quitChecks, servers }) => {
