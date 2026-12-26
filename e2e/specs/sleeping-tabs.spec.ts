@@ -27,6 +27,10 @@ function tabOf(app: TestApp, name: string | RegExp): Locator {
   return app.window.getByRole("tab", { name, exact: true });
 }
 
+function backOf(app: TestApp): Locator {
+  return app.window.getByRole("toolbar", { name: "Page", exact: true }).getByRole("button", { name: "Back", exact: true }).filter({ visible: true });
+}
+
 async function urlsAsync(app: TestApp): Promise<readonly string[]> {
   return (await app.viewPages.listAsync()).filter(t => !t.isLoading).map(t => t.url);
 }
@@ -104,7 +108,7 @@ for (const [name, storage] of [["with", SecretStorage.PRESENT], ["without", Secr
       await showsAsync(app, roses);
       await expect(tabOf(app, "Roses")).toHaveCount(1);
       await expect.poll(() => app.viewPages.runAtAsync(roses, "Math.round(scrollY)"), { message: "The page came back without its scroll." }).toBe(String(SCROLL));
-      await app.window.getByRole("toolbar", { name: "Page", exact: true }).getByRole("button", { name: "Back", exact: true }).filter({ visible: true }).click();
+      await backOf(app).click();
       await showsAsync(app, garden.url("/"));
     });
   });
@@ -122,7 +126,7 @@ test.describe("a tab that sleeps or may not sleep", () => {
     await app.restartAsync();
     await tabOf(app, "Roses").click();
     await showsAsync(app, roses);
-    await expect.poll(() => app.viewPages.canGoBackAsync(), { message: "The tab came back without the page before." }).toBe(true);
+    await expect(backOf(app), "The tab came back without the page before.").toBeEnabled();
     await putToSleepAsync(app, roses);
     await tabOf(app, "Roses, asleep").click({ button: "middle" });
 
