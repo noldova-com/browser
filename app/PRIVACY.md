@@ -5,13 +5,16 @@ It sends Noldova nothing but its requests for updates.
 
 ## What stays on your computer
 
-- **History:** the addresses and titles of the pages you visit, when you visited them and their sites' icons, for 90 days, and the zoom you gave a site.
+- **History:** the addresses and titles of the pages you visit, when you visited them and their sites' icons, for 90 days and at most 50,000 visits, the oldest going first.
+  The zoom you gave a site is kept too, for at most 2,000 sites; one you gave more than 90 days ago goes once the history has no page of that site.
   Turn off **Save history** in Settings to add no new pages.
   **Clear history** deletes it, and **Clear browsing data** does when you choose it there.
+  The names of sites you removed can stay, so the address field stops completing them.
 - **Bookmarks and open tabs:** their addresses, names and icons, so they are there after a restart.
 - **Closed tabs:** the last 25, and after a start with a single tab also the tabs that were open the last time.
   They are in memory only, so the list is gone once the app ends.
-  One tab is the exception: when closing the last tab closes the window, that tab's address, title and icon are kept on the disk, so you can open it again after the next start.
+  One tab is the exception: when closing the last tab closes the last window, that tab's address, title and icon are kept on the disk, so you can open it again after the next start.
+  They go once a tab opens again or that tab leaves the list of closed tabs, such as when you clear the history.
 - **Site data:** the cookies, sign-ins and storage of the sites you visit, and their pictures, scripts and other files, so a site opens faster the next time.
   All of it stays on the disk after the app ends.
   The cookies are encrypted; the rest isn't.
@@ -21,8 +24,10 @@ It sends Noldova nothing but its requests for updates.
 - **Settings.**
 
 All of it is in the folder `.noldova/browser` in your home folder and in the app's device folder: `Noldova/Browser` in your system's local application data on Windows and macOS, `noldova/browser` on Linux.
-A backup of the bookmarks and open tabs is made there once a day and replaces the one before; the history is in no backup.
-The app makes another copy before an update and keeps it until the next update.
+A backup of the bookmarks and open tabs is made there once a day and replaces the one before.
+The app makes another copy before an update and keeps it until the next update, and one before it changes how they are stored, which it keeps until a later one replaces it.
+The history is in none of these.
+Only before the app changes how the history is stored does it copy that file too; it removes the copy once the change is done, so one stays only when the change failed or was cut off.
 A bookmark or tab you removed can stay in these copies as long as they are kept, and in a database's free space until it's written over.
 
 ## What goes to Noldova
@@ -46,8 +51,8 @@ There are no crash reports, and nothing else is counted.
 | You open a page | that site, and the sites the page loads from |
 | You search from the address field, or for text you selected on a page | the search engine chosen in Settings |
 | You type in the address field while **Suggestions from the search engine** is on; it's off until you turn it on | the same search engine, with what you typed so far and no cookies |
-| **Block ads and trackers** is on, as it is by default: at the first start, then once a day, again after an hour when a list didn't come, and when you choose **Update now** | the sites that publish the filter lists |
-| **Run scriptlets on pages** and **Block ads and trackers** are on, as they are by default: with the first lists, again each hour until they came, and when a new version of the app uses newer ones | the sites that publish the scriptlets |
+| **Block ads and trackers** is on, as it is by default: at the first start, then once a day, and again each hour while a list or the scriptlets didn't come. Also when you choose **Update now** in **Filter lists**, even while it's off | the sites that publish the filter lists |
+| **Run scriptlets on pages** is on, as it is by default, and the app doesn't have the scriptlets it uses yet: each time it asks for the filter lists, as above | the sites that publish the scriptlets |
 | An update downloads | Noldova's update service, which leads on to the file host |
 
 Every site you open gets the browser's name and version and your kind of system, such as Windows, as it does from other browsers.

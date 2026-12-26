@@ -32,9 +32,9 @@ The base's web views, as its `WEB-VIEWS.md` sets them, guarantee:
 - Each view's WebRTC IP handling policy is `disable_non_proxied_udp`, so a page can neither learn local addresses nor send direct UDP.
 - The teammate's mark the window draws lies in the view's layer, an element of the window's page that the page in the view can't read or reach and that takes no pointer.
 
-Besides the partition, the module writes its database, the history's own file and the ad blocker's filter lists, in its work folder.
+Besides the partition, the module writes its database and the history's own file in its module folder, and the ad blocker's filter lists in its work folder.
 The database holds the bookmarks with their icons, the tab the last window closed with, the tabs an agent acted in, each workspace's allowed origins, and each open page's workspace, last address, icon and, for a tab of the person's own, last title, and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document.
-The history's file holds the visits, their sites' icons and the zoom of each site, as [History](#history) says.
+The history's file holds the visits, their sites' icons, the zoom of each site and the names of the sites the person removed, which the address field no longer completes, as [History](#history) says.
 Page content, page text, console messages and screenshots never go to a file.
 
 ## Denied by default

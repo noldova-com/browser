@@ -1120,7 +1120,8 @@ One place in the runtime part maps a call's progress onto its reason, so the cod
 
 ### Limitations
 
-- Content in a cross-origin frame runs in another process the module can't reach, so an agent can't read it or click in it.
+- Content in a cross-origin frame runs in another process the module can't reach, so an agent can't read its elements or click one by its reference.
+  A screenshot of the page still shows the frame; in a tab the person shared, the tool takes none while the page holds a frame from a site the person hasn't allowed there.
 
 ## 8. Buffers and limits
 
@@ -1179,7 +1180,7 @@ A page with an opaque origin, such as a blank tab, a `data:` URL or an error pag
 ### The permission contract
 
 The module raises a request for every call through the call, `call.requestPermissionAsync(request)`, with the action, its subject, a title, its exact details, its risk level, whether it asks the person, the options it allows and the words of each Allow always and Take over it offers, `labels`, and waits for the `PermissionOutcome`; the session and the scope come from the call, and the request never rejects.
-A medium-risk action offers allow once, Allow always labelled "Allow for this chat", and deny.
+A medium-risk action offers allow once, Allow always labelled "Allow for this chat", and deny; in a shared tab it offers allow once and deny.
 A navigation to a new origin offers Allow always labelled "Allow this site for the workspace", deny and always deny, with no allow once; in a shared tab it offers allow once and deny.
 A high-risk action, which a kept answer never allows, raises the tool's action with `Secret` after it, such as `browser.typeSecret`, so no answer kept for a medium-risk call of the tool decides it.
 It offers allow once and deny, and Take over labelled "I'll type it myself" when the person can do it themself: typing into a secret field, or pressing any key there but Enter, unless the action submits the form.
