@@ -26,8 +26,8 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
 @Component({
   imports: [RequestNoticeComponent],
-  template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [browserName]="browserName()" [isHeld]="isHeld()" [isAgents]="isAgents()" (focusLeaving)="leaves = leaves + 1"
-    (externalOpened)="links.push($event)" (pdfAsked)="asks = asks + 1" /></div>
+  template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [browserName]="browserName()" [isHeld]="isHeld()" [isAgents]="isAgents()" [isBrowserApp]="isBrowserApp()" (focusLeaving)="leaves = leaves + 1"
+    (externalOpened)="links.push($event)" (pdfAsked)="asks = asks + 1" (siteAllowed)="sites.push($event)" /></div>
     <div class="probe" style="background: var(--nol-raised); border: 1px solid var(--nol-card-border); color: var(--nol-warning)"></div>`
 })
 class HostComponent {
@@ -35,7 +35,9 @@ class HostComponent {
   public readonly browserName: WritableSignal<string | null> = signal("Fixture App's browser");
   public readonly isHeld: WritableSignal<boolean> = signal(false);
   public readonly isAgents: WritableSignal<boolean> = signal(false);
+  public readonly isBrowserApp: WritableSignal<boolean> = signal(false);
   public readonly links: string[] = [];
+  public readonly sites: string[] = [];
   public leaves: number = 0;
   public asks: number = 0;
 }
@@ -73,7 +75,9 @@ describe("RequestNoticeComponent", () => {
 
   // The pane's own refusal comes from the window part, never from a view's event.
   async function refuseAsync(request: RefusedRequest): Promise<void> {
-    if (Resources.settingRequests.includes(request))
+    if (request === RefusedRequest.PopupSite)
+      fixture.componentInstance.controller().refuseRequest(request, "http://192.168.1.20");
+    else if (Resources.settingRequests.includes(request))
       fixture.componentInstance.controller().refuseRequest(request);
     else
       view.emit(new ViewRequestRefusalEvent(request, "https://one.example"));
@@ -118,7 +122,7 @@ describe("RequestNoticeComponent", () => {
   it("names each refused request with its glyph, as the app's browser doesn't have it, and offers the page in the system's browser", async () => {
     const notices: [string | undefined, string | undefined][] = [];
     await loadAsync();
-    for (const request of Object.values(RefusedRequest)) {
+    for (const request of Object.values(RefusedRequest).filter(t => t !== RefusedRequest.PopupSite)) {
       await refuseAsync(request);
       const [glyph, message, buttons] = shown();
       expect(buttons).toEqual(Resources.settingRequests.includes(request) ? [] : ["Open in external browser"]);
@@ -144,6 +148,45 @@ describe("RequestNoticeComponent", () => {
     await refuseAsync(RefusedRequest.Download);
     find("button").click();
     expect(fixture.componentInstance.links).toEqual(["https://docs.example.com/pricing"]);
+  });
+
+  it("names the site a pop-up was closed for, and offers to allow it", async () => {
+    await loadAsync();
+    fixture.componentInstance.controller().refuseRequest(RefusedRequest.PopupSite, "https://sso.company.example");
+    await fixture.whenStable();
+    const notice = shown();
+
+    find("button").click();
+
+    expect(notice).toEqual(["block",
+      "A pop-up was closed because it went to https://sso.company.example. This workspace doesn't allow that site yet. Allow it, then open the pop-up again.", ["Allow"]]);
+    expect(said.at(-1)).toEqual([notice[1], AnnouncementPoliteness.Polite]);
+    expect([fixture.componentInstance.sites, fixture.componentInstance.links]).toEqual([["https://sso.company.example"], []]);
+  });
+
+  it.each(["http://192.168.1.20", "http://localhost:3000", "http://169.254.169.254"])("offers nothing for a pop-up closed for %s, which Allow can't add", async origin => {
+    await loadAsync();
+    fixture.componentInstance.controller().refuseRequest(RefusedRequest.PopupSite, origin);
+    await fixture.whenStable();
+
+    expect(shown()).toEqual(["block", `A pop-up was closed because it went to ${origin}. Fixture App's browser doesn't open that address.`, []]);
+  });
+
+  it("names no workspace for a closed pop-up in an app that is a browser itself, and says why a page can't open a local address there", async () => {
+    fixture.componentInstance.isBrowserApp.set(true);
+    await loadAsync();
+    const notices: ReturnType<typeof shown>[] = [];
+    for (const origin of ["https://sso.company.example", "http://192.168.1.20", "null"]) {
+      fixture.componentInstance.controller().refuseRequest(RefusedRequest.PopupSite, origin);
+      await fixture.whenStable();
+      notices.push(shown());
+    }
+
+    expect(notices).toEqual([
+      ["block", "A pop-up was closed because it went to https://sso.company.example. This tab doesn't allow that site yet. Allow it, then open the pop-up again.", ["Allow"]],
+      ["block", "A pop-up was closed because it went to http://192.168.1.20. It is on this computer or its network, so a page can't open it.", []],
+      ["block", "A pop-up was closed because it went to a page Fixture App's browser doesn't open.", []]
+    ]);
   });
 
   it("offers a new window that didn't open at its own address in the system's browser, not at the page that asked for it", async () => {
@@ -186,6 +229,8 @@ describe("RequestNoticeComponent", () => {
     }
 
     expect([starts.length, starts.filter(t => !/^[A-Z]/.test(t))]).toEqual([Object.values(RefusedRequest).length, []]);
+    await refuseAsync(RefusedRequest.PopupSite);
+    expect(shown()[1]).toBe("A pop-up was closed because it went to http://192.168.1.20. This browser doesn't open that address.");
   });
 
   it("shows no notice for a blocked pop-up, which the address bar offers, and keeps a refused request's notice beside it", async () => {

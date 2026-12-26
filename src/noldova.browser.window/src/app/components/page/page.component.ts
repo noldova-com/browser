@@ -420,6 +420,10 @@ export class PageComponent {
     afterNextRender(() => this.focusToolbar(), { injector: this.injector });
   }
 
+  protected allowSite(tab: PaneTab, origin: string): void {
+    this.pages.allowSiteAsync(tab, origin).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected openExternal(url: string): void {
     this.context.openLinkAsync(url, { place: LinkPlace.System }).catch((error: unknown) => this.errors.handleError(error));
   }

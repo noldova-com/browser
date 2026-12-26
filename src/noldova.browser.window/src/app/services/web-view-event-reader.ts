@@ -57,6 +57,10 @@ export class WebViewEventReader {
         const refused: RefusedRequest | null = WebViewEventReader.readRefusedRequest(request);
         return !Object.isNull(refused) && Object.isString(origin) ? new ViewRequestRefusalEvent(refused, origin) : null;
       }
+      case WebViewEventKind.PopUpRefused: {
+        const { origin } = event.details;
+        return Object.isString(origin) ? new ViewRequestRefusalEvent(RefusedRequest.PopupSite, origin) : null;
+      }
       case WebViewEventKind.NewWindowRequested: {
         const { address, hadRecentInput, origin, disposition, fromPress, fromLink } = event.details;
         return Object.isString(address) && Object.isBoolean(hadRecentInput) && (Object.isString(origin) || Object.isNull(origin))

@@ -289,6 +289,8 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - One for a site its tab may not open opens as a tab instead, which shows the refusal, as [New windows](#new-windows) says.
 - It opens what its tab may open at that moment, any public site from [the person's own tab](#the-persons-own-tabs) and only the workspace's sites once an agent acts in that tab, with the tab's isolation, defaults, workspace and ad blocking, and refuses what a page is refused, a window of its own included.
 - Its title is always its page's site, never the page's own title, so a page can't name itself after another.
+- When it moves on to a site its tab doesn't allow, Noldova Desktop closes it and tells only the window part, with the site's origin and never its address, which can hold a secret; the tab's notice names the origin to the person.
+  Only the person can press the notice's Allow, since an agent's input reaches a page's view and never the window part, and Allow adds a public site only, as typing its address does.
 - **No agent learns of it.** No tool lists, reads, pictures or acts in a pop-up, and what a tool answers about the page that opened it holds neither the pop-up's address, title or text nor a picture of it; `browser_console` leaves out each entry that names an address of it.
   The page that opened it is the exception, in two ways, since what stands in that page or its console is its own content, which an agent reads as any other:
   - what that page itself learns from the pop-up and then shows or logs;

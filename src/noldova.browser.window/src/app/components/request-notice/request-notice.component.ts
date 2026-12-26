@@ -40,6 +40,11 @@ export class RequestNoticeComponent {
     const status = this.current();
     if (status.refusedAddress !== null)
       return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.browserName(), status.refusedTarget), null);
+    if (status.refusedRequest === RefusedRequest.PopupSite) {
+      const origin: string = `${status.refusedTarget}`;
+      return new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedPopupSite(origin, this.browserName(), this.isBrowserApp()),
+        Resources.isPublicWebOrigin(origin) ? Resources.allowSite : null);
+    }
     if (status.refusedRequest !== null)
       return new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
         this.isBrowserApp() || Resources.settingRequests.includes(status.refusedRequest) ? null : Resources.openExternal);
@@ -64,6 +69,7 @@ export class RequestNoticeComponent {
   public readonly focusLeaving = output<void>();
   public readonly externalOpened = output<string>();
   public readonly pdfAsked = output<void>();
+  public readonly siteAllowed = output<string>();
 
   public constructor() {
     effect(onCleanup => {
@@ -100,6 +106,8 @@ export class RequestNoticeComponent {
     const status = this.current();
     if (status.refusedRequest === null)
       this.pdfAsked.emit();
+    else if (status.refusedRequest === RefusedRequest.PopupSite)
+      this.siteAllowed.emit(`${status.refusedTarget}`);
     else
       this.externalOpened.emit(status.refusedTarget ?? status.url);
   }

@@ -345,6 +345,7 @@ export class Resources {
   public static readonly editAddress: string = "Edit address";
   public static readonly addressCopied: string = "Address copied.";
   public static readonly addressNotCopied: string = "The address wasn't copied.";
+  public static readonly allowSite: string = "Allow";
   public static readonly openExternal: string = "Open in external browser";
   public static readonly zoom: string = "Zoom";
   public static readonly zoomGlyph: IconName = "zoom_in";
@@ -477,6 +478,7 @@ export class Resources {
     [RefusedRequest.Authentication]: "key_off",
     [RefusedRequest.Certificate]: "gpp_bad",
     [RefusedRequest.NestedView]: "web_asset_off",
+    [RefusedRequest.PopupSite]: "block",
     [RefusedRequest.PopupSites]: "block",
     [RefusedRequest.UnblockedSites]: "shield",
     [RefusedRequest.TrackingSites]: "shield",
@@ -572,7 +574,7 @@ export class Resources {
     [AddressRefusal.SearchFailed]: t => `${t} couldn't start the search. Try again.`,
     [AddressRefusal.SearchTooLong]: () => "This text is too long to search for."
   };
-  private static readonly refusedRequests: Readonly<Record<RefusedRequest, (browser: string) => string>> = {
+  private static readonly refusedRequests: Readonly<Record<Exclude<RefusedRequest, typeof RefusedRequest.PopupSite>, (browser: string) => string>> = {
     [RefusedRequest.Download]: () => "This page can't download files here.",
     [RefusedRequest.NewWindow]: t => `This page asked for a new window, and ${t} didn't open it.`,
     [RefusedRequest.Permission]: () => "This page asked for something it can't use here.",
@@ -772,8 +774,20 @@ export class Resources {
     return `The site wasn't added to the sites allowed to open pop-ups: ${Resources.kindOf(error)}.`;
   }
 
+  // Allow adds only a public site. An app that is a browser itself shows its person no workspace, and opens a local address once they type it.
+  public static formatRefusedPopupSite(origin: string, browserName: string | null, isBrowserApp: boolean): string {
+    if (origin === Resources.opaqueOrigin)
+      return `A pop-up was closed because it went to a page ${Resources.formatBrowser(browserName)} doesn't open.`;
+    const closed: string = `A pop-up was closed because it went to ${origin}.`;
+    if (Resources.isPublicWebOrigin(origin))
+      return `${closed} This ${isBrowserApp ? "tab" : "workspace"} doesn't allow that site yet. Allow it, then open the pop-up again.`;
+    return isBrowserApp && Resources.isLocalAddress(origin)
+      ? `${closed} It is on this computer or its network, so a page can't open it.`
+      : `${closed} ${Resources.formatBrowserStart(browserName)} doesn't open that address.`;
+  }
+
   // A tab an agent acted in downloads nothing until the person takes it over, their own press included.
-  public static formatRefusedRequest(request: RefusedRequest, browserName: string | null, isHeld: boolean = false): string {
+  public static formatRefusedRequest(request: Exclude<RefusedRequest, typeof RefusedRequest.PopupSite>, browserName: string | null, isHeld: boolean = false): string {
     return isHeld && request === RefusedRequest.Download ? Resources.takeOverToDownload : Resources.refusedRequests[request](Resources.formatBrowser(browserName));
   }
 
@@ -1271,7 +1285,7 @@ export class Resources {
 
   // A public site's origin over http or https: the only kind the workspace's site list can be missing, since typing its address adds
   // it to the list; any other origin, or an opaque one's address, is refused by its kind, whatever the list says.
-  private static isPublicWebOrigin(origin: string): boolean {
+  public static isPublicWebOrigin(origin: string): boolean {
     return Resources.kindOfWeb(origin) === AddressKind.Public;
   }
 

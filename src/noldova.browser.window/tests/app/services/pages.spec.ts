@@ -2244,6 +2244,92 @@ describe("Pages", () => {
     expect([requestsOf(BrowserMethods.clearBrowsingData), requestsOf(BrowserMethods.forgetPage)]).toEqual([[{ profileKey: "workspace-2" }], []]);
   });
 
+  describe("allowSiteAsync", () => {
+    const origin: string = "https://sso.company.example";
+    let answer: Promise<JsonValue>;
+
+    beforeEach(() => {
+      answer = Promise.resolve({ kind: "Allowed", origin });
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? answer : declared(method, parameters);
+    });
+
+    it("allows the site in the tab's workspace, as a typed address, takes the notice away and leaves the tab where it is", async () => {
+      const tab = await openAsync(null, "workspace-2");
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+      const calls = [...viewOf(tab).calls];
+
+      await pages.allowSiteAsync(tab, origin);
+
+      expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([{ profileKey: "workspace-2", url: origin }]);
+      expect([tab.controller.status.refusedRequest, tab.controller.status.refusedAddress, viewOf(tab).calls]).toEqual([null, null, calls]);
+    });
+
+    it("keeps the notice until the site is allowed", async () => {
+      const tab = await openAsync();
+      const waiting = Promise.withResolvers<JsonValue>();
+      answer = waiting.promise;
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+
+      const allowing = pages.allowSiteAsync(tab, origin);
+      const before = tab.controller.status.refusedRequest;
+      waiting.resolve({ kind: "Allowed", origin });
+      await allowing;
+
+      expect([before, tab.controller.status.refusedRequest]).toEqual([RefusedRequest.PopupSite, null]);
+    });
+
+    it("leaves a notice alone that came meanwhile, whether the site was allowed or not", async () => {
+      const tab = await openAsync();
+      const failure: Error = new Error("The runtime part is gone.");
+      const seen: (string | null)[] = [];
+      for (const [target, end] of [["https://other.example", null], [origin, null], ["https://other.example", failure]] as const) {
+        const waiting = Promise.withResolvers<JsonValue>();
+        answer = waiting.promise;
+        tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+        const allowing = pages.allowSiteAsync(tab, origin).catch((error: unknown) => expect(error).toBe(failure));
+        tab.controller.refuseRequest(target === origin ? RefusedRequest.NewWindow : RefusedRequest.PopupSite, target);
+        if (Object.isNull(end))
+          waiting.resolve({ kind: "Allowed", origin });
+        else
+          waiting.reject(end);
+        await allowing;
+        seen.push(tab.controller.status.refusedRequest, tab.controller.status.refusedTarget, tab.controller.status.refusedAddress);
+      }
+
+      expect(seen).toEqual([RefusedRequest.PopupSite, "https://other.example", null, RefusedRequest.NewWindow, origin, null, RefusedRequest.PopupSite, "https://other.example", null]);
+    });
+
+    it("says in the tab's notice why the runtime part refused the site", async () => {
+      const tab = await openAsync();
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+      answer = Promise.resolve({ kind: "Refused", reason: "NeverAllowed" });
+
+      await pages.allowSiteAsync(tab, origin);
+
+      expect(tab.controller.status.refusedAddress).toBe(AddressRefusal.NeverAllowed);
+    });
+
+    it("says in the tab's notice that the site wasn't allowed when the runtime part fails, and passes the failure on", async () => {
+      const tab = await openAsync();
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+      const failure: Error = new Error("The runtime part is gone.");
+      answer = Promise.reject(failure);
+
+      await expect(pages.allowSiteAsync(tab, origin)).rejects.toBe(failure);
+
+      expect(tab.controller.status.refusedAddress).toBe(AddressRefusal.Failed);
+    });
+
+    it("asks for nothing for a tab that is gone", async () => {
+      const tab = await openAsync();
+      pages.release(tab);
+
+      await pages.allowSiteAsync(tab, origin);
+
+      expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([]);
+    });
+  });
+
   describe("goToAsync", () => {
     let answer: JsonValue;
 
