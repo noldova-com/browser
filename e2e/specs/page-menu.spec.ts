@@ -9,6 +9,7 @@
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { SharedAgent } from "../fixtures/shared-agent.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
@@ -17,6 +18,9 @@ const FIND_FIELD = "nol-browser-find-bar input";
 const GARDEN = "<!doctype html><title>Garden</title><body style=\"margin:0;height:400px\">"
   + "<a href=\"/shade\" style=\"display:block;width:120px;height:40px\">Shade</a><img src=\"/hills.svg\" style=\"display:block;width:120px;height:60px\"><p id=\"plants\" style=\"margin:0;width:120px;height:40px\">Ferns and moss</p></body>";
 const HILLS = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"60\"><rect width=\"120\" height=\"60\" fill=\"green\"/></svg>";
+const ORDER = "<!doctype html><title>Order</title><body style=\"margin:0\">"
+  + "<form method=\"post\" action=\"/order\"><button style=\"width:200px;height:100px\">Order</button></form>";
+const SEARCH = "Search the web for “Ferns and moss”";
 
 // The menu Noldova Desktop opens on a page's right click.
 class PageMenu {
@@ -63,19 +67,65 @@ test.describe("the menu of a page", () => {
     expect(await menu.openAsync(60, 70)).toEqual(["Open picture in a new tab", "Copy picture", "Copy picture address"]);
     await menu.closeAsync();
     await app.viewPages.runAtAsync(docs.url("/"), "getSelection().selectAllChildren(document.getElementById(\"plants\")); \"\"");
-    expect(await menu.openAsync(20, 110)).toContain("Search the web for “Ferns and moss”");
+    expect(await menu.openAsync(20, 110)).toContain(SEARCH);
     await menu.closeAsync();
     expect((await menu.openAsync(20, 10)).slice(0, 3)).toEqual(["Open in a new tab", "Open in external browser", "Copy link address"]);
     await menu.pressAsync("Open in a new tab");
 
     await expect(app.window.getByRole("tab", { name: "Shade" }).or(app.window.getByRole("tab", { name: docs.url("/shade") }))).toHaveCount(1);
     await expect(app.window.locator(VIEW).filter({ visible: true })).toHaveCount(1);
-    await app.viewPages.runAtAsync(docs.url("/"), "globalThis.isOld = true");
+    // A right click away from the selected text keeps it selected on Linux, and the menu then has the text's rows.
+    await app.viewPages.runAtAsync(docs.url("/"), "getSelection().removeAllRanges(); globalThis.isOld = true");
     await menu.openAsync(300, 200);
     await menu.pressAsync("Reload");
     await expect.poll(() => app.viewPages.runAtAsync(docs.url("/"), "globalThis.isOld === undefined && document.readyState === \"complete\"")).toBe("true");
     await menu.openAsync(300, 200);
     await menu.pressAsync("Find on page");
     await expect(app.window.locator(`${FIND_FIELD}:focus`)).toHaveCount(1);
+  });
+
+  test("Back and Forward go through the tab's history, and Reload asks before it sends a form again", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": ORDER, "/order": "<!doctype html><title>Thanks</title>" });
+    await app.allowLocalSitesAsync([docs.origin]);
+    await app.openPageAsync(docs.url("/"));
+    const expectPageAsync = (path: string, title: string): Promise<void> =>
+      expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url(path), title)]);
+    await expectPageAsync("/", "Order");
+    const menu = new PageMenu(app);
+    await app.window.locator(VIEW).filter({ visible: true }).click({ position: { x: 100, y: 50 } });
+    await expectPageAsync("/order", "Thanks");
+    const question = app.window.getByRole("heading", { name: /^Send the form to docs\.localhost\S* again\?$/u });
+
+    await menu.openAsync(300, 200);
+    await menu.pressAsync("Reload");
+    await expect(question, "The menu's Reload didn't ask before it sends the form again.").toBeVisible();
+    // Noldova Desktop ignores a press in the question's first half second, so the button is pressed until the question goes.
+    const cancel = app.window.getByRole("button", { name: "Cancel", exact: true });
+    await expect(async () => {
+      if (await cancel.count() > 0)
+        await cancel.click({ timeout: 1000 });
+      expect(await question.count()).toBe(0);
+    }).toPass({ timeout: 10_000 });
+    expect(docs.methodLog.filter(t => t.startsWith("POST")), "The form was sent again.").toHaveLength(1);
+    await menu.openAsync(300, 200);
+    await menu.pressAsync("Back");
+    await expectPageAsync("/", "Order");
+    expect(await menu.openAsync(300, 200)).toContain("Forward");
+    await menu.closeAsync();
+  });
+
+  test("the menu has no search for the selected text in a tab an agent uses", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": `${GARDEN}<button style="display:block">Water</button>` });
+    docs.serve("/hills.svg", HILLS, { "content-type": "image/svg+xml" });
+    await app.allowLocalSitesAsync([docs.origin]);
+    await app.requestAsync("agent-double.shareTab", { url: docs.url("/"), agentName: SharedAgent.NAME });
+    const agent = await SharedAgent.meetAsync(app);
+    await agent.clickAsync("button \"Water\"");
+
+    await app.viewPages.runAtAsync(docs.url("/"), "getSelection().selectAllChildren(document.getElementById(\"plants\")); \"\"");
+    const rows = await new PageMenu(app).openAsync(20, 110);
+
+    expect(rows).toContain("Copy");
+    expect(rows, "The menu offers a search in a tab an agent uses.").not.toContain(SEARCH);
   });
 });

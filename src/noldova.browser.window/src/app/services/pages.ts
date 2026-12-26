@@ -453,6 +453,18 @@ export class Pages {
     return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab)), this.bookmarks], () => this.searchesBeside(tab));
   }
 
+  public findTab(view: string): PaneTab | null {
+    return [...this.shown.keys()].find(t => t.view?.id === view) ?? null;
+  }
+
+  // Whether an agent acts in the tab, or may.
+  public isWithAgent(tab: PaneTab): boolean {
+    if (this.isCalledOn(tab.id))
+      return true;
+    const holders: readonly string[] = this.listings.isHeld(tab.id) ? [tab.id] : this.listings.isListed(tab.id) ? this.listings.held : [];
+    return holders.some(t => this.isCalledOn(t) || this.shares().has(t) || !Object.isNull(this.targets.tabs().get(t)?.recipient ?? null));
+  }
+
   public showTab(instance: string): void {
     const shown: ShownPage | undefined = this.shownPage(instance);
     if (!Object.isUndefined(shown))
@@ -573,18 +585,6 @@ export class Pages {
   // still has it, or has the tab it came from.
   private searchesBeside(tab: PaneTab): boolean {
     return this.shown.get(tab)?.place.profileKey !== Resources.linkProfile || this.isWithAgent(tab);
-  }
-
-  public findTab(view: string): PaneTab | null {
-    return [...this.shown.keys()].find(t => t.view?.id === view) ?? null;
-  }
-
-  // Whether an agent acts in the tab, or may.
-  public isWithAgent(tab: PaneTab): boolean {
-    if (this.isCalledOn(tab.id))
-      return true;
-    const holders: readonly string[] = this.listings.isHeld(tab.id) ? [tab.id] : this.listings.isListed(tab.id) ? this.listings.held : [];
-    return holders.some(t => this.isCalledOn(t) || this.shares().has(t) || !Object.isNull(this.targets.tabs().get(t)?.recipient ?? null));
   }
 
   private async goAsync(tab: PaneTab, place: PagePlace, entry: TypedEntry, text: string, isPressed: boolean): Promise<EntryAnswer> {

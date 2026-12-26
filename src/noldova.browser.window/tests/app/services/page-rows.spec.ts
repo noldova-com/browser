@@ -40,6 +40,9 @@ class MenuPage {
     const context: WindowContext = new WindowContext();
     context.answer("isBrowserApp", isBrowserApp);
     await new BrowserWindowPart().activateAsync(context);
+    // A window of a browser app starts with a tab of its own.
+    if (isBrowserApp)
+      await vi.waitFor(() => expect(context.opened).toHaveLength(1));
     const pages: Pages = Pages.of(context);
     const tab: PaneTab | null = await pages.showAsync(pages.open("links", PAGE));
     const view = context.views.views.at(-1);
@@ -137,7 +140,7 @@ describe("PageRows", () => {
     await page.pressAsync("browser.pageLink", 0, { link: "http://192.168.1.20/setup" });
     await vi.waitFor(() => expect(page.tab.controller.status.refusedAddress).toBe("LocalFromPage"));
 
-    expect([page.tab.controller.status.refusedTarget, page.context.opened.length]).toEqual(["http://192.168.1.20", 1]);
+    expect([page.tab.controller.status.refusedTarget, page.context.opened.map(t => t.title)]).toEqual(["http://192.168.1.20", ["New tab", PAGE]]);
   });
 
   it("opens nothing for a tab that was let go", async () => {

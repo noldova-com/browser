@@ -627,13 +627,13 @@ export class Resources {
     [RefusedRequest.SystemPermission]: () => "This computer's privacy settings don't let this app use the camera or microphone. You can change that there."
   };
 
-  // The pane names the module by this wherever it speaks of it, or as this browser while the app's name is unknown.
   public static formatSearchFor(words: string): string {
     const letters: readonly string[] = [...words];
     const shown: string = letters.length > Resources.searchForLength ? `${letters.slice(0, Resources.searchForLength).join("").trimEnd()}…` : words;
     return `Search the web for “${shown}”`;
   }
 
+  // The pane names the module by this wherever it speaks of it, or as this browser while the app's name is unknown.
   public static formatBrowserName(appName: string, isBrowserApp: boolean): string {
     return isBrowserApp ? appName : `${appName}'s browser`;
   }
