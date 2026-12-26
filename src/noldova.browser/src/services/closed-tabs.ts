@@ -57,8 +57,9 @@ export class ClosedTabs {
     this.change(this.tabs.filter(t => URL.parse(t.page.url)?.host !== host));
   }
 
-  public clear(): void {
-    this.change([]);
+  // Those closed since then, or all of them without a time.
+  public clear(since: number | null): void {
+    this.change(Object.isNull(since) ? [] : this.tabs.filter(t => t.closedAt < since));
   }
 
   // The list stays as it was when the disk keeps a tab, so what the person does again to remove that tab finds it.

@@ -7,7 +7,7 @@
  */
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
-import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
+import { type Bookmark, BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageClosingRequest, PageOpeningRequest, PageRecord, type PageRefusal, PageRefusalCause, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
@@ -52,6 +52,7 @@ import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { Bookmarks } from "./bookmarks.ts";
 import { ClosedPages } from "./closed-pages.ts";
+import { DataClearing } from "./data-clearing.ts";
 import { Downloads } from "./downloads.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { EntrySuggester } from "./entry-suggester.ts";
@@ -132,6 +133,7 @@ export class Pages {
   public readonly listings: PageListings;
   public readonly startTabs: StartTabs;
   public readonly start: WindowStart;
+  public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly browserName: Signal<string | null> = computed(() => {
     const name: string | null = this.name();
     return Object.isNull(name) ? null : Resources.formatBrowserName(name, this.context.isBrowserApp);
@@ -635,6 +637,36 @@ export class Pages {
     this.openPopup(tab, url);
   }
 
+  // The person allows the site a pop-up of the tab was closed for, as if they typed its address, though the tab itself stays where it is.
+  // The notice stands until the site is allowed, so the press that opens the pop-up again finds it so.
+  public async allowSiteAsync(tab: PaneTab, origin: string): Promise<void> {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (Object.isUndefined(place))
+      return;
+    // The answer is for the notice the person pressed, not for a later one, even of the same site.
+    const names = (status: PaneStatus): boolean => status.refusedRequest === RefusedRequest.PopupSite && status.refusedTarget === origin;
+    let stands: boolean = names(tab.controller.status);
+    const stopFollowing: () => void = tab.controller.onChange(status => {
+      stands &&= names(status);
+    });
+    let answer: TypedAddressAnswer;
+    try {
+      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, origin).toJson()));
+    } catch (error: unknown) {
+      if (stands)
+        tab.controller.refuseAddress(AddressRefusal.Failed);
+      throw error;
+    } finally {
+      stopFollowing();
+    }
+    if (!stands)
+      return;
+    if (answer.kind === TypedAddressAnswerKind.Refused)
+      tab.controller.refuseAddress(answer.reason);
+    else
+      tab.controller.dismissRequest();
+  }
+
   // The page loads again for the change to reach what it already loaded or left out.
   public async turnBlockingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
     try {
@@ -793,10 +825,10 @@ export class Pages {
     }
   }
 
-  public async clearBrowsingDataAsync(tab: PaneTab): Promise<void> {
+  // Null for a tab that was let go of.
+  public clearingFor(tab: PaneTab): DataClearing | null {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
-    if (!Object.isUndefined(place))
-      await this.context.requestAsync(BrowserMethods.clearBrowsingData, new BrowsingDataRequest(place.profileKey).toJson());
+    return Object.isUndefined(place) ? null : new DataClearing(this.context, place.profileKey);
   }
 
   public stop(instance: string, isTakingOver: boolean): void {

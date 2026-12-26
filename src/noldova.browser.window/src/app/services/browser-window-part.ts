@@ -8,11 +8,14 @@
 
 import type { PageShare, PageShareRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandContribution, ContentPadding, DocumentContribution, type IDocumentContributionOptions, type IWindowPart, type IWindowPartContext, SettingsPageContribution, SettingsRow } from "@noldova/desktop.window";
+import { CommandContribution, ContentPadding, DocumentContribution, type IDocumentContributionOptions, type IWindowDialog, type IWindowPart, type IWindowPartContext, SettingsPageContribution, SettingsRow } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
+import type { BrowsingDataDialogComponent } from "../components/browsing-data-dialog/browsing-data-dialog.component.ts";
+import { ClearingChoice } from "../enums/clearing-choice.ts";
 import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
 import { ClosePageArguments } from "./close-page-arguments.ts";
+import { DataClearing } from "./data-clearing.ts";
 import { FilterListUpdates } from "./filter-list-updates.ts";
 import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
@@ -22,7 +25,6 @@ import { PageBlockings } from "./page-blockings.ts";
 import { Pages } from "./pages.ts";
 import { SearchArguments } from "./search-arguments.ts";
 import { ShareTabArguments } from "./share-tab-arguments.ts";
-import { SiteDataDeletion } from "./site-data-deletion.ts";
 import { StartPage } from "./start-page.ts";
 
 export class BrowserWindowPart implements IWindowPart {
@@ -112,9 +114,8 @@ export class BrowserWindowPart implements IWindowPart {
       pages.showBookmarks();
       return Promise.resolve(null);
     }));
-    const siteData: SiteDataDeletion = new SiteDataDeletion(context);
     context.registerCommand(new CommandContribution(Resources.deleteSiteDataCommand, Resources.deleteSiteDataTitle, Resources.clearGlyph, null, async () => {
-      await siteData.askAsync();
+      await BrowserWindowPart.askToClearAsync(context);
       return null;
     }));
     this.browser = context.isBrowserApp ? context : null;
@@ -154,6 +155,15 @@ export class BrowserWindowPart implements IWindowPart {
     await pages.closedPages.readAsync();
     const targetsRead = await pages.targets.refreshAsync();
     return isReported && isRead && isShareRead && isListingRead && areBookmarksRead && targetsRead && this.pages === pages;
+  }
+
+  // The same window as Clear browsing data in a page of the person's own, with only what the sites saved chosen.
+  private static async askToClearAsync(context: IWindowPartContext): Promise<void> {
+    const dialog: IWindowDialog<BrowsingDataDialogComponent> | null = await context.openDialogAsync(
+      () => import("../components/browsing-data-dialog/browsing-data-dialog.component.ts").then(t => t.BrowsingDataDialogComponent), Resources.clearDataInitialFocus);
+    dialog?.componentRef?.setInput("clearing", new DataClearing(context, Resources.linkProfile));
+    dialog?.componentRef?.setInput("preset", [ClearingChoice.SiteData]);
+    dialog?.componentRef?.instance.ended.subscribe(() => dialog.close());
   }
 
   private static captureStop(pages: Pages, stops: WeakMap<object, () => Promise<void>>, value: JsonValue): boolean {

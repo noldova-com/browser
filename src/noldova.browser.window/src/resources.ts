@@ -12,6 +12,8 @@ import { WebViewDownloadFailure, WebViewDownloadState, WebViewPermission, WebVie
 import { type IconName, SelectOption } from "@noldova/ui.components.angular";
 
 import { AddressRefusal } from "./app/enums/address-refusal.ts";
+import { ClearingChoice } from "./app/enums/clearing-choice.ts";
+import { HistoryRange } from "./app/enums/history-range.ts";
 import { PageStateAction } from "./app/enums/page-state-action.ts";
 import { PaneState } from "./app/enums/pane-state.ts";
 import { RefusalCause } from "./app/enums/refusal-cause.ts";
@@ -59,16 +61,13 @@ export class Resources {
   public static readonly makeDefaultTitle: string = "Make this the default browser";
   public static readonly deleteSiteDataCommand: string = "browser.deleteSiteData";
   public static readonly deleteSiteDataTitle: string = "Delete what sites saved…";
-  public static readonly deleteSiteDataQuestion: string = "Delete what sites saved?";
-  public static readonly deleteSiteDataDetail: string = "This signs you out of the sites in your own tabs: their cookies, sign-ins and other saved data are deleted. Your history, bookmarks and open tabs stay.";
-  public static readonly deleteSiteDataLabel: string = "Delete";
   public static readonly deletingSiteData: string = "Deleting…";
-  public static readonly siteDataNotDeleted: string = "Not everything was deleted, so you may still be signed in to some sites. Try again. If that doesn't help, restart the app and try once more.";
+  public static readonly tryClearingAgain: string = "Try again. If that doesn't help, restart the app and try once more.";
+  public static readonly siteDataNotDeleted: string = `Not everything was deleted, so you may still be signed in to some sites. ${Resources.tryClearingAgain}`;
   public static readonly siteDataSetting: string = "browser.siteData";
   public static readonly saveHistorySetting: string = "browser.saveHistory";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
-  public static readonly settingArgument: string = "setting";
   public static readonly browserSettingsPage: string = "Browser";
   public static readonly settingsTitle: string = "Settings";
   public static readonly settingsGlyph: IconName = "settings";
@@ -335,9 +334,23 @@ export class Resources {
   public static readonly externalGlyph: IconName = "open_in_new";
   public static readonly clearGlyph: IconName = "delete_sweep";
   public static readonly clearBrowsingData: string = "Clear browsing data…";
-  public static readonly clearDataTitle: string = "Clear browsing data?";
-  public static readonly clearDataDetail: string = "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your history stays.";
-  public static readonly clearOwnDataDetail: string = "The sites you opened in your own tabs forget you: their cookies, sign-ins and data are removed, and you sign in again. Your whole history is removed too.";
+  public static readonly clearDataTitle: string = "Clear browsing data";
+  public static readonly clearingNames: Readonly<Record<ClearingChoice, string>> = {
+    [ClearingChoice.History]: "History", [ClearingChoice.SiteData]: "Cookies and sign-ins", [ClearingChoice.Answers]: "Your answers to sites"
+  };
+  public static readonly clearingSites: string = "Sites";
+  public static readonly clearingOwnSites: string = "The sites in your own tabs";
+  public static readonly clearingWorkspaceSites: string = "The sites opened in this workspace";
+  public static readonly usualClearing: readonly ClearingChoice[] = [ClearingChoice.History, ClearingChoice.SiteData];
+  public static readonly historyRange: string = "Time";
+  public static readonly historyRanges: readonly SelectOption[] = [
+    new SelectOption(HistoryRange.Hour, "Last hour"), new SelectOption(HistoryRange.Day, "Last day"), new SelectOption(HistoryRange.Week, "Last week"), new SelectOption(HistoryRange.All, "All time")
+  ];
+  public static readonly historyRangeMilliseconds: Readonly<Record<HistoryRange, number | null>> = {
+    [HistoryRange.Hour]: 3_600_000, [HistoryRange.Day]: 86_400_000, [HistoryRange.Week]: 604_800_000, [HistoryRange.All]: null
+  };
+  public static readonly keptWhenClearing: string = "Your bookmarks and downloaded files stay.";
+  public static readonly keptWhenClearingWorkspace: string = "Your history, bookmarks and downloaded files stay.";
   public static readonly clearData: string = "Clear";
   public static readonly cancel: string = "Cancel";
   public static readonly clearDataInitialFocus: string = ".nol-browser-clear-data-cancel";
@@ -345,6 +358,7 @@ export class Resources {
   public static readonly editAddress: string = "Edit address";
   public static readonly addressCopied: string = "Address copied.";
   public static readonly addressNotCopied: string = "The address wasn't copied.";
+  public static readonly allowSite: string = "Allow";
   public static readonly openExternal: string = "Open in external browser";
   public static readonly zoom: string = "Zoom";
   public static readonly zoomGlyph: IconName = "zoom_in";
@@ -477,6 +491,7 @@ export class Resources {
     [RefusedRequest.Authentication]: "key_off",
     [RefusedRequest.Certificate]: "gpp_bad",
     [RefusedRequest.NestedView]: "web_asset_off",
+    [RefusedRequest.PopupSite]: "block",
     [RefusedRequest.PopupSites]: "block",
     [RefusedRequest.UnblockedSites]: "shield",
     [RefusedRequest.TrackingSites]: "shield",
@@ -486,6 +501,7 @@ export class Resources {
   public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites, RefusedRequest.TrackingSites, RefusedRequest.SitePermissions,
     RefusedRequest.SystemPermission];
   public static readonly fileRequests: readonly RefusedRequest[] = [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder, RefusedRequest.FolderWithoutSite];
+  public static readonly closableRequests: readonly RefusedRequest[] = [...Resources.fileRequests, RefusedRequest.PopupSite];
   public static readonly refusedAddressGlyph: IconName = "error";
   public static readonly pdfGlyph: IconName = "picture_as_pdf";
   public static readonly pdfWaiting: string = "This page is a PDF. You can see it once the agent stops using this tab.";
@@ -547,13 +563,14 @@ export class Resources {
   public static readonly deletedInput: string = "delete";
   public static readonly hostLabelSeparator: string = ".";
   public static readonly ipv6Opening: string = "[";
+  private static readonly unreachableFailure: string = "ERR_ADDRESS_UNREACHABLE";
   private static readonly loadFailures: ReadonlyMap<string, string> = new Map<string, string>([
     ["ERR_NAME_NOT_RESOLVED", "The server couldn't be found (DNS)."],
     ["ERR_CONNECTION_REFUSED", "The server refused the connection."],
     ["ERR_CONNECTION_TIMED_OUT", "The server took too long to answer."],
     ["ERR_TIMED_OUT", "The server took too long to answer."],
     ["ERR_INTERNET_DISCONNECTED", "This computer isn't connected to the internet."],
-    ["ERR_ADDRESS_UNREACHABLE", "The server's address can't be reached from this network."]
+    [Resources.unreachableFailure, "The server's address can't be reached from this network."]
   ]);
   public static readonly localStartPage: string = "The start page can be on this computer or its network only once Settings names its site, under Sites on this computer or network.";
   public static readonly externalLinkFailure: string = "Browser couldn’t open the link from another program.";
@@ -571,7 +588,7 @@ export class Resources {
     [AddressRefusal.SearchFailed]: t => `${t} couldn't start the search. Try again.`,
     [AddressRefusal.SearchTooLong]: () => "This text is too long to search for."
   };
-  private static readonly refusedRequests: Readonly<Record<RefusedRequest, (browser: string) => string>> = {
+  private static readonly refusedRequests: Readonly<Record<Exclude<RefusedRequest, typeof RefusedRequest.PopupSite>, (browser: string) => string>> = {
     [RefusedRequest.Download]: () => "This page can't download files here.",
     [RefusedRequest.NewWindow]: t => `This page asked for a new window, and ${t} didn't open it.`,
     [RefusedRequest.Permission]: () => "This page asked for something it can't use here.",
@@ -629,14 +646,17 @@ export class Resources {
   }
 
   // The agent is the one a tab is shared with while the tab keeps to the workspace's sites because of it, or null. An app that is a browser
-  // itself shows its person no workspace, so a refusal there doesn't name one.
-  public static formatPageStateText(status: PaneStatus, browserName: string | null, agentName: string | null = null, isBrowserApp: boolean = false): PageStateText {
+  // itself shows its person no workspace, so a refusal there doesn't name one. The app's own name is the one macOS lists it by.
+  public static formatPageStateText(status: PaneStatus, browserName: string | null, agentName: string | null = null, isBrowserApp: boolean = false,
+    appName: string | null = null, platform: string | null = null): PageStateText {
     const browser: string = Resources.formatBrowserStart(browserName);
     switch (status.state) {
       case PaneState.Empty:
         return new PageStateText("travel_explore", Resources.emptyPageHint, null);
       case PaneState.Failed: {
         const reason: string = `${status.failureReason}`;
+        if (platform === Resources.macPlatform && !Object.isNull(appName) && Resources.isUnreachableDevice(status.url, reason))
+          return new PageStateText("cloud_off", `Can't reach ${Resources.hostOf(status.url)}`, Resources.formatLocalNetworkHint(appName));
         const why: string = Resources.loadFailures.get(reason) ?? `The page didn't load (${reason}).`;
         return new PageStateText("cloud_off", `Can't reach ${Resources.hostOf(status.url)}`, `The address may be mistyped, or the site is down. ${why}`);
       }
@@ -768,8 +788,21 @@ export class Resources {
     return `The site wasn't added to the sites allowed to open pop-ups: ${Resources.kindOf(error)}.`;
   }
 
+  // Allow adds only a public site. An app that is a browser itself shows its person no workspace, and opens a local address once they type it.
+  public static formatRefusedPopupSite(origin: string, browserName: string | null, isBrowserApp: boolean): string {
+    if (origin === Resources.opaqueOrigin)
+      return `A pop-up was closed because it went to a page ${Resources.formatBrowser(browserName)} doesn't open.`;
+    const closed: string = `A pop-up was closed because it went to ${origin}.`;
+    if (Resources.isPublicWebOrigin(origin))
+      return `${closed} This ${isBrowserApp ? "tab" : "workspace"} doesn't allow that site yet. Allow it, then open the pop-up again.`;
+    if (isBrowserApp && Resources.isLocalAddress(origin))
+      return `${closed} It is on this computer or its network, so a page can't open it.`;
+    return `${closed} ${isBrowserApp ? Resources.refusedAddresses[AddressRefusal.NeverAllowed](Resources.formatBrowserStart(browserName), origin)
+      : `${Resources.formatBrowserStart(browserName)} doesn't open that address.`}`;
+  }
+
   // A tab an agent acted in downloads nothing until the person takes it over, their own press included.
-  public static formatRefusedRequest(request: RefusedRequest, browserName: string | null, isHeld: boolean = false): string {
+  public static formatRefusedRequest(request: Exclude<RefusedRequest, typeof RefusedRequest.PopupSite>, browserName: string | null, isHeld: boolean = false): string {
     return isHeld && request === RefusedRequest.Download ? Resources.takeOverToDownload : Resources.refusedRequests[request](Resources.formatBrowser(browserName));
   }
 
@@ -1225,12 +1258,23 @@ export class Resources {
     return `Deleted ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(deletedAt)}. An open page may look signed in until you reload it.`;
   }
 
-  public static formatSiteDataNotDeleted(error: unknown): string {
-    return `What the sites saved wasn't all deleted: ${Resources.kindOf(error)}.`;
+  public static formatClearingDetail(choice: ClearingChoice, sites: string): string {
+    switch (choice) {
+      case ClearingChoice.History:
+        return "The pages you visited and the tabs you closed.";
+      case ClearingChoice.SiteData:
+        return `${sites} forget you, and you sign in again.`;
+      case ClearingChoice.Answers:
+        return `${sites} ask again for the camera, the microphone and copied text.`;
+    }
   }
 
-  public static formatSiteDataSettingNotShown(error: unknown): string {
-    return `Settings didn't open at the deletion of what the sites saved: ${Resources.kindOf(error)}.`;
+  public static formatNotAllCleared(choices: readonly ClearingChoice[]): string {
+    return `Not cleared: ${choices.map(t => Resources.clearingNames[t]).join(", ")}. ${Resources.tryClearingAgain}`;
+  }
+
+  public static formatNotCleared(choice: ClearingChoice, error: unknown): string {
+    return `Clearing the browsing data left ${choice}: ${Resources.kindOf(error)}.`;
   }
 
   public static formatIgnoredPopupSites(places: readonly number[]): string {
@@ -1267,8 +1311,18 @@ export class Resources {
 
   // A public site's origin over http or https: the only kind the workspace's site list can be missing, since typing its address adds
   // it to the list; any other origin, or an opaque one's address, is refused by its kind, whatever the list says.
-  private static isPublicWebOrigin(origin: string): boolean {
+  public static isPublicWebOrigin(origin: string): boolean {
     return Resources.kindOfWeb(origin) === AddressKind.Public;
+  }
+
+  // macOS gives an app no way to ask whether it may open devices on the person's network: a refusal looks like a device that is off.
+  private static isUnreachableDevice(address: string, reason: string): boolean {
+    return reason === Resources.unreachableFailure && Resources.kindOfWeb(address) === AddressKind.Private;
+  }
+
+  private static formatLocalNetworkHint(appName: string): string {
+    return `The device may be off, or macOS doesn't let ${appName} open devices on your network. `
+      + `To allow it, open System Settings, then Privacy & Security, then Local Network, and turn on ${appName}.`;
   }
 
   private static kindOfWeb(address: string): AddressKind | null {

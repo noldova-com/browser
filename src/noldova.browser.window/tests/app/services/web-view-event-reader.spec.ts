@@ -70,7 +70,12 @@ describe("WebViewEventReader", () => {
     const requests: string[] = ["download", "newWindow", "permission", "fileChooser", "droppedFolder", "folderWithoutSite", "authentication", "certificate", "nestedView"];
 
     expect(requests.map(t => WebViewEventReader.read(event(WebViewEventKind.RequestRefused, { request: t, origin: "https://one.example" }))))
-      .toStrictEqual(Object.values(RefusedRequest).filter(t => !Resources.settingRequests.includes(t)).map(t => new ViewRequestRefusalEvent(t, "https://one.example")));
+      .toStrictEqual(Object.values(RefusedRequest).filter(t => t !== RefusedRequest.PopupSite && !Resources.settingRequests.includes(t)).map(t => new ViewRequestRefusalEvent(t, "https://one.example")));
+  });
+
+  it("reads the site a pop-up was closed for, and nothing without it", () => {
+    expect(WebViewEventReader.read(event(WebViewEventKind.PopUpRefused, { origin: "https://sso.example" }))).toStrictEqual(new ViewRequestRefusalEvent(RefusedRequest.PopupSite, "https://sso.example"));
+    expect(WebViewEventReader.read(malformed(WebViewEventKind.PopUpRefused, { origin: 1 }))).toBeNull();
   });
 
   it("reads nothing for a page's box the host didn't show, so no notice comes for it", () => {

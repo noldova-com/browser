@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
+import { ClearingChoice } from "../../../src/app/enums/clearing-choice.ts";
+import { HistoryRange } from "../../../src/app/enums/history-range.ts";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import { LinkRefusedException } from "../../../src/app/exceptions/link-refused.exception.ts";
@@ -2208,14 +2210,15 @@ describe("Pages", () => {
     ]);
   });
 
-  it("clears the tab's workspace's browsing data, and nothing for a tab it let go of", async () => {
+  it("clears for the tab's workspace or the person's own tabs, and for no tab it let go of", async () => {
     const tab = await openAsync(null, "workspace-2");
-
-    await pages.clearBrowsingDataAsync(tab);
+    const own = await openAsync(null, "links");
+    const kinds: readonly (boolean | undefined)[] = [pages.clearingFor(tab)?.isOwn, pages.clearingFor(own)?.isOwn];
+    await pages.clearingFor(tab)?.clearAsync([ClearingChoice.SiteData], HistoryRange.All);
     pages.release(tab);
-    await pages.clearBrowsingDataAsync(tab);
 
-    expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-2" }]);
+    expect([kinds, pages.clearingFor(tab)]).toEqual([[false, true], null]);
+    expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-2", part: "SiteData", since: null }]);
   });
 
   it("closes a released tab's view and stops following it, and forgets its record once, as the person's close says", async () => {
@@ -2227,7 +2230,7 @@ describe("Pages", () => {
     pages.release(tab);
     loading(viewOf(tab), "https://docs.example.com/", false, "Plans and pricing");
     context.closeByPerson(tab.id);
-    await pages.clearBrowsingDataAsync(other);
+    expect(pages.clearingFor(other)).not.toBeNull();
 
     expect([viewOf(tab).calls, context.working, context.titles.filter(t => Object.isUndefined(t.update.image)).length]).toEqual([["close"], [], 1]);
     expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: tab.id, title: "" }]);
@@ -2239,9 +2242,119 @@ describe("Pages", () => {
 
     pages.release(tab);
     pages.close();
-    await pages.clearBrowsingDataAsync(other);
+    expect(pages.clearingFor(other)).not.toBeNull();
 
-    expect([requestsOf(BrowserMethods.clearBrowsingData), requestsOf(BrowserMethods.forgetPage)]).toEqual([[{ profileKey: "workspace-2" }], []]);
+    expect(requestsOf(BrowserMethods.forgetPage)).toEqual([]);
+  });
+
+  describe("allowSiteAsync", () => {
+    const origin: string = "https://sso.company.example";
+    let answer: Promise<JsonValue>;
+
+    beforeEach(() => {
+      answer = Promise.resolve({ kind: "Allowed", origin });
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? answer : declared(method, parameters);
+    });
+
+    it("allows the site in the tab's workspace, as a typed address, takes the notice away and leaves the tab where it is", async () => {
+      const tab = await openAsync(null, "workspace-2");
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+      const calls = [...viewOf(tab).calls];
+
+      await pages.allowSiteAsync(tab, origin);
+
+      expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([{ profileKey: "workspace-2", url: origin }]);
+      expect([tab.controller.status.refusedRequest, tab.controller.status.refusedAddress, viewOf(tab).calls]).toEqual([null, null, calls]);
+    });
+
+    it("keeps the notice until the site is allowed", async () => {
+      const tab = await openAsync();
+      const waiting = Promise.withResolvers<JsonValue>();
+      answer = waiting.promise;
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+
+      const allowing = pages.allowSiteAsync(tab, origin);
+      const before = tab.controller.status.refusedRequest;
+      waiting.resolve({ kind: "Allowed", origin });
+      await allowing;
+
+      expect([before, tab.controller.status.refusedRequest]).toEqual([RefusedRequest.PopupSite, null]);
+    });
+
+    it("leaves a notice alone that came meanwhile, one of the same site too, whether the site was allowed, refused or neither", async () => {
+      const failure: Error = new Error("The runtime part is gone.");
+      const seen: (string | null)[][] = [];
+      const expected: (string | null)[][] = [];
+      for (const [next, back] of [["https://other.example", null], ["https://other.example", origin], [null, origin]] as const)
+        for (const end of [{ kind: "Allowed", origin }, { kind: "Refused", reason: "NeverAllowed" }, failure]) {
+          const tab = await openAsync();
+          const waiting = Promise.withResolvers<JsonValue>();
+          answer = waiting.promise;
+          tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+          const allowing = pages.allowSiteAsync(tab, origin).catch((error: unknown) => expect(error).toBe(failure));
+          if (Object.isNull(next))
+            tab.controller.dismissRequest();
+          else
+            tab.controller.refuseRequest(RefusedRequest.PopupSite, next);
+          if (!Object.isNull(back))
+            tab.controller.refuseRequest(RefusedRequest.PopupSite, back);
+          if (end instanceof Error)
+            waiting.reject(end);
+          else
+            waiting.resolve(end);
+          await allowing;
+          seen.push([tab.controller.status.refusedRequest, tab.controller.status.refusedTarget, tab.controller.status.refusedAddress]);
+          expected.push([RefusedRequest.PopupSite, back ?? next, null]);
+        }
+
+      expect(seen).toEqual(expected);
+    });
+
+    it("takes the pressed notice away though the page's title changed meanwhile", async () => {
+      const tab = await openAsync();
+      const waiting = Promise.withResolvers<JsonValue>();
+      answer = waiting.promise;
+      const { url } = tab.controller.status;
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+
+      const allowing = pages.allowSiteAsync(tab, origin);
+      viewOf(tab).emit(new ViewStateEvent(url, "Another title", false, false, false));
+      const before = [tab.controller.status.title, tab.controller.status.refusedRequest];
+      waiting.resolve({ kind: "Allowed", origin });
+      await allowing;
+
+      expect([before, tab.controller.status.refusedRequest]).toEqual([["Another title", RefusedRequest.PopupSite], null]);
+    });
+
+    it("says in the tab's notice why the runtime part refused the site", async () => {
+      const tab = await openAsync();
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+      answer = Promise.resolve({ kind: "Refused", reason: "NeverAllowed" });
+
+      await pages.allowSiteAsync(tab, origin);
+
+      expect(tab.controller.status.refusedAddress).toBe(AddressRefusal.NeverAllowed);
+    });
+
+    it("says in the tab's notice that the site wasn't allowed when the runtime part fails, and passes the failure on", async () => {
+      const tab = await openAsync();
+      tab.controller.refuseRequest(RefusedRequest.PopupSite, origin);
+      const failure: Error = new Error("The runtime part is gone.");
+      answer = Promise.reject(failure);
+
+      await expect(pages.allowSiteAsync(tab, origin)).rejects.toBe(failure);
+
+      expect(tab.controller.status.refusedAddress).toBe(AddressRefusal.Failed);
+    });
+
+    it("asks for nothing for a tab that is gone", async () => {
+      const tab = await openAsync();
+      pages.release(tab);
+
+      await pages.allowSiteAsync(tab, origin);
+
+      expect(requestsOf(BrowserMethods.allowTypedAddress)).toEqual([]);
+    });
   });
 
   describe("goToAsync", () => {

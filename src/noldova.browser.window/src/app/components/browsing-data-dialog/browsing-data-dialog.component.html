@@ -1,0 +1,32 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<nol-dialog [title]="resources.clearDataTitle" (dismissed)="leave()">
+  @for (choice of clearing().choices; track choice) {
+    <div class="choice">
+      <nol-checkbox class="check" [checked]="chosen().includes(choice)" [disabled]="isClearing()" (checkedChange)="choose(choice, $event)">
+        <span class="name">{{ resources.clearingNames[choice] }}</span>
+        <span class="detail">{{ clearing().detailOf(choice) }}</span>
+      </nol-checkbox>
+      @if (choice === history) {
+        <div class="range">
+          <nol-select class="field" [options]="resources.historyRanges" [value]="range()" [label]="resources.historyRange" [disabled]="isClearing()" (valueChange)="setRange($event)" />
+          @for (option of resources.historyRanges; track option.value) {
+            <span class="room" aria-hidden="true">{{ option.title }}</span>
+          }
+        </div>
+      }
+    </div>
+  }
+  <p nolDialogDescription class="kept">{{ clearing().isOwn ? resources.keptWhenClearing : resources.keptWhenClearingWorkspace }}</p>
+  @if (problem(); as text) {
+    <p class="problem" role="alert">{{ text }}</p>
+  }
+  <button nol-button nolDialogAction type="button" class="nol-browser-clear-data-cancel" [variant]="secondary" [disabled]="isClearing()" (click)="leave()">{{ resources.cancel }}</button>
+  <button nol-button nolDialogAction type="button" class="nol-browser-clear-data-clear" [danger]="true" [busy]="isClearing()" [disabled]="!hasChosen()" (click)="clear()">{{ resources.clearData }}</button>
+</nol-dialog>

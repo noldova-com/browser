@@ -16,6 +16,7 @@ export const RefusedRequest = {
   Authentication: "Authentication",
   Certificate: "Certificate",
   NestedView: "NestedView",
+  PopupSite: "PopupSite",
   PopupSites: "PopupSites",
   UnblockedSites: "UnblockedSites",
   TrackingSites: "TrackingSites",

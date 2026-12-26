@@ -9,10 +9,10 @@
 import { randomUUID } from "node:crypto";
 
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
-  BrowserMethods, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
+  BrowserMethods, BrowsingDataPart, type BrowsingDataRequest, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
-import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
@@ -31,8 +31,9 @@ import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
 import { AddressSearches } from "./services/address-searches.ts";
 import { BookmarkStore } from "./services/bookmark-store.ts";
-import { ClosedTabs } from "./services/closed-tabs.ts";
 import { AskingPages } from "./services/asking-pages.ts";
+import { BrowsingDataClearing } from "./services/browsing-data-clearing.ts";
+import { ClosedTabs } from "./services/closed-tabs.ts";
 import { DatabaseAskingStore } from "./services/database-asking-store.ts";
 import { DatabaseHoldStore } from "./services/database-hold-store.ts";
 import { DatabaseLastTabStore } from "./services/database-last-tab-store.ts";
@@ -48,7 +49,6 @@ import { LastPages } from "./services/last-pages.ts";
 import { LastTab } from "./services/last-tab.ts";
 import { PageRequests } from "./services/page-requests.ts";
 import { ScriptletArchive } from "./services/scriptlet-archive.ts";
-import { SiteDataDeletion } from "./services/site-data-deletion.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
 import { TrackingProtection } from "./services/tracking-protection.ts";
@@ -64,7 +64,7 @@ export class RuntimePart implements IRuntimePart {
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
-    DatabaseAskingStore.migration, DatabaseLastTabStore.migration];
+    DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations];
   // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
   public readonly settlesRestore: boolean = true;
 
@@ -269,7 +269,7 @@ export class RuntimePart implements IRuntimePart {
       });
       // The window has no title for a tab whose content is gone or never came back after a restart, so the kept one stands in.
       const closedTabOf = ({ instance, url, title, image }: PageRecord, shownTitle: string): ClosedTab =>
-        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null), origins.keepsToList(instance), asking.has(instance));
+        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null), origins.keepsToList(instance), asking.has(instance), Date.now());
       const forget = (instance: string): void => {
         pages.delete(instance);
         holders.letGo(instance);
@@ -398,29 +398,36 @@ export class RuntimePart implements IRuntimePart {
         })
       });
       // A tab the person closes while the data is still being cleared shows what is cleared, so the closed tabs go once it is done.
-      const clearHistoryAsync = async (): Promise<void> => {
+      const clearHistoryAsync = async (since: number | null): Promise<void> => {
         visits.dropMoves();
-        closedTabs.clear();
-        await history.clearAsync(await origins.readHostsAsync(Resources.linkProfile));
-        closedTabs.clear();
+        closedTabs.clear(since);
+        const hosts: readonly string[] = await origins.readHostsAsync(Resources.linkProfile);
+        await (Object.isNull(since) ? history.clearAsync(hosts) : history.clearSinceAsync(since, hosts));
+        closedTabs.clear(since);
       };
-      const siteData: SiteDataDeletion = new SiteDataDeletion(context);
+      const clearIcons = (profileKey: string): void => {
+        pages.clearImages(profileKey);
+        cleared.publish(profileKey);
+      };
+      // The icons and the ended downloads of the person's own tabs go with the whole history, and stay with a part of it, since neither has a time. A workspace has no
+      // history, so there they go with what the sites saved. What the person answered the sites is theirs and goes only as a part of its own, with an answer for once.
+      const clearing: BrowsingDataClearing = new BrowsingDataClearing(context);
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
-          const profileKey: string = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload).profileKey;
-          await siteData.clearAsync(profileKey);
-          pages.clearImages(profileKey);
-          cleared.publish(profileKey);
-          if (profileKey === Resources.linkProfile)
-            await clearHistoryAsync();
+          const request: BrowsingDataRequest = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload);
+          const { profileKey, part, since }: BrowsingDataRequest = request;
+          await clearing.of(request).runAsync(t.signal, since, async () => {
+            await (part === BrowsingDataPart.History ? clearHistoryAsync(since)
+              : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
+            if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
+              clearIcons(profileKey);
+          });
           return null;
         }
       });
-      // Tab icons, closed tabs and ended downloads go with the history, not with what the sites saved, so they stay.
-      context.registerMethod(BrowserMethods.clearSiteData, {
+      context.registerMethod(BrowserMethods.sayNotCleared, {
         handleAsync: async t => {
-          RuntimePart.fromWindow(t);
-          await siteData.deleteAsync();
+          await clearing.of(PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload)).sayNotClearedAsync();
           return null;
         }
       });
@@ -457,7 +464,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.clearHistory, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          await clearHistoryAsync();
+          await clearHistoryAsync(null);
           return null;
         }
       });

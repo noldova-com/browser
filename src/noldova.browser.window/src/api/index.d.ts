@@ -1188,6 +1188,12 @@ export declare const RefusedRequest: {
   readonly NestedView: "NestedView";
 
   /**
+   * The site a pop-up of the page was closed for, since the page's tab doesn't allow it; the notice names it and can allow it; the pane's own, which no
+   * `RequestRefused` event names; value `"PopupSite"`.
+   */
+  readonly PopupSite: "PopupSite";
+
+  /**
    * The page's site, which the person chose to always allow pop-ups from, when Settings didn't take it; the pane's own, which no `RequestRefused`
    * event names; value `"PopupSites"`.
    */
@@ -1355,7 +1361,7 @@ export declare class PaneStatus {
   public readonly refusedRequest: RefusedRequest | null;
 
   /**
-   * The address a refused request was for, such as a new window's that didn't open, which the notice opens in the system's browser in place of the page's own; `null` otherwise.
+   * The address a refused request was for, such as a new window's that didn't open, which the notice opens in the system's browser in place of the page's own, or the origin a pop-up was closed for; `null` otherwise.
    */
   public readonly refusedTarget: string | null;
 

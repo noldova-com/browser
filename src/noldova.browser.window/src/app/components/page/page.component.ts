@@ -26,6 +26,7 @@ import type { RefusedPage } from "../../models/refused-page.ts";
 import type { SiteDetail } from "../../models/site-detail.ts";
 import { TargetRecipient } from "../../models/target-recipient.ts";
 import type { Bookmarks } from "../../services/bookmarks.ts";
+import type { DataClearing } from "../../services/data-clearing.ts";
 import type { EntrySuggester } from "../../services/entry-suggester.ts";
 import type { Downloads } from "../../services/downloads.ts";
 import { MarkLayer } from "../../services/mark-layer.ts";
@@ -33,7 +34,7 @@ import { PageKeys } from "../../services/page-keys.ts";
 import { Pages } from "../../services/pages.ts";
 import { PlaceholderTracker } from "../../services/placeholder-tracker.ts";
 import { AgentBarComponent } from "../agent-bar/agent-bar.component.ts";
-import { ClearDataDialogComponent } from "../clear-data-dialog/clear-data-dialog.component.ts";
+import { BrowsingDataDialogComponent } from "../browsing-data-dialog/browsing-data-dialog.component.ts";
 import { FindBarComponent } from "../find-bar/find-bar.component.ts";
 import { LinkLabelComponent } from "../link-label/link-label.component.ts";
 import { NewPageComponent } from "../new-page/new-page.component.ts";
@@ -68,7 +69,6 @@ export class PageComponent {
   private readonly toolbar: Signal<PaneToolbarComponent | undefined> = viewChild(PaneToolbarComponent);
   private readonly findBar: Signal<FindBarComponent | undefined> = viewChild(FindBarComponent);
   private readonly pageState: Signal<PageStateComponent | undefined> = viewChild(PageStateComponent);
-  private readonly platform: string = PageKeys.platformOf(navigator.platform);
   private tracker: PlaceholderTracker | null = null;
   private trackedView: IWebViewHandle | null = null;
   private markLayer: MarkLayer | null = null;
@@ -82,6 +82,8 @@ export class PageComponent {
   protected readonly pageAnchor: string = `${Resources.pageAnchorPrefix}${this.pageId}`;
   protected readonly downloads: Downloads = this.pages.downloads;
   protected readonly bookmarks: Bookmarks = this.pages.bookmarks;
+  protected readonly platform: string = PageKeys.platformOf(navigator.platform);
+  protected readonly appName: Signal<string | null> = this.pages.appName;
   protected readonly browserName: Signal<string | null> = this.pages.browserName;
   protected readonly isBrowserApp: boolean = this.context.isBrowserApp;
   protected readonly noticeId: string = `${this.pageId}${Resources.noticeId}`;
@@ -425,6 +427,10 @@ export class PageComponent {
     afterNextRender(() => this.focusToolbar(), { injector: this.injector });
   }
 
+  protected allowSite(tab: PaneTab, origin: string): void {
+    this.pages.allowSiteAsync(tab, origin).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected openExternal(url: string): void {
     this.context.openLinkAsync(url, { place: LinkPlace.System }).catch((error: unknown) => this.errors.handleError(error));
   }
@@ -475,16 +481,15 @@ export class PageComponent {
   }
 
   protected clearBrowsingData(tab: PaneTab): void {
-    const dialog = this.dialogs.open(ClearDataDialogComponent, Resources.clearDataInitialFocus);
-    if (this.pages.isOwn(tab))
-      dialog.componentRef?.setInput("detail", Resources.clearOwnDataDetail);
+    const clearing: DataClearing | null = this.pages.clearingFor(tab);
+    if (Object.isNull(clearing))
+      return;
+    const dialog = this.dialogs.open(BrowsingDataDialogComponent, Resources.clearDataInitialFocus);
+    dialog.componentRef?.setInput("clearing", clearing);
+    dialog.componentRef?.setInput("preset", Resources.usualClearing);
     const stop: () => void = this.destroyRef.onDestroy(() => dialog.close());
     dialog.closed.subscribe(() => stop());
-    dialog.componentInstance?.answered.subscribe(isCleared => {
-      dialog.close();
-      if (isCleared)
-        this.pages.clearBrowsingDataAsync(tab).catch((error: unknown) => this.errors.handleError(error));
-    });
+    dialog.componentInstance?.ended.subscribe(() => dialog.close());
   }
 
   protected close(): void {

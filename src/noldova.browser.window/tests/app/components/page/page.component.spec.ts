@@ -22,6 +22,7 @@ import { PageComponent } from "../../../../src/app/components/page/page.componen
 import { PaneState } from "../../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
 import { ViewFaviconEvent } from "../../../../src/app/models/view-favicon-event.ts";
+import type { PaneTab } from "../../../../src/app/models/pane-tab.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../../src/app/models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";
@@ -312,6 +313,15 @@ describe("PageComponent", () => {
   async function placeAsync(width: number = 640): Promise<FakeWebView> {
     const view: FakeWebView = await openAsync("https://one.example/", width);
     await vi.waitFor(() => expect(view.isShown).toBe(true));
+    return view;
+  }
+
+  async function placeClosedPopupAsync(): Promise<FakeWebView> {
+    const showing = vi.spyOn(pages, "showAsync");
+    const view: FakeWebView = await placeAsync();
+    const tab: PaneTab | null = await showing.mock.results[0]?.value;
+    tab?.controller.refuseRequest(RefusedRequest.PopupSite, "https://sso.company.example");
+    await stableAsync();
     return view;
   }
 
@@ -688,6 +698,27 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(context.links).toEqual(["https://one.example/"]));
     expect(context.linkPlaces).toEqual([LinkPlace.System]);
     expect(errors).toEqual([]);
+  });
+
+  it("allows the site a pop-up was closed for from the notice's Allow, keeps the page where it is and takes the notice away", async () => {
+    const view: FakeWebView = await placeClosedPopupAsync();
+    const calls: string[] = [...view.calls];
+
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+    await stableAsync();
+
+    expect(context.requests.filter(t => t.method === BrowserMethods.allowTypedAddress).at(-1)?.parameters).toEqual({ profileKey: "workspace-1", url: "https://sso.company.example" });
+    expect([notice(), view.calls, context.links, errors]).toEqual([undefined, calls, [], []]);
+  });
+
+  it("hands a failure to allow a closed pop-up's site to the error handler", async () => {
+    await placeClosedPopupAsync();
+    const failure: Error = new Error("The runtime part is gone.");
+    allowed = failure;
+
+    find<HTMLButtonElement>("button.nol-browser-request-notice-action").click();
+
+    await vi.waitFor(() => expectErrors([failure]));
   });
 
   it("hands a link the window part failed to open from the notice to the error handler", async () => {
@@ -1196,7 +1227,7 @@ describe("PageComponent", () => {
     menuItem("Clear browsing data…")?.click();
     await stableAsync();
     return vi.waitFor(() => {
-      const dialog: HTMLElement | null = document.querySelector<HTMLElement>("nol-browser-clear-data-dialog");
+      const dialog: HTMLElement | null = document.querySelector<HTMLElement>("nol-browser-browsing-data-dialog");
       expect(dialog).not.toBeNull();
       if (Object.isNull(dialog))
         throw new MissingPartError("open clear browsing data dialog");
@@ -1218,28 +1249,27 @@ describe("PageComponent", () => {
     return found;
   }
 
-  it("asks before it clears the workspace's browsing data, over the live page, with the focus on Cancel, and clears it on Clear", async () => {
+  it("asks what to clear of the workspace's browsing data, over the live page, with the focus on Cancel, and clears it on Clear", async () => {
     const view: FakeWebView = await placeAsync();
 
     const dialog: HTMLElement = await askToClearAsync();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton(dialog, "cancel")));
     expectOverView(dialogPart(dialog, "nol-dialog"), view);
-    expect([dialog.querySelector("[nolDialogDescription]")?.textContent?.trim(), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([
-      "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your history stays.", []
-    ]);
+    expect([[...dialog.querySelectorAll<HTMLInputElement>("input")].map(t => t.checked), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([[true, false], []]);
     dialogButton(dialog, "clear").click();
     await stableAsync();
 
-    await vi.waitFor(() => expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-1" }]));
-    expect([document.querySelector("nol-browser-clear-data-dialog"), view.isShown, errors]).toEqual([null, true, []]);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-1", part: "SiteData", since: null }]));
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
+    expect([view.isShown, errors]).toEqual([true, []]);
   });
 
-  it("says that Clear browsing data also removes the history in a tab of the person's own, and opens the History page from More", async () => {
+  it("offers the history too in a tab of the person's own, and opens the History page from More", async () => {
     await showAsync(pages.open("links", "https://one.example/"));
 
     const dialog: HTMLElement = await askToClearAsync();
-    const detail: string | undefined = dialog.querySelector("[nolDialogDescription]")?.textContent?.trim();
+    const chosen: readonly boolean[] = [...dialog.querySelectorAll<HTMLInputElement>("input")].map(t => t.checked);
     dialogButton(dialog, "cancel").click();
     await stableAsync();
     button("More").click();
@@ -1247,7 +1277,7 @@ describe("PageComponent", () => {
     menuItem("History")?.click();
     await stableAsync();
 
-    expect(detail).toBe("The sites you opened in your own tabs forget you: their cookies, sign-ins and data are removed, and you sign in again. Your whole history is removed too.");
+    expect(chosen).toEqual([true, true, false]);
     expect(context.opened.at(-1)?.name).toBe("browser.history");
   });
 
@@ -1343,18 +1373,19 @@ describe("PageComponent", () => {
     await userEvent.keyboard("{Escape}");
     await stableAsync();
 
-    await vi.waitFor(() => expect(document.querySelector("nol-browser-clear-data-dialog")).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
     expect([requestsOf(BrowserMethods.clearBrowsingData), view.isShown, errors]).toEqual([[], true, []]);
   });
 
-  it("hands a clear that failed to the error handler", async () => {
+  it("opens nothing for a tab it let go of", async () => {
     await placeAsync();
-    const failure: Error = new Error("The profile is in use.");
-    context.answerRequest = () => Promise.reject(failure);
+    vi.spyOn(pages, "clearingFor").mockReturnValue(null);
+    button("More").click();
+    await stableAsync();
+    menuItem("Clear browsing data…")?.click();
+    await stableAsync();
 
-    dialogButton(await askToClearAsync(), "clear").click();
-
-    await vi.waitFor(() => expectErrors([failure]));
+    expect([document.querySelector("nol-browser-browsing-data-dialog"), errors]).toEqual([null, []]);
   });
 
   it("closes the dialog with the page's document", async () => {
@@ -1364,7 +1395,7 @@ describe("PageComponent", () => {
     fixture?.componentInstance.isShown.set(false);
     await stableAsync();
 
-    await vi.waitFor(() => expect(document.querySelector("nol-browser-clear-data-dialog")).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
     expect([requestsOf(BrowserMethods.clearBrowsingData), view.isClosed, errors]).toEqual([[], true, []]);
   });
 
@@ -1491,6 +1522,18 @@ describe("PageComponent", () => {
     await stableAsync();
 
     expect([entered, view.calls.filter(t => t === "reload" || t === "navigate https://three.example/"), field().value]).toEqual(["three.example", ["reload"], "https://two.example/"]);
+  });
+
+  it("names macOS' Local Network setting with the app's own name on a Mac when a device on the person's network can't be reached", async () => {
+    const view: FakeWebView = await openAsync();
+    const name: string = WindowContext.appName;
+
+    view.emit(new ViewLoadFailureEvent("http://192.168.1.1/", -109, "ERR_ADDRESS_UNREACHABLE"));
+    await stableAsync();
+
+    expect([heading(), element.querySelector(".nol-browser-page-state-detail")?.textContent]).toEqual(["Can't reach 192.168.1.1", navigator.platform.startsWith("Mac")
+      ? `The device may be off, or macOS doesn't let ${name} open devices on your network. To allow it, open System Settings, then Privacy & Security, then Local Network, and turn on ${name}.`
+      : "The address may be mistyped, or the site is down. The server's address can't be reached from this network."]);
   });
 
   it("says why it didn't go to typed text that isn't an address, at the top of the page area, and names the notice as the field's description", async () => {

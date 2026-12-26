@@ -178,6 +178,24 @@ describe("History", () => {
     expect([await urlsAsync(), await holdsAsync("example.com/a")]).toEqual([["https://example.com/c"], false]);
   });
 
+  it("clears since a time and publishes it, and fails without touching a file it can't open", async () => {
+    const now: number = Date.now();
+    history.add(visit("https://example.com/new", now));
+    history.add(visit("https://example.com/old", now - 172_800_000));
+    await urlsAsync();
+    const before: number = changes;
+    await history.clearSinceAsync(now - 3_600_000, []);
+    const left: readonly unknown[] = [await urlsAsync(), changes - before];
+    history[Symbol.dispose]();
+    const newer: HistoryDatabase = await HistoryDatabase.openAsync(folder.path, [...HistoryDatabase.migrations, { id: "newer", statements: ["CREATE TABLE newer (id INTEGER)"] }]);
+    newer.close();
+    history = create();
+
+    expect(left).toEqual([["https://example.com/old"], 1]);
+    await expect(history.clearSinceAsync(0, [])).rejects.toThrow(HistoryNotOpenedException);
+    expect(await holdsAsync("example.com/old")).toBe(true);
+  });
+
   it("cleans soon after the start and once a day", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const clean = vi.spyOn(HistoryStore.prototype, "clean").mockReturnValueOnce(true).mockReturnValue(false);
