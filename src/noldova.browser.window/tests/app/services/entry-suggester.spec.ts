@@ -313,7 +313,7 @@ describe("EntrySuggester", () => {
     const [tab, kept]: [string, string] = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="];
     suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://github.com/noldova", "Noldova", "tab-1", false, tab),
       SuggestedSite.match(typed, "https://gitlab.test/", "GitLab", null, true)].filter(t => !Object.isNull(t)) }], () => false);
-    visits = () => Promise.resolve({ visits: [["https://github.com/other", "Other"], ["https://git.test/", "Git"], ["https://gitea.test/", "Gitea"]].map(([url = "", title = ""], index) => ({ id: index + 1, url, title, visitedAt: 5 })),
+    visits = () => Promise.resolve({ visits: [["https://github.com/other", "Other"], ["https://git.test/", "Git"], ["https://gitea.test/", "Gitea"], ["nowhere", "Git"]].map(([url = "", title = ""], index) => ({ id: index + 1, url, title, visitedAt: 5 })),
       icons: [{ host: "git.test", image: kept }, { host: "gitea.test", image: "https://gitea.test/icon.png" }], hasMore: false });
     hosts = ["www.github.com"];
     suggester.begin();

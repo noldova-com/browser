@@ -84,6 +84,13 @@ describe("Bookmarks", () => {
     expect(bookmarks.find("example").map(t => t.image)).toEqual(["example.com", "other.example"].map(t => bookmarks.images().get(t) ?? null));
   });
 
+  it("finds no bookmark whose address can't be read", async () => {
+    runtime.bookmarks = [new Bookmark(1, null, "Example", "nowhere", false), new Bookmark(2, null, "Example", "https://example.com/a", false)];
+    await bookmarks.readAsync();
+
+    expect(bookmarks.find("example").map(t => t.url.href)).toEqual(["https://example.com/a"]);
+  });
+
   it("keeps what it has when they can't be read, and logs only the kind of failure", async () => {
     runtime.failure = new RangeError("https://secret.example/");
     const isRead: boolean = await bookmarks.readAsync();
