@@ -108,6 +108,7 @@ export class FakeWebView implements IWebViewHandle {
   public isShown: boolean = false;
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
+  public hasDeveloperTools: boolean = false;
   // Whether the page came from a sent form, whose reload only asks the person, over a view that shows, and otherwise says that it couldn't.
   public holdsForm: boolean = false;
   public formQuestions: number = 0;
@@ -391,6 +392,18 @@ export class FakeWebView implements IWebViewHandle {
   public async leaveFullScreenAsync(): Promise<void> {
     this.record("leaveFullScreen");
     this.isFullScreen = false;
+  }
+
+  public openDeveloperToolsAsync(): Promise<boolean> {
+    this.record("openDeveloperTools");
+    this.hasDeveloperTools = true;
+    return Promise.resolve(true);
+  }
+
+  public closeDeveloperToolsAsync(): Promise<void> {
+    this.record("closeDeveloperTools");
+    this.hasDeveloperTools = false;
+    return Promise.resolve();
   }
 
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
