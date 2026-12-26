@@ -9,7 +9,7 @@
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { BookmarkListing, BrowserMethods, HistoryListing, PageRecord } from "@noldova/browser.protocol";
+import { BookmarkListing, BrowserMethods, HistoryListing, PageRecord, SearchOpening, TypedSites } from "@noldova/browser.protocol";
 import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -67,17 +67,17 @@ describe("RuntimePart in an app that is a browser", () => {
   });
 
   // Goes to the address as the person does who types it, and to the next one with a press on a link. The last request waits its turn behind the press.
-  async function visitAsync(typed: string, pressed: string): Promise<void> {
-    await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed });
-    load(typed);
-    surface.emitViewEvent("view-2", WebViewEventKind.LinkPressed, { address: pressed });
-    load(pressed);
+  async function visitAsync(typed: string, pressed: string, viewId: string = "view-2"): Promise<void> {
+    await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed, instance: surface.instances.get(viewId) ?? null });
+    load(typed, viewId);
+    surface.emitViewEvent(viewId, WebViewEventKind.LinkPressed, { address: pressed });
+    load(pressed, viewId);
     await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed });
   }
 
-  function load(url: string): void {
-    surface.emitProtocolEvent("view-2", "Page.frameStartedNavigating", { frameId: "main", url, loaderId: "loader", navigationType: "differentDocument" });
-    surface.emitProtocolEvent("view-2", "Page.frameNavigated", { frame: { id: "main", url }, type: "Navigation" });
+  function load(url: string, viewId: string = "view-2"): void {
+    surface.emitProtocolEvent(viewId, "Page.frameStartedNavigating", { frameId: "main", url, loaderId: "loader", navigationType: "differentDocument" });
+    surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: { id: "main", url }, type: "Navigation" });
   }
 
   // What the module's own database keeps, by workspace.
@@ -96,6 +96,34 @@ describe("RuntimePart in an app that is a browser", () => {
 
     expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["pressed.example", "typed.example"] });
     expect(kept()).toEqual([]);
+  });
+
+  it("completes no site of a tab that a page opened by itself, until the person goes there themself", async () => {
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    await requestAsync(BrowserMethods.openFromPage, { instance, opener: OWN, isByPage: true });
+    surface.instances.set("view-3", instance);
+    surface.open("view-3", "links");
+    await requestAsync(BrowserMethods.readyPage, { instance });
+    load("https://looks-known.example/", "view-3");
+    const opened: JsonValue = await requestAsync(BrowserMethods.readTypedSites, null);
+    const { visits }: HistoryListing = HistoryListing.fromJson(await requestAsync(BrowserMethods.readHistory, { text: "", before: null }));
+    await visitAsync("https://looks-known.example/", "https://also.example/b", "view-3");
+
+    expect([opened, visits.map(t => t.url)]).toEqual([{ hosts: [] }, ["https://looks-known.example/"]]);
+    expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["also.example", "looks-known.example"] });
+  });
+
+  it("completes the site of a search and of a typed address's redirect, and none that a tab went on to when nothing says that the person chose it", async () => {
+    load("https://opened.example/");
+    load("https://looks-known.example/");
+    const { url } = SearchOpening.fromJson(await requestAsync(BrowserMethods.openSearch, { text: "rust", instance: OWN }));
+    load(url ?? "");
+    await requestAsync(BrowserMethods.passTypedRedirect, { instance: OWN, profileKey: "links", url: "https://www.moved.example/" });
+    load("https://www.moved.example/");
+    expect(await requestAsync(BrowserMethods.passTypedRedirect, { instance: OWN, profileKey: "links", url: "file:///etc/hosts" })).toMatchObject({ kind: "Refused" });
+    const { hosts }: TypedSites = TypedSites.fromJson(await requestAsync(BrowserMethods.readTypedSites, null));
+
+    expect(hosts.toSorted()).toEqual([new URL(url ?? "").host, "opened.example", "www.moved.example"].toSorted());
   });
 
   it("writes no site down while the person has the history off", async () => {

@@ -112,11 +112,16 @@ export class History implements Disposable {
     return this.eraseAsync(store => store.clearSince(since, hosts));
   }
 
-  // Which of the hosts the address field may still complete. None while the file can't say what the person cleared.
+  // Which of the hosts the address field may still complete, the one the person went to most and lately first, and those the history doesn't hold last.
+  // None while the file can't say what the person cleared.
   public async completableAsync(hosts: readonly string[]): Promise<readonly string[]> {
     try {
-      const cleared: ReadonlySet<string> = new Set<string>(await this.runAsync(store => store.readClearedHosts()));
-      return hosts.filter(t => !cleared.has(t));
+      return await this.runAsync(store => {
+        const cleared: ReadonlySet<string> = new Set<string>(store.readClearedHosts());
+        const visited: ReadonlyMap<string, number> = new Map<string, number>(store.readVisitedHosts(Date.now()).map((t, index) => [t, index]));
+        const placeOf = (host: string): number => visited.get(host) ?? visited.size;
+        return hosts.filter(t => !cleared.has(t)).toSorted((a, b) => placeOf(a) - placeOf(b));
+      });
     }
     catch (error) {
       if (!(error instanceof HistoryNotOpenedException))
@@ -125,10 +130,10 @@ export class History implements Disposable {
     }
   }
 
-  // The sites the person went to that the history still holds. None while the file can't be opened.
+  // The sites the person went to that the history still holds and the address field can complete, the one they went to most and lately first. None while the file can't be opened.
   public async visitedHostsAsync(): Promise<readonly string[]> {
     try {
-      return await this.runAsync(store => store.readVisitedHosts());
+      return await this.runAsync(store => store.readVisitedHosts(Date.now()));
     }
     catch (error) {
       if (!(error instanceof HistoryNotOpenedException))

@@ -348,7 +348,7 @@ The history holds the pages the person visits in their own tabs, on their comput
 - A name starts as the page's own title: it is cut at 512 characters, loses control and direction characters, is shown only as text, and stands beside its host.
 - An icon passes the same check as a [page record](#page-records)'s, belongs to a site with a bookmark, and goes with the last one.
 - A press on a bookmark is the person's own step: its site joins those an agent may open, as a typed address's does.
-  The address field never completes a host from a bookmark alone.
+  The address field never completes a host because of its bookmark.
 - **After a restore** of the module's database from its backup, a mark that an agent acted in a tab since then would be missing.
   So each of the person's tabs keeps to the allowed origins, until the person's own next step opens it again; one the window reports that the restored database doesn't know counts the same.
   The restore is settled only once a window has named its tabs, so a start before that marks them again.

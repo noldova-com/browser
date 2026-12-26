@@ -82,6 +82,12 @@ describe("VisitWatch", () => {
     commit(url);
   }
 
+  // The person types the address, or picks its row.
+  function choose(url: string): void {
+    watch.expectChosen("page-1", url);
+    load(url);
+  }
+
   function moveTo(url: string): void {
     surface.emitProtocolEvent("view-1", "Page.navigatedWithinDocument", { frameId: "main", url, navigationType: "historyApi" });
   }
@@ -136,8 +142,9 @@ describe("VisitWatch", () => {
     watch.noteTitle("view-1", ONE, "One");
     moveTo(`${ONE}/a`);
     vi.advanceTimersByTime(5_000);
-    const before: readonly string[] = [...done];
     load(TWO);
+    const before: readonly string[] = [...done];
+    choose(TWO);
 
     expect([before, done]).toEqual([[], [`add ${TWO}`]]);
   });
@@ -245,7 +252,7 @@ describe("VisitWatch", () => {
     watch.follow("view-2", "page-2", true);
     watch.meet("view-2", shownAt(ONE));
     const before: readonly string[] = [...done];
-    load(TWO);
+    choose(TWO);
     surface.emitProtocolEvent("view-2", "Page.frameStartedNavigating", { frameId: "main", url: ONE, navigationType: "differentDocument" });
     surface.emitProtocolEvent("view-2", "Page.frameNavigated", { frame: { id: "main", url: ONE } });
 
@@ -280,8 +287,92 @@ describe("VisitWatch", () => {
     expect(done).toEqual([`add ${ONE}`]);
   });
 
+  it("counts a load as a page's when nothing says that the person chose it, as when a frame of another site sends the whole tab on", () => {
+    load(ONE);
+    load(TWO);
+    watch.expectChosen("page-1", ONE);
+    load(TWO);
+    load(`${ONE}#top`);
+    load(ONE);
+    watch.expectChosen("page-1", TWO);
+    ask(TWO);
+    load(TWO);
+    begin(ONE);
+    watch.notePress("view-1", ONE);
+    commit(ONE);
+    watch.expectChosen("page-1", TWO);
+    watch.forgetPage("page-1");
+    load(TWO);
+
+    expect([done, byPage]).toEqual([[ONE, TWO, TWO, ONE, ONE, TWO, ONE, TWO].map(t => `add ${t}`), [false, true, true, false, true, false, false, true]]);
+  });
+
+  it("holds who opened a tab until a page shows, whatever failed there before", () => {
+    const failed: JsonObject = { unreachableUrl: ONE };
+    watch.expectOpenedByPage("page-2");
+    watch.follow("view-2", "page-2", true);
+    for (const viewId of ["view-1", "view-2"]) {
+      surface.emitProtocolEvent(viewId, "Page.frameStartedNavigating", { frameId: "main", url: ONE, navigationType: "differentDocument" });
+      surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: { id: "main", url: "chrome-error://chromewebdata/", ...failed } });
+      for (const url of [ONE, TWO]) {
+        surface.emitProtocolEvent(viewId, "Page.frameStartedNavigating", { frameId: "main", url, navigationType: "differentDocument" });
+        surface.emitProtocolEvent(viewId, "Page.frameNavigated", { frame: { id: "main", url } });
+      }
+    }
+
+    expect([done, byPage]).toEqual([[ONE, TWO, ONE, TWO].map(t => `add ${t}`), [false, true, true, true]]);
+  });
+
+  it("counts what a restored tab opens after its page failed as a page's, unless the person chose it", () => {
+    watch.forget("view-1");
+    for (const isChosen of [false, true]) {
+      watch.expectKept("page-1", ONE);
+      watch.follow("view-1", "page-1", true);
+      begin(ONE);
+      commit("chrome-error://chromewebdata/", { unreachableUrl: ONE });
+      if (isChosen)
+        choose(TWO);
+      else
+        load(TWO);
+      watch.forget("view-1");
+    }
+
+    expect([done, byPage]).toEqual([[`add ${TWO}`, `add ${TWO}`], [true, false]]);
+  });
+
+  it("counts the first page of a tab that a page opened by itself as the page's, and one the person chooses there as their own", () => {
+    watch.expectOpenedByPage("page-1");
+    watch.follow("view-2", "page-2", true);
+    const other = (method: string, params: JsonObject): void => surface.emitProtocolEvent("view-2", method, params);
+    begin(ONE);
+    commit(ONE);
+    watch.forget("view-1");
+    watch.follow("view-1", "page-1", true);
+    commit("about:blank");
+    begin(ONE);
+    commit(TWO);
+    choose(ONE);
+    other("Page.frameNavigated", { frame: { id: "main", url: TWO }, type: "Navigation" });
+
+    expect([done, byPage]).toEqual([[`add ${ONE}`, `add ${TWO}`, `add ${ONE}`, `add ${TWO}`], [false, true, false, false]]);
+  });
+
+  it("counts such a page as the page's when its load came unseen, and forgets a tab that is gone before it opened", () => {
+    watch.expectOpenedByPage("page-2");
+    watch.follow("view-2", "page-2", true);
+    watch.meet("view-2", shownAt(ONE));
+    watch.forget("view-2");
+    watch.expectOpenedByPage("page-2");
+    watch.forgetPage("page-2");
+    watch.follow("view-2", "page-2", true);
+    watch.meet("view-2", shownAt(TWO));
+
+    expect(byPage).toEqual([true, false]);
+  });
+
   it("follows a view that was open before by the main frame its frame tree named", () => {
     watch.follow("view-2", "page-2", false);
+    watch.expectChosen("page-2", TWO);
     for (const frameId of ["inner", "main"])
       surface.emitProtocolEvent("view-2", "Page.frameStartedNavigating", { frameId, url: frameId === "main" ? TWO : ONE, navigationType: "differentDocument" });
     surface.emitProtocolEvent("view-2", "Page.frameNavigated", { frame: { id: "main", url: TWO } });
@@ -332,7 +423,7 @@ describe("VisitWatch", () => {
     ask(`${TWO}/y`);
     watch.notePress("view-1", `${TWO}/y`);
     load(`${TWO}/y`);
-    load(`${TWO}/z`);
+    choose(`${TWO}/z`);
 
     expect([first.filter(t => t.startsWith("add")).length, first.slice(-2)]).toEqual([21, [`move ${TWO}/19 ${TWO}/20`, `move ${TWO}/20 ${TWO}/21`]]);
     expect(done).toEqual([`add ${TWO}/x`, `add ${TWO}/y`, `add ${TWO}/z`]);

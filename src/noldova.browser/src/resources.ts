@@ -381,6 +381,7 @@ export class Resources {
   public static readonly missingNodePrefix: string = "No node";
   public static readonly noNodeAtPoint: string = "No node found at given location";
   public static readonly noContentQuads: string = "Could not compute content quads.";
+  public static readonly secureScheme: string = "https:";
   public static readonly webSchemes: readonly string[] = ["http:", "https:"];
   public static readonly wildcardPattern: RegExp = /[*%]/u;
   // A host that is an address number, as a parsed URL writes it.
@@ -718,7 +719,11 @@ export class Resources {
   public static readonly writeIconStatement: string = "INSERT INTO visit_icons (host, image) SELECT ?1, ?2 WHERE EXISTS (SELECT 1 FROM visits WHERE host = ?1) "
     + "ON CONFLICT (host) DO UPDATE SET image = excluded.image WHERE image <> excluded.image";
   public static readonly readIconStatement: string = "SELECT image FROM visit_icons WHERE host = ?";
-  public static readonly readVisitedHostsStatement: string = "SELECT DISTINCT host FROM visits WHERE by_page = 0 ORDER BY host";
+  // Only what the address field can complete, which writes a name without scheme and port.
+  public static readonly readVisitedHostsStatement: string = "SELECT host FROM visits WHERE by_page = 0 AND url LIKE 'https://%' AND instr(host, ':') = 0 GROUP BY host "
+    + "ORDER BY sum(CASE WHEN visited_at >= ? THEN 4 WHEN visited_at >= ? THEN 2 ELSE 1 END) DESC, max(visited_at) DESC, host";
+  public static readonly lateVisitMilliseconds: number = 7 * 24 * 60 * 60 * 1_000;
+  public static readonly recentVisitMilliseconds: number = 30 * 24 * 60 * 60 * 1_000;
   public static readonly readClearedHostsStatement: string = "SELECT host FROM cleared_hosts";
   public static readonly addClearedHostStatement: string = "INSERT OR IGNORE INTO cleared_hosts (host) VALUES (?)";
   public static readonly removeClearedHostsStatement: string = "DELETE FROM cleared_hosts";

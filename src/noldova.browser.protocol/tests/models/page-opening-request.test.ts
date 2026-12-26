@@ -19,7 +19,14 @@ describe("PageOpeningRequest", () => {
       { instance: "7c9e6679-7425-40de-944b-e07fc1f90ae7", opener: "0f8fad5b-d9cb-469f-a165-70867728950e" }]);
   });
 
+  it("says that the page opened the document by itself only when it did", () => {
+    const told: readonly boolean[] = [{ isByPage: true }, { isByPage: false }, {}].map(t => PageOpeningRequest.fromJson({ instance: "page", opener: "other", ...t }).isByPage);
+
+    expect([told, new PageOpeningRequest("page", "other", true).toJson()]).toEqual([[true, false, false], { instance: "page", opener: "other", isByPage: true }]);
+  });
+
   it.each([
+    ["isByPage", { instance: "page", opener: "other", isByPage: "yes" }],
     ["instance", { opener: "page" }],
     ["opener", { instance: "page" }],
     ["opener", { instance: "page", opener: null }],
