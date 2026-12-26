@@ -263,10 +263,12 @@ describe("Pages", () => {
   });
 
   it("opens no new tab beside a link that arrives while the last window's tab is asked for, and one when the link is refused", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     context.answer("isBrowserApp", true);
-    const opened: string[][] = [];
+    const opened: string[][][] = [];
     for (const isRefused of [false, true]) {
       context.openDocuments = [];
+      const asked: number = requestsOf(BrowserMethods.reopenLastPage).length;
       const last: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
       const link: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
       context.answerRequest = (method, parameters) => method === BrowserMethods.reopenLastPage ? last.promise
@@ -274,18 +276,21 @@ describe("Pages", () => {
       void link.promise.then(() => void (context.openDocuments = ["link"]), () => undefined);
       const before: number = context.opened.length;
       const starting: Promise<void> = pages.startTabs.startAsync();
-      const arriving: Promise<void> = pages.openLinkAsync("https://link.example/");
-      const settled: Promise<unknown> = Promise.allSettled([arriving]);
+      await vi.waitFor(() => expect(requestsOf(BrowserMethods.reopenLastPage)).toHaveLength(asked + 1));
+      const settled: Promise<unknown> = Promise.allSettled([pages.openLinkAsync("https://link.example/")]);
       last.resolve(null);
+      // A whole turn, in which a start that doesn't wait for the link would open its own tab.
+      await vi.advanceTimersByTimeAsync(0);
+      const whileAsked: string[] = context.opened.slice(before).map(t => t.title);
       if (isRefused)
         link.reject(new Error("refused"));
       else
         link.resolve({ kind: "Allowed", origin: "https://link.example" });
       await Promise.all([starting, settled]);
-      opened.push(context.opened.slice(before).map(t => t.title));
+      opened.push([whileAsked, context.opened.slice(before).map(t => t.title)]);
     }
 
-    expect(opened).toEqual([["https://link.example/"], ["New tab"]]);
+    expect(opened).toEqual([[[], ["https://link.example/"]], [[], ["New tab"]]]);
   });
 
   it("names the tab that closed last in the window to keep for the next start, and none before one closed or after the history or the bookmarks did", async () => {
