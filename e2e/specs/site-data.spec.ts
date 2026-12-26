@@ -165,6 +165,7 @@ test.describe("Delete what sites saved…", () => {
     expect(await failuresAsync(app), "The app doesn't keep the notification.").toBe(1);
     await app.window.reload();
     await app.waitForStartAsync();
+    expect(await failuresAsync(app), "The reload alone took the notification away.").toBe(1);
     await searchAsync(app);
     await expect.poll(() => failuresAsync(app), { message: "The failure stays after the deletion worked." }).toBe(0);
     await backToTabAsync(app);

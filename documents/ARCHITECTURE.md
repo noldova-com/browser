@@ -323,6 +323,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The command runs from the window's search too, so once the person says Delete, Settings opens at the setting, and then the deletion starts.
   A failure is also an error notification of the kind `browser.siteDataNotDeleted`.
   The runtime part posts it, so it stays until the person closes it or a later deletion works, in whichever window, also with Clear browsing data in a tab of the person's own.
+  These deletions run one after the other, so the last one asked for decides whether it stays.
   In a start in which the saved sign-ins can't be opened, Noldova Desktop clears both the session that start uses and the saved one, so the next start opens the sites as usual.
 - What the isolation guarantees, and what Noldova Desktop refuses for the page by default, are in [SECURITY-MODEL.md](SECURITY-MODEL.md#isolation) and [its defaults](SECURITY-MODEL.md#denied-by-default).
 

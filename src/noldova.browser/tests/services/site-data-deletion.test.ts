@@ -63,6 +63,42 @@ describe("SiteDataDeletion", () => {
     expect([none, afterOther, shown]).toEqual([[], 1, []]);
   });
 
+  it("runs the deletions in the person's own tabs one after the other, so the last one asked for decides about the notification, and another workspace waits for none", async () => {
+    const held: PromiseWithResolvers<void>[] = [];
+    surface.webViews.answer("clearProfileAsync", key => {
+      if (key !== "links")
+        return Promise.resolve();
+      const next = Promise.withResolvers<void>();
+      held.push(next);
+      return next.promise;
+    });
+
+    const refusedFirst = expect(deletion.deleteAsync()).rejects.toBe(failure);
+    const cleared = deletion.clearAsync("links");
+    await expect.poll(() => held.length).toBe(1);
+    await deletion.clearAsync("workspace-1");
+    const whileHeld: readonly unknown[] = [...surface.webViews.callsOf("clearProfileAsync")];
+    held[0]?.reject(failure);
+    await refusedFirst;
+    const afterFailure: number = shown.length;
+    await expect.poll(() => held.length).toBe(2);
+    held[1]?.resolve();
+    await cleared;
+    const afterSuccess: number = shown.length;
+
+    const deleted = deletion.clearAsync("links");
+    const refusedLast = expect(deletion.deleteAsync()).rejects.toBe(failure);
+    await expect.poll(() => held.length).toBe(3);
+    held[2]?.resolve();
+    await deleted;
+    await expect.poll(() => held.length).toBe(4);
+    held[3]?.reject(failure);
+    await refusedLast;
+
+    expect(whileHeld).toEqual([["links"], ["workspace-1"]]);
+    expect([afterFailure, afterSuccess, shown.length]).toEqual([1, 0, 1]);
+  });
+
   it("logs a notification that isn't posted, and still fails with why the data wasn't deleted", async () => {
     refuse(true);
     context.answer("postNotification", () => {
