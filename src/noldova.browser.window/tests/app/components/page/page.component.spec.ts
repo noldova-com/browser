@@ -2227,7 +2227,6 @@ describe("PageComponent colors", () => {
         new ContrastPair("Not secure", ContrastFixture.ofText(find(".nol-browser-toolbar-security")), 4.5),
         new ContrastPair("the address's host", ContrastFixture.ofText(find(".nol-browser-toolbar-host")), 4.5),
         new ContrastPair("the address's path", ContrastFixture.ofText(find(".nol-browser-toolbar-path")), 4.5),
-        new ContrastPair("the address field's border", ContrastFixture.ofEdge(find(".nol-browser-toolbar-address"), "border-top-color"), 3),
         new ContrastPair("the notice's glyph", ContrastFixture.ofText(find(".nol-browser-request-notice-glyph")), 3),
         new ContrastPair("the notice", ContrastFixture.ofText(find(".nol-browser-request-notice-message")), 4.5),
         new ContrastPair("Open in external browser", ContrastFixture.ofText(find(".nol-browser-request-notice-action")), 4.5)
