@@ -261,7 +261,8 @@ test.describe("the pane", () => {
     await openAsync(app, docs, "/", "Order");
     await gone.closeAsync();
     const heading = app.window.locator(STATE_HEADING);
-    const question = app.window.getByRole("heading", { name: /^Send the form to gone\.localhost.* again\?$/u });
+    // The engine gives a page that can't be reached no origin, so the question can't name the site.
+    const question = app.window.getByRole("heading", { name: "Send the form again?", exact: true });
     await app.viewPages.runAtAsync(docs.url("/"), "document.forms[0].submit(); true");
     await expect(heading).toHaveText(`Can't reach gone.localhost:${String(gone.port)}`);
     await gone.reopenAsync();
