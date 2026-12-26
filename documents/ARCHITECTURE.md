@@ -309,6 +309,13 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The module invents only one, `links`, the person's own browsing, for the pages that links open and those `browser.openPage` opens with no key, as [Links](#links) says.
 - **One partition per key:** Noldova Desktop builds the persistent partition's name from the module's id and the key; the module never names a partition itself.
 - **Clearing:** Noldova Desktop offers a call that clears a key's partition; a page's Clear browsing data… asks the runtime part to make it for the page's workspace.
+- **Deleting what sites saved:** the button Delete what sites saved… of the setting `browser.siteData`, on the Browser page's Site data group, runs the command `browser.deleteSiteData`, which asks first, in Noldova Desktop's own question with the focus on Cancel.
+  Delete has the runtime part clear the partition of `links` with the request `browser.clearSiteData`, with which Noldova Desktop also forgets what the person allowed those sites, such as the camera.
+  Nothing else goes: the history, the bookmarks, the closed tabs, the ended downloads and the open tabs with their icons stay.
+  An open page stays as it is, and shows the person signed out the next time it loads.
+  The line under the setting says Deleting… until the answer comes, then when it was deleted, or that not everything was and what to do.
+  A failure is also an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later deletion works, since the command runs from the window's search too, where the line isn't in view.
+  In a start in which the saved sign-ins can't be opened, Noldova Desktop clears both the session that start uses and the saved one, so the next start opens the sites as usual.
 - What the isolation guarantees, and what Noldova Desktop refuses for the page by default, are in [SECURITY-MODEL.md](SECURITY-MODEL.md#isolation) and [its defaults](SECURITY-MODEL.md#denied-by-default).
 
 ### Origins
@@ -380,6 +387,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A page never opens such an address: a link the person presses, one they open in a new tab and a pop-up open nothing, and the tab's notice names the address's origin alone and says to type it; the person can close the notice, and it goes when another page loads. Neither does another app's link or the start page.
   A tab that comes back with such an address, after a restart or from the closed ones, loads nothing: it says where the address is and opens it on Reload, or on Enter in the address field.
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.
+  Once its load started and its view shows, the page takes the keyboard's focus, unless the person typed on, pressed Escape or moved to another control meanwhile; when the address can't open after all, the address field gets the focus back.
+  A search that stays in its tab, and a tile of the new tab page, do the same; the page of a closed tab the person opens again, from its row or with its key, takes the focus too, unless the person types in the address field by then.
 - The person's own click on a link in the page is their own action too, as in a browser: the view's origin check refuses a link to an origin the workspace doesn't allow, and when Noldova Desktop marks that refusal `fromPress`, which it gives only to a navigation the person's own click on a link started, the window part shows no refusal and goes to the link's address as a typed address, with its redirects and its landing joining as below.
   A navigation a page's script starts, even in the person's click's handler, a redirect, and a click an agent's call makes carry no `fromPress`, so their refusal stands; [New windows](#5-page-documents) says how the person's middle or Ctrl click opens a link's tab.
 - The window part reads the text as an address; with no scheme it takes the scheme of the single site Sites on this computer or network names at its host and port, or else `https:`, or `http:` for a host browsers don't upgrade to https: on this computer, at a private address, or with a name in `.local`; it sends it with the pane's profile key and its page's instance to the runtime part in the request `browser.allowTypedAddress`; once the runtime part answers that it allowed the origin, the tab goes there through the bridge, whose origin check still applies.

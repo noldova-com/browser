@@ -6,8 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { NotificationPost, NotificationSeverity, QualifiedName } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import { CommandContribution, DocumentContribution, StatusBarItemContribution, StatusBarItemState, StatusBarSide } from "@noldova/desktop.window";
+import { CommandContribution, DocumentContribution, type NotificationHandle, StatusBarItemContribution, StatusBarItemState, StatusBarSide } from "@noldova/desktop.window";
 import { describe, expect, it } from "vitest";
 
 import { OpenedDocument, TitleUpdate, WindowContext, WindowRequest } from "./window-context.fixture.ts";
@@ -42,6 +43,18 @@ describe("WindowContext", () => {
 
     expect(() => item.update(new StatusBarItemState("Scout · 1 page open", { command: "browser.other" }))).toThrow(UnansweredCallException);
     expect(item.state().command).toBe("browser.openPage");
+  });
+
+  it("posts a declared notification, which its handle takes back, and rejects one module.json doesn't declare", async () => {
+    const context: WindowContext = new WindowContext();
+    const createPost = (kind: string): NotificationPost => new NotificationPost(QualifiedName.parse(kind), null, "Title", null, NotificationSeverity.Error, null, [], null);
+
+    const handle: NotificationHandle = await context.postNotificationAsync(createPost("browser.siteDataNotDeleted"));
+    const posted: number = context.notifications.length;
+    handle.dismiss();
+
+    expect([posted, context.notifications.length]).toEqual([1, 0]);
+    await expect(context.postNotificationAsync(createPost("browser.other"))).rejects.toThrow(UnansweredCallException);
   });
 
   it("stores a declared setting's written value, which a read gives back, and rejects an undeclared setting or a write it is told to fail", async () => {

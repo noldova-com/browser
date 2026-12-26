@@ -224,6 +224,21 @@
       "group": "History"
     },
     {
+      "name": "browser.siteData",
+      "title": "What sites saved",
+      "description": "Cookies, sign-ins and other data the sites in your own tabs keep on this computer. Deleting it signs you out of the sites. Your history, bookmarks and open tabs stay.",
+      "type": {
+        "kind": "Action",
+        "command": "browser.deleteSiteData",
+        "label": "Delete what sites saved…"
+      },
+      "default": null,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Site data"
+    },
+    {
       "name": "browser.newTabPage",
       "title": "Show favorites on a new tab",
       "description": "A new tab of your own shows your favorites and the tabs you closed last. Nothing is loaded from the web for it.",

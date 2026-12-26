@@ -368,6 +368,19 @@ export declare class BrowserMethods {
   public static readonly clearBrowsingData: string;
 
   /**
+   * The request that deletes what the sites in the person's own tabs saved: their cookies, sign-ins and stored data.
+   * The history, the bookmarks, the closed tabs and the open tabs stay. It carries nothing and is answered with null once the data is deleted; it fails when any of it wasn't.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const method: string = BrowserMethods.clearSiteData;
+   * ```
+   */
+  public static readonly clearSiteData: string;
+
+  /**
    * The request for the name of the app the module runs in, as the app's build names it.
    * It carries nothing and is answered with the name, a string; it fails when the build's product file can't be read.
    *

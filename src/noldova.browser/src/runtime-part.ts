@@ -377,6 +377,14 @@ export class RuntimePart implements IRuntimePart {
           return null;
         }
       });
+      // Tab icons, closed tabs and ended downloads go with the history, not with what the sites saved, so they stay.
+      context.registerMethod(BrowserMethods.clearSiteData, {
+        handleAsync: async t => {
+          RuntimePart.fromWindow(t);
+          await context.webViews.clearProfileAsync(Resources.linkProfile);
+          return null;
+        }
+      });
       context.registerMethod(BrowserMethods.readHistory, {
         handleAsync: async t => (await history.listAsync(PageRequests.readHistory(RuntimePart.fromWindow(t).payload))).toJson()
       });
