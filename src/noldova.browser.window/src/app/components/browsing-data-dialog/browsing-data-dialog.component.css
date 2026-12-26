@@ -9,7 +9,6 @@
 .choice {
   display: flex;
   align-items: flex-start;
-  gap: var(--nol-space-2);
   margin-bottom: var(--nol-space-3);
 }
 
@@ -29,7 +28,7 @@
   font-size: var(--nol-text-small);
 }
 
-/* As wide as the time it shows, so that the text beside it keeps its line. */
+/* As wide as the time it shows and with no gap of its own, so that the text beside it keeps its line for each time. */
 .range {
   flex: none;
   width: auto;
