@@ -17,13 +17,15 @@ interface ISiteProtocol {
 }
 
 // Answers every https address in the app's views with a page of the test's own, titled with the address's host, so a search engine's page loads
-// and no request leaves the computer. It covers the sessions made after it, so a test calls it before its first page.
+// and no request leaves the computer. It covers the sessions of the views open now and those made later, so a test calls it before its first page.
 export class OutsideSites {
   public static async serveAsync(app: TestApp): Promise<void> {
-    await app.application.evaluate(({ app: electron }): void => {
-      electron.on("session-created", (made: ISiteSession) => made.protocol.handle("https", request =>
+    await app.application.evaluate(({ app: electron, webContents }): void => {
+      const serve = (session: ISiteSession): void => session.protocol.handle("https", request =>
         new Response(`<!doctype html><title>${new URL(request.url).host}</title><link rel="icon" href="data:,"><p>${new URL(request.url).host}</p>`,
-          { headers: { "content-type": "text/html" } })));
+          { headers: { "content-type": "text/html" } }));
+      new Set(webContents.getAllWebContents().filter(t => t.getType() === "webview").map(t => t.session)).forEach(serve);
+      electron.on("session-created", serve);
     });
   }
 }

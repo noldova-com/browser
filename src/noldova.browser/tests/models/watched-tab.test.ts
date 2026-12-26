@@ -15,7 +15,7 @@ describe("WatchedTab", () => {
   afterEach(() => void vi.useRealTimers());
 
   it("acts once after the wait, unless another wait begins or it stops", () => {
-    const tab: WatchedTab = new WatchedTab("page-1", true);
+    const tab: WatchedTab = new WatchedTab("page-1", true, false);
     const acts: string[] = [];
     tab.waitFor(2_000, () => acts.push("first"));
     vi.advanceTimersByTime(1_999);
@@ -26,6 +26,6 @@ describe("WatchedTab", () => {
     tab.stopWaiting();
     vi.advanceTimersByTime(5_000);
 
-    expect([acts, tab.instance, tab.isNew]).toEqual([["second"], "page-1", true]);
+    expect([acts, tab.instance, tab.isNew, tab.isOpenedByPage]).toEqual([["second"], "page-1", true, false]);
   });
 });
