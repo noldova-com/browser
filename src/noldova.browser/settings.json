@@ -308,7 +308,7 @@
     {
       "name": "browser.tabSleep",
       "title": "Let unused tabs sleep",
-      "description": "A tab of your own that you haven't looked at for a while gives back its memory. Its page loads again at the same place when you select it.",
+      "description": "Your tabs that you haven't looked at for a while give back their memory. When you select one, its page loads again at the same place.",
       "type": {
         "kind": "Boolean"
       },
@@ -321,7 +321,7 @@
     {
       "name": "browser.sleepAfter",
       "title": "Sleep after",
-      "description": "How long after you last looked at a tab it goes to sleep.",
+      "description": "How long a tab stays awake after you last looked at it.",
       "type": {
         "kind": "Choice",
         "options": [
@@ -340,7 +340,7 @@
     {
       "name": "browser.awakeSites",
       "title": "Sites that stay awake",
-      "description": "Sites whose tabs never sleep: hosts separated by commas, such as example.com, each with its subdomains.",
+      "description": "Tabs of these sites never sleep. Separate the sites with commas, such as example.com. Their subdomains count too.",
       "type": {
         "kind": "Text",
         "maxLength": 4000,
