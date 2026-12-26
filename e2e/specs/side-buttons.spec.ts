@@ -73,7 +73,7 @@ test.describe("the mouse's side buttons and the keys for back and forward", () =
     await expectShownAsync(app, docs, "/three");
   });
 
-  test("the system's keys move the page from it and from its toolbar, and stay the address field's while it is edited", async ({ app, servers }) => {
+  test("the system's keys move the page from it and from its toolbar, and in the address field only on a Mac, where they mean nothing for text", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", PAGES);
     await openAsync(app, docs);
     const reload = app.window.getByRole("button", { name: "Reload", exact: true }).filter({ visible: true });
@@ -84,6 +84,11 @@ test.describe("the mouse's side buttons and the keys for back and forward", () =
     await expectShownAsync(app, docs, "/two");
     await field.focus();
     await app.window.keyboard.press(BACK_KEY);
+    if (IS_MAC) {
+      await expectShownAsync(app, docs, "/one");
+      await app.window.keyboard.press(FORWARD_KEY);
+      await expectShownAsync(app, docs, "/two");
+    }
     await reload.focus();
     await app.window.keyboard.press(FORWARD_KEY);
     await expectShownAsync(app, docs, "/three");
