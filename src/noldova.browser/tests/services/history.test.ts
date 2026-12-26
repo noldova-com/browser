@@ -284,6 +284,8 @@ describe("History", () => {
       throw Object.assign(new Error("database or disk is full"), { errcode: 13 });
     });
     history.rememberZoom("workspace-1", "example.com", 3);
+    history.forgetZoom("links", "never.example");
+    await history.clearZoomsAsync("workspace-2");
     const first: unknown[] = [await history.readZoomsAsync("links"), zoomChanges];
     await history.clearZoomsAsync("workspace-1");
     const cleared: unknown[] = [await history.readZoomsAsync("links"), await history.readZoomsAsync("workspace-1"), zoomChanges];
