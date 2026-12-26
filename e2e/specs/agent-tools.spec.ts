@@ -288,8 +288,6 @@ test.describe("the agent tools on a real page", () => {
       .toBe(JSON.stringify([[], true, "30"]));
   });
 
-  // An element under a cover doesn't show at its centre, so the click scrolls to it first; the scroll can run the page's handlers, so the
-  // call ends past its point of no return, as uncertain, with the cover's code.
   test("a key that the page takes three seconds over is pressed, and the page is done with it when the tool answers", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": SLOW_KEY });
     const bindings = await openAsync(app, docs);
@@ -300,6 +298,8 @@ test.describe("the agent tools on a real page", () => {
     expect(await seenAsync(app, docs)).toEqual(["handled Escape"]);
   });
 
+  // An element under a cover doesn't show at its centre, so the click scrolls to it first; the scroll can run the page's handlers, so the
+  // call ends past its point of no return, as uncertain, with the cover's code.
   test("a click on an element another covers is reported as covered, and the element isn't clicked", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": START });
     const bindings = await openAsync(app, docs);
