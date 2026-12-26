@@ -54,6 +54,9 @@ export class Resources {
   public static readonly historyListing: string = "The runtime part's history entries aren't in the expected form.";
   public static readonly showHistoryCommand: string = "browser.showHistory";
   public static readonly showHistoryTitle: string = "Show history";
+  public static readonly defaultBrowserSetting: string = "browser.defaultBrowser";
+  public static readonly makeDefaultCommand: string = "browser.makeDefault";
+  public static readonly makeDefaultTitle: string = "Make this the default browser";
   public static readonly deleteSiteDataCommand: string = "browser.deleteSiteData";
   public static readonly deleteSiteDataTitle: string = "Delete what sites saved…";
   public static readonly deleteSiteDataQuestion: string = "Delete what sites saved?";
@@ -865,6 +868,20 @@ export class Resources {
 
   public static formatNewWindowNotOpened(error: unknown): string {
     return `A page's new window didn't open as a page: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatBrowserDefault(http: boolean | null, https: boolean | null): string {
+    if (http === https) {
+      if (Object.isNull(http))
+        return "Couldn’t tell which browser opens web links.";
+      return http ? "This is your default browser." : "This isn’t your default browser.";
+    }
+    const state = (value: boolean | null): string => Object.isNull(value) ? "unknown" : value ? "default" : "not default";
+    return `HTTP: ${state(http)} · HTTPS: ${state(https)}`;
+  }
+
+  public static formatExternalLinkFailure(error: unknown): string {
+    return `A link from another program couldn’t open: ${Resources.kindOf(error)}.`;
   }
 
   public static formatLinkNotAllowed(error: unknown): string {

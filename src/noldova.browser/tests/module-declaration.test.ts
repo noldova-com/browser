@@ -34,7 +34,7 @@ describe("module.json", () => {
 
   it("declares the methods the runtime part registers, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { methods: ["browser.allowTypedAddress", "browser.passTypedRedirect",
-      "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.clearSiteData", "browser.readAppName",
+      "browser.endTypedRedirects", "browser.readyPage", "browser.prepareBrowserLink", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.clearSiteData", "browser.readAppName",
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
@@ -53,9 +53,11 @@ describe("module.json", () => {
 
 describe("settings.json", () => {
   it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, the search engine and its suggestions on its Search group, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, whether it asks where to save a file, off by default, on its Downloads group, and the ad blocker's switch, on by default, its sites, the switch that stops cross-site tracking, on by default, and the sites it leaves out on the group Ads and trackers, whether it saves the history, on by default, on its History group, and the button that deletes what sites saved on its Site data group", async () => {
-    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
+    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.defaultBrowser", "browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
       "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory", "browser.siteData", "browser.newTabPage", "browser.startTabs", "browser.startPage", "browser.lastTab", "browser.pageZoom"], settingsPages: ["browser.filterLists"] } });
     expect(await readDeclarationAsync("../settings.json")).toMatchObject({ settings: [
+      expect.objectContaining({ name: "browser.defaultBrowser", default: null, shownWith: "BrowserModule", page: "Browser", group: "Links",
+        type: { kind: "Action", command: "browser.makeDefault", label: "Make default" } }),
       expect.objectContaining({ name: "browser.linkClick", default: "InApp", shownWith: "NoBrowserModule", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "InApp", title: "In the app's browser" }, { value: "System", title: "In your browser" }] } }),
       expect.objectContaining({ name: "browser.linkMiddleClick", default: "Modified", shownWith: "NoBrowserModule", page: "Browser", group: "Links",
@@ -94,7 +96,7 @@ describe("module.json's window contributions", () => {
   it("declares the page, history and bookmarks documents and their commands, which the window part registers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({
       contributes: { documents: ["browser.page", "browser.history", "browser.bookmarks"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search",
-        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData"] }
+        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault"] }
     });
   });
 

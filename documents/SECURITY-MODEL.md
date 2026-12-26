@@ -199,6 +199,14 @@ An address the person types in a page's address field and enters is the person's
 
 ### Links
 
+An address from another program is untrusted.
+Only the window of a browser app without a permissions module can prepare a link through `browser.prepareBrowserLink`.
+The runtime part checks the web address with the same rules as for a typed address, allowing a local web address for this load alone.
+It adds no origin to a workspace and records the new tab in the list that must ask again for site permissions before the window opens it.
+The first navigation sets `opensLocal` and `keepsAsking` and counts no press.
+A saved Allow cannot give the page the camera or microphone.
+The usual sandbox requirement still applies.
+
 A web link the person opens elsewhere in the app, which Noldova Desktop's open-link path hands to the window part, is the person's own action, as a typed address is, as [ARCHITECTURE.md](ARCHITECTURE.md#links) says.
 
 - Noldova Desktop asks the module only for `http:` and `https:` links; `file:`, `mailto:` and every other scheme keep Noldova Desktop's own handling and never reach `placeFor` or `openAsync`.

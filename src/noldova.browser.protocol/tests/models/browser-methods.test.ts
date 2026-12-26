@@ -21,6 +21,7 @@ describe("BrowserMethods", () => {
   });
 
   it("names the request that says which page a new page opens from under the module's id", () => {
+    expect(BrowserMethods.prepareBrowserLink).toBe("browser.prepareBrowserLink");
     expect(BrowserMethods.openFromPage).toBe("browser.openFromPage");
   });
 

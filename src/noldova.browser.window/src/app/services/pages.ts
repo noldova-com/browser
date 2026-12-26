@@ -93,6 +93,7 @@ export class Pages {
   private readonly focusing: Set<string> = new Set<string>();
   // The empty tabs a start opened, which show no favorites.
   private readonly blank: Set<string> = new Set<string>();
+  private readonly external: Set<string> = new Set<string>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
   // The new tabs whose address on this computer or its network the person chose themself, until they go there.
@@ -289,6 +290,19 @@ export class Pages {
     return this.arriveAsync(this.openCheckedLinkAsync(url, isBehind, isChosen));
   }
 
+  public openBrowserLinkAsync(address: string): Promise<void> {
+    return this.arriveAsync(this.openExternalAsync(address));
+  }
+
+  private async openExternalAsync(address: string): Promise<void> {
+    const instance: string = crypto.randomUUID();
+    const request = new TypedAddressRequest(Resources.linkProfile, address, instance);
+    if (!this.context.isBrowserApp || await this.context.requestAsync(BrowserMethods.prepareBrowserLink, request.toJson()) !== true || this.isClosed)
+      return;
+    this.external.add(instance);
+    this.open(Resources.linkProfile, address, instance);
+  }
+
   private async openCheckedLinkAsync(url: string, isBehind: boolean, isChosen: boolean): Promise<void> {
     const opensLocal: boolean = isChosen && this.waitsForPerson(Resources.linkProfile, url);
     const answer: TypedAddressAnswer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress,
@@ -346,6 +360,7 @@ export class Pages {
     }
     catch (error) {
       this.pending.delete(instance);
+      this.external.delete(instance);
       throw error;
     }
     this.trackImage(instance, next);
@@ -1114,6 +1129,7 @@ export class Pages {
     this.blank.delete(instance);
     this.asked.delete(instance);
     this.chosen.delete(instance);
+    this.external.delete(instance);
     this.fileTabs.delete(instance);
     if (this.current().has(instance))
       this.closed.add(instance);
@@ -1358,6 +1374,8 @@ export class Pages {
   private startFirstAsync(tab: PaneTab, place: PagePlace, url: string): Promise<WebViewNavigation> {
     this.startingFirst = tab;
     try {
+      if (this.external.delete(tab.id))
+        return tab.controller.navigateAsync(url, false, true, true);
       return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id),
         this.listings.keepsAsking(tab.id, place.profileKey));
     }

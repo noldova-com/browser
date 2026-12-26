@@ -9,6 +9,7 @@
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { browserAppTest } from "../fixtures/browser-app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureHalf, FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { PersonAnswer } from "../fixtures/person-answer.ts";
@@ -42,18 +43,29 @@ class PhotosSite {
     this.question = app.window.getByRole("group", { name: "photos.localhost" });
   }
 
-  public static async openAsync(app: TestApp, servers: FixtureServers): Promise<PhotosSite> {
+  public static async openAsync(app: TestApp, servers: FixtureServers, isBrowser: boolean = false): Promise<PhotosSite> {
     const server = await servers.startAsync("photos.localhost", { "/": PAGE });
     // The system's own question, which no test may bring up, answered yes as macOS keeps it.
     await app.application.evaluate(({ systemPreferences }): void => {
       systemPreferences.askForMediaAccess = () => Promise.resolve(true);
       systemPreferences.getMediaAccessStatus = () => "granted";
     });
-    await app.allowLocalSitesAsync([server.origin]);
-    await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: SharedAgent.NAME });
+    if (isBrowser) {
+      await app.window.locator(ADDRESS).filter({ visible: true }).fill(server.url("/"));
+      await EntryKey.pressAsync(app.window);
+    }
+    else {
+      await app.allowLocalSitesAsync([server.origin]);
+      await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: SharedAgent.NAME });
+    }
     const site = new PhotosSite(app, server);
     await site.waitForPageAsync();
     return site;
+  }
+
+  public async openFromOutsideAsync(): Promise<void> {
+    await this.app.launchAgainAsync("--open-web-link", "--", this.server.url("/"));
+    await expect(this.app.window.getByRole("tab", { name: /Photos/u })).toHaveCount(2);
   }
 
   public async waitForPageAsync(): Promise<void> {
@@ -117,6 +129,23 @@ class PhotosSite {
     await expect.poll(() => this.runAsync("window.got.join(\", \")"), { message: "The page got something else." }).toBe(got);
   }
 }
+
+browserAppTest("a link from another program opens once and asks again despite a saved camera Allow", async ({ app, servers }) => {
+  const site = await PhotosSite.openAsync(app, servers, true);
+  await site.pressAsync(50);
+  await PersonAnswer.pressAsync(site.question, "Allow");
+  await site.expectGotAsync("camera");
+  await site.enterAsync();
+  await site.pressAsync(50);
+  await site.expectGotAsync("camera");
+
+  await site.openFromOutsideAsync();
+  await site.pressAsync(50);
+
+  await expect(site.question).toBeVisible();
+  await expect(site.question.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
+  await PersonAnswer.pressAsync(site.question, "Cancel");
+});
 
 test.describe("what a page may use", () => {
   test("a site gets the camera after the person's yes, also when its page loads again, until the person blocks it in Site details", async ({ app, servers }) => {

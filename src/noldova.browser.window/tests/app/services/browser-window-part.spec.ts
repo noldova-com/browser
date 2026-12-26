@@ -82,6 +82,86 @@ describe("BrowserWindowPart", () => {
     expect(await browser.documents[0]?.loadWhenNone?.()).toBe(NoTabComponent);
   });
 
+  it("shows the system choice and asks only on a press in a browser app", async () => {
+    const context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    const note = vi.spyOn(context, "setSettingNote");
+    const part = new BrowserWindowPart();
+    const ask = vi.fn(async () => undefined);
+    await part.activateAsync(context);
+    const command = commandAt(context, 10);
+    expect(command.isApplicable(null)).toBe(true);
+    expect(command.isEnabled(null)).toBe(false);
+    part.defaultBrowserChanged(null, null, ask);
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "Couldn’t tell which browser opens web links.");
+    part.defaultBrowserChanged(true, false, ask);
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "HTTP: default · HTTPS: not default");
+    part.defaultBrowserChanged(null, true, ask);
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "HTTP: unknown · HTTPS: default");
+    part.defaultBrowserChanged(false, false, ask);
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "This isn’t your default browser.");
+    expect(command.isEnabled(null)).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+
+    await command.runAsync(null);
+    part.defaultBrowserChanged(true, true, ask);
+
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "This is your default browser.");
+    expect(command.isEnabled(null)).toBe(false);
+    await command.runAsync(null);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores the system callbacks in an app that only embeds the browser", async () => {
+    const context = new WindowContext();
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    part.defaultBrowserChanged(false, false, async () => undefined);
+    part.openBrowserLink("https://example.com/");
+    expect(commandAt(context, 10).isApplicable(null)).toBe(false);
+    expect(commandAt(context, 10).isEnabled(null)).toBe(false);
+    expect(context.opened).toEqual([]);
+  });
+
+  it("drops a queued link when its window part has already closed", async () => {
+    const context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    part.openBrowserLink("https://example.com/");
+    await part.deactivateAsync();
+    expect(context.requests.some(t => t.method === BrowserMethods.prepareBrowserLink)).toBe(false);
+  });
+
+  it("opens two external links once each in separate foreground tabs", async () => {
+    const context = new WindowContext();
+    context.openDocuments = ["3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"];
+    context.answer("isBrowserApp", true);
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    const addresses = ["https://example.com/", "http://localhost:3000/"];
+    for (const address of addresses)
+      part.openBrowserLink(address);
+    await vi.waitFor(() => expect(context.opened.map(t => t.title)).toEqual(addresses));
+    expect(new Set(context.opened.map(t => t.instance)).size).toBe(2);
+    expect(context.opened.every(t => t.activate !== false)).toBe(true);
+  });
+
+  it("opens the link after the startup tab and continues after a delivery fails", async () => {
+    const context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    context.settings.set("browser.startTabs", "NewTab");
+    const part = new BrowserWindowPart();
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.prepareBrowserLink && JSON.stringify(parameters).includes("failed.example")
+      ? Promise.reject(new Error("failed")) : answer(method, parameters);
+    await part.activateAsync(context);
+    part.openBrowserLink("https://failed.example/");
+    part.openBrowserLink("https://example.com/");
+    await vi.waitFor(() => expect(context.opened.map(t => t.title)).toEqual(["New tab", "https://example.com/"]));
+    expect(context.logs.some(t => t.includes("another program"))).toBe(true);
+  });
+
   it("registers Settings' Filter lists page", async () => {
     const context: WindowContext = new WindowContext();
     const register = vi.spyOn(context, "registerSettingsPage");
@@ -240,7 +320,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([10, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([11, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
