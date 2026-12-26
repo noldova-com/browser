@@ -56,6 +56,10 @@ class PhotosSite {
     return site;
   }
 
+  public get url(): string {
+    return this.server.url("/");
+  }
+
   public async waitForPageAsync(): Promise<void> {
     await expect.poll(() => this.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)").catch(() => "none"),
       { message: "The page never painted." }).toBe("true");
@@ -219,6 +223,31 @@ test.describe("what a page may use", () => {
 
     await site.expectGotAsync("camera");
     await expect(site.question).toHaveCount(0);
+  });
+
+  test("a question that comes back into view with its tab takes the person's answer after a moment", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const photos = app.window.getByRole("tab", { name: /^Photos/u });
+    const allow = site.question.getByRole("button", { name: "Allow", exact: true });
+    await site.pressAsync(50);
+    await expect(site.question).toBeVisible();
+    // The window's clock, which the test moves on and holds. The question has been told that it is in view once an observer that came later has been.
+    await app.window.evaluate(async () => {
+      const row = document.querySelector("nol-browser-permission-question [role=group]");
+      await new Promise<void>(t => { new IntersectionObserver((_entries, observer) => { observer.disconnect(); t(); }).observe(row ?? document.body); });
+      const later = performance.now() + 1_000;
+      Object.defineProperty(performance, "now", { configurable: true, value: () => later });
+    });
+    await app.window.getByRole("button", { name: "New tab", exact: true }).first().click();
+    await expect(allow).toHaveCount(0);
+
+    await photos.click();
+    await allow.click();
+    await app.window.evaluate(() => Reflect.deleteProperty(performance, "now"));
+    // An early yes that counted would have given the page the camera.
+    await PersonAnswer.pressAsync(site.question, "Block");
+
+    await expect.poll(() => app.viewPages.runAtAsync(site.url, "window.got.join(\", \")"), { message: "The page got something else." }).toBe("NotAllowedError");
   });
 
   test("a site reads what the person copied only after their press and their yes", async ({ app, servers }) => {

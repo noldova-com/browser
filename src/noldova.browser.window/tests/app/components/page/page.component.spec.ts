@@ -349,7 +349,7 @@ describe("PageComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
-        { provide: WindowPartTokens.context, useValue: context }
+        { provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }
       ]
     });
   });
@@ -2385,7 +2385,7 @@ describe("PageComponent colors", () => {
     context = new WindowContext();
     pages = new Pages(context);
     AppearanceFixture.apply();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
   });
 
   afterEach(async () => {
