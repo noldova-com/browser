@@ -5,8 +5,9 @@ It sends Noldova nothing but its requests for updates.
 
 ## What stays on your computer
 
-- **History:** the addresses and titles of the pages you visit, when you visited them and their sites' icons, for 90 days and at most 50,000 visits, the oldest going first.
-  The zoom you gave a site is kept too, for at most 2,000 sites; one you gave more than 90 days ago goes once the history has no page of that site.
+- **History:** the addresses and titles of the pages you visit, when you visited them and their sites' icons.
+  Shortly after the app starts and then once a day, it deletes visits older than 90 days and, beyond 50,000 visits, the oldest ones.
+  The zoom you gave a site is kept too, for at most 2,000 sites; the same clean-up deletes one you gave more than 90 days ago when the history has no page of that site.
   Turn off **Save history** in Settings to add no new pages.
   **Clear history** deletes it, and **Clear browsing data** does when you choose it there.
   The names of sites you removed can stay, so the address field stops completing them.
@@ -27,7 +28,9 @@ All of it is in the folder `.noldova/browser` in your home folder and in the app
 A backup of the bookmarks and open tabs is made there once a day and replaces the one before.
 The app makes another copy before an update and keeps it until the next update, and one before it changes how they are stored, which it keeps until a later one replaces it.
 The history is in none of these.
-Only before the app changes how the history is stored does it copy that file too; it removes the copy once the change is done, so one stays only when the change failed or was cut off.
+There can be a copy of it for a short time, though.
+When something is removed from the history, the app writes its file anew and meanwhile keeps a copy of what stays; after a crash, that copy goes when the history is next opened.
+Before the app changes how the history is stored, it copies the whole file; that copy goes once the change is done, and stays while the change fails or was cut off.
 A bookmark or tab you removed can stay in these copies as long as they are kept, and in a database's free space until it's written over.
 
 ## What goes to Noldova
