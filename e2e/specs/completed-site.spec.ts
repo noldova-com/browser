@@ -13,7 +13,7 @@ import { OutsideSites } from "../fixtures/outside-sites.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const ROW = ".nol-browser-toolbar-suggestions [role=option]";
-const HOST = "www.garden.example";
+const HOST = "www.garden.open.test";
 const FRONT_PAGE = `https://${HOST}/`;
 const SITES = "browser.readTypedSites";
 
@@ -33,8 +33,8 @@ test.describe("the address field of a browser", () => {
     await field.press("ControlOrMeta+KeyT");
     await expect(field, "The new tab doesn't show.").toHaveValue("");
     await app.window.keyboard.type("gar");
-    await expect(field).toHaveValue("garden.example");
-    await expect(rows).toHaveText([/garden\.example/u, /Search for “gar”/u, /garden\.example/u]);
+    await expect(field).toHaveValue("garden.open.test");
+    await expect(rows).toHaveText([/garden\.open\.test/u, /Search for “gar”/u, /garden\.open\.test/u]);
     await EntryKey.pressAsync(app.window);
     await expect(field).toHaveValue(FRONT_PAGE);
 
@@ -44,7 +44,7 @@ test.describe("the address field of a browser", () => {
     await expect.poll(() => app.requestAsync(SITES, null), { message: "The site is gone after the restart." }).toEqual({ hosts: [HOST] });
     await field.click();
     await app.window.keyboard.type("gar");
-    await expect(field).toHaveValue("garden.example");
+    await expect(field).toHaveValue("garden.open.test");
     await app.window.keyboard.press("Backspace");
     await expect(field).toHaveValue("gar");
     await expect(rows.first()).toContainText("Search for “gar”");
