@@ -27,7 +27,7 @@ describe("ClosedTabs", () => {
   });
 
   function tabOf(instance: string, url: string = "https://example.com/", closedAt: number = 0): ClosedTab {
-    return new ClosedTab(new ClosedPage(instance, url, instance, null), false, false, closedAt);
+    return new ClosedTab(new ClosedPage(instance, url, instance, null), false, false, closedAt, null);
   }
 
   function instances(): string {

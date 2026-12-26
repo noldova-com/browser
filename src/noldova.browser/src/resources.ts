@@ -616,14 +616,23 @@ export class Resources {
   public static readonly insertAskingPageStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) VALUES (?)";
   public static readonly insertAllAskingPagesStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) SELECT instance FROM pages";
   public static readonly deleteAskingPageStatement: string = "DELETE FROM asking_pages WHERE instance = ?";
+  public static readonly unseenTabsMigrationId: string = "create-unseen-tabs";
+  public static readonly createUnseenTabsTable: string = "CREATE TABLE unseen_tabs (instance TEXT NOT NULL PRIMARY KEY, opener TEXT NOT NULL) STRICT";
+  public static readonly readUnseenTabsStatement: string = "SELECT instance, opener FROM unseen_tabs";
+  public static readonly writeUnseenTabStatement: string = "INSERT OR REPLACE INTO unseen_tabs (instance, opener) VALUES (?, ?)";
+  public static readonly deleteUnseenTabStatement: string = "DELETE FROM unseen_tabs WHERE instance = ?";
+  public static readonly openerColumn: string = "opener";
   public static readonly lastTabMigrationId: string = "create-last-tab";
   public static readonly createLastTabTable: string =
     "CREATE TABLE last_tab (id INTEGER PRIMARY KEY CHECK (id = 1), url TEXT NOT NULL, title TEXT NOT NULL, image TEXT, held INTEGER NOT NULL, asking INTEGER NOT NULL) STRICT";
   public static readonly lastTabTimeMigrationId: string = "add-last-tab-time";
   // A tab kept by a version that wrote no time counts as closed long ago.
   public static readonly addLastTabTime: string = "ALTER TABLE last_tab ADD COLUMN closed_at INTEGER NOT NULL DEFAULT 0";
-  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at FROM last_tab";
-  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at) VALUES (1, ?, ?, ?, ?, ?, ?)";
+  public static readonly lastTabOpenerMigrationId: string = "add-last-tab-opener";
+  // Who opened a tab that showed no page yet, and null for one that did.
+  public static readonly addLastTabOpener: string = "ALTER TABLE last_tab ADD COLUMN opener TEXT";
+  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at, opener FROM last_tab";
+  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at, opener) VALUES (1, ?, ?, ?, ?, ?, ?, ?)";
   public static readonly deleteLastTabStatement: string = "DELETE FROM last_tab";
   public static readonly heldColumn: string = "held";
   public static readonly askingColumn: string = "asking";
@@ -1040,6 +1049,10 @@ export class Resources {
 
   public static formatAgentNotRecorded(error: string): string {
     return `The agent of a page wasn't recorded, so a window may not count it after a restart: ${error}`;
+  }
+
+  public static formatTabNotSeen(error: string): string {
+    return `A tab's first page wasn't noted, so the history may get it again after a restart: ${error}`;
   }
 
   public static formatPdfNotShown(instance: string, error: string): string {

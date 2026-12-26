@@ -22,6 +22,7 @@ const STATE_HEADING = ".nol-browser-page-state-heading";
 const NOTICE_CLOSE = ".nol-browser-request-notice-close";
 const ROUTER = "Router";
 const SHOP = "Shop";
+const AGAIN = "Again";
 const INTRANET = "http://intranet.private.test";
 
 function pageOf(title: string, body: string = ""): string {
@@ -57,7 +58,7 @@ browserAppTest.describe("an address on this computer in an app that is a browser
   // One test, so only one part of a run builds the app.
   browserAppTest("opens when the person types it or reloads the tab that came back, and never from a page's link", async ({ app, servers }) => {
     const router = await servers.startAsync("127.0.0.1", { "/": pageOf(ROUTER, ROUTER) });
-    const shop = await servers.startAsync("shop.open.test", { "/": pageOf(SHOP, `<a href="${router.url("/")}" style="display:inline-block;width:100px;height:40px">Router</a>`) });
+    const shop = await servers.startAsync("shop.open.test", { "/": pageOf(SHOP, `<a href="${router.url("/")}" style="display:inline-block;width:100px;height:40px">Router</a>`), "/again": pageOf(AGAIN) });
 
     await browserAppTest.step("a page's link opens nothing", async () => {
       await typeAsync(app, shop.url("/"));
@@ -106,10 +107,10 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       await expect.poll(() => new KeptTabFiles(app).addressesAsync(), { message: "Not every page of the tab is kept." }).toEqual(before);
       await app.restartAsync();
       await expectWaitingAsync(app, router);
-      await typeAsync(app, shop.url("/?again"));
+      await typeAsync(app, shop.url("/again"));
 
-      await expect.poll(() => app.viewPages.entriesAsync(), { message: "The earlier pages aren't behind the typed one." }).toEqual([...before, shop.url("/?again")]);
-      await expect(tabOf(app, SHOP), "The typed address didn't open.").toHaveCount(1);
+      await expect.poll(() => app.viewPages.entriesAsync(), { message: "The earlier pages aren't behind the typed one." }).toEqual([...before, shop.url("/again")]);
+      await expect(tabOf(app, AGAIN), "The typed address didn't open.").toHaveCount(1);
       expect(router.pagePaths, "The waiting address was asked for.").toEqual(["/", "/", "/"]);
     });
   });

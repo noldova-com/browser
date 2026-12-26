@@ -115,9 +115,10 @@ Its look follows the app's design, whose rules this section writes out.
   The window reads each restored tab's saved image through `browser.readPage` without loading the site. Attaching the view preserves the image. When a load fails on the same origin, the tab ignores the error page’s null `Favicon` and keeps the saved icon, including at offline startup. A successful load can replace or clear it.
   Changing origin clears the old image immediately.
   A command that brings a restored tab forward keeps its saved image, too. On a change of origin the tab drops the previous image immediately. Desktop reports the first icon of each document even when it matches the previous one, or sends null if there is none.
-- **Records:** the window part has the runtime part keep each open page's workspace, last address, optional PNG icon and, for a tab of the person's own, last title in the module's database, under its instance, with the request `browser.rememberPage`, when the page opens and each time its address, icon or kept title changes; `browser.forgetPage` deletes the record when the person closes the page's document, and a page closed while its tab still awaits its claim or its view opens no view and isn't remembered or counted for its agent again.
+- **Records:** the window part has the runtime part keep each open page's workspace, last address, optional PNG icon and, for a tab of the person's own, last title in the module's database, under its instance, with the request `browser.rememberPage`, when the page opens, for a tab opened behind already before the person first looks at it and its page loads, and each time its address, icon or kept title changes; `browser.forgetPage` deletes the record when the person closes the page's document, and a page closed while its tab still awaits its claim or its view opens no view and isn't remembered or counted for its agent again.
   A failed request is logged and changes nothing on the page.
   The record also keeps the agent whose call last acted on the page, by the session's `agentName`, which the runtime part writes as each of an agent's calls starts acting; `browser.rememberPage` keeps it, an agent that acts before the page's record is written is written with the record, and a failed write is logged and the call goes on.
+  A tab of the person's own that has shown no page yet stands in `UnseenTabs`, with whether a page opened it by itself, until its first page shows; a [closed tab](#new-tab-page) keeps that too.
   `browser.claimPage` answers it with the record, and `browser.holdPages` with each page it holds for the window.
 - **Restore:** when Noldova Desktop restores a page's document after a restart, the window part claims it with `browser.claimPage`, which gives its record, and opens the page in its workspace at its last address once `browser.readyPage` answers, as **Typed addresses** says; for a page another window has, it reads the record with `browser.readPage` only to tell a kept page from a forgotten one.
   A page with no record, or whose record can't be read, opens no view and says "This page can't open again", with Close, which closes its document; opening a page under its instance again, which brings the same document forward, shows that page there.
@@ -562,6 +563,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   | A server redirects | An entry for the address it ends at |
   | The page moves to another address within itself, as sites do that change their pages by script | An entry, once the address has stood for 2 seconds |
   | A reload, Back, Forward or a restored tab | Nothing |
+  | A restored tab, or a closed one opened again, that never showed a page before | An entry for its first page |
   | Only the part after `#` changes | Nothing, unless it starts with `#/` or `#!`, which some sites use as their path |
   | A load that fails or is refused, a download or an empty tab | Nothing |
   | The title changes later | The entry gets it |
@@ -570,7 +572,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   It doesn't say so when a frame of another site sends the whole tab on, so a load that nothing says the person chose counts as a page's own.
   The person's choice is known from `browser.allowTypedAddress`, `browser.passTypedRedirect` and `browser.openSearch`, which name the tab, and from Noldova Desktop's event for a pressed link.
 - **A tab a page opened by itself:** the window part says so in `browser.openFromPage`, and the entry of the tab's first page is the page's own, which the address field doesn't complete.
-  A first page that fails to load changes nothing about that.
+  A first page that fails to load changes nothing about that, nor does a restart before it shows.
 - **A page's own entries:** pages it goes on to by itself and its moves within itself add at most 20 entries for one host and 40 for all together in 10 minutes.
   Beyond that, the tab's last entry goes on to the new address if a page added it; an entry the person added once stays theirs, and then nothing is added.
 - **Where it is:** in `history.sqlite`, a database file of its own in the module's folder, beside the module's database, so no copy that Noldova Desktop makes of that database holds an entry.
@@ -676,6 +678,7 @@ A tab of the person's own that nobody has looked at for a while gives back its p
 - **What it looks like:** the tab stays in its place, with its icon and title dimmed and ", asleep" after its name for a screen reader, through the document's `dimmed`.
   Selecting it opens the page as [a tab that comes back after a restart](#kept-tabs) does: at the same address, with its Back and Forward, its scroll and the zoom the person gave it.
   Where the system has no secret storage, Noldova Desktop holds these in memory only, so they last until the app ends.
+  The window claims the page anew first, so the runtime part knows that it comes back, and the history gets no second visit.
 - **When:** `SleepingTabs` looks once a minute at the tabs open in its window.
   The time starts when a tab was last in view, in any group or split, or when its page opened; `PageComponent` tells of it from Noldova Desktop's `WindowPartTokens.shown`.
 - **What keeps a tab awake,** checked right before it would sleep, and once more by Noldova Desktop as it ends the page:

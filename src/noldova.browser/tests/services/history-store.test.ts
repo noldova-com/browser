@@ -304,11 +304,11 @@ describe("HistoryStore", () => {
   it("keeps the entry and notes nothing when a removal fails halfway", () => {
     store.add(visit("https://example.com/a"));
     const id: number = list().visits[0]?.id ?? 0;
-    const run = database.run.bind(database);
-    vi.spyOn(database, "run").mockImplementation((sql, ...values) => {
+    const readAll = database.readAll.bind(database);
+    vi.spyOn(database, "readAll").mockImplementation((sql, ...values) => {
       if (sql.startsWith("DELETE FROM visits"))
         throw new Error("The disk is full.");
-      return run(sql, ...values);
+      return readAll(sql, ...values);
     });
 
     expect(() => store.remove(id)).toThrow("The disk is full.");

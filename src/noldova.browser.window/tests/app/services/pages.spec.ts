@@ -156,6 +156,15 @@ describe("Pages", () => {
     expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: closed.id, title: "Docs" }, { instance: own.id }]);
   });
 
+  it("keeps the address of a tab opened behind at once, before anything shows it, so it is there after a restart and among the closed tabs", () => {
+    const instance: string = pages.open("links", "https://docs.example.com/", null, null, true);
+    const beforeClose: readonly JsonValue[] = requestsOf(BrowserMethods.rememberPage);
+    context.closeByPerson(instance);
+
+    expect([beforeClose, surface().views, requestsOf(BrowserMethods.forgetPage)])
+      .toEqual([[{ instance, profileKey: "links", url: "https://docs.example.com/" }], [], [{ instance, title: "" }]]);
+  });
+
   it("keeps the title the person's own tab last showed with its record, and none of a chat's page", async () => {
     const own: PaneTab = await openAsync("https://docs.example.com/", "links");
     loading(viewOf(own), "https://docs.example.com/", true, "Docs");

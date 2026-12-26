@@ -74,8 +74,10 @@ async function openAsync(app: TestApp, url: string, ...urls: readonly string[]):
   await typeAsync(app, ...urls);
 }
 
+// Types the text at once and ends with a key, since the base keeps a page after a person's input, and a script's text is none.
 async function writeAsync(app: TestApp, url: string, field: string, text: string): Promise<void> {
   await app.viewPages.runAtAsync(url, `document.getElementById(${JSON.stringify(field)}).focus(); document.execCommand("insertText", false, ${JSON.stringify(text)})`);
+  await app.viewPages.pressAtAsync(url, "End", []);
 }
 
 async function expectKeptAsync(kept: KeptTabFiles, text: string): Promise<void> {

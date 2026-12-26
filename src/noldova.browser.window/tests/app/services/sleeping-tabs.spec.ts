@@ -95,11 +95,14 @@ describe("SleepingTabs", () => {
     const before: readonly unknown[] = [asleep(), viewOf(tab).isClosed];
     await passAsync(MINUTE);
     const during: readonly unknown[] = [asleep(), viewOf(tab).isClosed, dimmed(), pages.isWaiting(tab.id)];
+    const claims = (): readonly JsonValue[] => context.requests.filter(t => t.method === BrowserMethods.claimPage).map(t => t.parameters);
+    const claimed: readonly JsonValue[] = claims();
     const next: PaneTab = await showAsync(tab.id);
     viewOf(next).emit(new ViewStateEvent(DOCS, "Docs", false, false, false));
 
     expect([before, during]).toEqual([[[], false], [[tab.id], true, [[tab.id, "asleep"]], true]]);
     expect([asleep(), dimmed(), viewOf(next).openings, context.views.options.map(t => t?.sessionKey)]).toEqual([[], [[tab.id, "asleep"], [tab.id, null]], [DOCS], ["page", "page"]]);
+    expect([claimed, claims()]).toEqual([[], [{ instance: tab.id }]]);
     expect(viewOf(next).calls).toContain("setZoom 1.5");
     expect(context.requests.filter(t => t.method === BrowserMethods.rememberPage).at(-1)?.parameters).toEqual({ instance: tab.id, profileKey: "links", url: DOCS, image: ICON, title: "Docs" });
     expect(context.requests.some(t => t.method === BrowserMethods.forgetPage)).toBe(false);

@@ -232,6 +232,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - The optional tab image must have a PNG data URL prefix, a PNG signature in base64 and at most 21,870 characters. Restoring a tab never fetches an icon URL. The image belongs to one page record and is discarded on an origin change, when a successfully loaded page reports no icon, when the tab closes or when the person clears the workspace's browsing data.
 - The title the tab last showed is kept for the person's own tabs only, cut and cleaned as in the [history](#history), so a tab closed before its content came back stands under its title among the [closed tabs](#closed-tabs).
   It goes with the record when the tab closes.
+- For a tab of the person's own that has shown no page yet, the database holds its instance and whether the person or a page opened it, until its first page shows or the tab closes.
 - The runtime part adds the name of the agent whose call last acted on the page, as the app binds it to the agent's session; no window writes it, and it allows nothing: the window shows it only in the status bar's count of each agent's open pages.
 - The marks of the person's tabs that keep to the allowed origins because of an agent hold only the pages' instances. Only an agent's call or a page opened from such a tab adds one, and it goes with the person's own step that opens the tab, or with the page.
 - A record allows nothing: a restored page goes to its address through the bridge, and the origin check of [Where the checks run](#where-the-checks-run) applies as to any navigation.
@@ -365,7 +366,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - **Opening one again is no step of the person's in its page:** a tab that kept to the allowed origins as it closed, or one the runtime part can't tell after a restore, keeps to them when it comes back.
   It comes back under a new instance, whose mark is written before the window hears of the tab; when the mark can't be kept, the tab stays on the list and doesn't open.
   It allows no site either, unlike a press on a favorite, which counts as a typed address.
-- **One tab outlives the app:** the one its last window closed with, for that window or the next start, in the module's database, with its address, title and icon and whether it was held.
+- **One tab outlives the app:** the one its last window closed with, for that window or the next start, in the module's database, with its address, title and icon, whether it was held, and who opened it when it never showed a page.
   It leaves the disk as it leaves the list, so also with what the person clears, and once a window has a tab; read from a restored database, it counts as held.
 - The kept note that a closed tab was held goes with the tab, as it leaves the list.
 - **What the person clears doesn't come back:** clearing the history empties the list as it starts and again once it is done, since a tab closed in between still shows what is being cleared.

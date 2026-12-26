@@ -383,6 +383,9 @@ export class Pages {
       this.external.delete(instance);
       throw error;
     }
+    // A tab opened behind may close, or the app end, before the person ever looks at it, so its address is kept at once, though its page loads only then.
+    if (isBehind && !String.isNullOrEmpty(url))
+      this.remember(instance, next, url);
     this.trackImage(instance, next);
     if (!Object.isNull(opener))
       this.lastAsked.set(opener.id, instance);
@@ -421,9 +424,11 @@ export class Pages {
   private async showOnceAsync(instance: string, showing: PageShowing): Promise<PaneTab | null> {
     const opened: PagePlace | undefined = this.pending.get(instance);
     this.pending.delete(instance);
-    if (this.sleeping.wake(instance))
+    const wasAsleep: boolean = this.sleeping.wake(instance);
+    if (wasAsleep)
       this.context.updateDocument(Resources.pageDocument, instance, { dimmed: null });
-    if (!Object.isUndefined(opened))
+    // A tab that slept asks for its page as after a restart, so the runtime part knows that its page comes back and is no new visit.
+    if (!Object.isUndefined(opened) && !wasAsleep)
       return await this.openViewAsync(instance, opened, showing);
     await this.start.arranged;
     if (showing.isClosedMeanwhile)
@@ -435,7 +440,7 @@ export class Pages {
       this.agentPages.openTabs([instance]);
       if (!Object.isNull(claim.agentName))
         this.agentPages.noteAgent(instance, claim.agentName);
-      return await this.openViewAsync(instance, Pages.placeOf(claim.record, showing), showing);
+      return await this.openViewAsync(instance, opened ?? Pages.placeOf(claim.record, showing), showing);
     }
     // A run here may claim the page while its record is read, and then this window holds it.
     if (!Object.isNull(await this.readAsync(instance)) && !showing.isClosedMeanwhile && !this.holds(instance))
@@ -1599,6 +1604,10 @@ export class Pages {
     return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true);
   }
 
+  private remember(instance: string, { profileKey, image, title }: PagePlace, url: string): void {
+    this.request(BrowserMethods.rememberPage, new PageRecord(instance, profileKey, url, image ?? undefined, title).toJson(), Resources.formatNotKept);
+  }
+
   private follow(tab: PaneTab, place: PagePlace): () => void {
     let title: string = "";
     let refused: string | null = null;
@@ -1606,8 +1615,7 @@ export class Pages {
     let clearWorking: (() => void) | null = null;
     let shownStatus: IDocumentStatus | null = null;
     place.image = tab.controller.favicon ?? place.image;
-    const remember = (): void => this.request(BrowserMethods.rememberPage, new PageRecord(tab.id, place.profileKey, url, place.image ?? undefined, place.title).toJson(),
-      Resources.formatNotKept);
+    const remember = (): void => this.remember(tab.id, place, url);
     const showImage = (): void => {
       this.trackImage(tab.id, place);
       this.context.updateDocument(Resources.pageDocument, tab.id, { image: place.image });

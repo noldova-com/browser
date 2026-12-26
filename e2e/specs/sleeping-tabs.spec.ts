@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { HistoryListing } from "@noldova/browser.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -33,6 +34,10 @@ function backOf(app: TestApp): Locator {
 
 async function urlsAsync(app: TestApp): Promise<readonly string[]> {
   return (await app.viewPages.listAsync()).filter(t => !t.isLoading).map(t => t.url);
+}
+
+async function visitsAsync(app: TestApp, url: string): Promise<number> {
+  return HistoryListing.fromJson(await app.requestAsync("browser.readHistory", { text: "", before: null })).visits.filter(t => t.url === url).length;
 }
 
 async function showsAsync(app: TestApp, url: string): Promise<void> {
@@ -99,6 +104,7 @@ for (const [name, storage] of [["with", SecretStorage.PRESENT], ["without", Secr
       await app.viewPages.runAtAsync(roses, `scrollTo(0, ${SCROLL})`);
       await expect.poll(() => app.viewPages.runAtAsync(roses, "Math.round(scrollY)")).toBe(String(SCROLL));
       const contents = (await app.viewPages.surfacesAsync()).contents.length;
+      await expect.poll(() => visitsAsync(app, roses), { message: "The page isn't in the history." }).toBe(1);
       await putToSleepAsync(app, roses);
       expect((await app.viewPages.surfacesAsync()).contents.length, "The page's contents didn't end.").toBe(contents - 1);
       if (storage === SecretStorage.ABSENT)
@@ -108,6 +114,7 @@ for (const [name, storage] of [["with", SecretStorage.PRESENT], ["without", Secr
       await showsAsync(app, roses);
       await expect(tabOf(app, "Roses")).toHaveCount(1);
       await expect.poll(() => app.viewPages.runAtAsync(roses, "Math.round(scrollY)"), { message: "The page came back without its scroll." }).toBe(String(SCROLL));
+      expect(await visitsAsync(app, roses), "The page that came back is in the history as a new visit.").toBe(1);
       await backOf(app).click();
       await showsAsync(app, garden.url("/"));
     });
