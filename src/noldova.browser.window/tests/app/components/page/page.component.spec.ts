@@ -1498,6 +1498,35 @@ describe("PageComponent", () => {
     ]);
   });
 
+  it("shows a failed page's view for the question whether to send its form again, and puts the failed load's state back once the box gives the page the focus", async () => {
+    const view: FakeWebView = await stateAsync(PaneState.Failed);
+    view.holdsForm = true;
+
+    await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
+
+    await vi.waitFor(() => expect([view.isShown, view.formQuestions, stateActions("Try again").length]).toEqual([true, 1, 0]));
+    window.dispatchEvent(new FocusEvent("blur"));
+    expect(view.isShown).toBe(true);
+    find("webview").focus();
+    window.dispatchEvent(new FocusEvent("blur"));
+    await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Reload");
+    expect(view.formQuestions).toBe(1);
+  });
+
+  it("hands a question for a form that couldn't be asked to the error handler, and puts the failed load's state back, whose Try again asks again", async () => {
+    const view: FakeWebView = await stateAsync(PaneState.Failed);
+    view.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
+    const failure: Error = new Error("Gone.");
+    vi.spyOn(view, "reloadAsync").mockRejectedValueOnce(failure);
+
+    await vi.waitFor(() => expectErrors([failure]));
+    await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
+    view.holdsForm = true;
+    await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
+    await vi.waitFor(() => expect([view.isShown, view.formQuestions]).toEqual([true, 1]));
+  });
+
   it("keeps a failed load's state for typed text that isn't an address, and puts the refused state of a typed address the runtime part refuses in its place, so the page and its field name one address", async () => {
     await stateAsync(PaneState.Failed);
     refuseTyped("Local");

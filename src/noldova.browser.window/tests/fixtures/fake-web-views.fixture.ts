@@ -106,6 +106,9 @@ export class FakeWebView implements IWebViewHandle {
   public isShown: boolean = false;
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
+  // Whether the page came from a sent form, whose reload only asks the person, over a view that shows, and otherwise says that it couldn't.
+  public holdsForm: boolean = false;
+  public formQuestions: number = 0;
   public findAnswer: (call: string) => Promise<IWebViewFound> = () => Promise.resolve(FakeWebView.found(0, 0));
   public layerFailure: Error | null = null;
   public layersOpened: number = 0;
@@ -348,7 +351,13 @@ export class FakeWebView implements IWebViewHandle {
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.record("reload");
     this.refuseUnmounted();
-    return this.isCrashed ? WebViewValues.noHistory : this.move(0);
+    if (!this.holdsForm)
+      return this.isCrashed ? WebViewValues.noHistory : this.move(0);
+    if (this.isShown)
+      this.formQuestions++;
+    else
+      this.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
+    return WebViewValues.started;
   }
 
   public async stopAsync(): Promise<WebViewNavigation> {

@@ -95,6 +95,7 @@ export class FixtureServer {
   private connected: number = 0;
   private readonly received: FixtureRequest[] = [];
   private readonly tracked: string[] = [];
+  private readonly sent: string[] = [];
   private readonly agents: string[] = [];
   private readonly logLines: FixtureLogLine[] = [];
 
@@ -161,6 +162,11 @@ export class FixtureServer {
   }
 
   // Every request's User-Agent header, in the order the requests arrived, a dash for one without it.
+  // Each request's method and path, such as "POST /order".
+  public get methodLog(): readonly string[] {
+    return [...this.sent];
+  }
+
   public get userAgents(): readonly string[] {
     return [...this.agents];
   }
@@ -207,8 +213,15 @@ export class FixtureServer {
     await closed;
   }
 
+  // Listens again on the port it had before it closed.
+  public async reopenAsync(): Promise<void> {
+    this.server.listen(this.port, this.address);
+    await once(this.server, "listening");
+  }
+
   private note(request: IncomingMessage, path: string): void {
     this.received.push(new FixtureRequest(request.headers.host ?? "", path));
+    this.sent.push(`${request.method ?? "-"} ${path}`);
     this.agents.push(request.headers["user-agent"] ?? "-");
     this.tracked.push([path, request.headers.cookie ?? "-", request.headers.referer ?? "-", String(request.headers["sec-gpc"] ?? "-")].join(" "));
     const kinds = FixtureServer.FETCH_HEADERS.filter(t => request.headers[t] !== undefined).map(t => `${t}=${String(request.headers[t])}`);
