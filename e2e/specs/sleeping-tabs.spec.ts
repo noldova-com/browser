@@ -35,24 +35,31 @@ async function showsAsync(app: TestApp, url: string): Promise<void> {
   await expect.poll(() => urlsAsync(app), { message: `No tab showed ${url}.` }).toContain(url);
 }
 
-// A chat's page in front of nothing, beside which the person opens a tab of their own at the addresses, one after the other.
+// A chat's page, and beside it a tab of the person's own at the addresses, one after the other. The tab opens from one an agent double shared,
+// since a new tab beside a chat's page belongs to that chat, and the shared one closes again.
 async function openOwnAsync(app: TestApp, servers: FixtureServers): Promise<FixtureServer> {
   const docs = await servers.startAsync("docs.localhost", { "/": pageOf("Docs") });
+  const hall = await servers.startAsync("hall.open.test", { "/": pageOf("Hall") });
   const garden = await servers.startAsync("garden.open.test", { "/": pageOf("Garden"), "/roses": pageOf("Roses", "<input id=\"note\">") });
   await app.allowLocalSitesAsync([docs.origin]);
   await app.openPageAsync(docs.url("/"));
   await showsAsync(app, docs.url("/"));
-  await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).focus();
+  await app.requestAsync("agent-double.shareTab", { url: hall.url("/"), agentName: "Scout" });
+  await showsAsync(app, hall.url("/"));
+  const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+  await expect(field).toHaveAttribute("aria-label", hall.url("/"));
+  await field.focus();
   await app.window.keyboard.press(NEW_TAB_KEY);
-  await expect(tabOf(app, "New tab")).toHaveCount(1);
   await expect(tabOf(app, "New tab"), "The new tab isn't in front yet.").toHaveAttribute("aria-selected", "true");
-  await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true }), "The address field is still the chat's page's.").not.toHaveAttribute("aria-label", docs.url("/"));
+  await expect(field, "The address field is still the shared tab's.").not.toHaveAttribute("aria-label", hall.url("/"));
   for (const url of [garden.url("/"), garden.url("/roses")]) {
-    await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).fill(url);
+    await field.fill(url);
     await EntryKey.pressAsync(app.window);
     await showsAsync(app, url);
   }
   await expect(tabOf(app, "Roses")).toHaveCount(1);
+  await tabOf(app, /^Hall/u).click({ button: "middle" });
+  await expect(tabOf(app, /^Hall/u)).toHaveCount(0);
   return garden;
 }
 
@@ -136,7 +143,10 @@ test.describe("a tab that sleeps or may not sleep", () => {
     await expect(await rowAsync(app, "Roses"), "A tab with text in its address field may sleep.").toBeDisabled();
     await closeMenuAsync(app);
     await tabOf(app, "Roses").click();
+    // The first closes the list of suggestions, and the second puts the page's address back.
     await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).press("Escape");
+    await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).press("Escape");
+    await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true }), "The typed text stayed in the address field.").not.toHaveValue("tulips");
     await app.viewPages.runAtAsync(roses, "document.getElementById('note').focus(); document.execCommand('insertText', false, 'by the wall')");
     await tabOf(app, "Docs").click();
     await expect(await rowAsync(app, "Roses"), "A tab with typed text may sleep.").toBeDisabled();

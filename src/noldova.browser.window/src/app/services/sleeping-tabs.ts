@@ -23,7 +23,8 @@ export class SleepingTabs {
   private readonly awakeSites: SiteSetting;
   // Runs only while a page is open.
   private timer: ReturnType<typeof setInterval> | null = null;
-  private readonly inView: Set<string> = new Set<string>();
+  // A signal, so a menu that opens as another tab comes forward asks again once this tab has left the view.
+  private readonly inView: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   private readonly lastInView: Map<string, number> = new Map<string, number>();
   // The tabs Noldova Desktop is putting to sleep now. One it never answers for stays awake.
   private readonly falling: Set<PaneTab> = new Set<PaneTab>();
@@ -49,19 +50,15 @@ export class SleepingTabs {
   }
 
   public noteView(instance: string, isInView: boolean): void {
-    if (this.inView.has(instance) === isInView)
+    if (this.isInView(instance) === isInView)
       return;
-    if (isInView)
-      this.inView.add(instance);
-    else {
-      this.inView.delete(instance);
-      if (this.lastInView.has(instance))
-        this.lastInView.set(instance, Date.now());
-    }
+    this.inView.set(new Set<string>(isInView ? [...this.inView(), instance] : [...this.inView()].filter(t => t !== instance)));
+    if (!isInView && this.lastInView.has(instance))
+      this.lastInView.set(instance, Date.now());
   }
 
   public isInView(instance: string): boolean {
-    return this.inView.has(instance);
+    return this.inView().has(instance);
   }
 
   // Whether the person may put the tab to sleep. A menu asks this as it opens, and again once Noldova Desktop answered for the page, so the row is unavailable until then.
@@ -89,8 +86,8 @@ export class SleepingTabs {
 
   public forget(instance: string): void {
     this.wake(instance);
+    this.noteView(instance, false);
     this.lastInView.delete(instance);
-    this.inView.delete(instance);
     this.answer(instance, null);
   }
 

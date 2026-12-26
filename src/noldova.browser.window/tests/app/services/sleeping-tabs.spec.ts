@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type Signal, computed } from "@angular/core";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { WebViewDownloadState, WebViewEventKind, WebViewSleepAnswer } from "@noldova/desktop.protocol";
@@ -203,6 +204,18 @@ describe("SleepingTabs", () => {
 
     expect([typed, free, failing, inView]).toEqual([[false, false], [false, true], [true, false], false]);
     expect([asleep(), pages.sleeping.canSleep(tab.id)]).toEqual([[tab.id], false]);
+  });
+
+  it("offers the row in a menu that opened while the tab was still in view", async () => {
+    const tab: PaneTab = await openAsync();
+    pages.sleeping.noteView(tab.id, true);
+    const row: Signal<boolean> = computed(() => pages.sleeping.canSleep(tab.id));
+    const atFirst: boolean = row();
+    pages.sleeping.noteView(tab.id, false);
+    const asking: boolean = row();
+    await passAsync(0);
+
+    expect([atFirst, asking, row()]).toEqual([false, false, true]);
   });
 
   it("asks a tab to sleep once at a time, and leaves one alone that closes meanwhile", async () => {
