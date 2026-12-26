@@ -263,6 +263,15 @@ test.describe("the pane", () => {
     const heading = app.window.locator(STATE_HEADING);
     // The engine gives a page that can't be reached no origin, so the question can't name the site.
     const question = app.window.getByRole("heading", { name: "Send the form again?", exact: true });
+    // Noldova Desktop ignores a press in the question's first half second, so the button is pressed until the question goes.
+    const answerAsync = async (name: "Cancel" | "Send again"): Promise<void> => {
+      const button = app.window.getByRole("button", { name, exact: true });
+      await expect(async () => {
+        if (await button.count() > 0)
+          await button.click({ timeout: 1000 });
+        expect(await question.count()).toBe(0);
+      }).toPass({ timeout: 10_000 });
+    };
     await app.viewPages.runAtAsync(docs.url("/"), "document.forms[0].submit(); true");
     await expect(heading).toHaveText(`Can't reach gone.localhost:${String(gone.port)}`);
     await gone.reopenAsync();
@@ -270,7 +279,7 @@ test.describe("the pane", () => {
     await app.window.locator(STATE_ACTION).filter({ hasText: "Try again" }).click();
     await expect(question, "Try again didn't ask before it sends the form again.").toBeVisible();
     await test.info().attach("The question over the page that can't be reached", { body: await app.window.screenshot(), contentType: "image/png" });
-    await app.window.getByRole("button", { name: "Cancel", exact: true }).click();
+    await answerAsync("Cancel");
     await expect(heading, "The failed load's state didn't come back after Cancel.").toHaveText(`Can't reach gone.localhost:${String(gone.port)}`);
     await expect(app.window.getByRole("button", { name: "Reload", exact: true }), "Reload didn't get the focus after Cancel.").toBeFocused();
     expect(await shownViewsAsync(app.window), "The failed page's view still shows after Cancel.").toEqual([]);
@@ -278,7 +287,7 @@ test.describe("the pane", () => {
     await app.window.getByRole("button", { name: "Reload", exact: true }).click();
     await expect(question, "Reload didn't ask before it sends the form again.").toBeVisible();
     expect(gone.methodLog, "The form was sent without the person's yes.").toEqual([]);
-    await app.window.getByRole("button", { name: "Send again", exact: true }).click();
+    await answerAsync("Send again");
 
     await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The form's page didn't load." }).toEqual(["Ordered"]);
     await expect(heading).toHaveCount(0);
