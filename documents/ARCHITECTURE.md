@@ -413,6 +413,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The letters that fit are bold, once in the address and once in the title, at the start of a word when one starts with them.
 - **One piece:** while the list is open, it and the address bar are one surface, with one background, one thin line and one shadow around both, and no line or gap between them.
   A contrast theme of Windows has no shadows, so there the line is thicker, in the color of a selection.
+  The list opens above the address bar when it has no room below, and the piece is then the same the other way up.
 - **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before.
   No page needs to be open or kept for it.
   The field asks for the list as it takes the focus, so it has it before the first letter and never changes on its own.

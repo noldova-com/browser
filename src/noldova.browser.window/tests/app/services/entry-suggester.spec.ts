@@ -309,6 +309,17 @@ describe("EntrySuggester", () => {
     expect(rows().filter(([, note]) => note === "History")).toEqual([]);
   });
 
+  it("keeps a page of the history whose site and title an open tab or a bookmark has at another address", async () => {
+    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://garden.test/", "Garden", "tab-1"),
+      SuggestedSite.match(typed, "https://garden.test/beds", "Garden", null, true)].filter(t => !Object.isNull(t)) }], () => false);
+    visits = () => Promise.resolve(listingOf([["https://garden.test/seeds", "Garden"], ["https://garden.test/tools", "Garden"], ["https://garden.test/beds", "Garden"]]));
+
+    type("gard");
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(suggester.rows().slice(1).map(t => t.value)).toEqual(["tab-1", "https://garden.test/beds", "https://garden.test/seeds"]);
+  });
+
   it("shows a site's icon in front of its rows and of the address that opens it, and the row's symbol for a site without one", async () => {
     const [tab, kept]: [string, string] = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="];
     suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://github.com/noldova", "Noldova", "tab-1", false, tab),

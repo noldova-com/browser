@@ -160,7 +160,7 @@ export class EntrySuggester {
   }
 
   // An address stands once, as the first given, and for equal ranks the first given come first. A page of the history stands neither beside another
-  // of its host and title, as a search's pages have, nor beside the address that the first row opens.
+  // one of the history with its host and title, as a search's pages have, nor beside the address that the first row opens.
   private static order(sites: readonly SuggestedSite[], entered: string | null = null): readonly SuggestedSite[] {
     const found: Map<string, SuggestedSite> = new Map<string, SuggestedSite>();
     const names: Set<string> = new Set<string>();
@@ -170,7 +170,8 @@ export class EntrySuggester {
       if (found.has(url.href) || (isVisit && (names.has(name) || url.href === entered)))
         continue;
       found.set(url.href, site);
-      names.add(name);
+      if (isVisit)
+        names.add(name);
     }
     return [...found.values()].toSorted((a, b) => a.rank - b.rank);
   }

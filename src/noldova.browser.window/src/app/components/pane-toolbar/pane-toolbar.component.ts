@@ -78,7 +78,7 @@ export class PaneToolbarComponent {
   private readonly zoomGroup: string = `${Resources.securityId}${this.number}${Resources.zoomGroup}`;
   // Counts the page's navigations while the list of downloads is open: each ends the wait for the person's click or Escape in the page, and a new one starts.
   private readonly navigations: WritableSignal<number> = signal(0);
-  private overlay: AnchoredOverlay | null = null;
+  private readonly overlay: WritableSignal<AnchoredOverlay | null> = signal(null);
   private isEntered: boolean = false;
   private isSelecting: boolean = false;
   private stopPresses: number = 0;
@@ -94,6 +94,8 @@ export class PaneToolbarComponent {
   protected readonly listWidth: WritableSignal<number> = signal(0);
   protected readonly choices: Signal<readonly CompletionChoice[]> = computed(() => this.suggester()?.rows().map(t => t.choice) ?? []);
   protected readonly isListShown: Signal<boolean> = computed(() => this.isEditing() && this.choices().length > 0);
+  // The list stands above the address where it has more room, as in the lower part of a split window.
+  protected readonly isListAbove: Signal<boolean> = computed(() => this.overlay()?.placedSide() === OverlaySide.above);
   protected readonly activeId: Signal<string | null> = computed(() => {
     const active: number = this.suggester()?.active() ?? -1;
     return this.isListShown() && active >= 0 ? CompletionListComponent.optionId(this.listId, active) : null;
@@ -595,7 +597,7 @@ export class PaneToolbarComponent {
     const box: HTMLElement = this.addressBox().nativeElement;
     const overlay: AnchoredOverlay = new AnchoredOverlay(this.injector, Resources.overlayPaneClass);
     overlay.originLost.subscribe(() => this.dropList());
-    this.overlay = overlay;
+    this.overlay.set(overlay);
     this.listWidth.set(box.getBoundingClientRect().width);
     overlay.openTemplate(new TemplatePortal(this.suggestions(), this.viewContainer), box, new OverlayAnchoring(OverlaySide.below, OverlayAlignment.Start, 0, 0, false));
   }
@@ -603,8 +605,8 @@ export class PaneToolbarComponent {
   // Closed at once wherever the list ends, since the effect that follows its rows waits while Noldova Desktop hides the document, as when the
   // search opens in a new tab.
   private closeList(): void {
-    this.overlay?.dispose();
-    this.overlay = null;
+    untracked(this.overlay)?.dispose();
+    this.overlay.set(null);
   }
 
   private cancel(): void {

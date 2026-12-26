@@ -19,6 +19,7 @@ import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
 import { EntrySuggester } from "../../../../src/app/services/entry-suggester.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
 import type { FakeWebView } from "../../../fixtures/fake-web-views.fixture.ts";
+import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
@@ -71,6 +72,21 @@ describe("PaneToolbarComponent's suggestions", () => {
     await pressAsync(text);
   }
 
+  // The page's toolbar at the window's lower edge, with room for the list only above it.
+  function moveToBottom(): void {
+    Object.assign(find("nol-browser-toolbar").style, { position: "fixed", insetBlockEnd: "0", inlineSize: "40rem" });
+  }
+
+  // The styles of the address, of the list and of what goes around both.
+  function surface(): CSSStyleDeclaration[] {
+    return [getComputedStyle(find(".nol-browser-toolbar-address")), getComputedStyle(find(".nol-browser-toolbar-suggestions")),
+      getComputedStyle(find(".nol-browser-toolbar-surface"), "::before")];
+  }
+
+  function cornersOf(style: CSSStyleDeclaration | undefined): (string | undefined)[] {
+    return [style?.borderTopLeftRadius, style?.borderTopRightRadius, style?.borderBottomLeftRadius, style?.borderBottomRightRadius];
+  }
+
   beforeEach(async () => {
     context = new WindowContext();
     const declared: WindowContext["answerRequest"] = context.answerRequest;
@@ -99,23 +115,44 @@ describe("PaneToolbarComponent's suggestions", () => {
       .toEqual(["true", find(".nol-browser-toolbar-suggestions").id, options()[0]?.id]);
   });
 
-  it("is one surface with the field while it is open: one background, no line between them, round only outside, and one line and one shadow around both", async () => {
+  it.each([["under", false], ["above", true]])("is one surface with the field while it is open %s it: one background, no line between them, round only outside, and one line and one shadow around both", async (_place, isAbove) => {
+    if (isAbove)
+      moveToBottom();
     await userEvent.click(field());
     const box: HTMLElement = find(".nol-browser-toolbar-address");
-    const alone: readonly string[] = [getComputedStyle(box).borderBottomLeftRadius, getComputedStyle(box).borderTopColor];
+    const [round, line]: [string, string] = [getComputedStyle(box).borderBottomLeftRadius, getComputedStyle(box).borderTopColor];
     await pressAsync("nold");
-    const [address, list, shade]: [CSSStyleDeclaration, CSSStyleDeclaration, CSSStyleDeclaration] = [getComputedStyle(box), getComputedStyle(find(".nol-browser-toolbar-suggestions")),
-      getComputedStyle(find(".nol-browser-toolbar-surface"), "::before")];
-    const clear: string = "rgba(0, 0, 0, 0)";
+    const [address, list, shade]: CSSStyleDeclaration[] = surface();
+    const [around, under]: [DOMRect, DOMRect] = [box.getBoundingClientRect(), find(".nol-browser-toolbar-suggestions").getBoundingClientRect()];
+    const [clear, upper, lower]: [string, readonly string[], readonly string[]] = ["rgba(0, 0, 0, 0)", [round, round, "0px", "0px"], ["0px", "0px", round, round]];
 
-    expect(address.backgroundColor).toBe(list.backgroundColor);
-    expect([address.borderTopColor, address.borderBottomColor, list.borderTopWidth, list.borderLeftColor, list.boxShadow]).toEqual([clear, clear, "0px", clear, "none"]);
-    expect([address.borderBottomLeftRadius, address.borderBottomRightRadius, list.borderTopLeftRadius, list.borderTopRightRadius]).toEqual(["0px", "0px", "0px", "0px"]);
-    expect([address.borderTopLeftRadius, list.borderBottomLeftRadius, shade.borderTopLeftRadius]).toEqual([alone[0], alone[0], alone[0]]);
-    expect([shade.outlineStyle, shade.outlineColor === clear]).toEqual(["solid", false]);
-    expect([shade.boxShadow === "none", Math.round(Number.parseFloat(shade.height))]).toEqual([false, Math.round(box.getBoundingClientRect().height + find(".nol-browser-toolbar-suggestions").getBoundingClientRect().height)]);
+    expect(Math.round(isAbove ? under.bottom - around.top : under.top - around.bottom)).toBe(0);
+    expect(address?.backgroundColor).toBe(list?.backgroundColor);
+    expect([address?.borderTopColor, address?.borderBottomColor, list?.borderLeftColor, list?.boxShadow]).toEqual([clear, clear, clear, "none"]);
+    expect([list?.borderTopWidth, list?.borderBottomWidth]).toEqual(isAbove ? ["1px", "0px"] : ["0px", "1px"]);
+    expect([cornersOf(address), cornersOf(list), cornersOf(shade)]).toEqual([...isAbove ? [lower, upper] : [upper, lower], [round, round, round, round]]);
+    expect([shade?.outlineStyle, shade?.outlineWidth, shade?.outlineColor === clear, shade?.boxShadow === "none"]).toEqual(["solid", "1px", false, false]);
+    expect([shade?.top, shade?.bottom].map(t => Math.round(Number.parseFloat(t ?? "")))).toEqual(isAbove ? [0, -Math.round(around.height)] : [-Math.round(around.height), 0]);
     await pressAsync("{Escape}");
-    expect([getComputedStyle(box).borderBottomLeftRadius, alone[1] === clear]).toEqual([alone[0], false]);
+    expect([cornersOf(getComputedStyle(box)), line === clear]).toEqual([[round, round, round, round], false]);
+  });
+
+  it.each([["under", false], ["above", true]])("has one line around the field and the list %s it in a contrast theme, which shows no shadow", async (_place, isAbove) => {
+    await ForcedColorsFixture.activateAsync();
+    try {
+      if (isAbove)
+        moveToBottom();
+      await typeAsync("nold");
+      const [address, list, shade]: CSSStyleDeclaration[] = surface();
+      const [canvas, highlight]: [string, string] = [ForcedColorsFixture.resolve("Canvas"), ForcedColorsFixture.resolve("Highlight")];
+
+      expect([shade?.outlineStyle, shade?.outlineWidth, shade?.outlineColor, shade?.boxShadow]).toEqual(["solid", "2px", highlight, "none"]);
+      expect([address?.outlineStyle, address?.borderTopColor, address?.borderBottomColor]).toEqual(["none", canvas, canvas]);
+      expect([list?.outlineStyle, list?.borderLeftColor, list?.borderRightColor]).toEqual(["none", canvas, canvas]);
+    }
+    finally {
+      await ForcedColorsFixture.resetAsync();
+    }
   });
 
   it("searches or opens with Enter, moves with Up and Down, and closes the list with it", async () => {
@@ -222,7 +259,8 @@ describe("PaneToolbarComponent's suggestions", () => {
       expect([shown, field().value, document.activeElement === field(), fixture.componentInstance.events]).toEqual([2, "nold", true, []]);
     }
     finally {
-      document.body.style.minBlockSize = "";
+      // Without an empty attribute left for the next file, whose tests can read the page's own style.
+      document.body.removeAttribute("style");
       window.scrollTo({ top: 0, behavior: "instant" });
     }
   });

@@ -72,7 +72,7 @@
   }
 }
 
-/* The address and the list under it are one surface, whose line and shadow go around both. */
+/* The address and the list under or above it are one surface, whose line and shadow go around both. */
 .nol-browser-toolbar-address-open {
   border-color: transparent;
   border-end-start-radius: 0;
@@ -83,6 +83,10 @@
     border-color: Canvas;
     outline: none;
   }
+}
+
+.nol-browser-toolbar-address-list-above {
+  border-radius: 0 0 var(--nol-radius-small) var(--nol-radius-small);
 }
 
 .nol-browser-toolbar-surface {
@@ -115,6 +119,15 @@
   @media (forced-colors: active) {
     border-color: Canvas;
   }
+}
+
+.nol-browser-toolbar-surface-above::before {
+  inset-block: 0 calc(var(--nol-field-height) * -1);
+}
+
+.nol-browser-toolbar-surface-above > .nol-browser-toolbar-suggestions.nol-browser-toolbar-suggestions {
+  border-block-width: var(--nol-border-width) 0;
+  border-radius: var(--nol-radius-small) var(--nol-radius-small) 0 0;
 }
 
 .nol-browser-toolbar-address-invalid {
