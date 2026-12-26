@@ -23,7 +23,6 @@ import { PaneState } from "../../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../../src/app/enums/refused-request.ts";
 import type { PaneTab } from "../../../../src/app/models/pane-tab.ts";
 import { ViewFaviconEvent } from "../../../../src/app/models/view-favicon-event.ts";
-import type { PaneTab } from "../../../../src/app/models/pane-tab.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../../src/app/models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";

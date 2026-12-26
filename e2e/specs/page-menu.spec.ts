@@ -67,7 +67,7 @@ test.describe("the menu of a page", () => {
     await expectPaintedAsync(app, docs.url("/"));
     const menu = new PageMenu(app);
 
-    expect(await menu.openAsync(300, 200)).toEqual(["Back", "Reload", "Find on page", "Copy page address"]);
+    expect(await menu.openAsync(300, 200)).toEqual(["Reload", "Find on page", "Copy page address"]);
     await menu.closeAsync();
     expect(await menu.openAsync(60, 70)).toEqual(["Open picture in a new tab", "Copy picture", "Copy picture address"]);
     await menu.pressAsync("Open picture in a new tab");
