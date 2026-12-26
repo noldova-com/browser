@@ -273,7 +273,8 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
 - On Linux and macOS a test that fails, or whose app doesn't start, first prints and attaches `machine.txt`, so a test that failed on a machine that became slow shows what took the machine: the load averages, the free memory, the swap, how long it takes to write 4 KB to the disk and sync it, and the ten busiest programs, each with its processor share and time, its age, its memory and its name, without its arguments or folder ([noldova-com/teamrun#2437](https://github.com/noldova-com/teamrun/issues/2437)).
   macOS gives a program's processor share over the last minute at most, and Linux over the program's whole life.
   Reading it stops after 10 seconds, and a listing that failed says why in its place.
-  `e2e/tests/machine-state.test.ts` checks the reading, and `failure-logs.spec.ts` the attachment.
+  A write that hangs is never joined by a second one; the record then says how long it has been running.
+  `e2e/tests/machine-state.test.ts` and `e2e/tests/disk-probe.test.ts` check the reading, and `failure-logs.spec.ts` the attachment.
 - On a GitHub-hosted Mac, `e2e/fixtures/machine-reporter.ts` also writes the same state every 30 seconds into `_build/e2e/machine-over-time.txt`, so the run's report shows what took the machine before the first test failed.
 - There, when Playwright still waits for an app's start after 30 seconds, `e2e/fixtures/hanging-start.ts` records once per run, in `_build/e2e/hanging-start/`, what the start waits for, while it still hangs ([noldova-com/teamrun#2437](https://github.com/noldova-com/teamrun/issues/2437)).
   `processes.txt` has the state of the app, its helpers and the system services that a start can need, `stacks.txt` what `spindump` says each of them waits for, and `system-log.txt` their last five minutes in the system log.

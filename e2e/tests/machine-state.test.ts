@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -27,23 +27,6 @@ describe.skipIf(process.platform === "win32")("MachineState", () => {
     expect(lines[3]).toMatch(/^disk: 4 KB written and synced in \d+\.\d ms$/u);
     expect(lines[4]).toBe(`busiest programs (${MachineState.HEADER}):`);
     expect(lines.slice(5).map(t => /^\d+ \d+ [\d.]+ [\d:.-]+ [\d:-]+ \d+ [^/]/u.test(t))).toEqual(Array.from({ length: 10 }, () => true));
-  });
-
-  it("leaves nothing of its write on the disk, and says why it couldn't write", async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), "browser-machine-"));
-    try {
-      await MachineState.writeAsync(folder);
-
-      expect(readdirSync(folder)).toEqual([]);
-      expect(await MachineState.diskAsync(MachineState.writeAsync(path.join(folder, "none")), 10_000)).toMatch(/^not read: ENOENT: /u);
-    }
-    finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
-  });
-
-  it("says that a write still runs at the limit, and doesn't wait for it", async () => {
-    expect(await MachineState.diskAsync(Promise.withResolvers<void>().promise, 20)).toBe("4 KB not written and synced within 20 ms");
   });
 
   it("puts the busiest program first and names each without its folder", () => {
