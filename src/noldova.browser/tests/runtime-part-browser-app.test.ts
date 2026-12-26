@@ -103,6 +103,7 @@ describe("RuntimePart in an app that is a browser", () => {
     surface.close("view-2");
     await requestAsync(BrowserMethods.openFromPage, { instance: OWN, opener, isByPage: true });
     surface.open("view-2", "links");
+    await requestAsync(BrowserMethods.readyPage, { instance: OWN });
     load("https://looks-known.example/");
     const opened: JsonValue = await requestAsync(BrowserMethods.readTypedSites, null);
     const { visits }: HistoryListing = HistoryListing.fromJson(await requestAsync(BrowserMethods.readHistory, { text: "", before: null }));
