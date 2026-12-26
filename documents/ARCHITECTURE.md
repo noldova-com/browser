@@ -943,9 +943,9 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
   A move that lands on the engine's error page fails with `browser.loadFailed`, naming the engine's reason from Noldova Desktop's `LoadFailed` event, such as `ERR_CONNECTION_REFUSED`, only when it is the engine's own name for a failure, never a text a page could write.
   Both come past the point of no return, so the call's result is `OutcomeUncertain` with the failure's own message in its message, as for Noldova Desktop's refusal.
   A move whose load doesn't come by the time to read it while the view still shows the page it left says that its target is still loading, under that page's address, so the page it left never reads as the one it opened.
-- **Dialogs:** **Not yet:** the tools don't watch for dialogs; this is their design.
-  A page's alert, confirmation or prompt is reported by the event `Page.javascriptDialogOpening` and dismissed at once with `Page.handleJavaScriptDialog`, and the next tool result reports it with its text.
-  The module only ever dismisses a dialog, since accepting a confirmation or a prompt can be the page's own "yes"; until the tools watch for dialogs, `webViews.json` declares neither, so Noldova Desktop refuses both.
+- **Dialogs:** a page's alert, confirmation or prompt waits in Noldova Desktop's box over that page, and only the person answers it: Noldova Desktop lets no module declare `Page.handleJavaScriptDialog`, so no tool can dismiss or accept one.
+  A page that a teammate controls gets "no" at once, without a box.
+  **Not yet:** a tool's result doesn't say that a page asked.
 - **No script:** no tool runs script in the page, so no tool needs `Runtime.evaluate`; `Runtime.callFunctionOn` runs only the pinned functions the module ships, the page changes', the element facts and the wait's text check, in the module's own isolated worlds.
 - **Results:** what a result may carry, how secret values are masked and how page content is marked untrusted are in [SECURITY-MODEL.md](SECURITY-MODEL.md#results-and-logs).
 
