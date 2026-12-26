@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
 import { SuggestedSite } from "../../../src/app/models/suggested-site.ts";
+import { CompletableSites } from "../../../src/app/services/completable-sites.ts";
 import { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
@@ -36,6 +37,10 @@ describe("EntrySuggester", () => {
     return { visits: pages.map(([url, title], index) => ({ id: index + 1, url, title, visitedAt: 5 })), icons: [], hasMore: false };
   }
 
+  function images(): (string | null)[] {
+    return suggester.rows().map(t => t.choice.image);
+  }
+
   function asked(): JsonValue[] {
     return context.requests.filter(t => t.method === BrowserMethods.suggest).map(t => t.parameters);
   }
@@ -53,7 +58,7 @@ describe("EntrySuggester", () => {
     open = [];
     isBeside = false;
     suggester = new EntrySuggester(context, [{ find: typed => open.map(([url, title], index) => SuggestedSite.match(typed, url, title, `tab-${index}`)).filter(t => !Object.isNull(t)) }],
-      () => isBeside);
+      () => isBeside, new CompletableSites(context));
   });
 
   afterEach(() => {
@@ -137,6 +142,7 @@ describe("EntrySuggester", () => {
   });
 
   it("completes nothing for a letter typed before the list of sites came, so the field never changes on its own", async () => {
+    suggester = new EntrySuggester(context, [], () => false, new CompletableSites(context));
     suggester.begin();
     type("git");
     await vi.advanceTimersByTimeAsync(0);
@@ -156,6 +162,29 @@ describe("EntrySuggester", () => {
     await vi.advanceTimersByTimeAsync(200);
 
     expect([taken, asked()]).toEqual([["github.com", null], []]);
+  });
+
+  it("opens a completion the person takes at the address they know, also without the list, until they edit it or leave", async () => {
+    hosts = ["www.example.test"];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    const opened = (): readonly (string | undefined)[] => [suggester.rows()[0]?.value, suggester.destinationOf("example.test")];
+
+    type("exa");
+    const seen: (readonly (string | undefined)[])[] = [opened()];
+    suggester.accept();
+    seen.push(opened());
+    suggester.close();
+    seen.push(opened());
+    type("example.test", null, "deleteContentBackward");
+    seen.push(opened());
+    type("exa");
+    suggester.accept();
+    suggester.leave();
+    seen.push(opened());
+
+    const [known, shown]: [string, string] = ["https://www.example.test/", "example.test"];
+    expect(seen).toEqual([[known, shown], [known, known], [undefined, known], [shown, shown], [undefined, shown]]);
   });
 
   it("keeps what the person typed when there is no completion to take", () => {
@@ -278,7 +307,7 @@ describe("EntrySuggester", () => {
 
   it("puts bookmarks after open tabs and before the history for the same fit, and an address that is several of them once, as the first", async () => {
     suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://a.test/", "My rust", "tab-1")].filter(t => !Object.isNull(t)) },
-      { find: typed => [["https://a.test/", "Rust"], ["https://b.test/", "Rust"], ["https://rust-lang.org/", ""]].map(([url = "", title = ""]) => SuggestedSite.match(typed, url, title, null, true)).filter(t => !Object.isNull(t)) }], () => false);
+      { find: typed => [["https://a.test/", "Rust"], ["https://b.test/", "Rust"], ["https://rust-lang.org/", ""]].map(([url = "", title = ""]) => SuggestedSite.match(typed, url, title, null, true)).filter(t => !Object.isNull(t)) }], () => false, new CompletableSites(context));
     visits = () => Promise.resolve(listingOf([["https://b.test/", "Rust"], ["https://c.test/", "Rust"]]));
 
     type("rust");
@@ -288,8 +317,71 @@ describe("EntrySuggester", () => {
     expect([suggester.rows()[1]?.kind, suggester.rows()[1]?.value, suggester.rows()[1]?.choice.icon]).toEqual(["Address", "https://rust-lang.org/", "star"]);
   });
 
+  it("shows a page of the history once for a host and a title, and not beside the first row that opens it, so other pages have room", async () => {
+    hosts = ["www.search.test"];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    visits = () => Promise.resolve(listingOf([["https://www.search.test/", "Search"], ["https://www.search.test/?q=1", "Results"], ["https://www.search.test/?q=2", "Results"],
+      ["https://www.search.test/a?q=1", ""], ["https://www.search.test/a?q=2", ""], ["https://search.test/b", "Results"]]));
+
+    type("sear");
+    await vi.advanceTimersByTimeAsync(50);
+    const typed: readonly unknown[] = [rows().map(([label]) => label), suggester.rows()[2]?.value];
+    type("search.test/b");
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(typed).toEqual([["search.test", "Search for \u201csear\u201d", "www.search.test \u00b7 Results", "www.search.test/a", "search.test \u00b7 Results"], "https://www.search.test/?q=1"]);
+    expect(rows().filter(([, note]) => note === "History")).toEqual([]);
+  });
+
+  it("hides a page of the history behind an open tab or a bookmark with its address, also at a place in the page, and keeps one with only their site and title", async () => {
+    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://garden.test/#top", "Garden", "tab-1"),
+      SuggestedSite.match(typed, "https://garden.test/beds", "Garden", null, true)].filter(t => !Object.isNull(t)) }], () => false, new CompletableSites(context));
+    visits = () => Promise.resolve(listingOf([["https://garden.test/seeds", "Garden"], ["https://garden.test/tools", "Garden"], ["https://garden.test/beds", "Garden"], ["https://garden.test/", "Start"]]));
+
+    type("gard");
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect(suggester.rows().slice(1).map(t => t.value)).toEqual(["tab-1", "https://garden.test/beds", "https://garden.test/seeds"]);
+  });
+
+  it("shows a site's icon in front of its rows and of the address that opens it, and the row's symbol for a site without one", async () => {
+    const [tab, kept]: [string, string] = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="];
+    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://github.com/noldova", "Noldova", "tab-1", false, tab),
+      SuggestedSite.match(typed, "https://gitlab.test/", "GitLab", null, true)].filter(t => !Object.isNull(t)) }], () => false, new CompletableSites(context));
+    visits = () => Promise.resolve({ visits: [["https://github.com/other", "Other"], ["https://git.test/", "Git"], ["https://gitea.test/", "Gitea"], ["nowhere", "Git"]].map(([url = "", title = ""], index) => ({ id: index + 1, url, title, visitedAt: 5 })),
+      icons: [{ host: "git.test", image: kept }, { host: "gitea.test", image: "https://gitea.test/icon.png" }], hasMore: false });
+    hosts = ["www.github.com"];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+
+    type("git");
+    const before: (string | null)[] = images();
+    await vi.advanceTimersByTimeAsync(50);
+    const answered: (string | null)[] = images();
+    const symbols: (string | null)[] = suggester.rows().map(t => t.choice.icon);
+    type("git.", ".");
+    const last: readonly unknown[] = [rows().at(-1), images().at(-1)];
+    type("gite");
+    await vi.advanceTimersByTimeAsync(50);
+
+    expect([before, answered]).toEqual([[tab, null, tab, null], [tab, null, tab, null, tab, kept]]);
+    expect(symbols).toEqual(["public", "search", "public", "star", "history", "history"]);
+    expect([last, rows().at(-1), images().at(-1)]).toEqual([[["git.test \u00b7 Git", "History"], kept], ["gitea.test \u00b7 Gitea", "History"], null]);
+  });
+
+  it("marks the letters that fit in the address it completes, in a page's address and in its title", async () => {
+    open = [["https://github.com/", "A git host"]];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+
+    type("git");
+
+    expect(suggester.rows().map(t => t.choice.matches.map(({ start, length }) => [start, length]))).toEqual([[[0, 3]], [], [[0, 3], [15, 3]]]);
+  });
+
   it("completes a bookmark's site only once the person chose it before", async () => {
-    suggester = new EntrySuggester(context, [{ find: typed => ["https://github.com/", "https://gitlab.test/"].map(t => SuggestedSite.match(typed, t, "", null, true)).filter(t => !Object.isNull(t)) }], () => false);
+    suggester = new EntrySuggester(context, [{ find: typed => ["https://github.com/", "https://gitlab.test/"].map(t => SuggestedSite.match(typed, t, "", null, true)).filter(t => !Object.isNull(t)) }], () => false, new CompletableSites(context));
     suggester.begin();
     await vi.advanceTimersByTimeAsync(0);
 
@@ -300,6 +392,9 @@ describe("EntrySuggester", () => {
   });
 
   it("keeps the pages of the history that still fit until the next answer, completes none of them, and takes no answer once the person chose or left", async () => {
+    hosts = [];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
     visits = () => Promise.resolve(listingOf([["https://github.com/", "GitHub"], ["https://gitlab.test/", "GitLab"]]));
     type("git");
     await vi.advanceTimersByTimeAsync(50);

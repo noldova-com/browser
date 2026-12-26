@@ -208,6 +208,19 @@ export declare class BrowserEvents {
   public static readonly historyChanged: string;
 
   /**
+   * The event that tells every window that entries were removed from the history, before the one that says it changed. A window then drops at once
+   * what it read of the history. It carries null, so no address leaves the runtime part with it.
+   *
+   * @example
+   * ```ts
+   * import { BrowserEvents } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserEvents.historyRemoved;
+   * ```
+   */
+  public static readonly historyRemoved: string;
+
+  /**
    * The event that tells every window that the remembered zooms of sites changed. It carries null, so no site's name leaves the runtime part with it.
    *
    * @example
@@ -676,7 +689,7 @@ export declare class BrowserMethods {
   public static readonly readHistory: string;
 
   /**
-   * Finds the pages of the history that fit what the person types in the address field best, at most four and each address once. It carries a {@link HistoryRequest} and is answered with a {@link HistoryListing} without icons.
+   * Finds the pages of the history that fit what the person types in the address field best, at most eight, each address once and pages of one site with the same title once. It carries a {@link HistoryRequest} and is answered with a {@link HistoryListing}.
    *
    * @example
    * ```ts

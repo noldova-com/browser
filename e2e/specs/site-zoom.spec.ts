@@ -54,14 +54,26 @@ class PageZooms {
     return new PageZooms(app, Number(await app.viewPages.runAtAsync(url, "devicePixelRatio")));
   }
 
-  // The zoom of the page in its first frame, and the one it has now.
+  // The zoom of the page in its first frame, once it drew that, and the one it has now. The page must be on show, since a hidden one draws none.
   public async readAsync(url: string): Promise<readonly number[]> {
-    const ratios = (await this.app.viewPages.runAtAsync(url, "[window.first, devicePixelRatio].join(\" \")")).split(" ");
-    return ratios.map(t => Math.round(Number(t) / this.unzoomed * 100));
+    let first = "";
+    await expect.poll(async () => {
+      first = await this.app.viewPages.runAtAsync(url, "window.first ?? \"\"");
+      return first;
+    }, { message: `The page at ${url} never drew a frame.` }).not.toBe("");
+    return [this.percentOf(first), await this.readNowAsync(url)];
   }
 
   public async showsAsync(url: string, percent: number, message: string): Promise<void> {
-    await expect.poll(async () => (await this.readAsync(url))[1], { message }).toBe(percent);
+    await expect.poll(() => this.readNowAsync(url), { message }).toBe(percent);
+  }
+
+  private async readNowAsync(url: string): Promise<number> {
+    return this.percentOf(await this.app.viewPages.runAtAsync(url, "devicePixelRatio"));
+  }
+
+  private percentOf(ratio: string): number {
+    return Math.round(Number(ratio) / this.unzoomed * 100);
   }
 }
 
@@ -103,15 +115,16 @@ test.describe("the zoom the person gives a site", () => {
     await zooms.showsAsync(garden.url("/roses"), 110, "The page never took the zoom.");
     await zooms.showsAsync(garden.url("/"), 110, "The site's other tab didn't follow.");
     await openInNewTabAsync(app, shop.url("/"), "Shop");
+    expect(await zooms.readAsync(shop.url("/")), "Another site took the zoom.").toEqual([100, 100]);
     await openInNewTabAsync(app, garden.url("/trees"), "Trees");
-
-    expect([await zooms.readAsync(shop.url("/")), await zooms.readAsync(garden.url("/trees"))]).toEqual([[100, 100], [110, 110]]);
+    expect(await zooms.readAsync(garden.url("/trees")), "The site's new tab didn't open at its zoom.").toEqual([110, 110]);
     await app.restartAsync();
     await loadedAsync(app, "Trees");
     expect(await zooms.readAsync(garden.url("/trees")), "The site's zoom didn't come back after a restart.").toEqual([110, 110]);
     await openInNewTabAsync(app, garden.url("/roses"), "Roses");
+    expect(await zooms.readAsync(garden.url("/roses")), "The site's new tab didn't open at its zoom after a restart.").toEqual([110, 110]);
     await openInNewTabAsync(app, shop.url("/last"), "Last");
-    expect([await zooms.readAsync(garden.url("/roses")), await zooms.readAsync(shop.url("/last"))]).toEqual([[110, 110], [100, 100]]);
+    expect(await zooms.readAsync(shop.url("/last")), "Another site took the zoom after a restart.").toEqual([100, 100]);
   });
 
   test("goes with Reset, which brings the zoom of Settings back in each tab of the site, and with the site's history", async ({ app, servers }) => {

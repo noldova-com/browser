@@ -39,12 +39,14 @@ describe("History", () => {
   let log: FakeModuleLog;
   let isSaving: boolean;
   let changes: number;
+  let removals: number;
   let zoomChanges: number;
   let history: History;
 
   function create(): History {
-    return new History(folder.path, () => isSaving, () => {
+    return new History(folder.path, () => isSaving, isRemoval => {
       changes++;
+      removals += isRemoval ? 1 : 0;
     }, () => {
       zoomChanges++;
     }, log);
@@ -98,6 +100,7 @@ describe("History", () => {
     log.answer("write", () => undefined);
     isSaving = true;
     changes = 0;
+    removals = 0;
     zoomChanges = 0;
     history = create();
   });
@@ -154,7 +157,7 @@ describe("History", () => {
     await passAsync();
 
     expect([wasThere, afterEntry, afterSite, await holdsAsync("three.example/"), await holdsAsync("one.example")]).toEqual([true, false, false, false, false]);
-    expect([await urlsAsync(), changes, writtenTo(log)]).toEqual([[], 183, []]);
+    expect([await urlsAsync(), changes, removals, writtenTo(log)]).toEqual([[], 183, 3, []]);
   });
 
   it("lets the address field complete no site the person cleared, until they go there again", async () => {
@@ -450,7 +453,7 @@ describe("History", () => {
     vi.advanceTimersByTime(24 * 60 * 60 * 1_000);
     await urlsAsync();
 
-    expect([early, first, clean.mock.calls.length, changes]).toEqual([0, 1, 2, 1]);
+    expect([early, first, clean.mock.calls.length, changes, removals]).toEqual([0, 1, 2, 1, 1]);
   });
 
   // SQLite overwrites the row it deletes, but not what it left behind as it moved rows between pages, which takes many rows of mixed length, as these are.

@@ -52,6 +52,7 @@ import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { Bookmarks } from "./bookmarks.ts";
 import { ClosedPages } from "./closed-pages.ts";
+import { CompletableSites } from "./completable-sites.ts";
 import { DataClearing } from "./data-clearing.ts";
 import { Downloads } from "./downloads.ts";
 import { EntryReader } from "./entry-reader.ts";
@@ -131,6 +132,7 @@ export class Pages {
   public readonly downloads: Downloads;
   public readonly bookmarks: Bookmarks;
   public readonly closedPages: ClosedPages;
+  public readonly completableSites: CompletableSites;
   public readonly listings: PageListings;
   public readonly siteZooms: SiteZoomBook;
   public readonly startTabs: StartTabs;
@@ -157,6 +159,7 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
+    this.completableSites = new CompletableSites(context);
     this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
       () => this.settleArrivalsAsync());
     this.start = new WindowStart(context, this);
@@ -456,7 +459,7 @@ export class Pages {
   }
 
   public suggesterFor(tab: PaneTab): EntrySuggester {
-    return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab)), this.bookmarks], () => this.searchesBeside(tab));
+    return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
   }
 
   public findTab(view: string): PaneTab | null {
@@ -994,6 +997,7 @@ export class Pages {
     this.downloads.close();
     this.bookmarks.close();
     this.closedPages.close();
+    this.completableSites.close();
     this.startTabs.close();
     this.start.close();
     this.fileTabs.clear();

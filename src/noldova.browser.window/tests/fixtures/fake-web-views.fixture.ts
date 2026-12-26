@@ -57,6 +57,7 @@ export class FakeWebView implements IWebViewHandle {
   private static readonly FOREGROUND_TAB: string = "foreground-tab";
   private static readonly GIVEN_ORIGIN: string = "https://one.example";
   private static readonly CLOSED: string = "The web view is closed.";
+  private static readonly AWAKE: string = "The tests' web view doesn't sleep.";
   private static readonly KINDS: Readonly<Record<ViewEvent["kind"], WebViewEventKind>> = {
     [ViewEventKind.Closed]: WebViewEventKind.Closed,
     [ViewEventKind.Crashed]: WebViewEventKind.Crashed,
@@ -418,6 +419,16 @@ export class FakeWebView implements IWebViewHandle {
     this.record("closeDeveloperTools");
     this.hasDeveloperTools = false;
     return Promise.resolve();
+  }
+
+  // Browser puts no page to sleep yet, so no answer is needed.
+  public async sleepAsync(): Promise<never> {
+    this.record("sleep");
+    throw new Error(FakeWebView.AWAKE);
+  }
+
+  public findAwakeReasonAsync(): Promise<null> {
+    return Promise.resolve(null);
   }
 
   public subscribe(listener: (event: WebViewEvent) => void): () => void {

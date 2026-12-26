@@ -245,6 +245,32 @@ describe("HistoryComponent", () => {
     expect(text).toContain("The address field stops suggesting their sites");
   });
 
+  it.each([
+    [true, true, [], 0],
+    [false, true, [{ profileKey: "links", part: "History", since: null }], 0],
+    [false, false, [], 1]
+  ])("has a notification say that the history wasn't cleared only when the clearing failed after the page closed: cleared %s, closed %s", async (isCleared, isClosed, said, handled) => {
+    await openAsync();
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    const answered: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.clearHistory ? answered.promise : declared(method, parameters);
+    find(".clear").click();
+    const dialog: HTMLElement = await vi.waitFor(() => find("nol-browser-clear-data-dialog", document));
+    await fixture.whenStable();
+    find("button.nol-browser-clear-data-clear", dialog).click();
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.clearHistory)).toEqual([null]));
+    if (isClosed)
+      fixture.destroy();
+    if (isCleared)
+      answered.resolve(null);
+    else
+      answered.reject(new Error("The disk is full."));
+    await vi.waitFor(() => expect([requestsOf(BrowserMethods.sayNotCleared), errors.length]).toEqual([said, handled]));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+
+    expect([requestsOf(BrowserMethods.sayNotCleared), errors.length]).toEqual([said, handled]);
+  });
+
   it("closes its question with the page", async () => {
     await openAsync();
     find(".clear").click();

@@ -86,6 +86,14 @@ describe("FakeWebViews' scripts", () => {
     expect(view.calls).toEqual(["openDeveloperTools", "closeDeveloperTools"]);
   });
 
+  it("doesn't sleep, though nothing speaks against it", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+
+    expect(await view.findAwakeReasonAsync()).toBeNull();
+    await expect(view.sleepAsync()).rejects.toThrow("The tests' web view doesn't sleep.");
+    expect([view.calls, view.isClosed]).toEqual([["sleep"], false]);
+  });
+
   it("keeps the zooms of its sites that it was given, and its own", async () => {
     const view: FakeWebView = new FakeWebViews().open("workspace-1");
 

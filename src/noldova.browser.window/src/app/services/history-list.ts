@@ -31,6 +31,7 @@ export class HistoryList {
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private midnight: ReturnType<typeof setTimeout> | undefined = undefined;
   private serial: number = 0;
+  private isClosed: boolean = false;
 
   public readonly days: Signal<readonly HistoryDay[]> = computed(() => HistoryDay.group(this.visits().map(t => HistoryEntry.of(t, this.images()))));
   // The words the shown entries hold, which are those in the field once they're read.
@@ -78,6 +79,7 @@ export class HistoryList {
   }
 
   public close(): void {
+    this.isClosed = true;
     this.serial++;
     clearTimeout(this.timer);
     clearTimeout(this.midnight);
@@ -109,8 +111,10 @@ export class HistoryList {
     }, delay);
   }
 
-  // An answer that was on its way may still hold what was removed, so the list is read again.
+  // An answer that was on its way may still hold what was removed, so the list is read again. A page that closed before its removal ended reads nothing more.
   private leaveOut(isRemoved: (visit: HistoryVisit) => boolean): void {
+    if (this.isClosed)
+      return;
     this.serial++;
     this.visits.update(t => t.filter(u => !isRemoved(u)));
     this.readLater(Resources.historyChangeDelayMilliseconds);
