@@ -4,6 +4,28 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.26
+
+Noldova Browser 0.0.2 has this version.
+
+- Browser requires Noldova Desktop 0.0.86 or later, in the range `>=0.0.86 <0.1.0`, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.127 (#578).
+  An app takes this version and that Desktop together.
+- "When the last tab closes" has a third choice, "Close the window", in an app that is a browser itself (#578).
+  It closes only the window whose last tab the person closed, and asks first while a download runs. Noldova Browser starts with it, and the tab closed last comes back at the next start.
+- With "Show no tab", a window of such an app says that no tab is open and has a button for a new one (#578).
+- Every window of such an app starts with a tab, whatever that setting says, and the keys for a new tab and for the tab closed last work in a window without one (#555).
+- In such an app the page fills its panel up to the window's sides and bottom, without a margin or rounded corners (#565).
+- Such an app no longer offers to open a page in another browser, in More or on a notice (#578).
+- The address field has no line at rest, only a quiet fill, and the website's name is stronger than the rest of the address (#559).
+- After Enter, the address stays in the address field until its page arrives, also for a search or a row of the list, and an address that leads on to another site opens reliably (#591).
+- After an address and Enter, a search or a tile of the new tab page, the keyboard goes to the page, so Space and the arrow keys scroll it (#546).
+  When the address can't open, the focus goes back to the address field.
+- More has three groups: the page's own rows, Bookmarks and History, and Clear browsing data and Settings (#575).
+- The arrow in a tab that another tab opened is gray instead of blue (#565).
+- An address opens again while another tab's page has crashed and that tab is still open, with Noldova Desktop 0.0.86 (#587).
+- After a click, typing or a key, an agent is told the address of the page that opened, also on a busy computer (#562, #578).
+- The notice for something a page may not use shows only after the person's own press (#578).
+
 ## 0.0.25
 
 - Browser requires Noldova Desktop 0.0.84 or later, in the range `>=0.0.84 <0.1.0`, and `@noldova/context` from 0.0.24 (#505, #517, #526, #464).

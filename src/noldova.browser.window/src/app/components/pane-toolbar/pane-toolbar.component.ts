@@ -15,7 +15,7 @@ import { BlockingState, type Bookmark, type PageBlocking, SiteList } from "@nold
 import { WebViewDismissal } from "@noldova/desktop.window";
 import {
   AnchoredOverlay, AnnouncementPoliteness, Announcer, ClipboardWriter, type CompletionChoice, CompletionListComponent, DropdownRadius, IconButtonComponent, type IconName, MenuComponent,
-  MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, OverlayAlignment, OverlayAnchoring, OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+  MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, OverlayAlignment, OverlayAnchoring, OverlaySide, PopoverTriggerDirective, ProgressComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
 } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -41,8 +41,8 @@ import { SiteDetailsComponent } from "../site-details/site-details.component.ts"
 @Component({
   selector: "nol-browser-toolbar",
   imports: [
-    BookmarkBoxComponent, CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent, SiteDetailsComponent,
-    ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
+    BookmarkBoxComponent, CompletionListComponent, DownloadsComponent, IconButtonComponent, MenuComponent, MenuGroupComponent, MenuItemComponent, MenuSeparatorComponent, MenuTriggerDirective, PopoverTriggerDirective, ProgressComponent,
+    SiteDetailsComponent, ToolbarButtonComponent, ToolbarDirective, ToolbarItemDirective, TooltipDirective
   ],
   templateUrl: "./pane-toolbar.component.html",
   styleUrl: "./pane-toolbar.component.css",
@@ -141,7 +141,8 @@ export class PaneToolbarComponent {
   protected readonly hasPage: Signal<boolean> = computed(() => this.status().state !== PaneState.Empty && this.status().state !== PaneState.Unavailable);
   protected readonly isFindable: Signal<boolean> = computed(() => Resources.findableStates.includes(this.status().state));
   protected readonly isAvailable: Signal<boolean> = computed(() => this.status().state !== PaneState.Unavailable);
-  protected readonly shown: Signal<string> = computed(() => this.shownAddress() ?? this.status().url);
+  // An address the person entered shows until its page arrives, and the lock speaks only of the page that shows.
+  protected readonly shown: Signal<string> = computed(() => this.controller().loadingAddress ?? this.shownAddress() ?? this.status().url);
   protected readonly shownHost: Signal<string | null> = computed(() => {
     const url: string = this.shown();
     if (!Object.isNull(this.draft()) || !URL.canParse(url))

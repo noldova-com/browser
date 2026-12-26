@@ -37,7 +37,6 @@ Browser is one module, `browser`, delivered in two forms from this repository.
 - The app form's `app/package.json` gives the app's identity and lists `browser` as its one module, as Noldova Desktop's build reads them, and it has a version of its own.
   It runs the module of its own commit: `npm run app:prepare` adds the module's packages from the build, as the fixture host app's preparation does, and [its README](../app/README.md) says how to build it.
   "Build and test" packages and starts it on Linux x64.
-  **Not yet:** it has no release.
 - An app includes the module by listing it in `desktop.modules` as `{ "id": "browser", "package": "@noldova/browser" }` and pinning that package to an exact version, as Noldova Desktop's MODULES.md says under "Modules from packages"; the package exports its parts as `@noldova/browser/runtime` and `@noldova/browser/window`.
 
 ## 3. Packages
@@ -195,7 +194,11 @@ Its look follows the app's design, whose rules this section writes out.
   The field is a combobox that names its list and its active row to a screen reader.
   Up and Down move through the rows and around, Enter and a press choose one, the first Escape closes the list and leaves what was typed, and the next puts back the page's address; losing the focus closes it too.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
-- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, which a [browser app](#links) leaves out and which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, Bookmarks, which opens the [Bookmarks page](#bookmarks), History, which opens the [History page](#history), Clear browsing data…, and Settings, which opens Settings on the Browser page, each with its glyph.
+- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu, each row with its glyph, in three groups parted by the kit's menu separator.
+  A group's rows keep one order in every app and at every width; a row that doesn't apply is left out, and no group is ever without rows.
+  1. **This page:** Edit address, only in a narrow pane; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; and Add to bookmarks or Remove from bookmarks, only in a narrow pane.
+  2. **What the person saved:** Bookmarks, which opens the [Bookmarks page](#bookmarks), and History, which opens the [History page](#history).
+  3. **The browser:** Clear browsing data…, and Settings, which opens Settings on the Browser page.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
   Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
@@ -396,6 +399,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A page never opens such an address: a link the person presses, one they open in a new tab and a pop-up open nothing, and the tab's notice names the address's origin alone and says to type it; the person can close the notice, and it goes when another page loads. Neither does another app's link or the start page.
   A tab that comes back with such an address, after a restart or from the closed ones, loads nothing: it says where the address is and opens it on Reload, or on Enter in the address field.
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.
+  Until its page arrives the address field shows the entered address, also while its site leads on to another one, and says nothing on its security: the lock and "Not secure" speak only of the page that shows.
+  When the load ends without a page, as after Stop or for a download, the field goes back to the page's own address; an address a page leads to doesn't show there before it arrives.
   Once its load started and its view shows, the page takes the keyboard's focus, unless the person typed on, pressed Escape or moved to another control meanwhile; when the address can't open after all, the address field gets the focus back.
   A search that stays in its tab, and a tile of the new tab page, do the same; the page of a closed tab the person opens again, from its row or with its key, takes the focus too, unless the person types in the address field by then.
 - The person's own click on a link in the page is their own action too, as in a browser: the view's origin check refuses a link to an origin the workspace doesn't allow, and when Noldova Desktop marks that refusal `fromPress`, which it gives only to a navigation the person's own click on a link started, the window part shows no refusal and goes to the link's address as a typed address, with its redirects and its landing joining as below.
