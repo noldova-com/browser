@@ -491,6 +491,7 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.forgetPage, { instance }),
       new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null }),
       new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }),
+      new MethodRequest(BrowserMethods.clearSiteData, null),
       new MethodRequest(BrowserMethods.stopPage, { instance, isTakingOver: true }),
       new MethodRequest(BrowserMethods.readActivities, null),
       new MethodRequest(BrowserMethods.claimPage, { instance }),
