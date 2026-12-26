@@ -48,7 +48,8 @@ export class LaunchSettings {
         "Opens sites on Linux, where Playwright starts the app with the engine's sandbox off, so the app would show a notice in their place. The sites here are the fixtures' own."),
       new LaunchSetting(["--password-store=basic"],
         "Keeps the engine's key in its own store on Linux, so the tests never ask the desktop's keyring, which a runner may lack or hold locked.")] : [],
-      ...process.platform === "darwin" ? [new LaunchSetting(["-ApplePersistenceIgnoreState", "YES"], "No restored windows from an earlier run on macOS.")] : [],
+      ...process.platform === "darwin" ? [new LaunchSetting(["-ApplePersistenceIgnoreState", "YES"], "No restored windows from an earlier run on macOS."),
+      new LaunchSetting(["--use-mock-keychain"], "Takes the engine's own stand-in for the Keychain on macOS, so no test asks the account's Keychain, in which the app would make a key for what it keeps of the tabs.")] : [],
       ...Object.isNull(deviceScale) ? [] : [new LaunchSetting([`--force-device-scale-factor=${String(deviceScale)}`],
         "Forces the device scale factor, only in the screenshot scale workflow, so its captures have the scale it names on any display.")]
     ];

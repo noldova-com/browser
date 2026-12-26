@@ -512,7 +512,8 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.suggestVisits, { text: "a", before: null }),
       new MethodRequest(BrowserMethods.removeVisit, { id: 1 }),
       new MethodRequest(BrowserMethods.removeSiteVisits, { host: "example.com" }),
-      new MethodRequest(BrowserMethods.clearHistory, null)
+      new MethodRequest(BrowserMethods.clearHistory, null),
+      new MethodRequest(BrowserMethods.settleRemovals, null)
     ];
 
     for (const { method, payload } of requests) {

@@ -14,6 +14,7 @@ import { LaunchSettings } from "./launch-settings.ts";
 import { LoopbackGuard } from "./loopback-guard.ts";
 import { MachineState } from "./machine-state.ts";
 import { RecordingProxy } from "./recording-proxy.ts";
+import { SecretStorage } from "./secret-storage.ts";
 import { TestAppLayout } from "./test-app-layout.ts";
 import { TestApp } from "./test-app.ts";
 
@@ -25,6 +26,7 @@ interface IAppFixtures {
   readonly dataFiles: Readonly<Record<string, string>>;
   readonly waitsForStart: boolean;
   readonly deviceScale: number | null;
+  readonly secretStorage: SecretStorage;
   readonly expectedViolations: readonly string[];
   readonly servers: FixtureServers;
   readonly loopbackProxy: RecordingProxy;
@@ -37,6 +39,7 @@ export const test = base.extend<IAppFixtures>({
   dataFiles: [{}, { option: true }],
   waitsForStart: [true, { option: true }],
   deviceScale: [null, { option: true }],
+  secretStorage: [SecretStorage.SYSTEM, { option: true }],
   expectedViolations: [[], { option: true }],
   servers: async ({}, use, testInfo) => {
     const servers = new FixtureServers();
@@ -69,8 +72,8 @@ export const test = base.extend<IAppFixtures>({
       }
     }
   },
-  app: async ({ layout, dataFiles, waitsForStart, deviceScale, loopbackProxy }, use, testInfo) => {
-    const app = await TestApp.launchAsync(layout, testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale)).catch(async (error: unknown) => {
+  app: async ({ layout, dataFiles, waitsForStart, deviceScale, secretStorage, loopbackProxy }, use, testInfo) => {
+    const app = await TestApp.launchAsync(layout, testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale), secretStorage).catch(async (error: unknown) => {
       await MachineState.attachAsync(testInfo);
       throw error;
     });

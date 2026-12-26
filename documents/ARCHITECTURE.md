@@ -122,6 +122,14 @@ Its look follows the app's design, whose rules this section writes out.
   `browser.claimPage` answers it with the record, and `browser.holdPages` with each page it holds for the window.
 - **Restore:** when Noldova Desktop restores a page's document after a restart, the window part claims it with `browser.claimPage`, which gives its record, and opens the page in its workspace at its last address once `browser.readyPage` answers, as **Typed addresses** says; for a page another window has, it reads the record with `browser.readPage` only to tell a kept page from a forgotten one.
   A page with no record, or whose record can't be read, opens no view and says "This page can't open again", with Close, which closes its document; opening a page under its instance again, which brings the same document forward, shows that page there.
+- <a id="kept-tabs"></a>**What comes back with a tab of the person's own:** its Back and Forward, up to 50 pages, each with its scroll and the text typed there, which Noldova Desktop keeps on the disk, encrypted with the system's secret storage, until the tab closes.
+  The window part asks for it with a `sessionKey` as it opens the view, only for a tab on the workspace `links`; a page of an app's workspace comes back at its address alone.
+  Its first navigation to the kept address says `isOpening`, with which Noldova Desktop brings the pages back in place of a plain load; so do a Reload or Enter in a tab that waited or was refused first, until its view shows a page.
+  Where the system has no secret storage, nothing is kept, and the tab comes back at its address alone.
+- **Taking out what the person removed:** each removal from the history also notes the page, the site or everything in `history.sqlite`, in the same transaction, and `KeptTabs` then has Noldova Desktop take it out of what it keeps, with `removeKeptEntriesAsync`, at most 100 sites and pages in a call.
+  The note goes only once every call has answered, and the file is written anew after it, as after a removal, since the note names what was removed.
+  So a removal that failed or that the app's end cut off is done again with the next removal, as a window reports its tabs, and before a tab comes back: the window part asks `browser.settleRemovals` first, and without a yes within 5 seconds the tab opens without a `sessionKey`, at its address alone.
+  A damaged history file that starts over may have held such a note, so everything kept goes then.
 - **New windows:** the page's view asks for `newWindows` in `webViews.json`, so a page that opens a new window reaches the window part as an event instead of a refusal.
   For a request that used the person's own press, Noldova Desktop's `fromPress`, or one from a page on a site the person allowed pop-ups, the window part opens the address as a new page document in the same workspace, with `openDocument`'s `after`: right after the last page the asking page opened, while that one is open, or else right after the asking page, so the pages one page opens in a row keep their order, as in a browser.
   In the person's own browsing the window part first sends the new page's instance and the asking page's to `browser.openFromPage`, so a page opened from a tab an agent acts in keeps to the allowed sites as that tab does; when the request fails, nothing opens and the asking page's notice says so.
@@ -319,7 +327,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
   History and Cookies and sign-ins each send the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes; the answers go through Noldova Desktop's `clearPermissionsAsync` in the window.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
-  The time counts for the history and the closed tabs. The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.
+  The time counts for the history and the closed tabs. What a restart keeps of the tabs' pages has no time, so any of the history's choices removes all of it.
+  The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.
   The runtime part sends the profile key in `browser.iconsCleared`, so every window removes the icons, including those on unloaded tabs.
 - **Deleting what sites saved:** the button Delete what sites saved… of the setting `browser.siteData`, on the Browser page's Site data group, runs the command `browser.deleteSiteData`, which opens the same window for the person's own tabs with only Cookies and sign-ins chosen.
   Then the history, the bookmarks, the closed tabs, the ended downloads, the open tabs with their icons and the person's answers stay.
@@ -499,6 +508,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   A damaged file is deleted and the history starts empty; a file that a newer version wrote stays as it is, and the history is off until that version runs again or the person clears it.
 - **How long:** 90 days, and at most 50,000 entries, the oldest going first; the runtime part looks 10 seconds after its start and once a day.
 - **The setting** Save history, `browser.saveHistory`, on the Browser page's History group, is on by default; off, it writes nothing new and keeps what is there.
+  It doesn't change [what comes back with an open tab](#kept-tabs), as those pages belong to the tab.
 - **The History page** is a document of its own, `browser.history`, one for the window, which More's History and the command `browser.showHistory` open.
   It groups the entries by day, reads them 200 at a time, and searches titles and addresses among all of them.
   A press opens an entry in a new tab of the person's own, and a middle, Ctrl or Cmd click opens it behind.

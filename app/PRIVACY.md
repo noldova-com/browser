@@ -9,6 +9,9 @@ It sends Noldova nothing but its requests for updates.
   Turn off **Save history** in Settings to add no new pages.
   **Clear history** and **Clear browsing data** delete it.
 - **Bookmarks and open tabs:** their addresses, names and icons, so they are there after a restart.
+- **The pages behind each open tab:** up to 50 for its Back and Forward, with the text you typed there, until you close the tab.
+  They are encrypted with your system's secret storage; without one, they aren't kept. Pages with a field for a password or a card's number keep no text.
+  Removing a site or a page from the history removes it here too, and so do **Clear history** and **Clear browsing data**. **Save history** doesn't change them.
 - **Closed tabs:** the last 25, and after a start with a single tab also the tabs that were open the last time.
   They are in memory only, so the list is gone once the app ends.
 - **Site data:** the cookies, sign-ins and storage of the sites you visit.

@@ -298,6 +298,7 @@ The history holds the pages the person visits in their own tabs, on their comput
 - An address is kept without its user name, its password and the part after `#`, which can hold a sign-in token; a part that starts with `#/` or `#!` stays, up to its own `?`, unless it holds a `=`.
 - A title is the page's own text: it is cut at 512 characters, loses control and direction characters, is shown only as text, and always stands beside its host.
 - A page can't push the person's entries out: beyond 20 entries for one host, or 40 for all hosts together, in 10 minutes, one it adds by itself takes the place of its last one, and never of one the person added.
+- **The pages behind an open tab** and the text typed there are kept for the next start too, as [Kept tabs](#kept-tabs) says, and what the person removes from the history leaves those as well.
 - **What the person removes is gone:** a second after the last removal the file is written anew, since a deleted row can leave older copies of itself in the file, and its log is emptied.
   Until then the removed entry can still be read in the file with other tools, also while that fails, as when another program reads the file or the disk is full; it is tried again each minute and 10 seconds after the next start.
   So what is removed in the last second before the app quits stays in the file until 10 seconds into the next start that lasts that long.
@@ -349,13 +350,28 @@ After a restore, an app that stops between the reports of two windows leaves a t
   Removing a site from the history does the same for its tabs.
 - No log holds a closed tab's address or title.
 
+### Kept tabs
+
+- Noldova Desktop keeps the pages behind Back and Forward of each open tab of the person's own, up to 50, with their titles, their scroll and the text typed there, so the tab comes back with them at the next start.
+  They are encrypted with the system's secret storage: the Keychain on macOS, the account's data protection on Windows and the desktop's keyring on Linux. Where there is none, nothing is kept.
+- **Never a password or a card's number:** Noldova Desktop keeps no text of a page that has a field for one.
+- A page of an app's workspace is never kept so, and no tool answers with what is kept.
+- **It goes** when the tab closes, with Clear history, with either of the history and the cookies and sign-ins in Clear browsing data, and with Delete what sites saved….
+  Removing a site or a page from the history takes every page of it out of every tab, also one that stands only in Back or Forward, with the text typed there. Where one can't be taken out, all that is kept of that tab goes.
+  An open tab goes on with its pages, but writes none of the removed ones again.
+- **A removal is never lost:** it is noted with the history's own, in one transaction, and the note stays until Noldova Desktop has done it. No tab comes back with its pages while one waits.
+  Clear history and Clear browsing data say that it isn't done when it couldn't be; removing one entry or site from the history doesn't, and is done later.
+  Until it is done, the note names the removed site or page in the history's file; it then leaves the file as a removed entry does.
+- **A tab an agent acted in** comes back held to the workspace's sites before any of its pages loads, so Back and Forward open no other site either.
+- Save history off doesn't change what is kept of the open tabs.
+
 ### Clearing browsing data
 
 - Clear browsing data… opens a window in which the person chooses what goes, and nothing is removed before they press Clear.
 - Cookies and sign-ins clears the profile key's partition through the base, which removes its cookies, storage and cache and what a restart keeps of its tabs' pages, and ends every pending request. It keeps what the person answered the sites, which Your answers to sites removes.
 - The runtime removes the saved tab icons from the database, in the person's own tabs with the whole history and in a workspace with what its sites saved. Each window drops those icons, including ones on tabs that have yet to load.
   The kept titles of open tabs stay, as their addresses do.
-- In a tab of the person's own, History removes the [history](#history) and the [closed tabs](#closed-tabs), all of them or those since the time the person chose.
+- In a tab of the person's own, History removes the [history](#history) and the [closed tabs](#closed-tabs), all of them or those since the time the person chose, and with any time everything [kept of the open tabs](#kept-tabs).
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
 - Each kind is its own request, so one that fails leaves none of the others behind, and the window says which kind wasn't cleared. Nothing says that something is gone before it is.
 - Delete what sites saved…, in Settings, opens the same window with only Cookies and sign-ins chosen, for the person's own tabs.
