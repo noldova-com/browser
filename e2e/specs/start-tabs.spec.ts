@@ -11,13 +11,13 @@ import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServers } from "../fixtures/fixture-servers.ts";
-import { ReopenKey } from "../fixtures/reopen-key.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
 const NEW_TAB = "New tab";
 const OWN = ["Garden", "Shop"];
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
+const NEW_TAB_KEY = "ControlOrMeta+KeyT";
 const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
 const TITLE = "Docs";
 const PAGE = `<!doctype html><title>${TITLE}</title><p>${TITLE}</p>`;
@@ -151,8 +151,10 @@ test.describe("the tabs at the start and the pages' zoom", () => {
     await openBehindAsync(roses, 50);
     await unseen(roses).click({ button: "middle" });
     await expect(unseen(roses), "The tab opened behind didn't close.").toHaveCount(0);
-    await ReopenKey.pressAsync(app.window);
-    await expect(tabOf(app, "Roses"), "The key didn't bring the unseen tab back.").toHaveAttribute("aria-selected", "true");
+    await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).focus();
+    await app.window.keyboard.press(NEW_TAB_KEY);
+    await app.window.locator("nol-browser-new-page").getByRole("region", { name: "Recently closed" }).getByRole("button").click();
+    await expect(tabOf(app, "Roses"), "The unseen tab didn't come back from the new tab's list.").toHaveAttribute("aria-selected", "true");
     await expect.poll(() => visitsAsync("/roses"), { message: "The page first seen in the reopened tab isn't in the history." }).toBe(1);
     await tabOf(app, "Roses").click({ button: "middle" });
     await expect(tabOf(app, "Garden")).toHaveAttribute("aria-selected", "true");

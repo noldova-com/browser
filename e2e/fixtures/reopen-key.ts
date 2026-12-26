@@ -12,7 +12,7 @@ const COMMANDS_KEY = "ControlOrMeta+Shift+KeyP";
 const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
 const REOPEN_TITLE = "Reopen closed tab";
 
-// The key that brings the tab closed last back.
+// The key that brings the tab closed last back, in an app that is a browser. Elsewhere the command needs a tab, which the list of commands doesn't give it.
 export class ReopenKey {
   // The runtime part tells each window of a closed tab after the tab is gone. Until then the key does nothing, and the commands a window lists are
   // those that can run in it.
