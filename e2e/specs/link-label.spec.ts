@@ -73,6 +73,26 @@ function shownView(app: TestApp): Locator {
   return app.window.locator(VIEW).filter({ visible: true });
 }
 
+interface ILinkTeller {
+  getType(): string;
+  on(event: "update-target-url", listener: (event: unknown, url: string) => void): unknown;
+}
+
+// Keeps each link the engine tells of the one page's view, in the app's main process.
+async function hearLinksAsync(app: TestApp): Promise<void> {
+  await app.application.evaluate(({ webContents }) => {
+    const told: string[] = [];
+    Object.assign(globalThis, { nolToldLinks: told });
+    const pages: ILinkTeller[] = webContents.getAllWebContents().filter((t: ILinkTeller) => t.getType() === "webview");
+    for (const page of pages)
+      page.on("update-target-url", (_event, url) => void told.push(`told '${url}'`));
+  });
+}
+
+async function toldLinksAsync(app: TestApp): Promise<readonly string[]> {
+  return await app.application.evaluate(() => (globalThis as unknown as { nolToldLinks: string[] }).nolToldLinks);
+}
+
 async function splitRightAsync(app: TestApp, instance: string): Promise<void> {
   await app.window.locator(`nol-tab[data-tab-key="document/browser.page/${instance}"]`).click({ button: "right" });
   const menu = app.window.locator(TAB_MENU);
@@ -163,6 +183,7 @@ test.describe("the label with a link's address", () => {
     await openAsync(app, docs, "/", "Docs");
     // Desktop lets a page fill the screen only after the person pressed something in it.
     await app.viewPages.runAsync("addEventListener('click', () => void document.documentElement.requestFullscreen(), { once: true })");
+    await hearLinksAsync(app);
     const place = await PageBox.ofAsync(shownView(app));
     await app.window.mouse.click(place.x + 300, place.y + 200);
     // The engine fills the screen with what the view holds, so the view's own box stays as it was.
@@ -170,15 +191,16 @@ test.describe("the label with a link's address", () => {
       .toEqual(["WEBVIEW", "WEBVIEW"]);
 
     // The window still changes its size on its way to the full screen, and a move in between can reach the page and yet bring no label, so the mouse
-    // moves on until the label stands in its place.
+    // moves on until the label stands in its place. Without a label, the test says whether the page felt the mouse and which links the engine told.
     let moves = 0;
     await expect.poll(async () => {
       moves += 1;
       await app.window.mouse.move(50 + moves % 2, 20);
-      return await app.window.locator(LABEL).evaluateAll((labels, [edge, rounding]) => labels.map(t => {
+      const labels = await app.window.locator(LABEL).evaluateAll((found, [edge, rounding]) => found.map(t => {
         const box = t.getBoundingClientRect();
         return [t.textContent, [box.left, innerHeight - box.bottom].every(gap => Math.abs(gap - edge) <= rounding) ? "in the corner" : `at ${box.left} ${box.bottom} of ${innerHeight}`];
       }), [EDGE, ROUNDING] as const);
+      return labels.length > 0 ? labels : [["no label", `the link is hovered: ${await app.viewPages.runAsync("document.querySelector('a:hover') !== null")}`, ...await toldLinksAsync(app)]];
     }, { message: "The label never showed the link's address in the screen's bottom left corner." }).toEqual([[docs.url("/tea/green"), "in the corner"]]);
   });
 
