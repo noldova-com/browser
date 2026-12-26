@@ -266,7 +266,7 @@ describe("HistoryComponent", () => {
     else
       answered.reject(new Error("The disk is full."));
     await vi.waitFor(() => expect([requestsOf(BrowserMethods.sayNotCleared), errors.length]).toEqual([said, handled]));
-    await new Promise(resolve => setTimeout(resolve));
+    await new Promise(resolve => requestAnimationFrame(resolve));
 
     expect([requestsOf(BrowserMethods.sayNotCleared), errors.length]).toEqual([said, handled]);
   });
