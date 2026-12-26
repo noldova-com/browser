@@ -417,8 +417,8 @@ For a request refused by its URL, the test asserts that the page sees it fail, t
 For a row that loads, such as another public origin or a loopback origin with a local-marked entry, it asserts that each request is reached, so the refusals don't come from a broken fixture.
 
 `subresources.spec.ts` also has the security model's "Repeated load" and "Service worker" rows:
-- "Repeated load" loads one URL twice, with caching headers that would allow a cache, and asserts that its fixture server received both requests;
-- "Service worker" registers a worker script on an allowed page, and asserts that the registration fails and that the main process's record shows the script's request, with its `Service-Worker` header, refused.
+- "Repeated load" loads one URL of a local entry twice, with caching headers that would allow a cache, and asserts that its fixture server received both requests;
+- "Service worker" asserts that an allowed page finds no `navigator.serviceWorker`, then registers a worker script from outside the page's own code, and asserts that the registration fails and that the main process's record shows the script's request, with its `Service-Worker` header, refused.
 
 ### Schemes
 

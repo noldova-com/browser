@@ -142,6 +142,10 @@ interface IViewDeviceChoice {
   preventDefault(): void;
 }
 
+interface IWorldScript {
+  readonly code: string;
+}
+
 interface IViewPageContents {
   readonly id: number;
   readonly mainFrame: IViewFrame;
@@ -153,6 +157,7 @@ interface IViewPageContents {
   isLoading(): boolean;
   readonly navigationHistory: IViewHistory;
   executeJavaScript(code: string, userGesture: boolean): Promise<unknown>;
+  executeJavaScriptInIsolatedWorld(worldId: number, scripts: readonly IWorldScript[]): Promise<unknown>;
   getOSProcessId(): number;
   isCrashed(): boolean;
   sendInputEvent(event: IViewKeyEvent): void;
@@ -775,6 +780,18 @@ export class ViewPages {
         throw new Error(`The view at ${pageUrl} has no renderer process of its own to end: ${pid}.`);
       process.kill(pid, "SIGKILL");
     }, url);
+  }
+
+  // Runs the script beside the page's own code, in a world of its own where the page's document has what the engine gives every page, also
+  // what Noldova Desktop takes away from the page.
+  public async runBesideAsync(url: string, script: string): Promise<string> {
+    return this.application.evaluate(async ({ webContents }, request: IScriptRequest): Promise<string> => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.url);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${request.url}, not one.`);
+      return String(await view.executeJavaScriptInIsolatedWorld(1077, [{ code: request.code }]));
+    }, { url, code: script });
   }
 
   public async runAsync(script: string): Promise<string> {
