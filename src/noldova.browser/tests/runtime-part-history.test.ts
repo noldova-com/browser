@@ -8,7 +8,7 @@
 
 import { BrowserEvents, BrowserMethods, ClosedPage, HistoryListing, PageRecord, SiteIcon, SiteZooms } from "@noldova/browser.protocol";
 import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
-import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
+import { type IMethodHandler, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { KeptTabsNotClearedException } from "../src/exceptions/kept-tabs-not-cleared.exception.ts";
@@ -80,7 +80,7 @@ describe("RuntimePart's history", () => {
 
     expect(await listAsync()).toEqual(new HistoryListing([expect.objectContaining({ url: "https://example.com/a", title: "Garden" })], [new SiteIcon("example.com", ICON)], false));
     expect((await listAsync(BrowserMethods.suggestVisits, "gar")).visits).toHaveLength(1);
-    expect(context.events.get(BrowserEvents.historyChanged)).toEqual([null, null, null]);
+    expect([context.events.get(BrowserEvents.historyChanged), context.events.get(BrowserEvents.historyRemoved)]).toEqual([[null, null, null], []]);
   });
 
   it("keeps the first page of a new tab whose load came before its view told of loads", async () => {
@@ -214,6 +214,7 @@ describe("RuntimePart's history", () => {
 
     expect([[...afterEntry].sort(), afterSite, afterAll, again]).toEqual([["https://one.example/a", "https://two.example/"], { hosts: ["two.example"] }, { hosts: [] }, { hosts: ["one.example"] }]);
     expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["one.example", "two.example"] });
+    expect(context.events.get(BrowserEvents.historyRemoved)).toEqual([null, null, null]);
   });
 
   it("clears the person's own history, all of it with the icons or only since a time without them, and what the sites saved stays", async () => {
@@ -229,6 +230,28 @@ describe("RuntimePart's history", () => {
 
     expect([afterLater, afterHour]).toEqual([["https://example.com/a"], [[], expect.objectContaining({ image: ICON }), []]]);
     expect([await urlsAsync(), context.events.get(BrowserEvents.iconsCleared), surface.clearedProfiles]).toEqual([[], ["links"], []]);
+    expect(await requestAsync(BrowserMethods.readPage, { instance: OWN })).not.toHaveProperty("image");
+  });
+
+  it("clears the icons with the history from its page too, and takes back the notice of an earlier clearing that failed", async () => {
+    const notices: string[] = [];
+    context.answer("postNotification", post => {
+      notices.push(post.title);
+      return new NotificationHandle("n-1", () => true, () => {
+        notices.push("dismissed");
+      });
+    });
+    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a", image: ICON });
+    load("https://example.com/a");
+    context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
+    await expect(requestAsync(BrowserMethods.clearHistory, null)).rejects.toThrow("The disk is full.");
+    await requestAsync(BrowserMethods.sayNotCleared, { profileKey: "links", part: "History", since: null });
+    const failed: readonly unknown[] = [[...notices], [...(context.events.get(BrowserEvents.iconsCleared) ?? [])]];
+
+    expect(await requestAsync(BrowserMethods.clearHistory, null)).toBeNull();
+
+    expect(failed).toEqual([["Not cleared: History."], []]);
+    expect([notices, context.events.get(BrowserEvents.iconsCleared), surface.clearedProfiles]).toEqual([["Not cleared: History.", "dismissed"], ["links"], []]);
     expect(await requestAsync(BrowserMethods.readPage, { instance: OWN })).not.toHaveProperty("image");
   });
 

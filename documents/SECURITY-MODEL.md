@@ -313,7 +313,7 @@ The history holds the pages the person visits in their own tabs, on their comput
   So a load that an agent started never counts, also when the person presses Take over before it ends; after Take over, the person's own next step counts.
   A page that doesn't count itself, as one an agent opened, can't add another by going there on its own; the person's press on a link does.
   A later title, an icon and a move within the page pass the same check.
-- The runtime part takes `browser.readHistory`, `browser.suggestVisits`, `browser.removeVisit`, `browser.removeSiteVisits` and `browser.clearHistory` only from the app's main process, for one of its windows, as it does the [page records](#page-records)' requests; no tool or command answers with an entry, and `browser.historyChanged` carries nothing.
+- The runtime part takes `browser.readHistory`, `browser.suggestVisits`, `browser.removeVisit`, `browser.removeSiteVisits` and `browser.clearHistory` only from the app's main process, for one of its windows, as it does the [page records](#page-records)' requests; no tool or command answers with an entry, and neither `browser.historyChanged` nor `browser.historyRemoved` carries anything.
 - An address is kept without its user name, its password and the part after `#`, which can hold a sign-in token; a part that starts with `#/` or `#!` stays, up to its own `?`, unless it holds a `=`.
 - A title is the page's own text: it is cut at 512 characters, loses control and direction characters, is shown only as text, and always stands beside its host.
 - A page can't push the person's entries out: beyond 20 entries for one host, or 40 for all hosts together, in 10 minutes, one it adds by itself takes the place of its last one, and never of one the person added.

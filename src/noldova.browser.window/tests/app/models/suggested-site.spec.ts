@@ -30,6 +30,20 @@ describe("SuggestedSite", () => {
     expect([SuggestedSite.match("git", "https://github.com/", "", "tab-1")?.isBookmark, SuggestedSite.match("git", "https://github.com/", "", null, true)?.isBookmark]).toEqual([false, true]);
   });
 
+  it("names its page without a place in it, and with a path the site keeps after the address", () => {
+    const pages: readonly (string | undefined)[] = ["https://github.com/a?b=1#top", "https://github.com/#/a", "https://github.com/#!a", "https://github.com/a"]
+      .map(t => SuggestedSite.match("git", t, "", null)?.page);
+
+    expect(pages).toEqual(["https://github.com/a?b=1", "https://github.com/#/a", "https://github.com/#!a", "https://github.com/a"]);
+  });
+
+  it("knows a page that stands only in the history, and keeps what was typed and the site's icon", () => {
+    const sites: readonly (SuggestedSite | null)[] = [SuggestedSite.match("git", "https://github.com/", "", null, false, "data:image/png;base64,AA=="),
+      SuggestedSite.match("git", "https://github.com/", "", null, true), SuggestedSite.match("git", "https://github.com/", "", "tab-1")];
+
+    expect(sites.map(t => [t?.typed, t?.isVisit, t?.image])).toEqual([["git", true, "data:image/png;base64,AA=="], ["git", false, null], ["git", false, null]]);
+  });
+
   it("takes only pages on the web", () => {
     expect([SuggestedSite.match("a", "", "About", "tab-1"), SuggestedSite.match("a", "about:blank", "About", "tab-1")]).toEqual([null, null]);
   });

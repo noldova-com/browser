@@ -43,7 +43,7 @@ describe("module.json", () => {
 
   it("declares the page activity, shared tabs, ad blocker, cleared icon, history, site zoom and bookmark events the runtime part publishes, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged",
-      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.siteZoomsChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
+      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.historyRemoved", "browser.siteZoomsChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
   });
 
   it("declares the one notification the runtime part posts, that something wasn't cleared where the window that would say so is gone", async () => {

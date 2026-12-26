@@ -368,6 +368,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
   Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
   When the tab or the app's window it was chosen in closes meanwhile, a part that fails is an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later try clears that part at least as far back.
+  Clear history… on the History page says it the same way once its tab or window has closed.
   The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
   Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
@@ -418,11 +419,23 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A search in a tab the person shares, while no agent acts there, first takes the engine's sites out of what the share allows.
 - **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window, among the [bookmarks](#bookmarks) or in the [history](#history), and up to four of the engine's phrases.
   A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the bookmarks or the history opens as its typed address would, and an address stands once, as its open page first and then as its bookmark; the row starts with the host, since a page chooses its own title.
+  Pages of the history with the same host and title, as a search's have, stand once, as the latest, and none stands there for the address that the first row opens.
+  An open tab or a bookmark hides a page of the history only when it has the same address, whatever place in the page it's at, since the person can't reach the other page from the list otherwise.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
+- **What a row shows:** the site's icon in front, from what the window has already: the open tab's, the bookmark's or the history's.
+  No request goes out for one, and a row of a site without one keeps its symbol: a globe, a star or a clock.
+  The letters that fit are bold, once in the address and once in the title, at the start of a word when one starts with them.
+- **One piece:** while the list is open, it and the address bar are one surface, with one background, one thin line and one shadow around both, and no line or gap between them.
+  A contrast theme of Windows has no shadows, so there the line is thicker, in the color of a selection.
+  The list opens above the address bar when it has no room below, and the piece is then the same the other way up.
 - **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before.
   No page needs to be open or kept for it.
-  The field asks for the list as it takes the focus, so it has it before the first letter and never changes on its own.
+  The window keeps the list for all its tabs and reads it as it starts, when the history changes and as a field takes the focus.
+  So a new tab's field has it before the first letter, but for a moment after the app starts and after a visit or a removal, until the runtime part has answered.
+  Letters typed in that moment complete with the next one, since the field never changes on its own: a completion that came late could change what Enter does as the person presses it.
+  When entries of the history are removed, the window drops the list at once, and any answer to a read from before, so a removed site doesn't complete again.
   It completes the first site of the list that goes on from the text, with or without its `www.`, and Enter opens that site's front page at the address on the list: "goo" becomes `google.com` and opens `https://www.google.com/`.
+  A completion the person takes with Tab or the right arrow opens that address too, until they edit it.
   The field writes a name alone, so the list leaves out a site with a port of its own and one without `https:`.
 - **Which comes first:** the site the person went to most, and lately.
   Each entry of the history counts one, two when it is of the last 30 days and four when it is of the last 7, and of two equal sites the one visited later is first.
@@ -586,6 +599,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   A press opens an entry in a new tab of the person's own, and a middle, Ctrl or Cmd click opens it behind.
   The rows are one Tab stop, at which the arrow keys, Home and End move and Delete removes; the menu of a row opens it, copies its address, or removes everything from its site.
   The runtime part says in `browser.historyChanged`, which carries nothing, that the history changed, and each open page reads its entries again.
+  Before it, `browser.historyRemoved`, which carries nothing either, says that entries were removed.
 - **In the address field's list** the pages of the history that fit stand after open tabs and bookmarks that fit as well, with the note History, as [Searches](#searches) says.
   The window part asks `browser.suggestVisits` 0.05 seconds after the person's last key and drops an answer for older text or after the person moved in the list, and Enter never waits for it.
 - **Removing** an entry, a site or all of it ends once no list shows what was removed.
@@ -596,7 +610,8 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   While that opening fails, each later call and each minute's try opens it again, and the log says so once.
   The file itself notes that a removal waits until neither it nor its log holds one, so when the app quits before that, the next start tries too, 10 seconds in.
   A clean-up that deletes entries, as too old or too many, notes a removal too and has the file written anew right then.
-  [Clear browsing data](#clearing-browsing-data) in a tab of the person's own clears it too, all of it or the last hour, day or week. A page visited twice on one day is one entry with its last time, and goes with that.
+  Clear history… on the History page does the same as [Clear browsing data](#clearing-browsing-data) with the whole history chosen, so the icons and the ended downloads of the person's own tabs go too, and a file they downloaded stays.
+  Clear browsing data in a tab of the person's own clears it too, all of it or the last hour, day or week. A page visited twice on one day is one entry with its last time, and goes with that.
   Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
   For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.
 

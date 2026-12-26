@@ -77,7 +77,7 @@ export class Bookmarks implements ISiteSource {
   }
 
   public find(typed: string): readonly SuggestedSite[] {
-    return this.tree().bookmarks.map(t => Object.isNull(t.url) ? null : SuggestedSite.match(typed, t.url, t.name, null, true)).filter(t => !Object.isNull(t));
+    return this.tree().bookmarks.map(t => Object.isNull(t.url) ? null : SuggestedSite.match(typed, t.url, t.name, null, true, this.images().get(URL.parse(t.url)?.host ?? "") ?? null)).filter(t => !Object.isNull(t));
   }
 
   // Null when the address isn't one of the web or is too long, or there is no room.

@@ -12,8 +12,10 @@ import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, Clip
   TextFieldBoxComponent, TextFieldComponent, ToolbarButtonComponent, TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { ClearingChoice } from "../../enums/clearing-choice.ts";
 import type { HistoryDay } from "../../models/history-day.ts";
 import type { HistoryEntry } from "../../models/history-entry.ts";
+import { DataClearing } from "../../services/data-clearing.ts";
 import { HistoryList } from "../../services/history-list.ts";
 import { Pages } from "../../services/pages.ts";
 import { ClearDataDialogComponent } from "../clear-data-dialog/clear-data-dialog.component.ts";
@@ -125,7 +127,7 @@ export class HistoryComponent {
     dialog.componentInstance?.answered.subscribe(isCleared => {
       dialog.close();
       if (isCleared)
-        this.run(this.list.clearAsync().then(() => this.keepFocus()));
+        this.run(this.clearAsync());
     });
   }
 
@@ -135,6 +137,20 @@ export class HistoryComponent {
 
   protected openSettings(): void {
     this.run(this.context.runCommandAsync(Resources.openSettingsCommand, { [Resources.settingsPageArgument]: Resources.browserSettingsPage }));
+  }
+
+  // A page that closed meanwhile can't say that the clearing failed, so a notification does. When its window closed too, the runtime posts that by itself.
+  private async clearAsync(): Promise<void> {
+    try {
+      await this.list.clearAsync();
+      this.keepFocus();
+    }
+    catch (error) {
+      if (!this.destroyRef.destroyed)
+        throw error;
+      this.context.log(Resources.formatNotCleared(ClearingChoice.History, error));
+      await new DataClearing(this.context, Resources.linkProfile).sayNotClearedAsync([ClearingChoice.History]);
+    }
   }
 
   private focusRow(entry: HistoryEntry): void {
