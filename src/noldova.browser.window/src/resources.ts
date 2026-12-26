@@ -329,7 +329,6 @@ export class Resources {
   public static readonly addressCopied: string = "Address copied.";
   public static readonly addressNotCopied: string = "The address wasn't copied.";
   public static readonly openExternal: string = "Open in external browser";
-  public static readonly openDefaultBrowser: string = "Open in your default browser";
   public static readonly zoom: string = "Zoom";
   public static readonly zoomGlyph: IconName = "zoom_in";
   public static readonly zoomIn: string = "Zoom in";
