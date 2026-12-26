@@ -266,6 +266,10 @@ export class Resources {
   public static readonly pageBinding: string = "page";
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
+  public static readonly siteDataNotDeletedKind: string = "browser.siteDataNotDeleted";
+  public static readonly siteDataNotDeletedKey: string = "last";
+  public static readonly siteDataNotDeletedTitle: string = "Not everything was deleted, so you may still be signed in to some sites.";
+  public static readonly siteDataNotDeletedAdvice: string = "Try again. If that doesn't help, restart the app and try once more.";
   public static readonly runningField: string = "running";
   public static readonly downloadWork: string = "Downloading a file";
   public static readonly downloadKindOne: string = "download";
@@ -993,6 +997,10 @@ export class Resources {
 
   public static formatNoViewToReady(instance: string): string {
     return `The window asked for the origins of page ${instance}, which has no open view, so its first address may be refused.`;
+  }
+
+  public static formatSiteDataFailureUnposted(error: string): string {
+    return `The notification that not everything was deleted wasn't posted: ${error}`;
   }
 
   public static formatLocalSitesNotApplied(error: string): string {

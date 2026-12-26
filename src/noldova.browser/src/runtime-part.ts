@@ -48,6 +48,7 @@ import { LastPages } from "./services/last-pages.ts";
 import { LastTab } from "./services/last-tab.ts";
 import { PageRequests } from "./services/page-requests.ts";
 import { ScriptletArchive } from "./services/scriptlet-archive.ts";
+import { SiteDataDeletion } from "./services/site-data-deletion.ts";
 import { TargetTabs } from "./services/target-tabs.ts";
 import { ToolHost } from "./services/tool-host.ts";
 import { TrackingProtection } from "./services/tracking-protection.ts";
@@ -391,10 +392,11 @@ export class RuntimePart implements IRuntimePart {
         await history.clearAsync(await origins.readHostsAsync(Resources.linkProfile));
         closedTabs.clear();
       };
+      const siteData: SiteDataDeletion = new SiteDataDeletion(context);
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
           const profileKey: string = PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload).profileKey;
-          await context.webViews.clearProfileAsync(profileKey);
+          await siteData.clearAsync(profileKey);
           pages.clearImages(profileKey);
           cleared.publish(profileKey);
           if (profileKey === Resources.linkProfile)
@@ -406,7 +408,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.clearSiteData, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          await context.webViews.clearProfileAsync(Resources.linkProfile);
+          await siteData.deleteAsync();
           return null;
         }
       });
