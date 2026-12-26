@@ -6,7 +6,6 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { DOCUMENT } from "@angular/common";
 import { Component, DestroyRef, type EffectRef, ElementRef, EnvironmentInjector, type Signal, type WritableSignal, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
 import { WebViewPermissionAnswer } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
@@ -17,7 +16,7 @@ import type { PermissionQuestion } from "../../models/permission-question.ts";
 import type { PagePermissions } from "../../services/page-permissions.ts";
 
 // What a page asks the person for, above the page. The row comes in under the pointer, so no button takes a press until it has been in view for a moment. That moment
-// starts again each time the row comes into view, also with its tab, or with a window that was minimized or hidden.
+// starts again each time the row comes into view, also with its tab, or with the app's window as it comes to the front.
 @Component({
   selector: "nol-browser-permission-question",
   imports: [ButtonComponent, ToolbarButtonComponent],
@@ -30,11 +29,10 @@ export class PermissionQuestionComponent {
   private readonly announcer: Announcer = inject(Announcer);
   private readonly row: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("row");
   private readonly isTabShown: Signal<boolean> = inject(WindowPartTokens.shown);
-  private readonly document: Document = inject(DOCUMENT);
-  private readonly isWindowShown: WritableSignal<boolean> = signal(!this.document.hidden);
+  private readonly isWindowInFront: Signal<boolean> = inject(WindowPartTokens.windowInFront);
   private readonly isRowInView: WritableSignal<boolean> = signal(false);
   // The browser counts a row behind another tab as in view, since it only looks at where the row is.
-  private readonly isInView: Signal<boolean> = computed(() => this.isRowInView() && this.isTabShown() && this.isWindowShown());
+  private readonly isInView: Signal<boolean> = computed(() => this.isRowInView() && this.isTabShown() && this.isWindowInFront());
   private shownAt: number | null = null;
 
   protected readonly resources: typeof Resources = Resources;
@@ -51,16 +49,11 @@ export class PermissionQuestionComponent {
   public readonly failed = output<unknown>();
 
   public constructor() {
-    const look = (): void => this.isWindowShown.set(!this.document.hidden);
-    this.document.addEventListener("visibilitychange", look);
     // The tab's change detection rests while the tab is hidden, and the component's own effects with it, so this one belongs to the window.
     // It runs before the component has its inputs, so it reads none.
     const settling: EffectRef = effect(() => { this.shownAt = this.isInView() ? performance.now() : null; },
       { injector: inject(EnvironmentInjector), manualCleanup: true });
-    inject(DestroyRef).onDestroy(() => {
-      settling.destroy();
-      this.document.removeEventListener("visibilitychange", look);
-    });
+    inject(DestroyRef).onDestroy(() => settling.destroy());
     effect(onCleanup => {
       const question: PermissionQuestion | null = this.question();
       const row: HTMLElement | undefined = this.row()?.nativeElement;

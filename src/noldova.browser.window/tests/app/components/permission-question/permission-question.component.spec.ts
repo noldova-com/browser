@@ -48,6 +48,7 @@ describe("PermissionQuestionComponent", () => {
   let view: FakeWebView;
   let said: string[];
   let now: number;
+  let isWindowInFront: WritableSignal<boolean>;
 
   async function askAsync(id: string, permissions: readonly string[], canRemember: boolean = true, origin: string = "https://photos.example.com"): Promise<void> {
     view.emitOther(WebViewEventKind.PermissionRequested, { id, origin, permissions: [...permissions], fromPress: true, canRemember });
@@ -68,11 +69,6 @@ describe("PermissionQuestionComponent", () => {
       fixture.componentInstance.hide();
   }
 
-  function showWindow(isShown: boolean): void {
-    vi.spyOn(document, "hidden", "get").mockReturnValue(!isShown);
-    document.dispatchEvent(new Event("visibilitychange"));
-  }
-
   function press(label: string): void {
     const button: HTMLButtonElement | undefined = [...element.querySelectorAll("button")].find(t => (t.getAttribute("aria-label") ?? t.textContent)?.trim() === label);
     if (Object.isUndefined(button))
@@ -91,7 +87,14 @@ describe("PermissionQuestionComponent", () => {
   beforeEach(async () => {
     now = 1000;
     const isShown: WritableSignal<boolean> = signal(true);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.shown, useValue: isShown }, { provide: TabComponent.shown, useValue: isShown }] });
+    isWindowInFront = signal(true);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: WindowPartTokens.shown, useValue: isShown },
+        { provide: WindowPartTokens.windowInFront, useValue: isWindowInFront },
+        { provide: TabComponent.shown, useValue: isShown }
+      ]
+    });
     vi.stubGlobal("IntersectionObserver", HeardObserver);
     vi.spyOn(performance, "now").mockImplementation(() => now);
     said = [];
@@ -166,8 +169,8 @@ describe("PermissionQuestionComponent", () => {
     expect([early, view.answers]).toEqual([[], ["1 Allow"]]);
   });
 
-  it.each(["tab", "window"])("takes no press until half a second after its %s is in view again", async place => {
-    const show = (isShown: boolean): void => place === "tab" ? showTab(isShown) : showWindow(isShown);
+  it.each(["tab", "window"])("takes no press until half a second after its %s is in front again", async place => {
+    const show = (isShown: boolean): void => place === "tab" ? showTab(isShown) : isWindowInFront.set(isShown);
     await askAsync("1", ["Camera"]);
     now += 500;
     for (const state of [false, true]) {
@@ -185,13 +188,11 @@ describe("PermissionQuestionComponent", () => {
     expect([early, view.answers]).toEqual([[], ["1 Allow"]]);
   });
 
-  it("takes no press while its window is hidden, and hears of no window once it's gone", async () => {
-    showWindow(false);
+  it("takes no press while its window isn't in front", async () => {
+    isWindowInFront.set(false);
     await askAsync("1", ["Camera"]);
     now += 5000;
     press("Allow");
-    fixture.destroy();
-    showWindow(true);
 
     expect(view.answers).toEqual([]);
   });
