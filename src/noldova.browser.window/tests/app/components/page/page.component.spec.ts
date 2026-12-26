@@ -571,6 +571,23 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(view.calls).toContain("back"));
   });
 
+  it("goes back and forward as its toolbar does when the person asks for it with the mouse, a key or a swipe, and nowhere at the end of the history", async () => {
+    const view: FakeWebView = await placeAsync();
+    await view.navigateAsync("https://two.example/");
+    await stableAsync();
+    const moves = (): readonly string[] => view.calls.filter(t => t === "back" || t === "forward");
+
+    view.emitOther(WebViewEventKind.History, { action: "Forward" });
+    view.emitOther(WebViewEventKind.History, { action: "Back" });
+    await vi.waitFor(() => expect(button("Forward").getAttribute("aria-disabled")).toBeNull());
+    const atStart = moves();
+    view.emitOther(WebViewEventKind.History, { action: "Back" });
+    view.emitOther(WebViewEventKind.History, { action: "Forward" });
+    await vi.waitFor(() => expect(button("Back").getAttribute("aria-disabled")).toBeNull());
+
+    expect([atStart, moves()]).toEqual([["back"], ["back", "forward"]]);
+  });
+
   it("shows the state's message in place of the view, and places the view again once its page loads", async () => {
     const view: FakeWebView = await stateAsync(PaneState.Crashed);
 

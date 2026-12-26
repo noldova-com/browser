@@ -347,6 +347,16 @@ export class PaneToolbarComponent {
       this.putBack();
   }
 
+  public goBack(): void {
+    if (this.status().canGoBack)
+      this.run(this.controller().goBackAsync());
+  }
+
+  public goForward(): void {
+    if (this.status().canGoForward)
+      this.run(this.controller().goForwardAsync());
+  }
+
   public reloadPage(): void {
     if (this.hasPage())
       this.run(this.controller().reloadAsync());
@@ -469,14 +479,6 @@ export class PaneToolbarComponent {
     const row: EntryRow | undefined = this.suggester()?.rows().find(t => t.choice === choice);
     if (!Object.isUndefined(row))
       this.take(row);
-  }
-
-  protected goBack(): void {
-    this.run(this.controller().goBackAsync());
-  }
-
-  protected goForward(): void {
-    this.run(this.controller().goForwardAsync());
   }
 
   protected reloadOrStop(): void {

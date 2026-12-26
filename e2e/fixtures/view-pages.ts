@@ -238,6 +238,11 @@ interface IKeyRequest {
   modifiers: readonly string[];
 }
 
+interface IButtonRequest {
+  url: string;
+  button: "back" | "forward";
+}
+
 interface IViewPageRecord {
   url: string;
   title: string;
@@ -690,6 +695,29 @@ export class ViewPages {
       for (const type of ["keyDown", "keyUp"] as const)
         view.sendInputEvent({ type, keyCode: request.keyCode, modifiers: [...request.modifiers] });
     }, { url, keyCode, modifiers });
+  }
+
+  // Moves the mouse over the one view at the URL, near its top left corner, which the engine keeps from a page until it painted.
+  public async hoverAtAsync(url: string): Promise<void> {
+    await this.application.evaluate(async ({ webContents }, pageUrl: string): Promise<void> => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === pageUrl);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${pageUrl}, not one.`);
+      await view.debugger.sendCommand("Input.dispatchMouseEvent", { type: "mouseMoved", x: 60, y: 30 });
+    }, url);
+  }
+
+  // Presses and lets go one of the mouse's side buttons over the one view at the URL, as the person's mouse does.
+  public async pressSideButtonAtAsync(url: string, button: "back" | "forward"): Promise<void> {
+    await this.application.evaluate(async ({ webContents }, request: IButtonRequest): Promise<void> => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.url);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${request.url}, not one.`);
+      for (const type of ["mousePressed", "mouseReleased"])
+        await view.debugger.sendCommand("Input.dispatchMouseEvent", { type, x: 60, y: 30, button: request.button, clickCount: 1 });
+    }, { url, button });
   }
 
   // From now on, keeps each command the base sends the one view at the URL until its answer comes, so a test can see

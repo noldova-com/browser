@@ -288,6 +288,14 @@ describe("PaneToolbarComponent", () => {
     expect([view.calls, errors]).toEqual([[], []]);
   });
 
+  it("does nothing for back and forward asked for without its buttons, where the page has no history", async () => {
+    fixture.componentInstance.toolbar().goBack();
+    fixture.componentInstance.toolbar().goForward();
+    await fixture.whenStable();
+
+    expect([view.calls, errors]).toEqual([[], []]);
+  });
+
   it("goes back and forward while the page has history there", async () => {
     await showAsync(state("https://one.example/", false, true, true));
 

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewEventKind, type WebViewEvent } from "@noldova/desktop.protocol";
+import { WebViewAction, WebViewEventKind, type WebViewEvent } from "@noldova/desktop.protocol";
 
 import { Resources } from "../../resources.ts";
 import { RefusedRequest } from "../enums/refused-request.ts";
@@ -15,6 +15,7 @@ import { ViewCrashEvent } from "../models/view-crash-event.ts";
 import { ViewFaviconEvent } from "../models/view-favicon-event.ts";
 import type { ViewEvent } from "../models/view-event.ts";
 import { ViewFilesEvent } from "../models/view-files-event.ts";
+import { ViewHistoryEvent } from "../models/view-history-event.ts";
 import { ViewKeyEvent } from "../models/view-key-event.ts";
 import { ViewLoadFailureEvent } from "../models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
@@ -68,6 +69,10 @@ export class WebViewEventReader {
       case WebViewEventKind.Key: {
         const { name } = event.details;
         return Object.isString(name) ? new ViewKeyEvent(name) : null;
+      }
+      case WebViewEventKind.History: {
+        const { action } = event.details;
+        return action === WebViewAction.Back || action === WebViewAction.Forward ? new ViewHistoryEvent(action) : null;
       }
       case WebViewEventKind.Zoom: {
         const { factor } = event.details;

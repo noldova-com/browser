@@ -67,6 +67,7 @@ export class FakeWebView implements IWebViewHandle {
     [ViewEventKind.RequestRefused]: WebViewEventKind.RequestRefused,
     [ViewEventKind.NewWindowRequested]: WebViewEventKind.NewWindowRequested,
     [ViewEventKind.Key]: WebViewEventKind.Key,
+    [ViewEventKind.History]: WebViewEventKind.History,
     [ViewEventKind.Zoom]: WebViewEventKind.Zoom,
     [ViewEventKind.Favicon]: WebViewEventKind.Favicon,
     [ViewEventKind.FilesGiven]: WebViewEventKind.FilesGiven
