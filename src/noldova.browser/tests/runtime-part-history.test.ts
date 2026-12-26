@@ -11,6 +11,7 @@ import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { KeptTabsNotClearedException } from "../src/exceptions/kept-tabs-not-cleared.exception.ts";
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
@@ -172,6 +173,35 @@ describe("RuntimePart's history", () => {
     surface.webViews.answer("clearProfileAsync", () => Promise.reject(failure));
 
     await expect(requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null })).rejects.toBe(failure);
+  });
+
+  it("takes what the person removes out of what is kept of their tabs, the entry's page, the site or everything, and answers a window that none is left", async () => {
+    load("https://one.example/a");
+    load("https://two.example/b");
+    const { visits }: HistoryListing = await listAsync();
+    await requestAsync(BrowserMethods.removeVisit, { id: visits.find(t => t.url === "https://one.example/a")?.id ?? 0 });
+    await requestAsync(BrowserMethods.removeSiteVisits, { host: "two.example" });
+    await requestAsync(BrowserMethods.clearHistory, null);
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: Date.now() - 3_600_000 });
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null });
+    const removals: readonly unknown[] = surface.keptRemovals.map(t => t.entries);
+
+    expect(removals).toEqual([{ hosts: [], addresses: ["https://one.example/a"] }, { hosts: ["two.example"], addresses: [] }, null, null]);
+    expect([await requestAsync(BrowserMethods.settleRemovals, null), surface.keptRemovals.length]).toEqual([true, 4]);
+  });
+
+  it("says that a clearing isn't done while something of a tab is still kept, not for one entry or site, and does it at the next start", async () => {
+    surface.removingKept = () => Promise.reject(new Error("The disk is full."));
+    expect(await requestAsync(BrowserMethods.removeSiteVisits, { host: "two.example" })).toBeNull();
+    await expect(requestAsync(BrowserMethods.clearHistory, null)).rejects.toThrow(KeptTabsNotClearedException);
+    await expect(requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null })).rejects.toThrow(KeptTabsNotClearedException);
+    const stillKept: JsonValue = await requestAsync(BrowserMethods.settleRemovals, null);
+    surface.removingKept = () => Promise.resolve();
+    surface.keptRemovals.splice(0);
+    await requestAsync(BrowserMethods.holdPages, { instances: [] });
+
+    await vi.waitFor(() => expect(surface.keptRemovals).toEqual([{ profileKey: "links", entries: null }]));
+    expect([stillKept, await requestAsync(BrowserMethods.settleRemovals, null), surface.keptRemovals.length]).toEqual([false, true, 1]);
   });
 
   it("refuses requests it can't read", async () => {

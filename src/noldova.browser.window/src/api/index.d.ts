@@ -1882,6 +1882,21 @@ export declare class PaneController {
   public waitForPerson(url: string, title?: string): void;
 
   /**
+   * Tells that the view may come back with the pages the tab had before the app closed, the one at the address on show. The first load of that address then brings them back.
+   *
+   * @param url The address the tab came back with.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function restore(controller: PaneController): void {
+   *   controller.bringBack("https://example.com/");
+   * }
+   * ```
+   */
+  public bringBack(url: string): void;
+
+  /**
    * Goes back one history entry, for the pane's back control; a refusal also turns the status `Refused`.
    *
    * @returns A promise of Noldova Desktop's answer, `Started`, `Refused` with the origin, or `NoHistory`, which rejects when the view is closed or the pane has no view.

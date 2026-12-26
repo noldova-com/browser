@@ -157,6 +157,36 @@ describe("PaneController", () => {
     expect([view.openedLocal, view.keptAsking]).toEqual([["http://192.168.1.20/", "http://192.168.1.21/"], ["http://192.168.1.20/"]]);
   });
 
+  it("opens the address a tab came back with as the one that brings its pages back, until a page shows, also after a refusal", async () => {
+    const { surface, view, controller } = open();
+    surface.script("https://one.example/", { kind: "refuse" });
+    controller.bringBack("https://one.example/");
+    await controller.navigateAsync("https://one.example/");
+    surface.script("https://one.example/", { kind: "load", title: "One" });
+    await controller.navigateAsync("https://one.example/");
+    await controller.navigateAsync("https://one.example/");
+
+    expect([view.calls.length, view.openings]).toEqual([3, ["https://one.example/", "https://one.example/"]]);
+  });
+
+  it("brings back the pages of a tab that waited for the person as they reload it, none for another address, and none once the view shows a page by itself", async () => {
+    const waiting = open();
+    waiting.controller.bringBack("http://192.168.1.20/");
+    waiting.controller.waitForPerson("http://192.168.1.20/");
+    await waiting.controller.reloadAsync();
+    const other = open();
+    other.controller.bringBack("https://one.example/");
+    await other.controller.navigateAsync("https://two.example/", true);
+    await other.controller.navigateAsync("https://one.example/", true);
+    const shown = open();
+    shown.controller.bringBack("https://one.example/");
+    shown.view.emit(new ViewStateEvent("about:blank", "", false, false, false));
+    shown.view.emit(new ViewStateEvent("https://two.example/", "Two", false, false, false));
+    await shown.controller.navigateAsync("https://one.example/");
+
+    expect([waiting, other, shown].map(t => t.view.openings)).toEqual([["http://192.168.1.20/"], [], []]);
+  });
+
   it("waits for no person without a view, or once it closed", () => {
     const { controller } = open();
     const without: PaneController = new PaneController(null);

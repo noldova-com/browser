@@ -94,6 +94,8 @@ export class FakeWebView implements IWebViewHandle {
   public readonly openedLocal: string[] = [];
   // The addresses after which an earlier answer to what a page may use still doesn't count.
   public readonly keptAsking: string[] = [];
+  // The addresses that opened the page, with which the view may bring back the pages the tab had.
+  public readonly openings: string[] = [];
   public readonly answers: string[] = [];
   public answersPermission: () => Promise<boolean> = () => Promise.resolve(true);
   public readonly downloadChoices: WebViewDownloads[] = [];
@@ -290,6 +292,8 @@ export class FakeWebView implements IWebViewHandle {
       this.openedLocal.push(url);
     if (options?.keepsAsking === true)
       this.keptAsking.push(url);
+    if (options?.isOpening === true)
+      this.openings.push(url);
     if (this.host === null)
       await new Promise<void>(resolve => this.unmountedNavigations.push(resolve));
     if (this.isClosed)

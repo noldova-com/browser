@@ -16,6 +16,7 @@ import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, 
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
+import { KeptTabsNotClearedException } from "./exceptions/kept-tabs-not-cleared.exception.ts";
 import { TabNotPersonsException } from "./exceptions/tab-not-persons.exception.ts";
 import { BrowserLimits } from "./models/browser-limits.ts";
 import { ClosedTab } from "./models/closed-tab.ts";
@@ -44,6 +45,7 @@ import { FilterStore } from "./services/filter-store.ts";
 import { FilterUpdates } from "./services/filter-updates.ts";
 import { History } from "./services/history.ts";
 import { KeptFilterTexts } from "./services/kept-filter-texts.ts";
+import { KeptTabs } from "./services/kept-tabs.ts";
 import { LastPages } from "./services/last-pages.ts";
 import { LastTab } from "./services/last-tab.ts";
 import { PageRequests } from "./services/page-requests.ts";
@@ -154,6 +156,7 @@ export class RuntimePart implements IRuntimePart {
       registrations.unshift(visits);
       context.settings.onChanged(Resources.saveHistorySetting, () => visits.dropMoves());
       history.start();
+      const keptTabs: KeptTabs = new KeptTabs(context.webViews, history, context.log);
       for (const tool of BrowserTools.create(kit))
         registrations.push(host.register(tool));
       const bookmarksChanged: EventChannel = context.declareEvent(BrowserEvents.bookmarksChanged);
@@ -318,6 +321,7 @@ export class RuntimePart implements IRuntimePart {
           const instances: readonly string[] = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload).instances;
           const held: readonly string[] = instances.filter(u => holders.claim(u, t).isClaimed);
           lastPages.take(instances);
+          void keptTabs.settleAsync();
           if (held.length > 0)
             lastTab.drop();
           if (isRestored)
@@ -392,6 +396,11 @@ export class RuntimePart implements IRuntimePart {
         await (Object.isNull(since) ? history.clearAsync(hosts) : history.clearSinceAsync(since, hosts));
         closedTabs.clear(since);
       };
+      // The history's clearing noted it, so what fails here is done again later. The person hears that it isn't gone yet.
+      const clearKeptTabsAsync = async (): Promise<void> => {
+        if (!await keptTabs.settleAsync())
+          throw new KeptTabsNotClearedException();
+      };
       const clearIcons = (profileKey: string): void => {
         pages.clearImages(profileKey);
         cleared.publish(profileKey);
@@ -407,6 +416,8 @@ export class RuntimePart implements IRuntimePart {
             await clearHistoryAsync(since);
           if (Object.isNull(since) && (part === BrowsingDataPart.History) === (profileKey === Resources.linkProfile))
             clearIcons(profileKey);
+          if (part === BrowsingDataPart.History)
+            await clearKeptTabsAsync();
           return null;
         }
       });
@@ -427,6 +438,7 @@ export class RuntimePart implements IRuntimePart {
           await history.removeAsync(id);
           if (!Object.isNull(url))
             closedTabs.removePage(url);
+          await keptTabs.settleAsync();
           return null;
         }
       });
@@ -437,6 +449,7 @@ export class RuntimePart implements IRuntimePart {
           closedTabs.removeSite(host);
           await history.removeSiteAsync(host, (await origins.readHostsAsync(Resources.linkProfile)).includes(host));
           closedTabs.removeSite(host);
+          await keptTabs.settleAsync();
           return null;
         }
       });
@@ -444,7 +457,14 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
           await clearHistoryAsync(null);
+          await clearKeptTabsAsync();
           return null;
+        }
+      });
+      context.registerMethod(BrowserMethods.settleRemovals, {
+        handleAsync: t => {
+          RuntimePart.fromWindow(t);
+          return keptTabs.settleAsync();
         }
       });
       context.registerMethod(BrowserMethods.readBookmarks, {

@@ -1206,7 +1206,11 @@ export class Pages {
     const opening: OpeningPage = new OpeningPage(place);
     this.opening.set(instance, opening);
     this.trackImage(instance, place);
-    const options: IWebViewOpenOptions = this.viewOptions(place.profileKey);
+    const isKept: boolean = await this.isKeptAsync(place);
+    // No view opens only to close again, which would take what is kept of the tab with it.
+    if (this.isClosed)
+      return null;
+    const options: IWebViewOpenOptions = { ...this.viewOptions(place.profileKey), ...isKept ? { sessionKey: Resources.pageSessionKey } : {} };
     const view: IWebViewHandle | null = await this.context.webViews.openAsync(pane, place.profileKey, options).catch((error: unknown) => {
       this.context.log(Resources.formatViewNotOpened(error));
       return null;
@@ -1222,6 +1226,8 @@ export class Pages {
         this.markElsewhere(instance, true);
       return null;
     }
+    if (isKept && place.isRestored)
+      tab.controller.bringBack(place.url);
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
     this.applyZoom([tab]);
     // Settings may have changed while the view opened.
@@ -1235,6 +1241,30 @@ export class Pages {
     else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place);
     return tab;
+  }
+
+  // Whether the tab comes back at the next start with its Back and Forward and the text typed there: only one of the person's own, never a page of a chat's workspace. One that
+  // comes back now waits until nothing the person removed is left in what was kept, and comes back with its address alone while that can't be said.
+  private async isKeptAsync(place: PagePlace): Promise<boolean> {
+    if (place.profileKey !== Resources.linkProfile || !place.isRestored)
+      return place.profileKey === Resources.linkProfile;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late: Promise<boolean> = new Promise<boolean>(resolve => {
+      timer = setTimeout(() => {
+        this.context.log(Resources.removalsNotSettledInTime);
+        resolve(false);
+      }, Resources.readyPageLimitMilliseconds);
+    });
+    try {
+      return await Promise.race([this.context.requestAsync(BrowserMethods.settleRemovals, null).then(t => t === true), late]);
+    }
+    catch (error) {
+      this.context.log(Resources.formatRemovalsNotSettled(error));
+      return false;
+    }
+    finally {
+      clearTimeout(timer);
+    }
   }
 
   // Only the person's own tabs download files, and the runtime part may still refuse, as while an agent acts there.

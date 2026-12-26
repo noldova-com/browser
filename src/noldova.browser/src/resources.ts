@@ -390,6 +390,7 @@ export class Resources {
   public static readonly pageInstance: string = "The page request needs the document's instance, a lowercase UUID.";
   public static readonly shareRequestInvalid: string = "The share needs the session's id, 1 to 256 characters, and the agent's name, at most 80 characters.";
   public static readonly tabNotPersons: string = "Only a page open in the person's own workspace can be shared.";
+  public static readonly keptTabsNotCleared: string = "What is kept of the open tabs for the next start couldn't be cleared yet.";
   public static readonly maximumSessionLength: number = 256;
   public static readonly pageUrl: string = "The page record's address must be at most 32,768 characters.";
   public static readonly stringSchemaType: string = "string";
@@ -659,6 +660,16 @@ export class Resources {
     "CREATE TABLE cleared_hosts (host TEXT NOT NULL PRIMARY KEY) STRICT",
     "CREATE TABLE removals (id INTEGER PRIMARY KEY CHECK (id = 1)) STRICT"
   ];
+  public static readonly keptRemovalsMigrationId: string = "add-kept-removals";
+  // One with neither stands for everything.
+  public static readonly createKeptRemovalsTable: string = "CREATE TABLE kept_removals (id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT, url TEXT) STRICT";
+  public static readonly noteKeptPageStatement: string = "INSERT INTO kept_removals (url) SELECT url FROM visits WHERE id = ?";
+  public static readonly noteKeptSiteStatement: string = "INSERT INTO kept_removals (host) VALUES (?)";
+  public static readonly noteAllKeptStatement: string = "INSERT INTO kept_removals (host) VALUES (NULL)";
+  public static readonly readKeptRemovalsStatement: string = "SELECT id, host, url FROM kept_removals ORDER BY id";
+  public static readonly forgetKeptRemovalsStatement: string = "DELETE FROM kept_removals WHERE id <= ?";
+  // As many sites and pages as one call to Noldova Desktop takes.
+  public static readonly maximumKeptRemovals: number = 100;
   public static readonly addVisitStatement: string = "INSERT INTO visits (day, host, url, title, words, visited_at, by_page) VALUES (?, ?, ?, '', ?, ?, ?) "
     + "ON CONFLICT (day, url) DO UPDATE SET visited_at = excluded.visited_at, by_page = min(by_page, excluded.by_page)";
   public static readonly moveVisitStatement: string = "UPDATE visits SET day = ?, host = ?, url = ?, title = '', words = ?, visited_at = ? "
@@ -973,6 +984,10 @@ export class Resources {
 
   public static formatHistoryNotSaved(error: string): string {
     return `A change of the browsing history wasn't saved: ${error}`;
+  }
+
+  public static formatKeptTabsNotCleared(error: string): string {
+    return `What was removed from the browsing history may still be in what is kept of the open tabs, so none of them comes back with it until it is removed there: ${error}`;
   }
 
   public static formatHistoryNotOverwritten(outcome: string): string {

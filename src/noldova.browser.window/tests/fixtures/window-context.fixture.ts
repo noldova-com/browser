@@ -69,7 +69,7 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
-    "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
+    "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory", "browser.settleRemovals",
     "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
@@ -111,6 +111,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.removeVisit", null],
     ["browser.removeSiteVisits", null],
     ["browser.clearHistory", null],
+    ["browser.settleRemovals", true],
     ["browser.readBookmarks", { bookmarks: [], icons: [] }],
     ["browser.addBookmark", null],
     ["browser.addBookmarkFolder", null],

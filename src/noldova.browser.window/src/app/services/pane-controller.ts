@@ -21,6 +21,7 @@ import type { ViewEvent } from "../models/view-event.ts";
 import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
+import { ViewStateEvent } from "../models/view-state-event.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { PagePermissions } from "./page-permissions.ts";
 import { PaneHearing } from "./pane-hearing.ts";
@@ -43,6 +44,8 @@ export class PaneController {
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
   private readonly permissions: PagePermissions;
+  // The address the tab had before the app closed, until its view shows a page. Asked for, it brings back the tab's earlier pages with it.
+  private kept: string | null = null;
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
     keepsAsking: () => boolean = () => false) {
@@ -128,13 +131,22 @@ export class PaneController {
       this.update(this.current.refuse(origin, false, address, cause));
   }
 
+  // The view may come back with the pages the tab had, the one at this address on show.
+  public bringBack(url: string): void {
+    this.kept = url;
+  }
+
   // An address the person asked for counts as their press, so a file it leads to is saved without asking again. One that keeps asking makes no
   // earlier answer to what a page may use count, as in a tab an agent has controlled.
   // Noldova Desktop opens an address on this computer or its network for this load alone, when the person asked for it themself.
   public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false, keepsAsking: boolean = false): Promise<WebViewNavigation> {
     if (opensLocal)
       this.openedLocal = new URL(url).origin;
-    return this.followAnswer(await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked, keepsAsking, ...opensLocal ? { opensLocal } : {} }), url);
+    const answer: WebViewNavigation = await this.startNavigation().navigateAsync(url, { countsAsPress: isAsked, keepsAsking, ...opensLocal ? { opensLocal } : {},
+      ...url === this.kept ? { isOpening: true } : {} });
+    if (answer.kind === WebViewNavigationKind.Started)
+      this.kept = null;
+    return this.followAnswer(answer, url);
   }
 
   // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
@@ -271,6 +283,8 @@ export class PaneController {
   private follow(event: ViewEvent | null): void {
     if (event instanceof ViewRefusalEvent && event.isRedirect)
       this.openedLocal = null;
+    if (event instanceof ViewStateEvent && event.address !== Resources.blankPage)
+      this.kept = null;
     if (event !== null)
       event.followIn(this.hearing);
   }

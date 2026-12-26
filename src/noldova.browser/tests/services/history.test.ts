@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HistoryClosedException } from "../../src/exceptions/history-closed.exception.ts";
 import { HistoryNotOpenedException } from "../../src/exceptions/history-not-opened.exception.ts";
+import type { KeptRemoval } from "../../src/models/kept-removal.ts";
 import { Visit } from "../../src/models/visit.ts";
 import { HistoryDatabase } from "../../src/services/history-database.ts";
 import { HistoryStore } from "../../src/services/history-store.ts";
@@ -465,5 +466,39 @@ describe("History", () => {
     });
 
     await expect(urlsAsync()).rejects.toThrow(HistoryClosedException);
+  });
+
+  it("has the notes of what to take out of what is kept of the open tabs after a restart, and leaves none in the file or its log once they are forgotten", async () => {
+    await openAgainAsync();
+    await history.removeSiteAsync("garden.example", false);
+    history[Symbol.dispose]();
+    history = create();
+    const notes: readonly KeptRemoval[] = await history.keptRemovalsAsync();
+    const wasThere: boolean = await holdsAsync("garden.example");
+    fakeTimers();
+    await history.forgetKeptRemovalsAsync(notes[0]?.id ?? 0);
+    await passAsync();
+
+    expect([notes.map(t => t.host), wasThere, await history.keptRemovalsAsync(), await holdsAsync("garden.example")]).toEqual([["garden.example"], true, [], false]);
+  });
+
+  it("notes that everything kept of the open tabs goes when it starts over, since the damaged file may have held notes, and nothing for a new file", async () => {
+    const atFirst: readonly KeptRemoval[] = await history.keptRemovalsAsync();
+    history[Symbol.dispose]();
+    await writeFile(path.join(folder.path, "history.sqlite"), "no database ".repeat(1_000));
+    history = create();
+
+    expect([atFirst, (await history.keptRemovalsAsync()).map(t => t.isOfAll)]).toEqual([[], [true]]);
+  });
+
+  it("opens no file anew once it closed while it starts over", async () => {
+    await writeFile(path.join(folder.path, "history.sqlite"), "no database ".repeat(1_000));
+    const deleteFile = HistoryDatabase.deleteAsync.bind(HistoryDatabase);
+    vi.spyOn(HistoryDatabase, "deleteAsync").mockImplementation(async name => {
+      await deleteFile(name);
+      history[Symbol.dispose]();
+    });
+
+    await expect(history.keptRemovalsAsync()).rejects.toThrow(HistoryClosedException);
   });
 });
