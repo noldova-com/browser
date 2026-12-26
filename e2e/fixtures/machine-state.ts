@@ -7,15 +7,18 @@
  */
 
 import { spawn } from "node:child_process";
-import { availableParallelism, freemem, loadavg, totalmem } from "node:os";
+import { randomUUID } from "node:crypto";
+import { open, rm } from "node:fs/promises";
+import { availableParallelism, freemem, loadavg, tmpdir, totalmem } from "node:os";
 import path from "node:path";
+import { setTimeout as waitAsync } from "node:timers/promises";
 
 import "@noldova/context.core";
 import type { TestInfo } from "playwright/test";
 
 import { NewestText } from "./newest-text.ts";
 
-// What takes the machine when a test fails: its load, memory and busiest programs, by name only, since the reports are public.
+// What takes the machine when a test fails: its load, memory, how long a small write to the disk takes, and its busiest programs, by name only, since the reports are public.
 export class MachineState {
   public static readonly FILE: string = "machine.txt";
   public static readonly HEADER: string = "pid, parent, processor %, processor time, age, memory in MB, name";
@@ -27,6 +30,7 @@ export class MachineState {
   private static readonly KERNEL_THREADS: string = "2";
   private static readonly ALARM: string = "SIGALRM";
   private static readonly KILOBYTES: number = 1024;
+  private static readonly WRITTEN_KILOBYTES: number = 4;
   private static readonly MEGABYTES: number = 1024 * 1024;
 
   public static get isHostedMac(): boolean {
@@ -42,11 +46,12 @@ export class MachineState {
   }
 
   public static async readAsync(ps: string = MachineState.PS, limit: number = MachineState.LIMIT): Promise<string> {
-    const [swap, programs] = await Promise.all([MachineState.swapAsync(limit), MachineState.programsAsync(ps, limit)]);
+    const [swap, disk, programs] = await Promise.all([MachineState.swapAsync(limit), MachineState.diskAsync(MachineState.writeAsync(tmpdir()), limit), MachineState.programsAsync(ps, limit)]);
     return [
       `load averages: ${loadavg().map(t => t.toFixed(2)).join(", ")} on ${availableParallelism()} processors`,
       `memory: ${MachineState.megabytes(freemem())} MB free of ${MachineState.megabytes(totalmem())} MB`,
       `swap: ${swap}`,
+      `disk: ${disk}`,
       `busiest programs (${MachineState.HEADER}):`,
       programs
     ].join("\n");
@@ -59,6 +64,35 @@ export class MachineState {
         [pid, parent, share, time, age, Math.round(Number(memory) / MachineState.KILOBYTES),
           MachineState.nameOf(name ?? "", platform === "linux" && [pid, parent].includes(MachineState.KERNEL_THREADS), platform)].join(" "))
       .join("\n");
+  }
+
+  // A write that hangs can't be stopped, so the state says that it still runs instead of waiting for it.
+  public static async diskAsync(write: Promise<void>, limit: number): Promise<string> {
+    const started = performance.now();
+    try {
+      const isWritten = await Promise.race([write.then(() => true), waitAsync(limit, false, { ref: false })]);
+      return isWritten ? `${MachineState.WRITTEN_KILOBYTES} KB written and synced in ${(performance.now() - started).toFixed(1)} ms` : `${MachineState.WRITTEN_KILOBYTES} KB not written and synced within ${limit} ms`;
+    }
+    catch (error: unknown) {
+      return MachineState.unreadOf(error);
+    }
+  }
+
+  public static async writeAsync(folder: string): Promise<void> {
+    const file = path.join(folder, `browser-disk-${randomUUID()}`);
+    try {
+      const handle = await open(file, "wx");
+      try {
+        await handle.writeFile(Buffer.alloc(MachineState.WRITTEN_KILOBYTES * MachineState.KILOBYTES));
+        await handle.sync();
+      }
+      finally {
+        await handle.close();
+      }
+    }
+    finally {
+      await rm(file, { force: true });
+    }
   }
 
   private static nameOf(name: string, isKernelThread: boolean, platform: NodeJS.Platform): string {
