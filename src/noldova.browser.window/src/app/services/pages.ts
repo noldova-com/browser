@@ -89,8 +89,8 @@ export class Pages {
   private readonly showing: Set<PageShowing> = new Set<PageShowing>();
   // The pages opened from a tab an agent acts on, until their first load, which the workspace's sites alone may take.
   private readonly listed: Set<string> = new Set<string>();
-  // The pages that opened for a search, whose view takes the focus once it shows.
-  private readonly searched: Set<string> = new Set<string>();
+  // The tabs the person opened with a search or from the closed ones, whose page takes the focus once its view shows.
+  private readonly focusing: Set<string> = new Set<string>();
   // The empty tabs a start opened, which show no favorites.
   private readonly blank: Set<string> = new Set<string>();
   // The pages opened from the person's own press on a link, until their first load.
@@ -424,8 +424,9 @@ export class Pages {
     return true;
   }
 
-  // The person typed in the tab's address field, so the tab stays whatever its link leads to.
+  // The person typed in the tab's address field, so the tab stays whatever its link leads to, and the focus stays with them.
   public keepFileTab(instance: string): void {
+    this.focusing.delete(instance);
     this.fileTabs.delete(instance);
   }
 
@@ -438,13 +439,13 @@ export class Pages {
     if (Object.isNull(url))
       throw new SearchTooLongException();
     this.open(Resources.linkProfile, url, instance);
-    this.searched.add(instance);
+    this.focusing.add(instance);
     return instance;
   }
 
-  // Whether the page opened for a search and its view hasn't taken the focus yet.
-  public takeSearched(instance: string): boolean {
-    return this.searched.delete(instance);
+  // Whether the page still has to take the focus for the person's search or for the closed tab they opened again.
+  public takeFocus(instance: string): boolean {
+    return this.focusing.delete(instance);
   }
 
   // Whether the page opened with an address, rather than for the person to type one.
@@ -502,7 +503,7 @@ export class Pages {
   private openSearch(tab: PaneTab, url: string): void {
     // Right beside the tab the person searched from, before the ones that opened from it.
     this.lastAsked.delete(tab.id);
-    this.searched.add(this.open(Resources.linkProfile, url, null, tab));
+    this.focusing.add(this.open(Resources.linkProfile, url, null, tab));
   }
 
   private isLatest(tab: PaneTab, entry: TypedEntry): boolean {
@@ -680,6 +681,7 @@ export class Pages {
       if (this.isClosed)
         throw new PagesInactiveException(this.browserName());
       this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true), page.instance, null, false);
+      this.focusing.add(page.instance);
     }
     catch (error) {
       // The runtime part has the tab as open by now, so it closes again, which puts it back into the list and drops its mark.
@@ -1035,7 +1037,7 @@ export class Pages {
         showing.close();
     this.dismissRefusal(instance);
     this.listed.delete(instance);
-    this.searched.delete(instance);
+    this.focusing.delete(instance);
     this.blank.delete(instance);
     this.asked.delete(instance);
     this.chosen.delete(instance);

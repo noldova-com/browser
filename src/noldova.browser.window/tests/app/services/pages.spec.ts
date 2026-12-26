@@ -199,6 +199,16 @@ describe("Pages", () => {
     expect([context.titles.filter(t => t.instance === REOPENED.instance && !Object.isUndefined(t.update.image)).at(-1)?.update.image, requestsOf(BrowserMethods.allowTypedAddress)]).toEqual([REOPENED.image, []]);
   });
 
+  it("has the page of a closed tab that opens again take the focus once, unless the person types in its address field by then", async () => {
+    answerReopening(REOPENED);
+    await pages.reopenAsync("closed-1");
+    const first: readonly boolean[] = [pages.takeFocus(REOPENED.instance), pages.takeFocus(REOPENED.instance)];
+    await pages.reopenAsync("closed-1");
+    pages.keepFileTab(REOPENED.instance);
+
+    expect([first, pages.takeFocus(REOPENED.instance)]).toEqual([[true, false], false]);
+  });
+
   it("closes no tab for a closed one that is gone, nor one that has a page by now or closed meanwhile", async () => {
     const empty: PaneTab = await openAsync(null, "links");
     await pages.reopenAsync("closed-1", empty);
