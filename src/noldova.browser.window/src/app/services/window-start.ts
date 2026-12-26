@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { type Signal, type WritableSignal, signal } from "@angular/core";
 import { BrowserMethods, OpenPagesRequest, type PutAwayPages } from "@noldova/browser.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
@@ -22,6 +23,10 @@ export class WindowStart {
   private readonly pages: Pages;
   private isClosed: boolean = false;
   private settled: Promise<void> = Promise.resolve();
+  private readonly over: WritableSignal<boolean> = signal(false);
+
+  // Whether the window has the tabs it starts with, so one without a tab stands so for the person.
+  public readonly isOver: Signal<boolean> = this.over.asReadonly();
 
   public constructor(context: IWindowPartContext, pages: Pages) {
     this.context = context;
@@ -34,6 +39,25 @@ export class WindowStart {
   }
 
   public async startAsync(): Promise<void> {
+    try {
+      await this.openTabsAsync();
+    }
+    finally {
+      this.over.set(true);
+    }
+  }
+
+  // Desktop activates the same part again after a failure or a switch in Settings, which isn't the window's start.
+  public async resumeAsync(): Promise<void> {
+    this.over.set(true);
+    await Promise.all([this.pages.reportOpenAsync(), this.pages.startTabs.keepAsync()]);
+  }
+
+  public close(): void {
+    this.isClosed = true;
+  }
+
+  private async openTabsAsync(): Promise<void> {
     const choice: unknown = this.context.readSetting(Resources.startTabsSetting);
     if (choice === StartChoice.NewTab || choice === StartChoice.EmptyTab || choice === StartChoice.ChosenPage) {
       this.settled = this.beginAsync(choice);
@@ -42,10 +66,6 @@ export class WindowStart {
       return;
     }
     await Promise.all([this.pages.reportOpenAsync(), this.pages.startTabs.startAsync()]);
-  }
-
-  public close(): void {
-    this.isClosed = true;
   }
 
   // The first tab opens before the others close, so the window never stands without one.

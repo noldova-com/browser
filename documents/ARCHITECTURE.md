@@ -159,7 +159,7 @@ Its look follows the app's design, whose rules this section writes out.
   With no arguments the command opens a new page beside the page whose document holds the focus, in its toolbar or its view, which the window part reads from the page element under the window's focused element, by its `data-instance`; anywhere else it is disabled.
   In the window's own elements, such as a terminal, a disabled command leaves the press to the part that has the focus; in another module's web view, Noldova Desktop takes the press before the page sees it and doesn't hand a disabled command's press back, so neither part gets it until [desktop#177](https://github.com/noldova-com/desktop/issues/177) is fixed, and a person who needs Ctrl+T in that module's pages can rebind `browser.newPage`.
   `browser.reopenClosedTab`, on Ctrl+Shift+T or Cmd+Shift+T, works the same way, and is disabled too while no closed tab is kept.
-- **New page:** the page document declares its tab row's menu place, `browser.pageTabRow` in `menus.json`, so the tab row of each group that holds a page shows `browser.newPage` as Noldova Desktop's icon button before the group's own buttons, at their size and with no gap, with the `add` glyph and the tooltip "New page (Ctrl+T)", or "New page (⌘T)" on macOS, from its key.
+- **New tab:** the page document declares its tab row's menu place, `browser.pageTabRow` in `menus.json`, so the tab row of each group that holds a page shows `browser.newPage` as Noldova Desktop's icon button before the group's own buttons, at their size and with no gap, with the `add` glyph and the tooltip "New tab (Ctrl+T)", or "New tab (⌘T)" on macOS, from its key.
   Noldova Desktop gives the row's command the group, and, while the group's active tab is a page, its document and instance; the command opens an empty page on that page's workspace at the end of the group, which a click in its tab row has made the active one, with its address field focused, as Ctrl+T does.
   While the group's active tab is another module's document, or a page with no view, such as one that can't open again, the button shows but is disabled.
 - **Zoom:** the person zooms a page by Noldova Desktop's keys and wheel: Ctrl, or Cmd on macOS, with `=`, `-` or `0`, and the wheel, each page keeping its zoom across its navigations.
@@ -435,7 +435,7 @@ The window part is Noldova Desktop's in-app browser: a web link the person opens
   Shift and Alt don't change a gesture.
 - **Browser app:** in an app that is a browser itself, which names a `browserModule` in its root `package.json`'s `desktop.product`, the person is in a browser already, so the three settings are hidden with `shownWith`, and `placeFor` answers `InApp` for every gesture, whatever they hold.
   Its person never meets a workspace either, so a refused site that isn't on the tab's list is said not to have opened, with the address field as the way there.
-  The window part reads it as its context's `isBrowserApp`, and Open in external browser then reads "Open in your default browser" on the notices and is left out of More.
+  The window part reads it as its context's `isBrowserApp`, and More and the notices then have no Open in external browser, since the person's pages stay in the browser they chose.
   An empty History page then doesn't speak of teammates.
 - **Open in external browser:** the toolbar's menu item, a refused request's notice action and the notice action of a new window Noldova Desktop didn't open pass `LinkPlace.System` with the address, so Noldova Desktop opens it in the person's browser without asking `placeFor`, whatever the Links settings say; it is the person's own choice of place.
 - **Opening:** `openAsync` treats the link as the person's own action, as a [typed address](#typed-addresses) is: the runtime part allows its origin first, through `browser.allowTypedAddress`, then the link opens in a new tab of the document area, as a page on the workspace `links`.
@@ -568,9 +568,25 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
   - **A page I choose** opens as a link does and holds nothing up; a site that doesn't answer shows the ordinary error page.
     `StartPage` reads the address as the address field does and checks it before it is saved, and while there is none, or the runtime part refuses it, a new tab opens.
 - **When the last tab closes**, `browser.lastTab`: no tab, by default, or a new tab, however the last one closed, and then also when the window starts without one.
+  An app that is a browser itself also offers, first in the list, to close the window, with the option's `shownWith`; where another app has that value stored, it counts as no tab.
+  - `NoTabComponent` shows in such an app while no document is open in the window, another module's among them: that no tab is open, a button for a new one and its key.
+    The tab row keeps the button for a new tab then, and beside the history or the bookmarks alone.
+  - It is also what closes the window, so it doesn't matter how the last tab closed; a tab that moves and a window that starts never leave the window without one.
+    A window the person keeps open, as when the app asks about a running download, shows it again.
+  - **The app's end:** on Windows and Linux Noldova Browser ends with its last window, since its `settingDefaults` turn the tray icon, `desktop.trayIcon`, off; a person who turns it on keeps the app running behind the icon.
+    While a file downloads, the app asks before it ends, and Cancel keeps the window, then without a tab, and the download.
+  - **The last tab comes back:** before the window closes it names the page whose tab closed last with `browser.keepLastPage`, and `LastTab` keeps it in the database.
+    At the next start, `browser.reopenLastPage` gives it to the first window that starts without a tab, which opens it instead of a new one; with one tab alone at the start it stands among the closed tabs.
+    A window that opens again while the app runs, as with a click on the Dock icon on macOS, gets its own tab back the same way; `LastTab` knows it by its key.
+    Only the last window's counts: `LastTab` drops the tab when its window closed while others stayed open, and once any window has a tab, as a new one from the Dock on macOS.
+    A window whose last tab was the history or the bookmarks keeps none, and gives up a tab it had kept when the person cancelled an earlier close.
+    When the tab can't be taken off the disk, it stays among the closed tabs and the removal fails as a whole, so clearing again removes it.
+    A tab that opens while the window is about to close keeps the window open.
+    A tab that opens while the start still asks for the last one takes the place of the new tab the start would add otherwise; a last tab that comes back opens beside it.
+    Where the person chose a new tab with the tabs from last time, the start adds it in both cases.
   In an app that is a browser itself, the keys for a new tab and for the tab closed last work in a window without a tab too.
   A page, the history and the bookmarks count as tabs; another module's document doesn't.
-  An app that shows only Browser asks for the new tab through its manifest's `settingDefaults`.
+  Noldova Browser closes the window by default, through its manifest's `settingDefaults`.
 - Both wait until the window has read its layout, so a tab that comes back is counted, and they check one after another, so several tabs that close at once bring one new tab.
 
 ### New tab page
@@ -587,7 +603,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   A press opens one again in the new tab's place.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
-- **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart.
+- **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart, but for the tab the [last window closed with](#tabs-at-the-start).
   The tabs a start [puts away](#tabs-at-the-start) come on top of those.
   The window part sends the tab's title with `browser.forgetPage` only when the person closed the tab, so one that an app closes isn't on the list, nor is a tab without an address.
   Where the window has no title, since the tab's content was already gone or never came back after a restart, the title and icon of the page's record stand in.
@@ -935,9 +951,10 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
   A move that lands on the engine's error page fails with `browser.loadFailed`, naming the engine's reason from Noldova Desktop's `LoadFailed` event, such as `ERR_CONNECTION_REFUSED`, only when it is the engine's own name for a failure, never a text a page could write.
   Both come past the point of no return, so the call's result is `OutcomeUncertain` with the failure's own message in its message, as for Noldova Desktop's refusal.
   A move whose load doesn't come by the time to read it while the view still shows the page it left says that its target is still loading, under that page's address, so the page it left never reads as the one it opened.
-- **Dialogs:** **Not yet:** the tools don't watch for dialogs; this is their design.
-  A page's alert, confirmation or prompt is reported by the event `Page.javascriptDialogOpening` and dismissed at once with `Page.handleJavaScriptDialog`, and the next tool result reports it with its text.
-  The module only ever dismisses a dialog, since accepting a confirmation or a prompt can be the page's own "yes"; until the tools watch for dialogs, `webViews.json` declares neither, so Noldova Desktop refuses both.
+- **Dialogs:** a page's alert, confirmation or prompt waits in Noldova Desktop's box over that page, and only the person answers it: Noldova Desktop lets no module declare `Page.handleJavaScriptDialog`, so no tool can dismiss or accept one.
+  A page that a teammate controls gets "no" at once, without a box.
+  Noldova Desktop reports a box it didn't show as the refused request `box`, and Browser ignores it: a person who chose to see no more boxes of a page gets no notice in their place.
+  **Not yet:** a tool's result doesn't say that a page asked.
 - **No script:** no tool runs script in the page, so no tool needs `Runtime.evaluate`; `Runtime.callFunctionOn` runs only the pinned functions the module ships, the page changes', the element facts and the wait's text check, in the module's own isolated worlds.
 - **Results:** what a result may carry, how secret values are masked and how page content is marked untrusted are in [SECURITY-MODEL.md](SECURITY-MODEL.md#results-and-logs).
 
@@ -1029,7 +1046,7 @@ One place in the runtime part maps a call's progress onto its reason, so the cod
 
 ## 8. Buffers and limits
 
-All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists, the [history](#history) and the [bookmarks](#bookmarks) are the things kept on disk.
+All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists, the [history](#history) and the [bookmarks](#bookmarks) are the things kept on disk, with the pages open and the tab the last window closed with.
 
 | What | Limit |
 |---|---|
@@ -1042,7 +1059,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | An engine's suggestions | At most 64 KB, within 3 seconds, with no redirect followed, and of them at most 4 phrases of at most 120 characters |
 | An entry of the history | An address of at most 2,048 characters and the first 512 of its title; at most 50,000 entries, for 90 days |
 | A bookmark | An address of at most 2,048 characters and a name of at most 512; at most 5,000 bookmarks and folders together, with folders at most 8 deep |
-| The closed tabs | The last 25 the person closed and all that a start puts away, in memory until the runtime part stops |
+| The closed tabs | The last 25 the person closed and all that a start puts away, in memory until the runtime part stops, and on disk only the one the last window closed with |
 | The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |

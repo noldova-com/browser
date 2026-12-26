@@ -44,7 +44,6 @@ export class Resources {
   public static readonly agentPagesSeparator: string = ", ";
   public static readonly openPageTitle: string = "Open a page";
   public static readonly closePageTitle: string = "Close a page";
-  public static readonly newPageTitle: string = "New page";
   public static readonly searchTitle: string = "Search the web";
   public static readonly newPageGlyph: IconName = "add";
   public static readonly historyDocument: string = "browser.history";
@@ -110,7 +109,9 @@ export class Resources {
   public static readonly startTabsSetting: string = "browser.startTabs";
   public static readonly startPageSetting: string = "browser.startPage";
   public static readonly lastTabSetting: string = "browser.lastTab";
-  public static readonly newTabChoice: string = "NewTab";
+  public static readonly noTab: string = "No tab is open";
+  // How long a closing window shows nothing before it says again that no tab is open, for a person who kept it open.
+  public static readonly closingPauseMilliseconds: number = 1000;
   public static readonly pageZoomSetting: string = "browser.pageZoom";
   public static readonly reopenCommand: string = "browser.reopenClosedTab";
   public static readonly reopenTitle: string = "Reopen closed tab";
@@ -328,7 +329,6 @@ export class Resources {
   public static readonly addressCopied: string = "Address copied.";
   public static readonly addressNotCopied: string = "The address wasn't copied.";
   public static readonly openExternal: string = "Open in external browser";
-  public static readonly openDefaultBrowser: string = "Open in your default browser";
   public static readonly zoom: string = "Zoom";
   public static readonly zoomGlyph: IconName = "zoom_in";
   public static readonly zoomIn: string = "Zoom in";
@@ -846,6 +846,18 @@ export class Resources {
 
   public static formatNewPageNotOpened(error: unknown): string {
     return `The new page didn't open: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatWindowNotClosed(error: unknown): string {
+    return `The window didn't close after its last tab: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatLastTabNotReopened(error: unknown): string {
+    return `The tab the last window closed with didn't come back: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatLastTabNotKept(error: unknown): string {
+    return `The window's last tab wasn't kept for the next start: ${Resources.kindOf(error)}.`;
   }
 
   public static formatOpenedFrom(title: string): string {

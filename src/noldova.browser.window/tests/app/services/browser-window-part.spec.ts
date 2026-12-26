@@ -17,6 +17,7 @@ import { describe, expect, it, vi } from "vitest";
 import { FilterListsComponent } from "../../../src/app/components/filter-lists/filter-lists.component.ts";
 import { BookmarksComponent } from "../../../src/app/components/bookmarks/bookmarks.component.ts";
 import { HistoryComponent } from "../../../src/app/components/history/history.component.ts";
+import { NoTabComponent } from "../../../src/app/components/no-tab/no-tab.component.ts";
 import { PageComponent } from "../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { ClosePageArgumentsInvalidException } from "../../../src/app/exceptions/close-page-arguments-invalid.exception.ts";
@@ -66,6 +67,19 @@ describe("BrowserWindowPart", () => {
     expect(await present(context.documents[2], "bookmarks document").loadComponent()).toBe(BookmarksComponent);
     expect(Pages.of(context)).toBeInstanceOf(Pages);
     expect(await part.reconnectAsync()).toBe(true);
+  });
+
+  it("shows a page of its own for a window without a tab and a new tab's button beside the history and the bookmarks only in an app that is a browser", async () => {
+    const other: WindowContext = new WindowContext();
+    const browser: WindowContext = new WindowContext();
+    browser.answer("isBrowserApp", true);
+
+    await new BrowserWindowPart().activateAsync(other);
+    await new BrowserWindowPart().activateAsync(browser);
+
+    expect(other.documents.map(t => t.loadWhenNone)).toEqual([null, null, null]);
+    expect(browser.documents.map(t => t.tabRowPlace)).toEqual(["browser.pageTabRow", "browser.pageTabRow", "browser.pageTabRow"]);
+    expect(await browser.documents[0]?.loadWhenNone?.()).toBe(NoTabComponent);
   });
 
   it("registers Settings' Filter lists page", async () => {
@@ -339,7 +353,7 @@ describe("BrowserWindowPart", () => {
     expect([await command.runAsync(null), context.callsOf("confirmAsync").length, context.requests.filter(t => t.method === BrowserMethods.clearSiteData)]).toEqual([null, 1, []]);
   });
 
-  it("registers browser.newPage, New page with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {
+  it("registers browser.newPage, New tab with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
     const pages: Pages = Pages.of(context);
@@ -348,7 +362,7 @@ describe("BrowserWindowPart", () => {
     const command: CommandContribution = commandAt(context, 1);
     const row: JsonObject = { tabGroup: "2", document: "browser.page", instance };
 
-    expect([command.name, command.title, command.icon, command.defaultKey?.text]).toEqual(["browser.newPage", "New page", "add", "Mod+T"]);
+    expect([command.name, command.title, command.icon, command.defaultKey?.text]).toEqual(["browser.newPage", "New tab", "add", "Mod+T"]);
     expect([command.isEnabled(row), command.isEnabled({ tabGroup: "2" }), command.isEnabled({ ...row, document: "notes.note" }),
       command.isEnabled({ ...row, instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" }), command.isEnabled({ ...row, instance: 2 }), command.isEnabled([row])])
       .toEqual([true, false, false, false, false, false]);

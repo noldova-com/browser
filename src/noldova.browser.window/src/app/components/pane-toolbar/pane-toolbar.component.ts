@@ -179,6 +179,7 @@ export class PaneToolbarComponent {
 
   public readonly controller = input.required<PaneController>();
   public readonly openLink = input<((url: string) => Promise<void>) | null>(null);
+  // An app that is a browser itself sends no page to another one.
   public readonly isBrowserApp = input<boolean>(false);
   public readonly noticeId = input<string | null>(null);
   public readonly refusalId = input<string | null>(null);
