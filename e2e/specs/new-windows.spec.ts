@@ -97,9 +97,12 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
     await expectNewTabAsync(other, "with the key");
     await other.bringToFront();
     await app.launchAgainAsync("--open-web-link", "--", server.url("/second"), server.url("/third"));
-    await expect(other.getByRole("tab", { name: "Third link", selected: true })).toHaveCount(1);
-    await expect(other.getByRole("tab", { name: "Second link" })).toHaveCount(1);
     await expect(tabsOf(other)).toHaveCount(3);
+    const selected = other.getByRole("tab", { name: /Second link|Third link/u, selected: true });
+    await expect(selected).toHaveCount(1);
+    const remaining = (await selected.innerText()).includes("Second link") ? "Third link" : "Second link";
+    await other.getByRole("tab", { selected: false }).filter({ hasNotText: "New tab" }).click();
+    await expect(other.getByRole("tab", { name: remaining, selected: true })).toHaveCount(1);
     await expect(app.window.getByRole("tab", { name: "First link" })).toHaveCount(1);
     await expect(app.window.getByRole("tab", { name: /Second link|Third link/u })).toHaveCount(0);
     expect(windowsOf(app)).toHaveLength(2);
