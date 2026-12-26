@@ -1498,6 +1498,28 @@ describe("PageComponent", () => {
     ]);
   });
 
+  it("shows a failed page's view for the question whether to send its form again, and puts the failed load's state back once the box gives the page the focus", async () => {
+    const view: FakeWebView = await stateAsync(PaneState.Failed);
+    view.holdsForm = true;
+
+    await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
+
+    await vi.waitFor(() => expect([view.isShown, view.formQuestions, stateActions("Try again").length]).toEqual([true, 1, 0]));
+    find("webview").focus();
+    await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Reload");
+    expect(view.formQuestions).toBe(1);
+  });
+
+  it("hands a question for a form that couldn't be asked to the error handler", async () => {
+    const view: FakeWebView = await stateAsync(PaneState.Failed);
+    view.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
+    const failure: Error = new Error("Gone.");
+    vi.spyOn(view, "reloadAsync").mockRejectedValue(failure);
+
+    await vi.waitFor(() => expect(errors).toEqual([failure]));
+  });
+
   it("keeps a failed load's state for typed text that isn't an address, and puts the refused state of a typed address the runtime part refuses in its place, so the page and its field name one address", async () => {
     await stateAsync(PaneState.Failed);
     refuseTyped("Local");

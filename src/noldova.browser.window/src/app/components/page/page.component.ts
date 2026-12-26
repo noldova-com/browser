@@ -89,7 +89,7 @@ export class PageComponent {
   protected readonly placedTab: Signal<PaneTab | null> = computed(() => {
     const tab = this.tab();
     this.version();
-    return !Object.isNull(tab) && !Object.isNull(tab.view) && tab.showsPage && Object.isNull(this.refusal()) ? tab : null;
+    return !Object.isNull(tab) && !Object.isNull(tab.view) && (tab.showsPage || tab.controller.asksForm) && Object.isNull(this.refusal()) ? tab : null;
   });
   protected readonly suggester: WritableSignal<EntrySuggester | null> = signal(null);
   protected readonly refusal: Signal<RefusedPage | null> = computed(() => this.pages.refusals().get(this.instance()) ?? null);
@@ -287,7 +287,10 @@ export class PageComponent {
       untracked(() => this.followEntered(isPlaced));
       this.tracker?.place(isPlaced);
       if (isPlaced)
-        untracked(() => this.focusPlaced());
+        untracked(() => {
+          this.focusPlaced();
+          this.tab()?.controller.askFormAsync().catch((error: unknown) => this.errors.handleError(error));
+        });
     });
   }
 
@@ -306,6 +309,16 @@ export class PageComponent {
 
   protected focusToolbar(): void {
     this.toolbar()?.focusReload();
+  }
+
+  // The box that asks whether to send a form again gives the page the focus as it closes, and says nothing of the person's Cancel. After their
+  // yes, the page's load shows it again at once.
+  protected endFormQuestion(event: FocusEvent): void {
+    const tab = this.tab();
+    if (Object.isNull(tab) || !tab.controller.asksForm || event.target !== this.webView())
+      return;
+    tab.controller.endFormQuestion();
+    this.focusToolbar();
   }
 
   protected reloadPage(): void {

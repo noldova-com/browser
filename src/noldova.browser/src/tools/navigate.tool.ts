@@ -104,7 +104,7 @@ export class NavigateTool implements IBrowserTool {
         progress.markInputSent();
         this.kit.expectLoad(call, page, target.url);
         const outcome: WebViewNavigation = await move.goAsync(this.kit.webViews, page.viewId);
-        const refusal: CallFailureException | null = ToolFailures.fromNavigation(outcome);
+        const refusal: CallFailureException | null = ToolFailures.fromNavigation(outcome, move instanceof ActionMove && move.action === WebViewAction.Reload);
         if (!Object.isNull(refusal))
           throw await this.explainAsync(refusal, activity, page, target.url);
         isLoaded = await loads.waitAsync(call.deadline - Resources.readMarginMilliseconds, activity.signal);

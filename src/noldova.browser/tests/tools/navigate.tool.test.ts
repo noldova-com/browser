@@ -16,6 +16,7 @@ import { CallCancelledException } from "../../src/exceptions/call-cancelled.exce
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
 import { ExactlyOneArgumentException } from "../../src/exceptions/exactly-one-argument.exception.ts";
 import { LandedElsewhereException } from "../../src/exceptions/landed-elsewhere.exception.ts";
+import { FormNotSentException } from "../../src/exceptions/form-not-sent.exception.ts";
 import { LoadFailedException } from "../../src/exceptions/load-failed.exception.ts";
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
 import { NavigationNotOpenedException } from "../../src/exceptions/navigation-not-opened.exception.ts";
@@ -459,6 +460,12 @@ describe("NavigateTool", () => {
     await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), LoadFailedException,
       { reason: "Unavailable", message: Resources.formatLoadFailed("ERR_NAME_NOT_RESOLVED") });
     expect([bench.surface.navigations, bench.sendingMarks]).toEqual([[{ viewId: "view-1", target: WebViewAction.Reload }], 1]);
+  });
+
+  it("says that a page that came from a form sends it again only for the person, with nothing sent", async () => {
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.NoHistory);
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), FormNotSentException, { reason: "Refused", moduleCode: "browser.formNotSent" });
   });
 
   it("reloads a page that failed to load at a fragment, which lands there once it loads", async () => {

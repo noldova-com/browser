@@ -17,6 +17,7 @@ import { CallRefusedException } from "../exceptions/call-refused.exception.ts";
 import { CallStoppedException } from "../exceptions/call-stopped.exception.ts";
 import { ClipboardRefusedException } from "../exceptions/clipboard-refused.exception.ts";
 import { DevicesInUseException } from "../exceptions/devices-in-use.exception.ts";
+import { FormNotSentException } from "../exceptions/form-not-sent.exception.ts";
 import { HandedOverException } from "../exceptions/handed-over.exception.ts";
 import { InternalFailureException } from "../exceptions/internal-failure.exception.ts";
 import { LoadFailedException } from "../exceptions/load-failed.exception.ts";
@@ -119,14 +120,15 @@ export class ToolFailures {
     }
   }
 
-  public static fromNavigation(outcome: WebViewNavigation): CallFailureException | null {
+  // Noldova Desktop answers an agent's reload with no history only for the page of a sent form, which it never sends again for an agent.
+  public static fromNavigation(outcome: WebViewNavigation, isReload: boolean): CallFailureException | null {
     switch (outcome.kind) {
       case WebViewNavigationKind.Started:
         return null;
       case WebViewNavigationKind.Refused:
         return new NavigationRefusedException(outcome.origin);
       case WebViewNavigationKind.NoHistory:
-        return new NoHistoryException();
+        return isReload ? new FormNotSentException() : new NoHistoryException();
     }
   }
 
@@ -149,10 +151,10 @@ export class ToolFailures {
   // Whether the call failed with none of the action's own input reaching the page: Noldova Desktop refuses a key that is one of the app's
   // shortcuts, and input that would paste, copy or cut, before the page gets it. A refused click has moved the pointer by then, and may have
   // scrolled the page, but it pressed nothing. A page can also replace an element as it takes the focus, as some search fields do, so an
-  // element or page that changed when only the focus was sent got nothing either.
+  // element or page that changed when only the focus was sent got nothing either. A reload that would send a form again starts nothing.
   public static isNothingSent(cause: unknown, progress: ActionProgress): boolean {
     const plain: CallFailureException = ToolFailures.toException(cause, false);
-    return plain instanceof ShortcutRefusedException || plain instanceof ClipboardRefusedException
+    return plain instanceof ShortcutRefusedException || plain instanceof ClipboardRefusedException || plain instanceof FormNotSentException
       || (progress.isOnlyFocusSent && (plain instanceof StaleReferenceException || plain instanceof PageChangedAfterGrantException));
   }
 

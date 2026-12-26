@@ -257,6 +257,58 @@ describe("PaneController", () => {
     expect(causes).toEqual([RefusalCause.Name, RefusalCause.Name, RefusalCause.Sites, RefusalCause.Address, RefusalCause.Name]);
   });
 
+  it("asks for a failed page's form once its view shows, and ends with the answer, the page's load or a question that can't show there either", async () => {
+    const { surface, view, controller } = open();
+    surface.script("https://gone.example/", { kind: "fail", code: -105, description: "ERR_NAME_NOT_RESOLVED" });
+    await controller.navigateAsync("https://gone.example/");
+    view.holdsForm = true;
+    const asked: boolean[] = [];
+    controller.onChange(() => asked.push(controller.asksForm));
+
+    await controller.askFormAsync();
+    expect([asked, view.calls.filter(t => t === "reload")]).toEqual([[], []]);
+    await controller.reloadAsync();
+    expect([controller.asksForm, controller.status.state, view.formQuestions]).toEqual([true, PaneState.Failed, 0]);
+    view.show();
+    await controller.askFormAsync();
+    await controller.askFormAsync();
+    expect([controller.asksForm, view.formQuestions]).toEqual([true, 1]);
+    controller.endFormQuestion();
+    controller.endFormQuestion();
+    expect(asked).toEqual([true, false]);
+
+    view.hide();
+    await controller.reloadAsync();
+    await controller.askFormAsync();
+    expect([asked, controller.asksForm]).toEqual([[true, false, true, false], false]);
+
+    await controller.reloadAsync();
+    view.emit(new ViewStateEvent("https://gone.example/", "", true, false, false));
+    expect([controller.asksForm, controller.status.state]).toEqual([false, PaneState.Loading]);
+  });
+
+  it("ends the question for a form when Noldova Desktop doesn't start it", async () => {
+    const { surface, view, controller } = open();
+    surface.script("https://gone.example/", { kind: "fail", code: -105, description: "ERR_NAME_NOT_RESOLVED" });
+    await controller.navigateAsync("https://gone.example/");
+    view.holdsForm = true;
+    await controller.reloadAsync();
+    view.holdsForm = false;
+
+    await controller.askFormAsync();
+
+    expect([controller.asksForm, controller.status.state]).toEqual([false, PaneState.Failed]);
+  });
+
+  it("takes a box a shown page couldn't open for no question of its own", async () => {
+    const { view, controller } = open();
+    await controller.navigateAsync("https://one.example/");
+
+    view.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://one.example" });
+
+    expect([controller.asksForm, controller.status.state]).toEqual([false, PaneState.Loaded]);
+  });
+
   it("reloads a crashed page with no address through the view, which has nothing to reload", async () => {
     const { view, controller } = open();
     view.crash();

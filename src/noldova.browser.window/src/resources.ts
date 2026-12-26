@@ -509,6 +509,8 @@ export class Resources {
   public static readonly networkNameSuffix: string = ".local";
   public static readonly localName: string = "localhost";
   public static readonly webViewSelector: string = "webview";
+  public static readonly requestField: string = "request";
+  public static readonly boxRequest: string = "box";
   public static readonly localAddressKinds: readonly AddressKind[] = [AddressKind.Loopback, AddressKind.Private, AddressKind.LinkLocal];
   // The addresses that mean every address of this computer, which local servers print as their own.
   public static readonly anyAddresses: readonly string[] = ["0.0.0.0", "[::]"];
