@@ -167,7 +167,8 @@ test.describe("Delete what sites saved…", () => {
     await app.waitForStartAsync();
     await searchAsync(app);
     await expect.poll(() => failuresAsync(app), { message: "The failure stays after the deletion worked." }).toBe(0);
-    expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "The second try didn't delete the cookie.").toEqual([]);
+    await backToTabAsync(app);
+    await showsAsync(app, garden, SIGNED_OUT, "The second try didn't sign the person out.");
   });
 
   test("works in a start that can't open the saved sign-ins, and the next start keeps sign-ins again", async ({ app, servers }) => {
