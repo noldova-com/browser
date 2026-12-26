@@ -15,6 +15,7 @@ import type { FixtureHalf, FixtureServer, FixtureServers } from "../fixtures/fix
 import { PersonAnswer } from "../fixtures/person-answer.ts";
 import { SharedAgent } from "../fixtures/shared-agent.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { WindowFront } from "../fixtures/window-front.ts";
 
 const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 const VIEW = ".nol-browser-page-view";
@@ -140,7 +141,7 @@ class PhotosSite {
 browserAppTest("a link from another program opens once and asks again despite a saved camera Allow", async ({ app, servers }) => {
   const site = await PhotosSite.openAsync(app, servers, true);
   await site.pressAsync(50);
-  await PersonAnswer.pressAsync(site.question, "Allow");
+  await PersonAnswer.pressAsync(app, site.question, "Allow");
   await site.expectGotAsync("camera");
   await site.enterAsync();
   await site.pressAsync(50);
@@ -151,7 +152,7 @@ browserAppTest("a link from another program opens once and asks again despite a 
 
   await expect(site.question).toBeVisible();
   await expect(site.question.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
-  await PersonAnswer.pressAsync(site.question, "Cancel");
+  await PersonAnswer.pressAsync(app, site.question, "Cancel");
 });
 
 test.describe("what a page may use", () => {
@@ -162,7 +163,7 @@ test.describe("what a page may use", () => {
 
     await site.pressAsync(50);
     await expect(site.question).toHaveAccessibleName(/^photos\.localhost(:\d+)? wants to use your camera\.$/u);
-    await PersonAnswer.pressAsync(site.question, "Allow");
+    await PersonAnswer.pressAsync(app, site.question, "Allow");
     await site.expectGotAsync("camera");
     await expect(mark, "The tab has no camera mark.").toHaveCount(1);
     await site.visitPartAsync();
@@ -188,7 +189,7 @@ test.describe("what a page may use", () => {
     const site = await PhotosSite.openAsync(app, servers);
     const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
     await site.pressAsync(50);
-    await PersonAnswer.pressAsync(site.question, "Allow");
+    await PersonAnswer.pressAsync(app, site.question, "Allow");
     await site.expectGotAsync("camera");
     await site.holdAsync(true);
 
@@ -210,7 +211,7 @@ test.describe("what a page may use", () => {
     const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
     const half = await site.enterHalfAsync();
     await site.pressAsync(50);
-    await PersonAnswer.pressAsync(site.question, "Allow");
+    await PersonAnswer.pressAsync(app, site.question, "Allow");
     await site.expectGotAsync("camera");
     await site.holdAsync(true);
 
@@ -234,7 +235,7 @@ test.describe("what a page may use", () => {
     const agent = await SharedAgent.meetAsync(app);
     const takeOver = app.window.locator(AGENT_BAR).filter({ visible: true }).getByRole("button", { name: "Take over" });
     await site.pressAsync(50);
-    await PersonAnswer.pressAsync(site.question, "Allow");
+    await PersonAnswer.pressAsync(app, site.question, "Allow");
     await site.expectGotAsync("camera");
 
     expect(await agent.clickAsync("button \"Press\"")).toContain("This page was allowed to use the camera or microphone. The person has to load it again first.");
@@ -248,7 +249,7 @@ test.describe("what a page may use", () => {
     await site.pressAsync(50);
     await expect(site.question, "The earlier yes counted after the agent.").toBeVisible();
     await expect(site.question.getByRole("button", { name: "Allow", exact: true }), "The question offers an answer that doesn't stay.").toHaveCount(0);
-    await PersonAnswer.pressAsync(site.question, "Cancel");
+    await PersonAnswer.pressAsync(app, site.question, "Cancel");
     await site.expectGotAsync("pressed, NotAllowedError");
     await site.enterAsync();
     await site.pressAsync(50);
@@ -257,30 +258,36 @@ test.describe("what a page may use", () => {
     await expect(site.question).toHaveCount(0);
   });
 
-  test("a question that comes back into view with its tab takes the person's answer after a moment", async ({ app, servers }) => {
-    const site = await PhotosSite.openAsync(app, servers);
-    const photos = app.window.getByRole("tab", { name: /^Photos/u });
-    const allow = site.question.getByRole("button", { name: "Allow", exact: true });
-    await site.pressAsync(50);
-    await expect(site.question).toBeVisible();
-    // The window's clock, which the test moves on and holds. The question has been told that it is in view once an observer that came later has been.
-    await app.window.evaluate(async () => {
-      const row = document.querySelector("nol-browser-permission-question [role=group]");
-      await new Promise<void>(t => { new IntersectionObserver((_entries, observer) => { observer.disconnect(); t(); }).observe(row ?? document.body); });
-      const later = performance.now() + 1_000;
-      Object.defineProperty(performance, "now", { configurable: true, value: () => later });
+  for (const place of ["tab", "window"] as const)
+    test(`a question that comes back into view with its ${place} takes the person's answer after a moment`, async ({ app, servers }) => {
+      const site = await PhotosSite.openAsync(app, servers);
+      const photos = app.window.getByRole("tab", { name: /^Photos/u });
+      const allow = site.question.getByRole("button", { name: "Allow", exact: true });
+      await site.pressAsync(50);
+      await expect(site.question).toBeVisible();
+      const front = new WindowFront(app.application, app.window);
+      await front.bringAsync();
+      // The window's clock, which the test moves on and holds. The question has been told that it is in view once an observer that came later has been.
+      await app.window.evaluate(async () => {
+        const row = document.querySelector("nol-browser-permission-question [role=group]");
+        await new Promise<void>(t => { new IntersectionObserver((_entries, observer) => { observer.disconnect(); t(); }).observe(row ?? document.body); });
+        const later = performance.now() + 1_000;
+        Object.defineProperty(performance, "now", { configurable: true, value: () => later });
+      });
+      if (place === "tab") {
+        await app.window.getByRole("button", { name: "New tab", exact: true }).first().click();
+        await expect(allow).toHaveCount(0);
+        await photos.click();
+      }
+      else
+        await front.whileBehindAsync(() => allow.click());
+      await allow.click();
+      await app.window.evaluate(() => Reflect.deleteProperty(performance, "now"));
+      // An early yes that counted would have given the page the camera.
+      await PersonAnswer.pressAsync(app, site.question, "Block");
+
+      await expect.poll(() => app.viewPages.runAtAsync(site.url, "window.got.join(\", \")"), { message: "The page got something else." }).toBe("NotAllowedError");
     });
-    await app.window.getByRole("button", { name: "New tab", exact: true }).first().click();
-    await expect(allow).toHaveCount(0);
-
-    await photos.click();
-    await allow.click();
-    await app.window.evaluate(() => Reflect.deleteProperty(performance, "now"));
-    // An early yes that counted would have given the page the camera.
-    await PersonAnswer.pressAsync(site.question, "Block");
-
-    await expect.poll(() => app.viewPages.runAtAsync(site.url, "window.got.join(\", \")"), { message: "The page got something else." }).toBe("NotAllowedError");
-  });
 
   test("a site reads what the person copied only after their press and their yes", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
@@ -289,7 +296,7 @@ test.describe("what a page may use", () => {
     await site.pressAsync(150);
     await expect(site.question).toHaveAccessibleName(/wants to read what you copied\.$/u);
     await site.expectGotAsync("");
-    await PersonAnswer.pressAsync(site.question, "Allow once");
+    await PersonAnswer.pressAsync(app, site.question, "Allow once");
 
     await site.expectGotAsync(`read ${COPIED}`);
   });
@@ -298,7 +305,7 @@ test.describe("what a page may use", () => {
     const site = await PhotosSite.openAsync(app, servers);
     const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
     await site.pressAsync(50);
-    await PersonAnswer.pressAsync(site.question, "Allow once");
+    await PersonAnswer.pressAsync(app, site.question, "Allow once");
     await site.expectGotAsync("camera");
     await site.pressAsync(50);
     await site.expectGotAsync("camera, camera");
