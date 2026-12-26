@@ -47,6 +47,9 @@
 }
 
 .nol-browser-toolbar-address {
+  /* The bar's buttons stand inside its border. */
+  --nol-icon-button-inset-face: calc(var(--nol-icon-button) - var(--nol-border-width) * 4);
+
   display: flex;
   flex: 1;
   align-items: center;
@@ -56,7 +59,8 @@
   height: var(--nol-field-height);
   margin: 0 var(--nol-space-1);
   padding: 0 var(--nol-space-2);
-  overflow: hidden;
+  /* Not hidden: the last button's box reaches under the border, and a hidden overflow would scroll it into view. */
+  overflow: clip;
   border: var(--nol-border-width) solid var(--nol-input-border);
   border-radius: var(--nol-radius-small);
   background: var(--nol-input);
@@ -70,6 +74,64 @@
   @media (forced-colors: active) {
     outline: calc(var(--nol-border-width) * 2) solid Highlight;
   }
+}
+
+/* The address and the list under or above it are one surface, whose line and shadow go around both. */
+.nol-browser-toolbar-address-open {
+  border-color: transparent;
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  background: var(--nol-menu);
+
+  @media (forced-colors: active) {
+    border-color: Canvas;
+    outline: none;
+  }
+}
+
+.nol-browser-toolbar-address-list-above {
+  border-radius: 0 0 var(--nol-radius-small) var(--nol-radius-small);
+}
+
+.nol-browser-toolbar-surface {
+  position: relative;
+  display: grid;
+}
+
+.nol-browser-toolbar-surface::before {
+  position: absolute;
+  inset-block: calc(var(--nol-field-height) * -1) 0;
+  inset-inline: 0;
+  border-radius: var(--nol-radius-small);
+  outline: var(--nol-border-width) solid var(--nol-menu-border);
+  box-shadow: var(--nol-shadow-large);
+  pointer-events: none;
+  content: "";
+
+  @media (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid Highlight;
+  }
+}
+
+.nol-browser-toolbar-surface > .nol-browser-toolbar-suggestions.nol-browser-toolbar-suggestions {
+  border-block-start-width: 0;
+  border-color: transparent;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  box-shadow: none;
+
+  @media (forced-colors: active) {
+    border-color: Canvas;
+  }
+}
+
+.nol-browser-toolbar-surface-above::before {
+  inset-block: 0 calc(var(--nol-field-height) * -1);
+}
+
+.nol-browser-toolbar-surface-above > .nol-browser-toolbar-suggestions.nol-browser-toolbar-suggestions {
+  border-block-width: var(--nol-border-width) 0;
+  border-radius: var(--nol-radius-small) var(--nol-radius-small) 0 0;
 }
 
 .nol-browser-toolbar-address-invalid {
@@ -194,6 +256,15 @@
 .nol-browser-toolbar-popup {
   flex: none;
   margin-inline-end: calc((var(--nol-icon) - var(--nol-icon-button-target)) / 2);
+}
+
+/* The last button's face keeps the same distance from the bar's end as from its top and bottom. The bar's border takes the button's
+ * outermost pixel there, so the button gets it back at its start. */
+:is(.nol-browser-toolbar-star, .nol-browser-toolbar-blocking, .nol-browser-toolbar-popup):last-child {
+  min-width: calc(var(--nol-icon-button-target) + var(--nol-border-width));
+  margin-inline-start: calc(var(--nol-border-width) * -1);
+  padding-inline-start: var(--nol-border-width);
+  margin-inline-end: calc(var(--nol-border-width) - var(--nol-space-2) - (var(--nol-icon-button-target) - var(--nol-icon-button-inset-face)) / 2);
 }
 
 /* The glyph stands inside the kit's button. */

@@ -1758,6 +1758,43 @@ describe("PaneToolbarComponent", () => {
     expect(said.length).toBe(4);
   });
 
+  for (const [mode, isForced] of [[ThemeMode.Light, false], [ThemeMode.Dark, false], [ThemeMode.Dark, true]] as const) {
+    it(`keeps the same space free around the face of the address bar's last button at the top, the bottom and the end, in the ${isForced ? "forced colours" : mode} look`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      if (isForced)
+        await ForcedColorsFixture.activateAsync();
+      const bar = (): DOMRect => find(".nol-browser-toolbar-address").getBoundingClientRect();
+      const targets = (): DOMRect[] => [...document.querySelectorAll(".nol-browser-toolbar-address button")].map(t => t.getBoundingClientRect());
+      const faces = (): DOMRect[] => [...document.querySelectorAll(".nol-browser-toolbar-address .nol-icon-button-face")].map(t => t.getBoundingClientRect());
+      const free = (): readonly number[] => faces().slice(-1).flatMap(t => [t.top - bar().top, bar().bottom - t.bottom, bar().right - t.right].map(rem));
+      const pressable = (): readonly boolean[] => [...document.querySelectorAll(".nol-browser-toolbar-address button")].map(t => {
+        const { left, right, top, bottom } = t.getBoundingClientRect();
+        const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+        // The bar's border takes the outermost pixel of a button.
+        const end: number = Math.min(right, bar().right - 1);
+        return end - left >= AppearanceFixture.toPixels(1.5) - 0.5 && [[left + 0.5, y], [end - 0.5, y], [x, top + 1.5], [x, bottom - 1.5]].every(([across, down]) => t.contains(document.elementFromPoint(across ?? 0, down ?? 0)));
+      });
+      const measured: unknown[] = [];
+      const measureAsync = async (): Promise<void> => {
+        await measuredAsync();
+        document.querySelector(".nol-browser-toolbar-address button:last-child")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+        measured.push([free(), faces().map(t => [rem(t.width), rem(t.height)]), pressable(), targets().some((t, i, all) => all.some((u, j) => i !== j && overlaps(t, u)))]);
+      };
+
+      await loadAsync("http://[::1]:4173/");
+      await keepAsync();
+      await measureAsync();
+      await loadAsync("https://docs.example.com/pricing");
+      await blockAsync(BlockingState.On, 2);
+      await measureAsync();
+      controller.offerPopup("https://ads.example.com/", null);
+      await fixture.whenStable();
+      await measureAsync();
+
+      expect(measured).toEqual([1, 2, 3].map(count => [[0.125, 0.125, 0.125], Array.from({ length: count }, () => [1.25, 1.25]), Array.from({ length: count }, () => true), false]));
+    });
+  }
+
   it("opens the pop-up's menu from the sign, under its heading, with Open the pop-up showing its address and Always allow naming the page's site, and hands each choice its address", async () => {
     await loadAsync("https://docs.example.com./pricing");
     controller.offerPopup("https://ads.example.com/", null);
@@ -1805,7 +1842,7 @@ describe("PaneToolbarComponent", () => {
   });
 
   for (const [mode, isForced] of [[ThemeMode.Light, false], [ThemeMode.Dark, false], [ThemeMode.Dark, true]] as const) {
-    it(`draws Pop-up blocked inside the field's end, its glyph as far in as the lock's, centred and clear of the address, in the ${isForced ? "forced colours" : mode} look`, async () => {
+    it(`draws Pop-up blocked at the field's end, its box up to the field's edge, centred and clear of the address, in the ${isForced ? "forced colours" : mode} look`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       if (isForced)
         await ForcedColorsFixture.activateAsync();
@@ -1819,11 +1856,10 @@ describe("PaneToolbarComponent", () => {
       const lock: DOMRect = find(".nol-browser-toolbar-address > .nol-browser-toolbar-glyph").getBoundingClientRect();
       const place: DOMRect = find(".nol-browser-toolbar-place").getBoundingClientRect();
       const border: number = Number.parseFloat(getComputedStyle(address).borderLeftWidth);
-      const glyph: number = AppearanceFixture.toPixels(1);
 
-      AppearanceFixture.expectPixels(box.right - border - ((sign.left + sign.right + glyph) / 2), lock.left - box.left - border);
+      AppearanceFixture.expectPixels(sign.right, box.right);
       AppearanceFixture.expectPixels((sign.top + sign.bottom) / 2, (box.top + box.bottom) / 2);
-      expect([rem(lock.left - box.left - border), rem(sign.width), place.right <= sign.left + 0.5, sign.top >= box.top, sign.bottom <= box.bottom])
+      expect([rem(lock.left - box.left - border), rem(sign.width - border), place.right <= sign.left + 0.5, sign.top >= box.top, sign.bottom <= box.bottom])
         .toEqual([0.5, 1.5, true, true, true]);
     });
   }

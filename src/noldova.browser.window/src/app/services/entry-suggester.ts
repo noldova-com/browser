@@ -7,17 +7,19 @@
  */
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
-import { BrowserMethods, HistoryRequest, LocalSites, SearchEngine, SuggestibleText, SuggestionRequest } from "@noldova/browser.protocol";
+import { BrowserMethods, HistoryRequest, LocalSites, SearchEngine, SiteFit, SuggestibleText, SuggestionRequest } from "@noldova/browser.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
 import { EntryKind } from "../enums/entry-kind.ts";
+import { EntryRowKind } from "../enums/entry-row-kind.ts";
 import type { ISiteSource } from "../interfaces/i-site-source.ts";
 import type { EntryReading } from "../models/entry-reading.ts";
 import { EntryRow } from "../models/entry-row.ts";
 import type { FieldEdit } from "../models/field-edit.ts";
 import { SiteCompletion } from "../models/site-completion.ts";
 import { SuggestedSite } from "../models/suggested-site.ts";
+import { AddressReader } from "./address-reader.ts";
 import type { CompletableSites } from "./completable-sites.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { PageAnswers } from "./page-answers.ts";
@@ -45,7 +47,8 @@ export class EntrySuggester {
   private serial: number = 0;
 
   public readonly rows: Signal<readonly EntryRow[]> = computed(() => {
-    const own: readonly EntryRow[] = [...this.own(), ...this.sites().map(t => EntryRow.site(t))];
+    const own: readonly EntryRow[] = [...this.own().map(t => t.withImage(this.imageOf(this.addressOf(t)))),
+      ...this.sites().map(t => EntryRow.site(t).withImage(t.image ?? this.imageOf(t.url)))];
     return own.length === 0 ? [] : [...own, ...this.phraseRows()];
   });
   public readonly active: Signal<number> = this.current.asReadonly();
@@ -155,7 +158,7 @@ export class EntrySuggester {
     const entered: EntryReading = Object.isNull(site) ? typed : EntryReader.read(site.text, this.localOrigins);
     this.completed = completed;
     this.own.set([
-      ...entered.kind === EntryKind.Address ? [EntryRow.address(entered.text, site?.address)] : [],
+      ...entered.kind === EntryKind.Address ? [Object.isNull(completed) ? EntryRow.address(entered.text, site?.address) : EntryRow.completion(this.typed, completed)] : [],
       ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : []
     ]);
     this.known.set(known);
@@ -164,33 +167,57 @@ export class EntrySuggester {
     this.findVisitsLater(words);
   }
 
-  // An address stands once, as the first given, and for equal ranks the first given come first.
-  private static order(sites: readonly SuggestedSite[]): readonly SuggestedSite[] {
+  // An address stands once, as the first given, and for equal ranks the first given come first. A page of the history stands neither beside another
+  // one of the history with its host and title, as a search's pages have, nor beside the address that the first row opens. An open tab or a
+  // bookmark hides one only with the same address, since the person can't reach the other page from the list otherwise.
+  private static order(sites: readonly SuggestedSite[], entered: string | null = null): readonly SuggestedSite[] {
     const found: Map<string, SuggestedSite> = new Map<string, SuggestedSite>();
-    for (const site of sites)
-      if (!found.has(site.url.href))
-        found.set(site.url.href, site);
+    const pages: Set<string> = new Set<string>();
+    const names: Set<string> = new Set<string>();
+    for (const site of sites) {
+      const { url, title, page, isVisit }: SuggestedSite = site;
+      const name: string = Resources.formatSite(url, title);
+      if (found.has(url.href) || (isVisit && (pages.has(page) || names.has(name) || url.href === entered)))
+        continue;
+      found.set(url.href, site);
+      pages.add(page);
+      if (isVisit)
+        names.add(name);
+    }
     return [...found.values()].toSorted((a, b) => a.rank - b.rank);
   }
 
   // A page that is open and in the history stands as its open tab, and one that is kept as its bookmark.
   private sites(): readonly SuggestedSite[] {
-    return EntrySuggester.order([...this.known(), ...this.visits()]).slice(0, Resources.maximumSites);
+    const [first]: readonly EntryRow[] = this.own();
+    return EntrySuggester.order([...this.known(), ...this.visits()], Object.isUndefined(first) ? null : this.addressOf(first)?.href).slice(0, Resources.maximumSites);
+  }
+
+  // The address the row opens, or null for a search's.
+  private addressOf(row: EntryRow): URL | null {
+    return row.kind === EntryRowKind.Address ? URL.parse(AddressReader.read(row.value, this.localOrigins).address) : null;
+  }
+
+  // The icon that a page of the same site has here already, so no request goes out for one.
+  private imageOf(url: URL | null): string | null {
+    const host: string | null = Object.isNull(url) ? null : SiteFit.withoutPrefix(url.host);
+    return [...this.known(), ...this.visits()].find(t => !Object.isNull(t.image) && SiteFit.withoutPrefix(t.url.host) === host)?.image ?? null;
   }
 
   // The pages of the history still shown fit the text until the runtime part answers for it.
   private findVisitsLater(words: string): void {
     const serial: number = this.serial;
-    this.visits.update(t => String.isNullOrEmpty(words) ? [] : t.map(u => SuggestedSite.match(words, u.url.href, u.title, null)).filter(u => !Object.isNull(u)));
+    this.visits.update(t => String.isNullOrEmpty(words) ? [] : t.map(u => SuggestedSite.match(words, u.url.href, u.title, null, false, u.image)).filter(u => !Object.isNull(u)));
     if (!String.isNullOrEmpty(words))
       this.visitTimer = setTimeout(() => void this.findVisitsAsync(words, serial), Resources.visitDelayMilliseconds);
   }
 
   private async findVisitsAsync(words: string, serial: number): Promise<void> {
     try {
-      const { visits } = PageAnswers.readHistoryListing(await this.context.requestAsync(BrowserMethods.suggestVisits, new HistoryRequest(words, null).toJson()));
+      const { visits, icons } = PageAnswers.readHistoryListing(await this.context.requestAsync(BrowserMethods.suggestVisits, new HistoryRequest(words, null).toJson()));
+      const images: ReadonlyMap<string, string> = new Map<string, string>(icons.filter(t => Resources.pageImagePattern.test(t.image)).map(t => [t.host, t.image]));
       if (serial === this.serial)
-        this.visits.set(visits.map(t => SuggestedSite.match(words, t.url, t.title, null)).filter(t => !Object.isNull(t)));
+        this.visits.set(visits.map(t => SuggestedSite.match(words, t.url, t.title, null, false, images.get(URL.parse(t.url)?.host ?? "") ?? null)).filter(t => !Object.isNull(t)));
     }
     catch (error) {
       this.context.log(Resources.formatVisitsNotRead(error));
