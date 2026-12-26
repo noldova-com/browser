@@ -149,7 +149,7 @@ Its look follows the app's design, whose rules this section writes out.
   The tab loads its page once the person shows it, since Noldova Desktop mounts a document's view only then ([desktop#274](https://github.com/noldova-com/desktop/issues/274)).
 - **Sign-in pop-ups:** the page's view also asks for `popUps`, so a window a page opens with a popup's features on the person's own press, as sites do for a provider's sign-in, is a small window Noldova Desktop opens over the app's, in the page's workspace and with its tab's allowed sites, which can answer the page that opened it.
   Its title is its page's site, it closes itself, when the person closes it, or with its tab, and a page has at most one at a time.
-  Neither the window part nor the runtime part hears that it opened, and it has no tab, toolbar, shield or record, and no agent acts in it or reads it; every other new window takes the path above, an agent's click on the same button included.
+  Neither the window part nor the runtime part hears that it opened, though the window part hears when one is closed for a site the tab doesn't allow, as **Notices** says; it has no tab, toolbar, shield or record, and no agent acts in it or reads it; every other new window takes the path above, an agent's click on the same button included.
 - **Placement:** the window part mounts the page's view as it opens, hidden until its document shows, since a view loads its page only once it is mounted; it mounts it once in the view's place, under the toolbar and any notice and 0.25rem in from the document's sides and bottom, or up to them with no rounded corners in an app that is a browser itself, where Noldova Desktop's `<webview>` element fills it as the window lays it out.
   The view follows each resize and each move of the document between groups and windows, as its place does, with no call.
 - **Visibility:** Noldova Desktop hides the view while its document is inactive or out of place.
@@ -166,6 +166,11 @@ Its look follows the app's design, whose rules this section writes out.
   With no arguments the command opens a new page beside the page whose document holds the focus, in its toolbar or its view, which the window part reads from the page element under the window's focused element, by its `data-instance`; anywhere else it is disabled.
   In the window's own elements, such as a terminal, a disabled command leaves the press to the part that has the focus; in another module's web view, Noldova Desktop takes the press before the page sees it and doesn't hand a disabled command's press back, so neither part gets it until [desktop#177](https://github.com/noldova-com/desktop/issues/177) is fixed, and a person who needs Ctrl+T in that module's pages can rebind `browser.newPage`.
   `browser.reopenClosedTab`, on Ctrl+Shift+T or Cmd+Shift+T, works the same way, and is disabled too while no closed tab is kept.
+- **Back and forward:** `webViews.json` declares `"history": true`, so Noldova Desktop sends the window part a `History` event, with the action `Back` or `Forward`, each time the person asks for one over the page or its toolbar: with the mouse's side buttons, with Alt+Left and Alt+Right, or Cmd+[ and Cmd+] on macOS, with Windows' own back and forward commands or with macOS's swipe between pages.
+  The window part then goes one page back or forward as the toolbar's Back and Forward do, so in a tab an agent uses the same rule holds, and does nothing where those are unavailable.
+  The page under the mouse moves, and for a key the one that holds the focus; a page that handles the press itself keeps it.
+  In the address field the keys do nothing to the page on Windows and Linux, and on macOS, where they mean nothing for text, they move it.
+  An agent's press never counts as the person's.
 - **New tab:** the page document declares its tab row's menu place, `browser.pageTabRow` in `menus.json`, so the tab row of each group that holds a page shows `browser.newPage` as Noldova Desktop's icon button before the group's own buttons, at their size and with no gap, with the `add` glyph and the tooltip "New tab (Ctrl+T)", or "New tab (⌘T)" on macOS, from its key.
   Noldova Desktop gives the row's command the group, and, while the group's active tab is a page, its document and instance; the command opens an empty page on that page's workspace at the end of the group, which a click in its tab row has made the active one, with its address field focused, as Ctrl+T does.
   While the group's active tab is another module's document, or a page with no view, such as one that can't open again, the button shows but is disabled.
@@ -189,7 +194,7 @@ Its look follows the app's design, whose rules this section writes out.
   Its tooltips open below it.
 - **Address field:** a field with a quiet fill and no line, a little stronger under the pointer, 0.25rem from the buttons and More, with a lock before an `https:` page's address and "Not secure" before an `http:` page's, shown only while the field shows the address of the page the pane holds, and never beside typed text, an entered address or an address the pane shows in its place, such as a refused one; where those words would leave the address under 2.5rem, the glyph shows alone, the words staying the field's description and the glyph's tooltip.
   While the person isn't editing, the field draws the page's host stronger and at the emphasis weight and the rest of the address grayer, each at least 4.5:1 on both fills, without the scheme; a long address is cut with an ellipsis, and is whole in the field's accessible name and its tooltip.
-  Focusing the field, by the keyboard or a click, selects the whole address and draws it whole, in the input's colours with the field's border and ring in the accent.
+  Focusing the field, by the keyboard or a click, selects the whole address and draws it whole, in the input's colours with the field's border in the accent, one line as thick as that of the kit's text fields.
   A refused address keeps the input's fill and its border in the error colour, and under forced colours the field keeps its line in every state.
   The person types an address in it and goes there with Enter, as their own action, once however long Enter is held, as [Typed addresses](#typed-addresses) says; the field keeps the person's edit while the page changes, until Enter or Escape, which puts back the page's address.
   Text without a scheme reads with the scheme of the single site Sites on this computer or network names at its host and port, or else as `https:`, or as `http:` for a host browsers don't upgrade to https: on this computer (`localhost`, a name under `.localhost`, `127.0.0.0/8` or `[::1]`), at a private address, or with a name in `.local`, where local servers answer, so `example.com` and `localhost:3000` are addresses, while Enter searches for words with spaces and for a single word without a dot, as [Searches](#searches) says; Enter and Escape while an input method composes belong to the composition.
@@ -243,6 +248,11 @@ Its look follows the app's design, whose rules this section writes out.
   When Noldova Desktop gives the page no view, or closes its view, the page says "<app>'s browser can't show pages here", its controls are unavailable and it refuses to navigate.
 - **Notices:** when the host refuses something the page asked for, a one-line notice on the raised surface, its glyph in the warning colour, shows at the top of the page area, 0.25rem in from the document's sides, and the page's view sits 0.25rem under it, so nothing covers the page; it is announced politely, without taking focus.
   It says the app's browser doesn't have what the page asked for yet, such as "Sign-in dialogs aren't available in this app's browser yet.", that the page can't [download files](#downloads) here, or why it didn't get a file or a folder, as [SECURITY-MODEL.md](SECURITY-MODEL.md#files-for-a-page) says, with Open in external browser; a refused address's notice has no action; a blocked pop-up shows no notice, only the toolbar's sign, as **New windows** says.
+  When Noldova Desktop closes a [sign-in pop-up](SECURITY-MODEL.md#sign-in-pop-ups) that moved on to a site its tab doesn't allow, the notice of the tab that opened it names that site, by its origin only.
+  For a public site it offers Allow, which adds the site to the workspace as typing its address does and leaves the tab where it is, so the person's next press opens the pop-up again; for any other address it says why the browser doesn't open it, with no action.
+  The person can close this notice, and it has the same height with Allow and without it.
+  Each notice has buttons of its own, so a press that began on one never counts on the notice that takes its place.
+  An action opens the address its notice stood for as the press began, so a page that changes its address without a load gets a new notice too.
   At the pane's 10rem, and at 200% zoom, its glyph stays beside the text, its action wraps under it, whole, and nothing scrolls sideways.
   The window part asks the runtime part once for the app's name, with `browser.readAppName`, which answers from the build's product file; while it has none, the notice says "this browser".
   The latest notice replaces the one before, and the page's next load removes it, moving the focus it held to the toolbar's Reload, or Stop in its place.
@@ -1044,6 +1054,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.clipboardRefused` | `Refused` | An agent's key or click would paste, copy or cut, which Noldova Desktop refuses; type the text with `browser_type` |
 | `browser.devicesInUse` | `Refused` | The person let the page use the camera or the microphone, so no agent acts there until the person loads it again |
 | `browser.unsavedPdf` | `Refused` | The page is a PDF with changes the person hasn't saved, or one that didn't say in time whether it has any, so Noldova Desktop kept the view from the agent; the message is Desktop's, and nothing was done |
+| `browser.pagePaused` | `Unavailable` | The person paused the page in the developer tools, so it takes no input until they let it go on; the message is Desktop's; past the point of no return, the call's result is `OutcomeUncertain` with this code in its message |
 | `browser.previewRefused` | `Refused` | The action is refused in the preview: a download, an upload, a new window, a site permission, an authentication prompt or a certificate error |
 | `browser.staleReference` | `Refused` | An element reference out of date, of another document or view, or whose element left the page, before any request; take a new snapshot |
 | `browser.unknownReference` | `Refused` | An element reference no snapshot of the session gave, such as one from another session, before any request; take a snapshot and use a reference from it |
@@ -1160,10 +1171,29 @@ Noldova Desktop gives a module no way to move the keyboard into a view, so the h
 Remembered answers belong to the contract, not to the module.
 How an unanswered, expired or withdrawn request fails is in [SECURITY-MODEL.md](SECURITY-MODEL.md#failing-closed).
 
+### The right-click menu
+
+Noldova Desktop opens the menu on a page's right click and draws its own rows there, such as "Copy" and "Copy link address".
+Browser adds its rows to that menu's place, `desktop.page`, with four groups that `menus.json` declares and `PageRows` fills:
+
+| Group | Shown on | Rows |
+| --- | --- | --- |
+| `browser.pageLink` | A link | "Open in a new tab", and "Open in external browser" in an app that isn't a browser itself |
+| `browser.pagePicture` | A picture | "Open picture in a new tab" |
+| `browser.pageSearch` | Selected text | "Search the web for “…”", which runs `browser.search` |
+| `browser.pageGo` | The page itself | "Back", "Forward", "Reload" and "Find on page" |
+
+- A row that can't do anything there is left out, such as "Forward" with no page ahead.
+- "Open in a new tab" opens the tab behind the page, as a Ctrl or Command click does, by the same rules as a link the person presses.
+- "Open picture in a new tab" opens the tab behind the page too, but the picture's site doesn't join those an agent may open, since the page chose the address and the person doesn't see it.
+- Only a web address, `http:` or `https:`, gets a row.
+- Each group stands next to Noldova Desktop's rows for the same thing, so no line separates them.
+- The search's row shows the first 32 characters of a longer text, and there is none while an agent uses the tab, also between two of its calls, in a password field or for a text over 500 characters.
+
 ### Hosting
 
 Noldova Desktop's runtime and window host the module's parts and give them their contexts: the window part, `windowPart`, keeps its context's web views while it is active, and the runtime part, `RuntimePart`, activates and deactivates with the module.
-The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage`, `browser.reopenClosedTab` and `browser.search` and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
+The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage`, `browser.reopenClosedTab`, `browser.search` and those of the [right-click menu](#the-right-click-menu), and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
 It registers as the in-app browser of Noldova Desktop's open-link path, `registerInAppBrowser`, with `LinkPlace` from Noldova Desktop's window package and `LinkGesture` from the UI kit.
 The window part sends the runtime part its requests through its context's `requestAsync`, and the runtime part takes each with `registerMethod`, which `module.json` contributes, only from the app's main process for one of its windows, as [SECURITY-MODEL.md](SECURITY-MODEL.md#typed-addresses) says.
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.

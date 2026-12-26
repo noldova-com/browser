@@ -453,6 +453,15 @@ export class Pages {
     return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab)), this.bookmarks], () => this.searchesBeside(tab));
   }
 
+  public findTab(view: string): PaneTab | null {
+    return [...this.shown.keys()].find(t => t.view?.id === view) ?? null;
+  }
+
+  // Whether an agent uses the tab, also between two of its calls, or may.
+  public isWithAgent(tab: PaneTab): boolean {
+    return this.current().has(tab.id) || this.isHeldByAgent(tab);
+  }
+
   public showTab(instance: string): void {
     const shown: ShownPage | undefined = this.shownPage(instance);
     if (!Object.isUndefined(shown))
@@ -572,8 +581,10 @@ export class Pages {
   // Whether the runtime part answers a search in the tab with a new one: a tab of an app's workspace, or one held to its sites by an agent that
   // still has it, or has the tab it came from.
   private searchesBeside(tab: PaneTab): boolean {
-    if (this.shown.get(tab)?.place.profileKey !== Resources.linkProfile)
-      return true;
+    return this.shown.get(tab)?.place.profileKey !== Resources.linkProfile || this.isHeldByAgent(tab);
+  }
+
+  private isHeldByAgent(tab: PaneTab): boolean {
     const holders: readonly string[] = this.listings.isHeld(tab.id) ? [tab.id] : this.listings.isListed(tab.id) ? this.listings.held : [];
     return holders.some(t => this.isCalledOn(t) || this.shares().has(t) || !Object.isNull(this.targets.tabs().get(t)?.recipient ?? null));
   }
@@ -622,6 +633,20 @@ export class Pages {
     return navigation.kind === WebViewNavigationKind.Started ? EntryAnswer.Gone : EntryAnswer.Refused;
   }
 
+  // A link the person opens from the page's menu, behind the page, as their own press with Ctrl or Cmd does.
+  public openPressed(tab: PaneTab, url: string): void {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (!Object.isUndefined(place))
+      this.openLinkTab(tab, place, url, true);
+  }
+
+  // The page chose a picture's address and the person doesn't see it, so its site joins nothing.
+  public openPicture(tab: PaneTab, url: string): void {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (!Object.isUndefined(place))
+      this.openWindow(tab, place, url, true);
+  }
+
   public openPopup(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (!Object.isUndefined(place))
@@ -635,6 +660,36 @@ export class Pages {
       tab.controller.refuseRequest(RefusedRequest.PopupSites);
     });
     this.openPopup(tab, url);
+  }
+
+  // The person allows the site a pop-up of the tab was closed for, as if they typed its address, though the tab itself stays where it is.
+  // The notice stands until the site is allowed, so the press that opens the pop-up again finds it so.
+  public async allowSiteAsync(tab: PaneTab, origin: string): Promise<void> {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (Object.isUndefined(place))
+      return;
+    // The answer is for the notice the person pressed, not for a later one, even of the same site.
+    const names = (status: PaneStatus): boolean => status.refusedRequest === RefusedRequest.PopupSite && status.refusedTarget === origin;
+    let stands: boolean = names(tab.controller.status);
+    const stopFollowing: () => void = tab.controller.onChange(status => {
+      stands &&= names(status);
+    });
+    let answer: TypedAddressAnswer;
+    try {
+      answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, origin).toJson()));
+    } catch (error: unknown) {
+      if (stands)
+        tab.controller.refuseAddress(AddressRefusal.Failed);
+      throw error;
+    } finally {
+      stopFollowing();
+    }
+    if (!stands)
+      return;
+    if (answer.kind === TypedAddressAnswerKind.Refused)
+      tab.controller.refuseAddress(answer.reason);
+    else
+      tab.controller.dismissRequest();
   }
 
   // The page loads again for the change to reach what it already loaded or left out.
@@ -1565,7 +1620,7 @@ export class Pages {
     });
     const stopWindows: () => void = tab.controller.onNewWindow((event: ViewNewWindowEvent) => {
       if (event.isFromLink)
-        this.openLinkTab(tab, place, event);
+        this.openLinkTab(tab, place, event.address, event.isBackgroundTab);
       else if (event.isFromPress || this.popupSites.allows(tab.controller.status.url))
         this.openWindow(tab, place, event.address, event.isBackgroundTab);
       else
@@ -1644,12 +1699,12 @@ export class Pages {
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order
   // of the presses, and the press is their own next step in the tab.
-  private openLinkTab(tab: PaneTab, place: PagePlace, event: ViewNewWindowEvent): void {
+  private openLinkTab(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean): void {
     this.linkTabs = this.linkTabs
-      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, event.address, null, true).toJson()))
+      .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, url, null, true).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
       .then(() => this.listings.resume(tab.id))
-      .then(() => this.openWindow(tab, place, event.address, event.isBackgroundTab, true));
+      .then(() => this.openWindow(tab, place, url, isBehind, true));
   }
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.

@@ -86,6 +86,7 @@
   "loadingKeys": [
     { "name": "stop", "keys": ["Escape"] }
   ],
+  "history": true,
   "fileUploads": true,
   "filter": { "requests": true, "inject": true },
   "privacy": { "settings": true, "partitionConnections": true },

@@ -8,15 +8,31 @@
 
 import type { ElectronApplication } from "playwright/test";
 
+interface ICompletedRequest {
+  readonly id: number;
+  readonly url: string;
+  readonly ip?: string;
+}
+
+interface IFailedRequest {
+  readonly id: number;
+  readonly url: string;
+  readonly error: string;
+}
+
 interface IViewWebRequest {
   onSendHeaders(listener: (details: { id: number; url: string }) => void): void;
-  onCompleted(listener: (details: { id: number; url: string; ip?: string }) => void): void;
-  onErrorOccurred(listener: (details: { id: number; url: string; error: string }) => void): void;
+  onCompleted(listener: (details: ICompletedRequest) => void): void;
+  onErrorOccurred(listener: (details: IFailedRequest) => void): void;
+}
+
+interface IRequestSession {
+  readonly webRequest: IViewWebRequest;
 }
 
 interface IViewContents {
   getType(): string;
-  readonly session: { readonly webRequest: IViewWebRequest };
+  readonly session: IRequestSession;
 }
 
 export class ViewRequest {
@@ -45,20 +61,41 @@ export class ViewRequests {
       globalThis.noldovaViewRequests = records;
       globalThis.noldovaViewRequestsInFlight = inFlight;
       const watched = new WeakSet<object>();
+      // Electron keeps one listener for each of a session's events, and Noldova Desktop follows its requests' ends too, so its listeners are
+      // kept as it sets them, and the record's own call them.
+      const completions = new WeakMap<object, (details: ICompletedRequest) => void>();
+      const failures = new WeakMap<object, (details: IFailedRequest) => void>();
+      app.on("session-created", ({ webRequest }: IRequestSession) => {
+        const complete = webRequest.onCompleted.bind(webRequest);
+        const fail = webRequest.onErrorOccurred.bind(webRequest);
+        webRequest.onCompleted = listener => {
+          completions.set(webRequest, listener);
+          complete(listener);
+        };
+        webRequest.onErrorOccurred = listener => {
+          failures.set(webRequest, listener);
+          fail(listener);
+        };
+      });
       app.on("web-contents-created", (_event: unknown, contents: IViewContents) => {
         if (contents.getType() !== "webview" || watched.has(contents.session))
           return;
         watched.add(contents.session);
-        contents.session.webRequest.onSendHeaders(details => {
+        const { webRequest } = contents.session;
+        const completed = completions.get(webRequest);
+        const failed = failures.get(webRequest);
+        webRequest.onSendHeaders(details => {
           inFlight.set(details.id, details.url);
         });
-        contents.session.webRequest.onCompleted(details => {
+        webRequest.onCompleted(details => {
           inFlight.delete(details.id);
           records.push({ url: details.url, error: null, address: details.ip ?? null });
+          completed?.(details);
         });
-        contents.session.webRequest.onErrorOccurred(details => {
+        webRequest.onErrorOccurred(details => {
           inFlight.delete(details.id);
           records.push({ url: details.url, error: details.error, address: null });
+          failed?.(details);
         });
       });
     });

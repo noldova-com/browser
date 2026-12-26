@@ -33,4 +33,11 @@ describe("ViewRequestRefusalEvent", () => {
     expect(event.applyTo(PaneStatus.empty).refusedRequest).toBe(RefusedRequest.Download);
     expect(changes).toStrictEqual([event]);
   });
+
+  it("names the site only for a closed pop-up, since any other request's origin is the page's own", () => {
+    const targets: (string | null)[] = [RefusedRequest.PopupSite, RefusedRequest.Download, RefusedRequest.NewWindow]
+      .map(t => new ViewRequestRefusalEvent(t, "https://sso.example").applyTo(PaneStatus.empty).refusedTarget);
+
+    expect(targets).toEqual(["https://sso.example", null, null]);
+  });
 });

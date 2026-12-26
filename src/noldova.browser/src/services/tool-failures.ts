@@ -32,6 +32,7 @@ import { PageChangedAfterGrantException } from "../exceptions/page-changed-after
 import { PageClosedException } from "../exceptions/page-closed.exception.ts";
 import { PageCrashedException } from "../exceptions/page-crashed.exception.ts";
 import { PageNotShowingException } from "../exceptions/page-not-showing.exception.ts";
+import { PagePausedException } from "../exceptions/page-paused.exception.ts";
 import { PermissionDeniedException } from "../exceptions/permission-denied.exception.ts";
 import { PermissionExpiredException } from "../exceptions/permission-expired.exception.ts";
 import { PermissionWithdrawnException } from "../exceptions/permission-withdrawn.exception.ts";
@@ -82,6 +83,8 @@ export class ToolFailures {
         return new DevicesInUseException(error);
       case WebViewFailureKind.UnsavedPdf:
         return new UnsavedPdfException(error);
+      case WebViewFailureKind.PagePaused:
+        return new PagePausedException(error);
       case WebViewFailureKind.TimedOut:
         return new PageAnswerTimedOutException(error);
       case WebViewFailureKind.TooLarge:

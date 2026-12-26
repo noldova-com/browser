@@ -8,7 +8,7 @@
 
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
+import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewLink, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
@@ -67,6 +67,7 @@ export class FakeWebView implements IWebViewHandle {
     [ViewEventKind.RequestRefused]: WebViewEventKind.RequestRefused,
     [ViewEventKind.NewWindowRequested]: WebViewEventKind.NewWindowRequested,
     [ViewEventKind.Key]: WebViewEventKind.Key,
+    [ViewEventKind.History]: WebViewEventKind.History,
     [ViewEventKind.Zoom]: WebViewEventKind.Zoom,
     [ViewEventKind.Favicon]: WebViewEventKind.Favicon,
     [ViewEventKind.FilesGiven]: WebViewEventKind.FilesGiven
@@ -173,9 +174,8 @@ export class FakeWebView implements IWebViewHandle {
     return this.takeZoom(factor);
   }
 
-  // Browser's parts set one zoom for the view and none by site.
-  public setZoomsAsync(zooms: WebViewZooms): Promise<void> {
-    this.record(`setZooms ${JSON.stringify(zooms.toJson())}`);
+  public setZoomsAsync(): Promise<void> {
+    this.record("setZooms");
     return Promise.resolve();
   }
 
