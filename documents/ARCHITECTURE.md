@@ -209,6 +209,15 @@ Its look follows the app's design, whose rules this section writes out.
   Each edit searches the page through the view's `findAsync`, and the count after the field shows the active match and the matches, such as "2 of 5", or "No matches", which describes the field and is said politely, a later count replacing an earlier one; an emptied field ends the search with `endFind`, and only the latest search's answer shows.
   Enter and Next match go to the next match, Shift+Enter and Previous match to the previous one, both unavailable without a match; Escape and Close find end the search, close the bar and move the focus to Reload; on a button whose tooltip shows, the first Escape hides the tooltip, as the kit does.
   A search that takes the engine longer than its limit says "The search took too long", and one a navigation, a crash or a newer search ended says "The search stopped", rather than no matches; a load, even one that commits nothing such as a download, a new address with no load, such as a `#part` or `pushState`, or a crash ends the search with `endFind`, clears the count and keeps the text, and the next Enter searches again.
+- **Link's address:** while the person points at a link, or reached one with the keyboard, a label 1.5rem high shows its address 0.375rem from the page's bottom left corner, on a solid surface of its own with a soft shadow and no line; under forced colours it has a line and the system's colours.
+  The website's name is stronger than the rest, `https://` is left out while every other scheme shows, a user name in the address is left out, and the name is written as the address field writes it, so one with look-alike letters doesn't pass for another.
+  An address too long for the page is cut in the middle, right beside whole characters, so the dots leave no space: the path gives way first, then the address's end from its left, so its last characters, such as a file's ending, stay longest, and the website's name last.
+  The label finds its place and its cut again when the page, the window or the text changes its size.
+  On its right the label leaves 1rem of the page free, so it never lies over the page's scrollbar.
+  The label comes 100 ms after the mouse reaches a link, so moving over many links shows none, goes at once, and changes at once from one link to the next.
+  While the mouse is within 1rem of it, the label stands in the right corner, and where it would still reach the mouse it is no wider than the space beside it.
+  It is a popover, so it shows over the view and over a page in full screen, in the screen's corner then, and nothing in the window moves; it takes no press, no wheel and no pointer's shape, and is hidden from assistive technology, since the page's own link says where it goes.
+  Noldova Desktop's `watchLink` gives the address, also of a link in a frame and never for an agent's mouse or keys; the window part doesn't log it, save it or send it to the runtime part.
 - **States:** a loading or loaded page shows in its view; every other state hides the view and shows, in the middle of the view's place, a large glyph, a heading, what happened and what the person can do, the first action the main one, and announces the heading politely.
   Its sides come in from 2rem to 0.75rem on a narrow page, and its column never grows past its width, so at the pane's 10rem, and at 200% zoom, its text and buttons stay inside it, as does its actions row, which would otherwise take its widest button's width.
   An empty page says "Search or type an address", unless it shows the [new tab page](#new-tab-page); a failed load says "Can't reach" and the host, why, with Try again and Copy address; a refused navigation names the origin the app's browser doesn't open, or the address when its origin is opaque, such as `about:srcdoc`'s, with Back while the page has history; a crashed page says "This page stopped working", with Reload.
@@ -294,6 +303,11 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 | Find bar | `--nol-browser-find-height` | `2.5rem` | The find bar's row |
 | Find bar | `--nol-browser-find-width` | `20rem` | The find field's width, which shrinks in a narrower pane |
 | Find bar | `--nol-browser-find-button-gap` | `max(0.125rem, calc(24.5px - 1.5rem))` | The space between Previous match, Next match and Close find, which keeps their targets 24px apart |
+| Link's address | `--nol-browser-link-label-height` | `1.5rem` | The label |
+| Link's address | `--nol-browser-link-label-edge` | `0.375rem` | The label's distance from the page's left and bottom edges |
+| Link's address | `--nol-browser-link-label-end-edge` | `1rem` | The room the label leaves on the page's right side, where its scrollbar is |
+| Link's address | `--nol-browser-link-label-fill` | `light-dark(#F8F8F8, #2C2C2C)` | The label's solid surface, `Canvas` under forced colours |
+| Link's address | `--nol-browser-link-label-shadow` | `0 0.0625rem 0.375rem rgb(0 0 0 / 28%)` | The label's soft shadow |
 | State | `--nol-browser-state-inset` | `2rem` | The state's inset from the view's place, its sides down to the kit's `--nol-space-3` on a narrow page |
 | State | `--nol-browser-state-glyph-size` | `2.5rem` | The state's large glyph |
 | State | `--nol-browser-state-text-width` | `28rem` | The widest the state's text grows |

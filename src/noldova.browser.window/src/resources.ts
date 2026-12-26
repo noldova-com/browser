@@ -70,6 +70,23 @@ export class Resources {
   public static readonly settingsTitle: string = "Settings";
   public static readonly settingsGlyph: IconName = "settings";
   public static readonly openSettings: string = "Open Settings";
+  // How long the person points at a link before its address shows, so moving over many links doesn't flicker.
+  public static readonly linkLabelDelayMilliseconds: number = 100;
+  // The label's height, its distance from the page's edges, the room on the page's right side, where its scrollbar is, and the least distance
+  // from the mouse, in rem.
+  public static readonly linkLabelHeight: number = 1.5;
+  public static readonly linkLabelEdge: number = 0.375;
+  public static readonly linkLabelEndEdge: number = 1;
+  public static readonly linkLabelDistance: number = 1;
+  public static readonly linkLabelEndClass: string = "nol-browser-link-label-end-side";
+  public static readonly linkLabelCutClass: string = "nol-browser-link-label-cut";
+  // How many pixels the parts' widths together may be over the label's by the engine's rounding.
+  public static readonly linkLabelRounding: number = 0.1;
+  // The greatest number of characters after the place where the label cuts an address.
+  public static readonly linkEndLength: number = 16;
+  public static readonly secureProtocol: string = "https:";
+  public static readonly hostOpening: string = "//";
+  public static readonly pageAnchorPrefix: string = "--";
   public static readonly historySearchDelayMilliseconds: number = 150;
   public static readonly historyChangeDelayMilliseconds: number = 250;
   public static readonly visitDelayMilliseconds: number = 50;

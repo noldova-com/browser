@@ -372,7 +372,7 @@ describe("PageComponent", () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div", "nol-browser-link-label"]]);
   });
 
   it("keeps what the person chooses in Site details, and reports a choice that failed", async () => {
@@ -2066,6 +2066,35 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(resets()).toBe(3));
 
     expect(inField.defaultPrevented).toBe(true);
+  });
+
+  it("shows the address of the link the person points at over the page's corner, and neither logs it nor sends it to the runtime part", async () => {
+    const view: FakeWebView = await placeAsync();
+    const [requests, logs] = [context.requests.length, context.logs.length];
+
+    view.pointAt("https://two.example/tea", 10, 10);
+    await vi.waitFor(() => expect(find("nol-browser-link-label").matches(":popover-open")).toBe(true));
+    const label: DOMRect = find("nol-browser-link-label").getBoundingClientRect();
+    const area: DOMRect = find(".nol-browser-page-view").getBoundingClientRect();
+    const shown: readonly unknown[] = [find("nol-browser-link-label").textContent, rem(label.left - area.left), rem(area.bottom - label.bottom)];
+    view.pointAt(null);
+    await stableAsync();
+
+    expect(shown).toEqual(["two.example/tea", 0.375, 0.375]);
+    expect(find("nol-browser-link-label").matches(":popover-open")).toBe(false);
+    expect([context.requests.length, context.logs.length]).toEqual([requests, logs]);
+  });
+
+  it("ends the link's address as the page goes under a state", async () => {
+    const view: FakeWebView = await placeAsync();
+    view.pointAt("https://two.example/tea");
+    await vi.waitFor(() => expect(find("nol-browser-link-label").matches(":popover-open")).toBe(true));
+
+    view.crash();
+    await stableAsync();
+    await vi.waitFor(() => expect(view.isShown).toBe(false));
+
+    expect(find("nol-browser-link-label").matches(":popover-open")).toBe(false);
   });
 
   function findField(): HTMLInputElement {

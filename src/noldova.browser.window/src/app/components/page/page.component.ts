@@ -34,6 +34,7 @@ import { PlaceholderTracker } from "../../services/placeholder-tracker.ts";
 import { AgentBarComponent } from "../agent-bar/agent-bar.component.ts";
 import { ClearDataDialogComponent } from "../clear-data-dialog/clear-data-dialog.component.ts";
 import { FindBarComponent } from "../find-bar/find-bar.component.ts";
+import { LinkLabelComponent } from "../link-label/link-label.component.ts";
 import { NewPageComponent } from "../new-page/new-page.component.ts";
 import { PageStateComponent } from "../page-state/page-state.component.ts";
 import { PaneToolbarComponent } from "../pane-toolbar/pane-toolbar.component.ts";
@@ -42,7 +43,7 @@ import { RequestNoticeComponent } from "../request-notice/request-notice.compone
 
 @Component({
   selector: "nol-browser-page",
-  imports: [AgentBarComponent, FindBarComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent],
+  imports: [AgentBarComponent, FindBarComponent, LinkLabelComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent],
   templateUrl: "./page.component.html",
   styleUrl: "./page.component.css",
   host: {
@@ -77,6 +78,7 @@ export class PageComponent {
   private readonly showsNewPage: WritableSignal<boolean> = signal(this.readNewPage());
 
   protected readonly pageId: string = `${Resources.pageId}${PageComponent.count++}`;
+  protected readonly pageAnchor: string = `${Resources.pageAnchorPrefix}${this.pageId}`;
   protected readonly downloads: Downloads = this.pages.downloads;
   protected readonly bookmarks: Bookmarks = this.pages.bookmarks;
   protected readonly browserName: Signal<string | null> = this.pages.browserName;
