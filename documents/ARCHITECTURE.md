@@ -563,6 +563,8 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
     The tab row keeps the button for a new tab then, and beside the history or the bookmarks alone.
   - It is also what closes the window, so it doesn't matter how the last tab closed; a tab that moves and a window that starts never leave the window without one.
     A window the person keeps open, as when the app asks about a running download, shows it again.
+  - **The app's end:** on Windows and Linux Noldova Browser ends with its last window, since its `settingDefaults` turn the tray icon, `desktop.trayIcon`, off; a person who turns it on keeps the app running behind the icon.
+    While a file downloads, the app asks before it ends, and Cancel keeps the window, then without a tab, and the download.
   - **The last tab comes back:** before the window closes it names the page whose tab closed last with `browser.keepLastPage`, and `LastTab` keeps it in the database.
     At the next start, `browser.reopenLastPage` gives it to the first window that starts without a tab, which opens it instead of a new one; with one tab alone at the start it stands among the closed tabs.
     A window that opens again while the app runs, as with a click on the Dock icon on macOS, gets its own tab back the same way; `LastTab` knows it by its key.

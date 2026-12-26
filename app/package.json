@@ -78,7 +78,8 @@
       ]
     },
     "settingDefaults": {
-      "browser.lastTab": "CloseWindow"
+      "browser.lastTab": "CloseWindow",
+      "desktop.trayIcon": false
     },
     "signedPlatforms": [
       "windows",
