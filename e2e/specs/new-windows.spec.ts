@@ -83,6 +83,24 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
       await expectNewTabAsync(window, "with the key, after the button for a new tab,");
     });
 
+    await browserAppTest.step("a closed page, back with its key in a window without a tab", async () => {
+      const docs = await servers.startAsync("docs.open.test", { "/": `<!doctype html><title>${TITLE}</title><link rel="icon" href="data:,"><p>${TITLE}</p>` });
+      const window = await openWindowAsync(app, "for a page", () => app.window.keyboard.press(NEW_WINDOW_KEY));
+      await expectNewTabAsync(window, "for a page");
+      const field = window.locator(ADDRESS_FIELD);
+      await field.fill(docs.url("/"));
+      await field.press("Enter");
+      await expect(window.getByRole("tab", { name: TITLE, exact: true }), "The page didn't open.").toHaveCount(1);
+      await closeTabAsync(window);
+
+      await window.keyboard.press(REOPEN_KEY);
+
+      await expect(window.getByRole("tab", { name: TITLE, exact: true }), "The closed page didn't come back with its key.").toHaveCount(1);
+      await expect(tabsOf(window), "Another tab came back beside it.").toHaveCount(1);
+      await expect(window.locator(ADDRESS_FIELD)).toHaveValue(docs.url("/"));
+      await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The page didn't load again." }).toContain(TITLE);
+    });
+
     await browserAppTest.step("a window from the system's launcher", async () => {
       const how = process.platform === "darwin" ? "from the Dock" : "by another start";
       const window = await openWindowAsync(app, how, () => process.platform === "darwin"

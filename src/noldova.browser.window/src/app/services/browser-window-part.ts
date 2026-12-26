@@ -14,7 +14,6 @@ import { Resources } from "../../resources.ts";
 import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
 import { ClosePageArguments } from "./close-page-arguments.ts";
 import { FilterListUpdates } from "./filter-list-updates.ts";
-import { LastTabOptions } from "./last-tab-options.ts";
 import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
 import { OpenPageArguments } from "./open-page-arguments.ts";
@@ -23,6 +22,7 @@ import { PageBlockings } from "./page-blockings.ts";
 import { Pages } from "./pages.ts";
 import { SearchArguments } from "./search-arguments.ts";
 import { ShareTabArguments } from "./share-tab-arguments.ts";
+import { SiteDataDeletion } from "./site-data-deletion.ts";
 import { StartPage } from "./start-page.ts";
 
 export class BrowserWindowPart implements IWindowPart {
@@ -109,9 +109,13 @@ export class BrowserWindowPart implements IWindowPart {
       pages.showBookmarks();
       return Promise.resolve(null);
     }));
+    const siteData: SiteDataDeletion = new SiteDataDeletion(context);
+    context.registerCommand(new CommandContribution(Resources.deleteSiteDataCommand, Resources.deleteSiteDataTitle, Resources.clearGlyph, null, async () => {
+      await siteData.askAsync();
+      return null;
+    }));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
-    context.provideSettingOptions(Resources.lastTabSetting, () => LastTabOptions.of(context.isBrowserApp));
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.popupSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.localSitesSetting, t => LocalSiteCheck.check(t));

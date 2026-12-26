@@ -54,6 +54,18 @@ export class Resources {
   public static readonly historyListing: string = "The runtime part's history entries aren't in the expected form.";
   public static readonly showHistoryCommand: string = "browser.showHistory";
   public static readonly showHistoryTitle: string = "Show history";
+  public static readonly deleteSiteDataCommand: string = "browser.deleteSiteData";
+  public static readonly deleteSiteDataTitle: string = "Delete what sites saved…";
+  public static readonly deleteSiteDataQuestion: string = "Delete what sites saved?";
+  public static readonly deleteSiteDataDetail: string = "This signs you out of the sites in your own tabs: their cookies, sign-ins and other saved data are deleted. Your history, bookmarks and open tabs stay.";
+  public static readonly deleteSiteDataLabel: string = "Delete";
+  public static readonly deletingSiteData: string = "Deleting…";
+  public static readonly siteDataNotDeletedTitle: string = "Not everything was deleted, so you may still be signed in to some sites.";
+  public static readonly siteDataNotDeletedAdvice: string = "Try again. If that doesn't help, restart the app and try once more.";
+  public static readonly siteDataNotDeleted: string = `${Resources.siteDataNotDeletedTitle} ${Resources.siteDataNotDeletedAdvice}`;
+  public static readonly siteDataNotDeletedKind: string = "browser.siteDataNotDeleted";
+  public static readonly siteDataNotDeletedKey: string = "last";
+  public static readonly siteDataSetting: string = "browser.siteData";
   public static readonly saveHistorySetting: string = "browser.saveHistory";
   public static readonly openSettingsCommand: string = "desktop.openSettings";
   public static readonly settingsPageArgument: string = "page";
@@ -97,9 +109,6 @@ export class Resources {
   public static readonly startTabsSetting: string = "browser.startTabs";
   public static readonly startPageSetting: string = "browser.startPage";
   public static readonly lastTabSetting: string = "browser.lastTab";
-  public static readonly closeWindow: string = "Close the window";
-  public static readonly showNoTab: string = "Show no tab";
-  public static readonly openNewTab: string = "Open a new tab";
   public static readonly noTab: string = "No tab is open";
   // How long a closing window shows nothing before it says again that no tab is open, for a person who kept it open.
   public static readonly closingPauseMilliseconds: number = 1000;
@@ -1179,6 +1188,18 @@ export class Resources {
 
   public static formatListsUpdated(updatedAt: number): string {
     return `Updated ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(updatedAt)}`;
+  }
+
+  public static formatSiteDataDeleted(deletedAt: number): string {
+    return `Deleted ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(deletedAt)}. An open page may look signed in until you reload it.`;
+  }
+
+  public static formatSiteDataNotDeleted(error: unknown): string {
+    return `What the sites saved wasn't all deleted: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatSiteDataFailureUnposted(error: unknown): string {
+    return `The notification that not everything was deleted wasn't posted: ${Resources.kindOf(error)}.`;
   }
 
   public static formatIgnoredPopupSites(places: readonly number[]): string {

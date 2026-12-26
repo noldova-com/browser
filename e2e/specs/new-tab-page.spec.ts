@@ -135,6 +135,8 @@ test.describe("the person's new tab page", () => {
     await row.click();
     await expect.poll(() => titlesAsync(app), { message: "The row didn't open the closed tab again." }).toEqual(["Garden", "Shop"]);
     await expect(app.window.getByRole("tab"), "The tab that came back didn't take the new tab's place.").toHaveCount(tabs);
+    await expect.poll(() => app.window.evaluate(() => document.activeElement?.matches("webview") ?? false),
+      { message: "The page that came back didn't take the focus." }).toBe(true);
 
     await closeTabAsync(app, "Shop");
     await expect.poll(() => closedAsync(app)).toEqual(["Shop"]);

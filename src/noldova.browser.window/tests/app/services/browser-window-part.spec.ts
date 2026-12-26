@@ -69,11 +69,10 @@ describe("BrowserWindowPart", () => {
     expect(await part.reconnectAsync()).toBe(true);
   });
 
-  it("shows a page of its own for a window without a tab, a new tab's button beside the history and the bookmarks, and the choice to close the window only in an app that is a browser", async () => {
+  it("shows a page of its own for a window without a tab and a new tab's button beside the history and the bookmarks only in an app that is a browser", async () => {
     const other: WindowContext = new WindowContext();
     const browser: WindowContext = new WindowContext();
     browser.answer("isBrowserApp", true);
-    const provided = [other, browser].map(t => vi.spyOn(t, "provideSettingOptions"));
 
     await new BrowserWindowPart().activateAsync(other);
     await new BrowserWindowPart().activateAsync(browser);
@@ -81,8 +80,6 @@ describe("BrowserWindowPart", () => {
     expect(other.documents.map(t => t.loadWhenNone)).toEqual([null, null, null]);
     expect(browser.documents.map(t => t.tabRowPlace)).toEqual(["browser.pageTabRow", "browser.pageTabRow", "browser.pageTabRow"]);
     expect(await browser.documents[0]?.loadWhenNone?.()).toBe(NoTabComponent);
-    const choices = provided.map(t => t.mock.calls.map(([name, provide]) => [name, provide({})?.map(u => u.value)]));
-    expect(choices).toEqual([[["browser.lastTab", ["NoTab", "NewTab"]]], [["browser.lastTab", ["CloseWindow", "NoTab", "NewTab"]]]]);
   });
 
   it("registers Settings' Filter lists page", async () => {
@@ -243,7 +240,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([9, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([10, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -344,6 +341,16 @@ describe("BrowserWindowPart", () => {
     expect([command.name, command.title, command.icon, command.defaultKey, command.isEnabled(null)]).toEqual(["browser.showBookmarks", "Show bookmarks", "bookmarks", null, true]);
     expect([await command.runAsync(null), await command.runAsync(null)]).toEqual([null, null]);
     expect(context.opened.map(t => [t.name, t.instance, t.title, t.imageGlyph])).toEqual([["browser.bookmarks", "bookmarks", "Bookmarks", "bookmarks"], ["browser.bookmarks", "bookmarks", "Bookmarks", "bookmarks"]]);
+  });
+
+  it("registers browser.deleteSiteData, Delete what sites saved…, which asks the person and deletes nothing when they cancel", async () => {
+    const context: WindowContext = new WindowContext();
+    context.answer("confirmAsync", () => Promise.resolve(false));
+    await new BrowserWindowPart().activateAsync(context);
+    const command: CommandContribution = commandAt(context, 9);
+
+    expect([command.name, command.title, command.icon, command.defaultKey, command.isEnabled(null)]).toEqual(["browser.deleteSiteData", "Delete what sites saved…", "delete_sweep", null, true]);
+    expect([await command.runAsync(null), context.callsOf("confirmAsync").length, context.requests.filter(t => t.method === BrowserMethods.clearSiteData)]).toEqual([null, 1, []]);
   });
 
   it("registers browser.newPage, New tab with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {

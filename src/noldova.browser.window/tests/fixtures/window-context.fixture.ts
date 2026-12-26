@@ -7,9 +7,10 @@
  */
 
 import type { JsonValue } from "@noldova/context.json";
+import type { NotificationPost } from "@noldova/desktop.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { type CommandContribution, type DocumentContribution, type IDocumentMarker, type IDocumentUpdate, type IWindowPartContext, type LinkPlace,
-  StatusBarItem } from "@noldova/desktop.window";
+  NotificationHandle, StatusBarItem } from "@noldova/desktop.window";
 import { FakeWindowPartContext, type FakeWindowWebViews } from "@noldova/desktop.window/testing";
 import { vi } from "vitest";
 
@@ -65,7 +66,7 @@ export class WindowContext extends FakeWindowPartContext {
   public static readonly appName: string = "Fixture App";
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
     "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage",
-    "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
+    "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.clearSiteData", "browser.readAppName", "browser.stopPage", "browser.readActivities",
     "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
@@ -74,9 +75,10 @@ export class WindowContext extends FakeWindowPartContext {
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
-    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab"
+    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData"
   ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
+  private static readonly declaredNotifications: ReadonlySet<string> = new Set<string>(["browser.siteDataNotDeleted"]);
   private static readonly declaredStatusBarItems: ReadonlySet<string> = new Set<string>(["browser.agentPages"]);
   private static readonly requestAnswers: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
     ["browser.readAppName", WindowContext.appName],
@@ -91,6 +93,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.rememberPage", null],
     ["browser.forgetPage", null],
     ["browser.clearBrowsingData", null],
+    ["browser.clearSiteData", null],
     ["browser.stopPage", null],
     ["browser.letGoPage", null],
     ["browser.readTargetShares", { version: 1, epoch: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", revision: 0, tabs: [] }],
@@ -152,6 +155,7 @@ export class WindowContext extends FakeWindowPartContext {
   public readonly titles: TitleUpdate[] = [];
   public readonly requests: WindowRequest[] = [];
   public readonly logs: string[] = [];
+  public readonly notifications: NotificationPost[] = [];
   public readonly links: string[] = [];
   public readonly linkPlaces: (LinkPlace | undefined)[] = [];
   public readonly settings: Map<string, JsonValue> = new Map<string, JsonValue>();
@@ -192,6 +196,12 @@ export class WindowContext extends FakeWindowPartContext {
     this.answer("updateDocument", (_name, instance, update) => void this.titles.push(new TitleUpdate(instance, update)));
     this.answer("listOpenDocumentsAsync", name => name !== Resources.pageDocument ? Promise.resolve(this.openLists.get(name) ?? []) : this.openDocuments instanceof Error ? Promise.reject(this.openDocuments) : Promise.resolve(this.openDocuments));
     this.answer("log", t => void this.logs.push(t));
+    this.answer("postNotificationAsync", post => {
+      if (!WindowContext.declaredNotifications.has(post.kind.text))
+        return Promise.reject(new UnansweredCallException(post.kind.text));
+      this.notifications.push(post);
+      return Promise.resolve(new NotificationHandle(String(this.notifications.length), () => void this.notifications.splice(this.notifications.indexOf(post), 1)));
+    });
     this.answer("openLinkAsync", (t, options) => {
       this.links.push(t);
       this.linkPlaces.push(options?.place);
@@ -235,7 +245,7 @@ export class WindowContext extends FakeWindowPartContext {
       };
     });
     this.beStrict();
-    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "provideSettingCheck", "provideSettingOptions", "registerInAppBrowser", "registerSettingsPage", "setSettingsRows");
+    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingNote", "setSettingsRows");
   }
 
   public get row(): string[] {
