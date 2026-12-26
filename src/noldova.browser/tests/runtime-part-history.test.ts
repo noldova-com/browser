@@ -85,13 +85,15 @@ describe("RuntimePart's history", () => {
     await vi.waitFor(async () => expect(await urlsAsync()).toEqual(["https://example.com/first"]));
   });
 
-  it("keeps the next page of a tab that was open before the part started", async () => {
+  it("keeps the next page the person goes to in a tab that was open before the part started", async () => {
     await part.deactivateAsync();
     surface.profileKeys.set("view-1", "links");
     context = new BrowserContext(surface);
     part = new RuntimePart();
     await part.activateAsync(context);
+    load("https://example.com/unexplained", "view-1");
     const before: readonly string[] = await urlsAsync();
+    surface.emitViewEvent("view-1", WebViewEventKind.LinkPressed, { address: "https://example.com/next" });
     load("https://example.com/next", "view-1");
 
     expect([before, await urlsAsync()]).toEqual([[], ["https://example.com/next"]]);

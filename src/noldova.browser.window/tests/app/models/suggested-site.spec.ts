@@ -33,11 +33,4 @@ describe("SuggestedSite", () => {
   it("takes only pages on the web", () => {
     expect([SuggestedSite.match("a", "", "About", "tab-1"), SuggestedSite.match("a", "about:blank", "About", "tab-1")]).toEqual([null, null]);
   });
-
-  it.each([
-    ["git", "https://github.com/noldova", "github.com"], ["GIT", "https://github.com/", "github.com"], ["you", "https://www.youtube.com/", "youtube.com"], ["www.y", "https://www.youtube.com/", "www.youtube.com"],
-    ["github.com", "https://github.com/", null], ["hub", "https://github.com/", null], ["git", "http://github.com/", null], ["git", "https://github.com:8443/", null]
-  ])("completes %j at %s with %j", (typed: string, address: string, host: string | null) => {
-    expect(SuggestedSite.match(typed, address, "", "tab-1")?.completionOf(typed)).toBe(host);
-  });
 });

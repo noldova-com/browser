@@ -407,9 +407,19 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window, among the [bookmarks](#bookmarks) or in the [history](#history), and up to four of the engine's phrases.
   A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the bookmarks or the history opens as its typed address would, and an address stands once, as its open page first and then as its bookmark; the row starts with the host, since a page chooses its own title.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
-- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before, and only from an open page or a bookmark, never from the history.
+- **Completing:** the field completes a host only at the end of what the person types, and only one on the `links` workspace's list, which `browser.readTypedSites` answers, so one they typed or pressed before.
+  No page needs to be open or kept for it.
+  The field asks for the list as it takes the focus, so it has it before the first letter and never changes on its own.
+  It completes the first site of the list that goes on from the text, with or without its `www.`, and Enter opens that site's front page at the address on the list: "goo" becomes `google.com` and opens `https://www.google.com/`.
+  The field writes a name alone, so the list leaves out a site with a port of its own and one without `https:`.
+- **Which comes first:** the site the person went to most, and lately.
+  Each entry of the history counts one, two when it is of the last 30 days and four when it is of the last 7, and of two equal sites the one visited later is first.
+  Sites the history doesn't hold come last.
   An app that is a browser and has no agents keeps no such list for `links`, which would only tell where the person went: there `browser.readTypedSites` answers the sites in the history, but for those that only a page went on to by itself, so none once the history is cleared.
-  As in the history, a site in a tab that a page opened, and one that a server's redirect ended at, count as the person's own there and complete too.
+  As in the history, one that a server's redirect ended at counts as the person's own there and completes too.
+  A site counts as the person's own only when something says that they chose the address: they typed it, picked its row, pressed its link, searched, or opened the tab at it.
+  Any other doesn't complete, until the person goes there themself: a page chose the address, and could name one that looks like a site they know.
+  A tab from a link the person pressed is their own.
 - **Suggestions from the engine,** `browser.searchSuggestions`, are off until the person turns them on; the setting's default is the one place that says so.
   While it is on, the window part asks `browser.suggest` 0.2 seconds after the person's last key, and drops an answer for older text.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#searches) says what is sent.
@@ -546,7 +556,11 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   | The title changes later | The entry gets it |
 
 - **How it knows:** the engine says what kind each load is in `Page.frameStartedNavigating`, and that a page asked for one itself in `Page.frameRequestedNavigation`.
-- **A page's own entries:** pages it forwards to by script and its moves within itself add at most 20 entries for one host and 40 for all together in 10 minutes.
+  It doesn't say so when a frame of another site sends the whole tab on, so a load that nothing says the person chose counts as a page's own.
+  The person's choice is known from `browser.allowTypedAddress`, `browser.passTypedRedirect` and `browser.openSearch`, which name the tab, and from Noldova Desktop's event for a pressed link.
+- **A tab a page opened by itself:** the window part says so in `browser.openFromPage`, and the entry of the tab's first page is the page's own, which the address field doesn't complete.
+  A first page that fails to load changes nothing about that.
+- **A page's own entries:** pages it goes on to by itself and its moves within itself add at most 20 entries for one host and 40 for all together in 10 minutes.
   Beyond that, the tab's last entry goes on to the new address if a page added it; an entry the person added once stays theirs, and then nothing is added.
 - **Where it is:** in `history.sqlite`, a database file of its own in the module's folder, beside the module's database, so no copy that Noldova Desktop makes of that database holds an entry.
   `History` opens it at its first use through Noldova Desktop's `MigratedDatabase`, and gives each call its turn.
