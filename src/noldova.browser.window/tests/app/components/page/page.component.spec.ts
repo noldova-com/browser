@@ -2447,4 +2447,30 @@ describe("PageComponent colors", () => {
 
     expect(moves).toEqual([[ThemeMode.Light, 0, 0, 0, 0], [ThemeMode.Dark, 0, 0, 0, 0], ["forced colors", 0, 0, 0, 0]]);
   });
+
+  it("keeps a tab awake while it is in view or its field holds typed text, and opens a sleeping one again as it comes into view", async () => {
+    const instance: string = pages.open("links", "https://one.example/");
+    await showAsync(instance);
+    const first: FakeWebView | undefined = surface().views.at(-1);
+    await vi.waitFor(() => expect(first?.isShown).toBe(true));
+    const frame: HTMLElement = find(".frame");
+    const sleepAsync = async (): Promise<readonly string[]> => {
+      await pages.sleeping.sleepAsync(instance);
+      return [...pages.sleeping.instances()];
+    };
+    const inView: readonly string[] = await sleepAsync();
+    field().value = "roses";
+    field().dispatchEvent(new Event("input", { bubbles: true }));
+    frame.style.display = "none";
+    await expect.poll(() => pages.sleeping.isInView(instance)).toBe(false);
+    const typed: readonly string[] = await sleepAsync();
+    press(field(), { key: "Escape" });
+    const free: readonly string[] = await sleepAsync();
+    await stableAsync();
+    const whileAsleep: number = surface().views.length;
+    frame.style.display = "";
+    await vi.waitFor(() => expect(surface().views.at(-1)?.isShown).toBe(true));
+
+    expect([inView, typed, free, whileAsleep, surface().views.length, first?.isClosed, [...pages.sleeping.instances()]]).toEqual([[], [], [instance], 1, 2, true, []]);
+  });
 });

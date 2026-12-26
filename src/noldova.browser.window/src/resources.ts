@@ -172,6 +172,17 @@ export class Resources {
   public static readonly systemSitesSetting: string = "browser.systemSites";
   public static readonly localSitesSetting: string = "browser.localSites";
   public static readonly popupSitesSetting: string = "browser.popupSites";
+  public static readonly tabSleepSetting: string = "browser.tabSleep";
+  public static readonly sleepAfterSetting: string = "browser.sleepAfter";
+  public static readonly awakeSitesSetting: string = "browser.awakeSites";
+  public static readonly minute: number = 60_000;
+  public static readonly sleepCheckInterval: number = 60_000;
+  public static readonly asleep: string = "asleep";
+  public static readonly sleepTabCommand: string = "browser.putTabToSleep";
+  public static readonly sleepTabTitle: string = "Put to sleep";
+  public static readonly sleepTabGlyph: IconName = "bedtime";
+  public static readonly tabArgument: string = "tab";
+  public static readonly pageTabKeyStart: string = "document/browser.page/";
   public static readonly askWhereToSaveSetting: string = "browser.askWhereToSave";
   public static readonly searchEngineSetting: string = "browser.searchEngine";
   public static readonly searchSuggestionsSetting: string = "browser.searchSuggestions";
@@ -1132,6 +1143,10 @@ export class Resources {
     return `A change to the shared tabs wasn't read, so their rows may be out of date: ${Resources.kindOf(error)}.`;
   }
 
+  public static formatTabNotAsleep(error: unknown): string {
+    return `A tab wasn't put to sleep: ${Resources.kindOf(error)}.`;
+  }
+
   public static formatNotShared(error: unknown): string {
     return `The tab wasn't shared: ${Resources.kindOf(error)}.`;
   }
@@ -1229,6 +1244,10 @@ export class Resources {
 
   public static formatNotCleared(choice: ClearingChoice, error: unknown): string {
     return `Clearing the browsing data left ${choice}: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatIgnoredAwakeSites(places: readonly number[]): string {
+    return `The sites that stay awake ignore the entries that aren't hosts, at ${places.join(", ")} in the list.`;
   }
 
   public static formatIgnoredPopupSites(places: readonly number[]): string {

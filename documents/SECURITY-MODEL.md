@@ -364,6 +364,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
   Until it is done, the note names the removed site or page in the history's file; it then leaves the file as a removed entry does.
 - **A tab an agent acted in** comes back held to the workspace's sites before any of its pages loads, so Back and Forward open no other site either, also when the person presses them, until they take another step there, such as typing an address or Reload.
 - Save history off doesn't change what is kept of the open tabs.
+- **A tab that sleeps** is kept the same way, and comes back held to the same rules. Where the system has no secret storage, what a sleeping tab needs to come back stays in Noldova Desktop's memory until the app ends, and nothing is written.
 
 **What this doesn't prevent:** a password typed into a field that says nothing of one is kept as any text is, and so is a secret that a page puts into its own address.
 What the person typed in the last seconds before the app quits may not come back.

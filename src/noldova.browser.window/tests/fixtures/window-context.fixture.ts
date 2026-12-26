@@ -74,7 +74,7 @@ export class WindowContext extends FakeWindowPartContext {
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
-    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData"
+    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.putTabToSleep"
   ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
   private static readonly declaredStatusBarItems: ReadonlySet<string> = new Set<string>(["browser.agentPages"]);
@@ -141,6 +141,9 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.startTabs", "LastTabs"],
     ["browser.startPage", ""],
     ["browser.lastTab", "NoTab"],
+    ["browser.tabSleep", true],
+    ["browser.sleepAfter", "60"],
+    ["browser.awakeSites", ""],
     ["browser.pageZoom", "100"]
   ]);
   public override readonly webViews: FakeWindowWebViews;

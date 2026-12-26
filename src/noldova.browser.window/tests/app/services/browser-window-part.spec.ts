@@ -202,7 +202,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const check: SettingCheck = checkOf(context, "browser.systemSites");
 
-    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.popupSites", "browser.localSites", "browser.startPage", "browser.unblockedSites", "browser.trackingSites"]);
+    expect([...context.settingChecks.keys()]).toEqual(["browser.systemSites", "browser.awakeSites", "browser.popupSites", "browser.localSites", "browser.startPage", "browser.unblockedSites", "browser.trackingSites"]);
     expect([check(""), check("code.example, *.example.org"), check("https://example.com, http://code.example/team")]).toEqual([null, null, null]);
     expect(check("code.example, code example")).toBe("\"code example\" isn't a host. Enter hosts separated by commas, such as example.com.");
     expect(check("https://, code.example, 1.2.3.256")).toBe("\"https://\", \"1.2.3.256\" aren't hosts. Enter hosts separated by commas, such as example.com.");
@@ -216,7 +216,7 @@ describe("BrowserWindowPart", () => {
       .toEqual(["\"login_box.example\" can't be left out. Enter at most 1,000 hosts of letters, digits, hyphens and dots, separated by commas, such as example.com.", null]);
   });
 
-  it.each(["browser.popupSites", "browser.unblockedSites", "browser.trackingSites"])("checks %s as it does browser.systemSites, refusing an entry that isn't a host by naming it", async setting => {
+  it.each(["browser.awakeSites", "browser.popupSites", "browser.unblockedSites", "browser.trackingSites"])("checks %s as it does browser.systemSites, refusing an entry that isn't a host by naming it", async setting => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
     const check: SettingCheck = checkOf(context, setting);
@@ -243,7 +243,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([10, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([11, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -536,7 +536,26 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
 
     expect(context.commands.filter(t => t.needsArguments).map(t => t.name))
-      .toEqual(["browser.openPage", "browser.shareTab", "browser.stopSharingTab", "browser.closePage", "browser.search"]);
+      .toEqual(["browser.openPage", "browser.shareTab", "browser.stopSharingTab", "browser.closePage", "browser.search", "browser.putTabToSleep"]);
+  });
+
+  it("registers browser.putTabToSleep, which a page's tab offers once the page said nothing keeps it awake, and puts it to sleep", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+    const pages: Pages = Pages.of(context);
+    const instance: string = pages.open("links", "https://docs.example.com/");
+    await pages.showAsync(instance);
+    const view = present(context.views.views.at(-1), "view of the page");
+    view.mount(document.createElement("div"));
+    await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
+    const command: CommandContribution = commandAt(context, 10);
+    const tab = { tab: `document/browser.page/${instance}` };
+    const other = { tab: "document/browser.history/main" };
+
+    const before: boolean = command.isEnabled(tab);
+    await vi.waitFor(() => expect(command.isEnabled(tab)).toBe(true));
+    expect([command.name, command.title, command.icon, before, command.isEnabled(other)]).toEqual(["browser.putTabToSleep", "Put to sleep", "bedtime", false, false]);
+    expect([await command.runAsync(other), view.isClosed, await command.runAsync(tab), view.isClosed]).toEqual([null, false, null, true]);
   });
 
   it("registers browser.stopSharingTab, which applies to a shared tab's row only and stops sharing it", async () => {

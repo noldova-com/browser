@@ -25,6 +25,9 @@ export class PaneTab {
   // The address the tab opens with, until its page has an address of its own or the first load ends without one.
   public readonly startAddress: WritableSignal<string | null> = signal(null);
 
+  // Whether the address field holds text the person typed and didn't enter, as the page component says.
+  public hasDraft: () => boolean = () => false;
+
   public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean) {
     this.id = id;
     this.view = view;

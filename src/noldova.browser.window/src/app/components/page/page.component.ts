@@ -74,6 +74,7 @@ export class PageComponent {
   private entered: EnteredLoad | null = null;
   private readonly isMarked: Signal<boolean> = computed(() => !Object.isNull(this.mark()));
   private readonly zoom: WritableSignal<number> = signal(1);
+  private readonly isInView: WritableSignal<boolean> = signal(false);
   private readonly showsNewPage: WritableSignal<boolean> = signal(this.readNewPage());
 
   protected readonly pageId: string = `${Resources.pageId}${PageComponent.count++}`;
@@ -174,10 +175,22 @@ export class PageComponent {
       const tab = this.tab();
       if (!Object.isNull(tab))
         this.pages.release(tab);
+      this.pages.releaseAsleep(this.instance());
     });
+    this.watchView();
     effect(() => {
       const instance = this.instance();
       untracked(() => this.show(instance));
+    });
+    // A tab that slept opens its page again as it comes into view.
+    effect(() => {
+      const isWaking: boolean = this.isInView() && this.pages.sleeping.instances().has(this.instance());
+      if (isWaking)
+        untracked(() => {
+          this.isFinding.set(false);
+          this.tab.set(null);
+          this.show(this.instance());
+        });
     });
     let wasElsewhere: boolean = false;
     // Noldova Desktop brings an open document forward rather than creating it again, and keeps the tab of one that closes and opens again at
@@ -472,6 +485,20 @@ export class PageComponent {
     return shown instanceof TargetRecipient ? shown.shareId : shown;
   }
 
+  // Noldova Desktop takes a tab that isn't in front out of the window's page, so its element is then in no view, whatever group or split it is in.
+  private watchView(): void {
+    const observer: IntersectionObserver = new IntersectionObserver(entries => {
+      const isInView: boolean = entries.at(-1)?.isIntersecting === true;
+      this.pages.sleeping.noteView(this.instance(), isInView);
+      this.isInView.set(isInView);
+    });
+    observer.observe(this.host);
+    this.destroyRef.onDestroy(() => {
+      observer.disconnect();
+      this.pages.sleeping.noteView(this.instance(), false);
+    });
+  }
+
   private readNewPage(): boolean {
     return this.context.readSetting(Resources.newTabPageSetting) === true;
   }
@@ -483,6 +510,7 @@ export class PageComponent {
       else if (this.isDestroyed)
         this.pages.release(tab);
       else {
+        tab.hasDraft = () => this.toolbar()?.hasDraft === true;
         this.suggester.set(this.pages.suggesterFor(tab));
         this.tab.set(tab);
         void this.pages.blockings.readAsync(instance);

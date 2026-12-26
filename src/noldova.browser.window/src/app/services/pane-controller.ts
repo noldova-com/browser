@@ -81,6 +81,11 @@ export class PaneController {
     return this.usualZoom;
   }
 
+  // The zoom the person gave the page, or null while it has the usual one.
+  public get ownZoom(): number | null {
+    return this.isZoomed ? this.zoom : null;
+  }
+
   public get favicon(): string | null {
     return this.hearing.favicon;
   }
@@ -218,6 +223,13 @@ export class PaneController {
     this.usualZoom = factor;
     if (!this.isZoomed && (this.ownZooms.length > 0 || factor !== this.hearing.zoom) && !this.isClosed && this.view !== null)
       await this.setOwnZoomAsync(this.view, factor);
+  }
+
+  // The page comes back at the zoom the person gave it before its tab slept.
+  public async restoreZoomAsync(factor: number): Promise<void> {
+    const view: IWebViewHandle = this.requireView();
+    this.isZoomed = true;
+    await this.setOwnZoomAsync(view, factor);
   }
 
   public async findAsync(text: string): Promise<IWebViewFound> {

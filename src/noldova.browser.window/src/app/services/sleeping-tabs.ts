@@ -1,0 +1,171 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import { type Signal, type WritableSignal, signal } from "@angular/core";
+import { WebViewSleepAnswer } from "@noldova/desktop.protocol";
+import type { IWebViewHandle, IWindowPartContext } from "@noldova/desktop.window";
+
+import { Resources } from "../../resources.ts";
+import type { PaneTab } from "../models/pane-tab.ts";
+import { SiteSetting } from "./site-setting.ts";
+
+// Which of the window's tabs sleep. A tab nobody has looked at for the time in Settings gives its page's memory back, and the person may put one to sleep at once.
+export class SleepingTabs {
+  private readonly context: IWindowPartContext;
+  private readonly openTabs: () => readonly PaneTab[];
+  private readonly isInUse: (tab: PaneTab) => boolean;
+  private readonly putAway: (tab: PaneTab, url: string) => void;
+  private readonly awakeSites: SiteSetting;
+  // Runs only while a page is open.
+  private timer: ReturnType<typeof setInterval> | null = null;
+  private readonly inView: Set<string> = new Set<string>();
+  private readonly lastInView: Map<string, number> = new Map<string, number>();
+  // The tabs Noldova Desktop is putting to sleep now. One it never answers for stays awake.
+  private readonly falling: Set<PaneTab> = new Set<PaneTab>();
+  private readonly current: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
+  // What Noldova Desktop last said of each tab the person opened the menu of.
+  private readonly answers: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map<string, boolean>());
+
+  public readonly instances: Signal<ReadonlySet<string>> = this.current.asReadonly();
+
+  // The second function tells whether something Browser itself knows of keeps a tab awake, and the third keeps a tab whose view sleeps until it shows again.
+  public constructor(context: IWindowPartContext, openTabs: () => readonly PaneTab[], isInUse: (tab: PaneTab) => boolean, putAway: (tab: PaneTab, url: string) => void) {
+    this.context = context;
+    this.openTabs = openTabs;
+    this.isInUse = isInUse;
+    this.putAway = putAway;
+    this.awakeSites = new SiteSetting(context, Resources.awakeSitesSetting, t => Resources.formatIgnoredAwakeSites(t));
+  }
+
+  // The time a tab waits for starts when it was last in view, or when its page opened.
+  public noteOpened(instance: string): void {
+    this.lastInView.set(instance, Date.now());
+    this.timer ??= setInterval(() => this.check(), Resources.sleepCheckInterval);
+  }
+
+  public noteView(instance: string, isInView: boolean): void {
+    if (this.inView.has(instance) === isInView)
+      return;
+    if (isInView)
+      this.inView.add(instance);
+    else {
+      this.inView.delete(instance);
+      if (this.lastInView.has(instance))
+        this.lastInView.set(instance, Date.now());
+    }
+  }
+
+  public isInView(instance: string): boolean {
+    return this.inView.has(instance);
+  }
+
+  // Whether the person may put the tab to sleep. A menu asks this as it opens, and again once Noldova Desktop answered for the page, so the row is unavailable until then.
+  public canSleep(instance: string): boolean {
+    const tab: PaneTab | undefined = this.openTabs().find(t => t.id === instance);
+    if (Object.isUndefined(tab) || !this.isFree(tab))
+      return false;
+    void Promise.resolve().then(() => this.askAsync(tab));
+    return this.answers().get(instance) === true;
+  }
+
+  public async sleepAsync(instance: string): Promise<void> {
+    const tab: PaneTab | undefined = this.openTabs().find(t => t.id === instance);
+    if (!Object.isUndefined(tab))
+      await this.putAsync(tab);
+  }
+
+  // The tab shows again, so its page opens. Whether it slept.
+  public wake(instance: string): boolean {
+    if (!this.current().has(instance))
+      return false;
+    this.current.set(new Set<string>([...this.current()].filter(t => t !== instance)));
+    return true;
+  }
+
+  public forget(instance: string): void {
+    this.wake(instance);
+    this.lastInView.delete(instance);
+    this.inView.delete(instance);
+    this.answer(instance, null);
+  }
+
+  public close(): void {
+    this.stop();
+    this.current.set(new Set<string>());
+    this.answers.set(new Map<string, boolean>());
+  }
+
+  private stop(): void {
+    if (!Object.isNull(this.timer))
+      clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  private check(): void {
+    if (this.openTabs().length === 0)
+      this.stop();
+    if (this.context.readSetting(Resources.tabSleepSetting) !== true)
+      return;
+    const latest: number = Date.now() - Number(this.context.readSetting(Resources.sleepAfterSetting)) * Resources.minute;
+    for (const tab of this.openTabs())
+      if ((this.lastInView.get(tab.id) ?? Infinity) <= latest)
+        void this.putAsync(tab);
+  }
+
+  private isFree(tab: PaneTab): boolean {
+    return !Object.isNull(tab.view) && !this.isInView(tab.id) && !this.falling.has(tab) && !this.isInUse(tab) && !this.awakeSites.read().matches(tab.controller.status.url);
+  }
+
+  // Noldova Desktop looks at the page itself once more as it ends it, and leaves it as it is when anything speaks against that.
+  private async putAsync(tab: PaneTab): Promise<void> {
+    const { view }: PaneTab = tab;
+    if (Object.isNull(view) || !this.isFree(tab))
+      return;
+    const { url } = tab.controller.status;
+    this.falling.add(tab);
+    try {
+      if (await view.sleepAsync() === WebViewSleepAnswer.Asleep && this.openTabs().includes(tab)) {
+        this.current.set(new Set<string>([...this.current(), tab.id]));
+        this.putAway(tab, url);
+      }
+    }
+    catch (error) {
+      this.context.log(Resources.formatTabNotAsleep(error));
+    }
+    finally {
+      this.falling.delete(tab);
+    }
+  }
+
+  private async askAsync(tab: PaneTab): Promise<void> {
+    const { view }: PaneTab = tab;
+    if (!Object.isNull(view))
+      this.answer(tab.id, await SleepingTabs.maySleepAsync(view));
+  }
+
+  // A view that closed meanwhile can't sleep.
+  private static async maySleepAsync(view: IWebViewHandle): Promise<boolean> {
+    try {
+      return Object.isNull(await view.findAwakeReasonAsync());
+    }
+    catch {
+      return false;
+    }
+  }
+
+  private answer(instance: string, maySleep: boolean | null): void {
+    if ((this.answers().get(instance) ?? null) === maySleep)
+      return;
+    const next: Map<string, boolean> = new Map<string, boolean>(this.answers());
+    if (Object.isNull(maySleep))
+      next.delete(instance);
+    else
+      next.set(instance, maySleep);
+    this.answers.set(next);
+  }
+}

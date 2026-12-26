@@ -63,6 +63,7 @@ import { PageBlockings } from "./page-blockings.ts";
 import { PageListings } from "./page-listings.ts";
 import { PopupSites } from "./popup-sites.ts";
 import { SitePermissions } from "./site-permissions.ts";
+import { SleepingTabs } from "./sleeping-tabs.ts";
 import { StartTabs } from "./start-tabs.ts";
 import { WindowStart } from "./window-start.ts";
 
@@ -132,6 +133,7 @@ export class Pages {
   public readonly listings: PageListings;
   public readonly startTabs: StartTabs;
   public readonly start: WindowStart;
+  public readonly sleeping: SleepingTabs;
   public readonly browserName: Signal<string | null> = computed(() => {
     const name: string | null = this.name();
     return Object.isNull(name) ? null : Resources.formatBrowserName(name, this.context.isBrowserApp);
@@ -155,6 +157,7 @@ export class Pages {
     this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
       () => this.settleArrivalsAsync());
     this.start = new WindowStart(context, this);
+    this.sleeping = new SleepingTabs(context, () => [...this.shown.keys()], t => this.isInUse(t), (tab, url) => this.putAway(tab, url));
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -387,6 +390,8 @@ export class Pages {
   private async showOnceAsync(instance: string, showing: PageShowing): Promise<PaneTab | null> {
     const opened: PagePlace | undefined = this.pending.get(instance);
     this.pending.delete(instance);
+    if (this.sleeping.wake(instance))
+      this.context.updateDocument(Resources.pageDocument, instance, { dimmed: null });
     if (!Object.isUndefined(opened))
       return await this.openViewAsync(instance, opened, showing);
     await this.start.arranged;
@@ -875,6 +880,12 @@ export class Pages {
     tab.controller.close();
   }
 
+  // A tab that sleeps left this window or ended here, so another one brings its page back from what the runtime part keeps.
+  public releaseAsleep(instance: string): void {
+    if (this.sleeping.wake(instance))
+      this.pending.delete(instance);
+  }
+
   // Whether the page an app opened here still waits for its tab to show it.
   public isWaiting(instance: string): boolean {
     return this.pending.has(instance);
@@ -905,6 +916,7 @@ export class Pages {
     this.closedPages.close();
     this.startTabs.close();
     this.start.close();
+    this.sleeping.close();
     this.fileTabs.clear();
     this.stopDownloadChoice();
     this.stopZoom();
@@ -1096,7 +1108,8 @@ export class Pages {
   }
 
   private forget(instance: string, isPersons: boolean = false): void {
-    const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title ?? "";
+    const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title
+      ?? (this.sleeping.instances().has(instance) ? this.pending.get(instance)?.title : null) ?? "";
     this.markElsewhere(instance, false);
     this.pending.delete(instance);
     this.images.delete(instance);
@@ -1119,8 +1132,35 @@ export class Pages {
       this.closed.add(instance);
     this.agentPages.closeTab(instance);
     this.blockings.forget(instance);
+    this.sleeping.forget(instance);
     this.request(BrowserMethods.forgetPage, new PageClosingRequest(instance, isPersons ? title : undefined).toJson(), Resources.formatNotKept);
     void this.startTabs.keepAsync();
+  }
+
+  // What Browser itself knows of that keeps a tab awake. Noldova Desktop knows of the rest, such as a page that plays sound or holds typed text.
+  // A page on this computer or its network stays too, since one only opens again on the person's word.
+  private isInUse(tab: PaneTab): boolean {
+    const { state, url }: PaneStatus = tab.controller.status;
+    return !this.isOwn(tab) || state !== PaneState.Loaded || this.waitsForPerson(Resources.linkProfile, url) || this.isWithAgent(tab.id) || tab.hasDraft()
+      || tab.permissions.used().length > 0 || !Object.isNull(tab.permissions.question()) || this.downloads.rows().some(t => !t.isEnded && t.download.view === tab.view?.id);
+  }
+
+  // Whether an agent controls the tab, acted in it since the person last took it over, or may use it because it is shared.
+  private isWithAgent(instance: string): boolean {
+    return this.current().has(instance) || this.refused().has(instance) || this.sharing().has(instance) || !Object.isNull(this.targets.tabs().get(instance)?.recipient ?? null)
+      || this.listings.isHeld(instance);
+  }
+
+  // The tab waits as one that hasn't shown its page yet, with the address, the icon and the title it had.
+  private putAway(tab: PaneTab, url: string): void {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (Object.isUndefined(place))
+      return;
+    const asleep: PagePlace = new PagePlace(place.profileKey, url, place.image, place.title, true, tab.controller.ownZoom);
+    this.release(tab);
+    this.pending.set(tab.id, asleep);
+    this.trackImage(tab.id, asleep);
+    this.context.updateDocument(Resources.pageDocument, tab.id, { dimmed: Resources.asleep });
   }
 
   private markElsewhere(instance: string, isElsewhere: boolean): void {
@@ -1229,7 +1269,10 @@ export class Pages {
     if (isKept && place.isRestored)
       tab.controller.bringBack(place.url);
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
+    this.sleeping.noteOpened(instance);
     this.applyZoom([tab]);
+    if (!Object.isNull(place.zoom))
+      tab.controller.restoreZoomAsync(place.zoom).catch((error: unknown) => this.context.log(Resources.formatZoomNotApplied(error)));
     // Settings may have changed while the view opened.
     if (!Object.isUndefined(options.downloads) && options.downloads !== this.downloadChoice)
       this.chooseDownloads(tab);

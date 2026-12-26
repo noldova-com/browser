@@ -54,7 +54,7 @@ describe("module.json", () => {
 describe("settings.json", () => {
   it("declares the settings that module.json lists, the links' on the Browser page's Links group with the values the window part reads and the list it checks, the agents' switch on its Agents group, on by default, the search engine and its suggestions on its Search group, and the sites on this computer or network and the sites allowed pop-ups on its Sites group, whether it asks where to save a file, off by default, on its Downloads group, and the ad blocker's switch, on by default, its sites, the switch that stops cross-site tracking, on by default, and the sites it leaves out on the group Ads and trackers, whether it saves the history, on by default, on its History group, and the button that deletes what sites saved on its Site data group", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { settings: ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites",
-      "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory", "browser.siteData", "browser.newTabPage", "browser.startTabs", "browser.startPage", "browser.lastTab", "browser.pageZoom"], settingsPages: ["browser.filterLists"] } });
+      "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory", "browser.siteData", "browser.newTabPage", "browser.startTabs", "browser.startPage", "browser.lastTab", "browser.tabSleep", "browser.sleepAfter", "browser.awakeSites", "browser.pageZoom"], settingsPages: ["browser.filterLists"] } });
     expect(await readDeclarationAsync("../settings.json")).toMatchObject({ settings: [
       expect.objectContaining({ name: "browser.linkClick", default: "InApp", shownWith: "NoBrowserModule", page: "Browser", group: "Links",
         type: { kind: "Choice", options: [{ value: "InApp", title: "In the app's browser" }, { value: "System", title: "In your browser" }] } }),
@@ -84,6 +84,10 @@ describe("settings.json", () => {
       expect.objectContaining({ name: "browser.startPage", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", shownWhile: { setting: "browser.startTabs", value: "ChosenPage" }, page: "Browser", group: "Tabs" }),
       expect.objectContaining({ name: "browser.lastTab", default: "NoTab", page: "Browser", group: "Tabs", type: { kind: "Choice",
         options: [{ value: "CloseWindow", title: "Close the window", shownWith: "BrowserModule" }, { value: "NoTab", title: "Show no tab" }, { value: "NewTab", title: "Open a new tab" }] } }),
+      expect.objectContaining({ name: "browser.tabSleep", title: "Let unused tabs sleep", type: { kind: "Boolean" }, default: true, page: "Browser", group: "Tabs" }),
+      expect.objectContaining({ name: "browser.sleepAfter", title: "Sleep after", default: "60", page: "Browser", group: "Tabs", type: { kind: "Choice",
+        options: [{ value: "30", title: "30 minutes" }, { value: "60", title: "1 hour" }, { value: "180", title: "3 hours" }, { value: "1440", title: "1 day" }] } }),
+      expect.objectContaining({ name: "browser.awakeSites", title: "Sites that stay awake", type: { kind: "Text", maxLength: 4000, checked: true }, default: "", page: "Browser", group: "Tabs" }),
       expect.objectContaining({ name: "browser.pageZoom", default: "100", page: "Browser", group: "Pages", type: { kind: "Choice",
         options: [50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200].map(t => ({ value: String(t), title: `${String(t)}%` })) } })
     ], pages: [{ name: "browser.filterLists", title: "Filter lists" }] });
@@ -94,18 +98,19 @@ describe("module.json's window contributions", () => {
   it("declares the page, history and bookmarks documents and their commands, which the window part registers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({
       contributes: { documents: ["browser.page", "browser.history", "browser.bookmarks"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search",
-        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData"] }
+        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.putTabToSleep"] }
     });
   });
 
-  it("declares the page document's tab row place, with the new page command and the share submenu, where only Stop sharing is the module's own", async () => {
+  it("declares the page document's tab row place, with the new page command and the share submenu, where only Stop sharing is the module's own, and the row before a tab's Close that puts it to sleep", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { menus: ["browser.pageTabRow", "browser.pageShare"] } });
     expect(await readDeclarationAsync("../menus.json")).toEqual({
       places: [{ name: "browser.pageTabRow", title: "Page tab row" }, { name: "browser.pageShare", title: "Let a teammate use this tab", icon: "group_add" }],
       groups: [
         { name: "browser.pageTabRowNew", place: "browser.pageTabRow", items: [{ command: "browser.newPage" }] },
         { name: "browser.pageTabRowShare", place: "browser.pageTabRow", items: [{ submenu: "browser.pageShare" }] },
-        { name: "browser.pageShareStop", place: "browser.pageShare", items: [{ command: "browser.stopSharingTab" }] }
+        { name: "browser.pageShareStop", place: "browser.pageShare", items: [{ command: "browser.stopSharingTab" }] },
+        { name: "browser.tabSleep", place: "desktop.tab", before: "desktop.tabClose", items: [{ command: "browser.putTabToSleep" }] }
       ]
     });
   });

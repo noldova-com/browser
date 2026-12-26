@@ -8,7 +8,7 @@
 
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
+import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer, WebViewSleepAnswer } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
@@ -106,6 +106,10 @@ export class FakeWebView implements IWebViewHandle {
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
   public findAnswer: (call: string) => Promise<IWebViewFound> = () => Promise.resolve(FakeWebView.found(0, 0));
+  // What speaks against the view's sleep, or null.
+  public awakeReason: WebViewSleepAnswer | null = null;
+  // What the view waits for before it answers a call to sleep.
+  public sleepWait: Promise<void> = Promise.resolve();
   public layerFailure: Error | null = null;
   public layersOpened: number = 0;
   public layerElement: HTMLElement | null = null;
@@ -368,6 +372,20 @@ export class FakeWebView implements IWebViewHandle {
     const subscription: (event: WebViewEvent) => void = t => listener(t);
     this.listeners.add(subscription);
     return () => this.listeners.delete(subscription);
+  }
+
+  public async sleepAsync(): Promise<WebViewSleepAnswer> {
+    this.record("sleep");
+    await this.sleepWait;
+    if (!Object.isNull(this.awakeReason))
+      return this.awakeReason;
+    this.closeFromHost();
+    return WebViewSleepAnswer.Asleep;
+  }
+
+  public async findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null> {
+    this.record("findAwakeReason");
+    return this.awakeReason;
   }
 
   public closeFromHost(): void {

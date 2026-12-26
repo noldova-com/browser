@@ -37,6 +37,16 @@
           "command": "browser.stopSharingTab"
         }
       ]
+    },
+    {
+      "name": "browser.tabSleep",
+      "place": "desktop.tab",
+      "before": "desktop.tabClose",
+      "items": [
+        {
+          "command": "browser.putTabToSleep"
+        }
+      ]
     }
   ]
 }
