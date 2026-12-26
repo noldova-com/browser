@@ -710,7 +710,8 @@ export class Resources {
   public static readonly removeOldVisitsStatement: string = "DELETE FROM visits WHERE visited_at < ? RETURNING host";
   public static readonly removeExcessVisitsStatement: string = "DELETE FROM visits WHERE id IN (SELECT id FROM visits ORDER BY visited_at DESC, id DESC LIMIT -1 OFFSET ?) RETURNING host";
   // Stands in the file from a removal until the file is written anew, so also after the app ended in between.
-  public static readonly noteRemovalStatement: string = "INSERT OR IGNORE INTO removals (id) VALUES (1)";
+  // Replaces the row that is there, so it always writes, which also proves that the file takes changes.
+  public static readonly noteRemovalStatement: string = "INSERT OR REPLACE INTO removals (id) VALUES (1)";
   public static readonly readRemovalStatement: string = "SELECT id FROM removals";
   public static readonly forgetRemovalStatement: string = "DELETE FROM removals";
   public static readonly removeUnusedIconsStatement: string = "DELETE FROM visit_icons WHERE host NOT IN (SELECT host FROM visits)";

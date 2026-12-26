@@ -33,7 +33,8 @@ export class History implements Disposable {
   private cleaning: NodeJS.Timeout | null = null;
   private overwriting: NodeJS.Timeout | null = null;
   private isClosed: boolean = false;
-  // A zoom couldn't be read or saved, so the file doesn't say what the person chose. The next change that is saved ends it, and one is tried each minute.
+  // A zoom couldn't be read or saved, so the file doesn't say what the person chose. The next change that is saved ends it. In a file that opened
+  // before, one is tried each minute.
   private areZoomsLost: boolean = false;
 
   public constructor(folder: string, isSaving: () => boolean, publish: () => void, publishZooms: () => void, log: IModuleLog) {
@@ -254,13 +255,13 @@ export class History implements Disposable {
   }
 
   // Every window reads the zooms again, so all of them follow the sites' zooms, or none does. An app with workspaces may save nothing for long, so
-  // the file is tried again by itself.
+  // the file is tried again by itself. One that never opened stays as it is until the person clears the history or the app starts again.
   private turnZooms(areLost: boolean): void {
     if (this.areZoomsLost === areLost)
       return;
     this.areZoomsLost = areLost;
     this.publishZooms();
-    if (areLost && Object.isNull(this.overwriting))
+    if (areLost && this.wasOpened && Object.isNull(this.overwriting))
       this.overwriteLater(Resources.overwriteAgainMilliseconds);
   }
 
@@ -343,10 +344,8 @@ export class History implements Disposable {
 
   // Writes the file anew without what was removed. The file notes that a removal waits until neither it nor its log holds one any more.
   private async overwriteAsync(store: HistoryStore, database: HistoryDatabase): Promise<void> {
-    if (this.areZoomsLost) {
-      store.noteRemoval();
-      this.turnZooms(false);
-    }
+    if (this.areZoomsLost && !this.triesChange(store))
+      return;
     this.cancelOverwrite();
     if (!store.hasRemoval())
       return;
@@ -367,6 +366,21 @@ export class History implements Disposable {
       throw new HistoryClosedException();
     store.forgetRemoval();
     this.cancelOverwrite();
+  }
+
+  // Only a change that is saved proves that zooms can be kept again: on a full disk the file still opens and reads. The log said so when the zoom
+  // wasn't saved, so it says nothing of another try.
+  private triesChange(store: HistoryStore): boolean {
+    try {
+      store.noteRemoval();
+    }
+    catch (error) {
+      if (HistoryDatabase.isDamage(error))
+        throw error;
+      return false;
+    }
+    this.turnZooms(false);
+    return true;
   }
 
   // Noldova Desktop's background saves may have ended, as on a full disk, and only a newly opened file has them again. So the next call opens it anew.

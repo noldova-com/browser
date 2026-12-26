@@ -297,6 +297,54 @@ describe("History", () => {
     expect([await history.readZoomsAsync("links"), zoomChanges]).toEqual([new Map([["example.com", 1.25]]), 6]);
   });
 
+  it("tries each minute whether the file takes a change again, and while it doesn't, says so once and leaves the zooms as they are", async () => {
+    history.rememberZoom("links", "example.com", 1.25);
+    await openAgainAsync();
+    await urlsAsync();
+    fakeTimers();
+    const fail = (): never => {
+      throw Object.assign(new Error("database or disk is full"), { errcode: 13 });
+    };
+    vi.spyOn(HistoryStore.prototype, "writeZoom").mockImplementation(fail);
+    const note = vi.spyOn(HistoryStore.prototype, "noteRemoval").mockImplementation(fail);
+    history.rememberZoom("links", "example.com", 2);
+    await urlsAsync();
+    await passAsync(60_000);
+    await passAsync(60_000);
+    const full: unknown[] = [await history.readZoomsAsync("links"), zoomChanges, note.mock.calls.length, writtenTo(log).length];
+    note.mockRestore();
+    await passAsync(60_000);
+
+    expect([full, await history.readZoomsAsync("links"), zoomChanges]).toEqual([[null, 2, 2, 1], new Map([["example.com", 1.25]]), 3]);
+  });
+
+  it("starts over with a file that proves damaged as it tries whether it takes a change", async () => {
+    history.rememberZoom("links", "example.com", 1.25);
+    await openAgainAsync();
+    await urlsAsync();
+    fakeTimers();
+    vi.spyOn(HistoryStore.prototype, "writeZoom").mockImplementationOnce(() => {
+      throw Object.assign(new Error("database or disk is full"), { errcode: 13 });
+    });
+    vi.spyOn(HistoryStore.prototype, "noteRemoval").mockImplementationOnce(() => {
+      throw new DatabaseDamagedException("Browsing history", "history.sqlite", 11, "damaged");
+    });
+    history.rememberZoom("links", "example.com", 2);
+    await urlsAsync();
+    await passAsync(60_000);
+
+    expect(await history.readZoomsAsync("links")).toEqual(new Map());
+  });
+
+  it("tries nothing by itself with a file that never opened, and leaves it alone", async () => {
+    fakeTimers();
+    const open = vi.spyOn(HistoryDatabase, "openAsync").mockRejectedValue(new Error("The file is newer."));
+    const remove = vi.spyOn(HistoryDatabase, "deleteAsync");
+    const zooms: ReadonlyMap<string, number> | null = await history.readZoomsAsync("links");
+
+    expect([zooms, vi.getTimerCount(), open.mock.calls.length, remove.mock.calls.length]).toEqual([null, 0, 1, 0]);
+  });
+
   it("writes the file anew without a zoom that was one too many, and without one of no entry that got too old, which it tells of", async () => {
     history.rememberZoom("links", "removed.example", 1.25);
     await openAgainAsync();

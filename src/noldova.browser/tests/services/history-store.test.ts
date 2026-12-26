@@ -233,6 +233,15 @@ describe("HistoryStore", () => {
     expect([store.clearZooms("workspace-1"), store.hasRemoval(), store.readZooms("workspace-1").size, store.readZooms("links").size]).toEqual([true, true, 0, 1_999]);
   });
 
+  it("writes to the file each time it notes a removal, also when one is noted already", () => {
+    const count = (): unknown => database.read("SELECT total_changes() AS count")?.["count"];
+    store.noteRemoval();
+    const before: unknown = count();
+    store.noteRemoval();
+
+    expect([Number(count()) - Number(before), store.hasRemoval()]).toEqual([1, true]);
+  });
+
   it("cleans away entries over 90 days old, and the oldest above 50,000, and notes a removal only when there were any", () => {
     store.add(visit("https://old.example/", NOON - 90 * DAY - 1));
     store.add(visit("https://kept.example/", NOON - 90 * DAY));

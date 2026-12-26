@@ -172,7 +172,7 @@ Its look follows the app's design, whose rules this section writes out.
   Reset goes back to the setting's zoom in each of them, and the site is forgotten.
   Each workspace remembers its own sites, in the [history's](SECURITY-MODEL.md#history) file, only while Save history is on.
   While that is off, or the file can't be opened or written, no site's zoom is remembered, and each page keeps the one the person gives it.
-  Every window hears of that and of its end, which comes with the next change that is saved; the runtime part tries one each minute.
+  Every window hears of that and of its end, which comes with the next change that is saved; the runtime part tries one each minute in a file that opened before.
   A site's zoom goes with the site's last history entry, and with the whole history.
   One the person gives a page that stayed open while they cleared the history has no entry, so it goes after the 90 days an entry is kept for.
   A workspace has no history, so there the zooms go with what its sites saved.
