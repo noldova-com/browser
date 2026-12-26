@@ -9,7 +9,7 @@
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
 import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
-import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
+import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewLink, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
 import { ViewEventKind } from "../../src/app/enums/view-event-kind.ts";
@@ -31,6 +31,8 @@ export type NavigationScript =
   | { readonly kind: "pending" }
   // The site hasn't answered, so the view still tells of the page it shows.
   | { readonly kind: "awaited" }
+  // The navigation is answered before the view tells of its load, which the test does.
+  | { readonly kind: "unheard" }
   | { readonly kind: "refuse" }
   | { readonly kind: "fail"; readonly code: number; readonly description: string };
 
@@ -76,6 +78,7 @@ export class FakeWebView implements IWebViewHandle {
   private readonly scripts: Map<string, NavigationScript>;
   private readonly listeners: Set<(event: WebViewEvent) => void> = new Set<(event: WebViewEvent) => void>();
   private readonly dismissals: Set<(reason: WebViewDismissal) => void> = new Set<(reason: WebViewDismissal) => void>();
+  private readonly links: Set<(link: IWebViewLink | null) => void> = new Set<(link: IWebViewLink | null) => void>();
   private readonly history: string[] = [];
   private index: number = -1;
   private current: ViewStateEvent = new ViewStateEvent("", "", false, false, false);
@@ -103,6 +106,9 @@ export class FakeWebView implements IWebViewHandle {
   public isShown: boolean = false;
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
+  // Whether the page came from a sent form, whose reload only asks the person, over a view that shows, and otherwise says that it couldn't.
+  public holdsForm: boolean = false;
+  public formQuestions: number = 0;
   public findAnswer: (call: string) => Promise<IWebViewFound> = () => Promise.resolve(FakeWebView.found(0, 0));
   public layerFailure: Error | null = null;
   public layersOpened: number = 0;
@@ -117,6 +123,21 @@ export class FakeWebView implements IWebViewHandle {
     this.scripts = scripts;
   }
 
+  public get linkWatches(): number {
+    return this.links.size;
+  }
+
+  // Tells the link under the person's mouse at a place in the view, or the one they reached with the keyboard, or that there is none.
+  public pointAt(address: string | null, x: number | null = null, y: number = 0): void {
+    for (const listener of [...this.links])
+      listener(address === null ? null : { address, pointer: x === null ? null : { x, y } });
+  }
+
+  public turnFullScreen(isFullScreen: boolean): void {
+    this.isFullScreen = isFullScreen;
+    this.emitOther(WebViewEventKind.FullScreen, { isFullScreen, origin: null });
+  }
+
   public get dismissalWatches(): number {
     return this.dismissals.size;
   }
@@ -124,6 +145,11 @@ export class FakeWebView implements IWebViewHandle {
   public watchDismissal(listener: (reason: WebViewDismissal) => void): () => void {
     this.dismissals.add(listener);
     return () => void this.dismissals.delete(listener);
+  }
+
+  public watchLink(listener: (link: IWebViewLink | null) => void): () => void {
+    this.links.add(listener);
+    return () => void this.links.delete(listener);
   }
 
   // Ends every wait with what the person, or a navigation, did in the page, as the host does.
@@ -311,6 +337,8 @@ export class FakeWebView implements IWebViewHandle {
       case "awaited":
         this.change({ isLoading: true });
         return WebViewValues.started;
+      case "unheard":
+        return WebViewValues.started;
       case "load":
         this.commit(url, script.title);
         return WebViewValues.started;
@@ -338,7 +366,13 @@ export class FakeWebView implements IWebViewHandle {
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.record("reload");
     this.refuseUnmounted();
-    return this.isCrashed ? WebViewValues.noHistory : this.move(0);
+    if (!this.holdsForm)
+      return this.isCrashed ? WebViewValues.noHistory : this.move(0);
+    if (this.isShown)
+      this.formQuestions++;
+    else
+      this.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
+    return WebViewValues.started;
   }
 
   public async stopAsync(): Promise<WebViewNavigation> {

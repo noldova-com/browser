@@ -146,6 +146,7 @@ test.describe("Delete what sites saved…", () => {
     await signInAsync(app, garden);
     const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
     await app.viewPages.refuseClearingAsync(true);
+    await expect(app.window.locator(ROW), "Settings is open before the search, so the test proves nothing.").toHaveCount(0);
 
     await searchAsync(app);
     await confirmAsync(app, "Clear");

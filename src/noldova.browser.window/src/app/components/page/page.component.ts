@@ -35,6 +35,7 @@ import { PlaceholderTracker } from "../../services/placeholder-tracker.ts";
 import { AgentBarComponent } from "../agent-bar/agent-bar.component.ts";
 import { BrowsingDataDialogComponent } from "../browsing-data-dialog/browsing-data-dialog.component.ts";
 import { FindBarComponent } from "../find-bar/find-bar.component.ts";
+import { LinkLabelComponent } from "../link-label/link-label.component.ts";
 import { NewPageComponent } from "../new-page/new-page.component.ts";
 import { PageStateComponent } from "../page-state/page-state.component.ts";
 import { PaneToolbarComponent } from "../pane-toolbar/pane-toolbar.component.ts";
@@ -43,13 +44,14 @@ import { RequestNoticeComponent } from "../request-notice/request-notice.compone
 
 @Component({
   selector: "nol-browser-page",
-  imports: [AgentBarComponent, FindBarComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent],
+  imports: [AgentBarComponent, FindBarComponent, LinkLabelComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent],
   templateUrl: "./page.component.html",
   styleUrl: "./page.component.css",
   host: {
     "class": "nol-browser-page",
     "[attr.data-instance]": "instance()",
-    "(keydown)": "pressKey($event)"
+    "(keydown)": "pressKey($event)",
+    "(window:blur)": "endFormQuestion()"
   }
 })
 export class PageComponent {
@@ -77,6 +79,7 @@ export class PageComponent {
   private readonly showsNewPage: WritableSignal<boolean> = signal(this.readNewPage());
 
   protected readonly pageId: string = `${Resources.pageId}${PageComponent.count++}`;
+  protected readonly pageAnchor: string = `${Resources.pageAnchorPrefix}${this.pageId}`;
   protected readonly downloads: Downloads = this.pages.downloads;
   protected readonly bookmarks: Bookmarks = this.pages.bookmarks;
   protected readonly browserName: Signal<string | null> = this.pages.browserName;
@@ -90,7 +93,7 @@ export class PageComponent {
   protected readonly placedTab: Signal<PaneTab | null> = computed(() => {
     const tab = this.tab();
     this.version();
-    return !Object.isNull(tab) && !Object.isNull(tab.view) && tab.showsPage && Object.isNull(this.refusal()) ? tab : null;
+    return !Object.isNull(tab) && !Object.isNull(tab.view) && (tab.showsPage || tab.controller.asksForm) && Object.isNull(this.refusal()) ? tab : null;
   });
   protected readonly suggester: WritableSignal<EntrySuggester | null> = signal(null);
   protected readonly refusal: Signal<RefusedPage | null> = computed(() => this.pages.refusals().get(this.instance()) ?? null);
@@ -288,7 +291,10 @@ export class PageComponent {
       untracked(() => this.followEntered(isPlaced));
       this.tracker?.place(isPlaced);
       if (isPlaced)
-        untracked(() => this.focusPlaced());
+        untracked(() => {
+          this.focusPlaced();
+          this.tab()?.controller.askFormAsync().catch((error: unknown) => this.errors.handleError(error));
+        });
     });
   }
 
@@ -307,6 +313,17 @@ export class PageComponent {
 
   protected focusToolbar(): void {
     this.toolbar()?.focusReload();
+  }
+
+  // The box that asks whether to send a form again gives the page the focus as it closes, and says nothing of the person's Cancel. The engine
+  // moves that focus into the page's own frame, so the view's element hears no focus event, but the window loses its own. After the person's
+  // yes, the page's load shows it again at once.
+  protected endFormQuestion(): void {
+    const tab = this.tab();
+    if (Object.isNull(tab) || !tab.controller.asksForm || this.host.ownerDocument.activeElement !== this.webView())
+      return;
+    tab.controller.endFormQuestion();
+    this.focusToolbar();
   }
 
   protected reloadPage(): void {

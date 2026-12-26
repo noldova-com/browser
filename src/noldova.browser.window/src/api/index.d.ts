@@ -1638,12 +1638,23 @@ export declare class PaneController {
   public get favicon(): string | null;
 
   /**
+   * The address the person entered, from the start of its navigation until its page arrives or its load ends, and null otherwise. It reads a signal,
+   * so a computed value that reads it follows it.
+   */
+  public get loadingAddress(): string | null;
+
+  /**
    * Whether the page is a PDF that shows nothing, since an agent used the view when it loaded.
    */
   public get isPdfHidden(): boolean;
 
   /**
-   * Listens to each change of {@link PaneController.status}.
+   * Whether the page's view shows in the place of a failed load, so Noldova Desktop can ask over it whether to send the page's form again.
+   */
+  public get asksForm(): boolean;
+
+  /**
+   * Listens to each change of {@link PaneController.status} and of {@link PaneController.asksForm}.
    *
    * @param listener Called with each new status, in order; it must not throw.
    * @returns A function that stops the listening; calling it again does nothing.
@@ -1851,6 +1862,8 @@ export declare class PaneController {
    * @param opensLocal Whether the person asked themselves for an address on this computer or its network, which an app that is a browser opens
    * for this load alone. False by default.
    * @param keepsAsking Whether the page asks the person again for what it may use, such as the camera, also when they allowed its site before. False by default.
+   * @param enteredAddress The address the person entered that leads to this one, most often the same, which {@link PaneController.loadingAddress} says while it loads.
+   * Null, the default, when a page or a link leads there.
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
@@ -1863,7 +1876,7 @@ export declare class PaneController {
    * }
    * ```
    */
-  public navigateAsync(url: string, isAsked?: boolean, opensLocal?: boolean, keepsAsking?: boolean): Promise<WebViewNavigation>;
+  public navigateAsync(url: string, isAsked?: boolean, opensLocal?: boolean, keepsAsking?: boolean, enteredAddress?: string | null): Promise<WebViewNavigation>;
 
   /**
    * Shows that the tab came back with an address on this computer or its network, which its Reload then opens; nothing loads until then.
@@ -1917,6 +1930,7 @@ export declare class PaneController {
 
   /**
    * Reloads the page, for the pane's reload control, which also restarts a crashed page; a refusal also turns the status `Refused`.
+   * A failed load that sent a form turns {@link PaneController.asksForm} on instead, since only the person may send the form again.
    *
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
@@ -1930,6 +1944,38 @@ export declare class PaneController {
    * ```
    */
   public reloadAsync(): Promise<WebViewNavigation>;
+
+  /**
+   * Asks the person whether to send the failed page's form again, once the page's view shows; it does nothing while no question is due.
+   *
+   * @returns A promise that resolves once Noldova Desktop has the question, or once nothing was to ask.
+   * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * async function askAsync(controller: PaneController): Promise<void> {
+   *   if (controller.asksForm)
+   *     await controller.askFormAsync();
+   * }
+   * ```
+   */
+  public askFormAsync(): Promise<void>;
+
+  /**
+   * Ends the question whether to send the page's form again, as after the person's Cancel, so the failed load's state shows again.
+   * Does nothing before the question was asked.
+   *
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function leave(controller: PaneController): void {
+   *   controller.endFormQuestion();
+   * }
+   * ```
+   */
+  public endFormQuestion(): void;
 
   /**
    * Stops the page's load, for the pane's stop control.
@@ -1947,6 +1993,22 @@ export declare class PaneController {
    * ```
    */
   public stopAsync(): Promise<WebViewNavigation>;
+
+  /**
+   * Ends the wait for the page of an entered address whose site led to another one, once nobody goes on there, so {@link PaneController.loadingAddress}
+   * is null again. Without such a wait nothing changes.
+   *
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function giveUp(controller: PaneController): string {
+   *   controller.leaveRedirect();
+   *   return controller.loadingAddress ?? controller.status.url;
+   * }
+   * ```
+   */
+  public leaveRedirect(): void;
 
   /**
    * Steps the view's zoom in to Noldova Desktop's next step, as the person's Ctrl+= does; zoom listeners hear of the change.

@@ -62,10 +62,10 @@ test.describe("a failed test's logs", () => {
     ], `views.log lacks the page's commit, the frame's failed load or the renderer's end: ${JSON.stringify(lines)}`).toEqual([true, true, true]);
   });
 
-  test("machine.txt lists the machine's load, memory and busiest programs on Linux and macOS", async ({}, testInfo) => {
+  test("machine.txt lists the machine's load, memory, disk and busiest programs on Linux and macOS", async ({}, testInfo) => {
     await MachineState.attachAsync(testInfo);
 
     const bodies = testInfo.attachments.filter(t => t.name === "machine.txt").map(t => t.body?.toString("utf8") ?? "");
-    expect(bodies).toEqual(process.platform === "win32" ? [] : [expect.stringMatching(/^load averages: .+\nmemory: .+\nswap: .+\nbusiest programs .+:\n\d+ /u)]);
+    expect(bodies).toEqual(process.platform === "win32" ? [] : [expect.stringMatching(/^load averages: .+\nmemory: .+\nswap: .+\ndisk: 4 KB .+\nbusiest programs .+:\n\d+ /u)]);
   });
 });

@@ -7,7 +7,8 @@
  */
 
 import { WebViewAction, WebViewEventKind, WebViewNavigation, WebViewNavigationKind } from "@noldova/desktop.protocol";
-import { PermissionDecision, PermissionDetailKind, PermissionOption, type ToolResult, ToolRisk } from "@noldova/desktop.runtime";
+import { PermissionDecision, PermissionDetailKind, PermissionOption, Registration, type ToolCall, ToolFailureException, type ToolResult, ToolRisk } from "@noldova/desktop.runtime";
+import { FakeModuleSettings, FakeToolsContext } from "@noldova/desktop.runtime/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddressRefusedException } from "../../src/exceptions/address-refused.exception.ts";
@@ -16,6 +17,7 @@ import { CallCancelledException } from "../../src/exceptions/call-cancelled.exce
 import { CallStoppedException } from "../../src/exceptions/call-stopped.exception.ts";
 import { ExactlyOneArgumentException } from "../../src/exceptions/exactly-one-argument.exception.ts";
 import { LandedElsewhereException } from "../../src/exceptions/landed-elsewhere.exception.ts";
+import { FormNotSentException } from "../../src/exceptions/form-not-sent.exception.ts";
 import { LoadFailedException } from "../../src/exceptions/load-failed.exception.ts";
 import { MalformedReplyException } from "../../src/exceptions/malformed-reply.exception.ts";
 import { NavigationNotOpenedException } from "../../src/exceptions/navigation-not-opened.exception.ts";
@@ -23,12 +25,15 @@ import { NameRefusedException } from "../../src/exceptions/name-refused.exceptio
 import { NavigationRefusedException } from "../../src/exceptions/navigation-refused.exception.ts";
 import { NoHistoryException } from "../../src/exceptions/no-history.exception.ts";
 import { PageChangedAfterGrantException } from "../../src/exceptions/page-changed-after-grant.exception.ts";
+import { PageCrashedException } from "../../src/exceptions/page-crashed.exception.ts";
 import { PermissionDeniedException } from "../../src/exceptions/permission-denied.exception.ts";
 import { PermissionExpiredException } from "../../src/exceptions/permission-expired.exception.ts";
 import { Resources } from "../../src/resources.ts";
+import { ToolHost } from "../../src/services/tool-host.ts";
 import { NavigateTool } from "../../src/tools/navigate.tool.ts";
 import type { JsonObject } from "../../src/types/json-value.ts";
 import { CallFailures } from "../fixtures/call-failures.fixture.ts";
+import type { ScriptedViews } from "../fixtures/scripted-views.fixture.ts";
 import { ToolBench } from "../fixtures/tool-bench.fixture.ts";
 
 // The engine gives a URL's fragment apart from the frame's URL.
@@ -120,6 +125,25 @@ class MovedCase {
     this.move = move;
     this.input = input;
     this.moved = moved;
+  }
+}
+
+// What a reload that Noldova Desktop answers with `outcome` ends as for the agent, once `after` happened in the page.
+class ReloadCase {
+  public readonly end: string;
+  public readonly outcome: WebViewNavigationKind;
+  public readonly after: (surface: ScriptedViews, viewId: string) => void;
+  public readonly code: string;
+  public readonly moduleCode: string | null;
+  public readonly isNothingSent: boolean;
+
+  public constructor(end: string, outcome: WebViewNavigationKind, after: (surface: ScriptedViews, viewId: string) => void, code: string, moduleCode: string | null, isNothingSent: boolean) {
+    this.end = end;
+    this.outcome = outcome;
+    this.after = after;
+    this.code = code;
+    this.moduleCode = moduleCode;
+    this.isNothingSent = isNothingSent;
   }
 }
 
@@ -459,6 +483,59 @@ describe("NavigateTool", () => {
     await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), LoadFailedException,
       { reason: "Unavailable", message: Resources.formatLoadFailed("ERR_NAME_NOT_RESOLVED") });
     expect([bench.surface.navigations, bench.sendingMarks]).toEqual([[{ viewId: "view-1", target: WebViewAction.Reload }], 1]);
+  });
+
+  it("says that a page that came from a form sends it again only for the person, with nothing sent", async () => {
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.NoHistory);
+    bench.surface.afterNavigation = (): void => undefined;
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), FormNotSentException, { reason: "Refused", moduleCode: "browser.formNotSent" });
+  });
+
+  it("says that the page crashed, and nothing of a form, when it crashes just before the reload reaches it", async () => {
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.NoHistory);
+    bench.surface.afterNavigation = (viewId: string): void => bench.surface.crash(viewId);
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), PageCrashedException, { reason: "Unavailable", moduleCode: "browser.pageCrashed" });
+  });
+
+  it("says that the page changed, and nothing of a form, when another page is there after a reload that started nothing", async () => {
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.NoHistory);
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), PageChangedAfterGrantException, { reason: "Stale" });
+  });
+
+  it.each<ReloadCase>([
+    new ReloadCase("that the page crashed, with nothing sent, when it crashed before a reload that started nothing", WebViewNavigationKind.NoHistory,
+      (surface, viewId) => surface.crash(viewId), "Unavailable", "browser.pageCrashed", true),
+    new ReloadCase("that the page changed, with nothing sent, when another page is there after a reload that started nothing", WebViewNavigationKind.NoHistory,
+      () => land(), "Stale", null, true),
+    new ReloadCase("that the outcome is uncertain when a reload started and the page then moved", WebViewNavigationKind.Started, (_surface, viewId) => {
+      pages = ["https://docs.example/moved"];
+      current = 0;
+      land();
+      loadNew(viewId);
+    }, "OutcomeUncertain", null, false)
+  ])("tells the agent $end", async (row: ReloadCase) => {
+    const tools: FakeToolsContext = new FakeToolsContext();
+    const settings: FakeModuleSettings = new FakeModuleSettings();
+    const call: ToolCall = bench.call({ action: "reload" });
+    let running: Promise<unknown> = Promise.resolve();
+    settings.answer("read", () => true);
+    tools.answer("register", (_descriptor, handler) => {
+      running = handler.handleAsync(call);
+      return new Registration(() => undefined);
+    });
+    bench.checkAs(tool.descriptor);
+    bench.surface.navigationOutcome = new WebViewNavigation(row.outcome);
+    bench.surface.afterNavigation = (viewId: string): void => row.after(bench.surface, viewId);
+
+    new ToolHost(tools, bench.sessions, settings).register(tool);
+    const error: unknown = await running.catch((t: unknown) => t);
+
+    expect(error).toBeInstanceOf(ToolFailureException);
+    expect(error).toMatchObject({ failure: { code: row.code, moduleCode: row.moduleCode } });
+    expect([call.hasMarkedSending, call.hasMarkedNothingSent]).toEqual([true, row.isNothingSent]);
   });
 
   it("reloads a page that failed to load at a fragment, which lands there once it loads", async () => {
