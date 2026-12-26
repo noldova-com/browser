@@ -85,6 +85,18 @@ describe("FixtureServers", () => {
     expect([await answered.text(), server.hosts]).toEqual(["<p>Range</p>", [`127.0.0.2:${server.port}`, `${address}:${server.port}`]]);
   });
 
+  it("answers on the same port once it's open again, and keeps each request's method", async () => {
+    const server = await servers.startAsync("allowed.localhost", { "/": "<p>Back</p>" });
+    const address = `http://127.0.0.1:${server.port}/`;
+    await server.closeAsync();
+    await expect(fetch(address)).rejects.toThrow();
+
+    await server.reopenAsync();
+    const answered = await fetch(address, { method: "POST" });
+
+    expect([await answered.text(), server.methodLog]).toEqual(["<p>Back</p>", ["POST /"]]);
+  });
+
   it("keeps every request's User-Agent header, and a dash for a request without one", async () => {
     const server = await servers.startAsync("allowed.localhost", { "/": "<p>Named</p>" });
 

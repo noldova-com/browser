@@ -13,6 +13,7 @@ import { FixtureServers } from "./fixture-servers.ts";
 import { LaunchSettings } from "./launch-settings.ts";
 import { LoopbackGuard } from "./loopback-guard.ts";
 import { MachineState } from "./machine-state.ts";
+import { QuitChecks } from "./quit-checks.ts";
 import { RecordingProxy } from "./recording-proxy.ts";
 import { SecretStorage } from "./secret-storage.ts";
 import { TestAppLayout } from "./test-app-layout.ts";
@@ -30,6 +31,7 @@ interface IAppFixtures {
   readonly expectedViolations: readonly string[];
   readonly servers: FixtureServers;
   readonly loopbackProxy: RecordingProxy;
+  readonly quitChecks: QuitChecks;
   readonly app: TestApp;
   readonly guard: LoopbackGuard;
 }
@@ -72,7 +74,13 @@ export const test = base.extend<IAppFixtures>({
       }
     }
   },
-  app: async ({ layout, dataFiles, waitsForStart, deviceScale, secretStorage, loopbackProxy }, use, testInfo) => {
+  quitChecks: async ({}, use) => {
+    const checks = new QuitChecks();
+    await use(checks);
+    await checks.runAsync();
+  },
+  // It takes quitChecks, which it doesn't use, so those run only once this fixture has quit the app.
+  app: async ({ layout, dataFiles, waitsForStart, deviceScale, secretStorage, loopbackProxy, quitChecks: _ }, use, testInfo) => {
     const app = await TestApp.launchAsync(layout, testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale), secretStorage).catch(async (error: unknown) => {
       await MachineState.attachAsync(testInfo);
       throw error;

@@ -217,6 +217,7 @@ export class Resources {
   public static readonly expired: string = "The request expired before the person answered.";
   public static readonly withdrawn: string = "The request was withdrawn.";
   public static readonly noHistory: string = "There is no page to go to.";
+  public static readonly formNotSent: string = "The page came from a form, so a reload would send the form again, and only the person can do that. Nothing was sent.";
   public static readonly internalFailure: string = "The tool failed.";
   public static readonly toolIdentity: string = "A browser tool cannot choose its session or sharing recipient.";
   public static readonly identityFields: readonly string[] = ["session", "sessionId", "targetId", "targetLabel", "shareId", "shareTargetId", "bindings"];
@@ -234,6 +235,7 @@ export class Resources {
   public static readonly unknownFrameOrigin: string = "browser:unknown";
   public static readonly malformedReplyCode: string = "browser.malformedReply";
   public static readonly noHistoryCode: string = "browser.noHistory";
+  public static readonly formNotSentCode: string = "browser.formNotSent";
   public static readonly pageCrashedCode: string = "browser.pageCrashed";
   public static readonly profileClearedCode: string = "browser.profileCleared";
   public static readonly protocolCode: string = "browser.protocol";
