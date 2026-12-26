@@ -51,14 +51,10 @@ export class HistoryStore {
     const { before } = request;
     const found: readonly Row[] = this.find(HistoryStore.wordsOf(request.text), before, Resources.shownVisits + 1);
     const shown: readonly Row[] = found.slice(0, Resources.shownVisits);
-    const icons: readonly SiteIcon[] = [...new Set<string>(shown.map(t => String(t[Resources.hostColumn])))].flatMap(t => {
-      const image: unknown = this.database.read(Resources.readIconStatement, t)?.[Resources.imageColumn];
-      return Object.isString(image) ? [new SiteIcon(t, image)] : [];
-    });
-    return new HistoryListing(shown.map(t => HistoryStore.visitOf(t)), icons, found.length > shown.length);
+    return new HistoryListing(shown.map(t => HistoryStore.visitOf(t)), this.iconsOf(shown.map(t => String(t[Resources.hostColumn]))), found.length > shown.length);
   }
 
-  // The best fits among the latest pages that hold the text, each address once.
+  // The best fits among the latest pages that hold the text, each address once, and pages of one site with the same title once, as the latest of them.
   public suggest(typed: string): HistoryListing {
     const text: string = typed.trim().toLowerCase();
     if (String.isNullOrEmpty(text))
@@ -70,13 +66,17 @@ export class HistoryStore {
         latest.set(visit.url, visit);
     }
     const ranks: Map<HistoryVisit, number> = new Map<HistoryVisit, number>();
+    const pages: Set<string> = new Set<string>();
     for (const visit of latest.values()) {
       const rank: number | null = SiteFit.rankOf(text, visit.url, visit.title);
-      if (!Object.isNull(rank))
-        ranks.set(visit, rank);
+      const page: string = String.isNullOrEmpty(visit.title) ? visit.url : Resources.formatTitledPage(new URL(visit.url).host, visit.title);
+      if (Object.isNull(rank) || pages.has(page))
+        continue;
+      pages.add(page);
+      ranks.set(visit, rank);
     }
     const best: readonly HistoryVisit[] = [...ranks].sort((a, b) => a[1] - b[1]).slice(0, Resources.suggestedVisits).map(t => t[0]);
-    return new HistoryListing(best, [], ranks.size > best.length);
+    return new HistoryListing(best, this.iconsOf(best.map(t => new URL(t.url).host)), ranks.size > best.length);
   }
 
   // Null when the visit is gone already.
@@ -160,6 +160,13 @@ export class HistoryStore {
 
   public completeAgain(host: string): void {
     this.database.run(Resources.removeClearedHostStatement, host);
+  }
+
+  private iconsOf(hosts: readonly string[]): readonly SiteIcon[] {
+    return [...new Set<string>(hosts)].flatMap(t => {
+      const image: unknown = this.database.read(Resources.readIconStatement, t)?.[Resources.imageColumn];
+      return Object.isString(image) ? [new SiteIcon(t, image)] : [];
+    });
   }
 
   private find(words: readonly string[], before: HistoryVisit | null, limit: number): readonly Row[] {

@@ -726,7 +726,8 @@ export class Resources {
   public static readonly overwriteMilliseconds: number = 1_000;
   public static readonly overwriteAgainMilliseconds: number = 60_000;
   public static readonly shownVisits: number = 200;
-  public static readonly suggestedVisits: number = 4;
+  // More than the address field shows, so other pages take the places of those it leaves out beside an open tab or a bookmark.
+  public static readonly suggestedVisits: number = 8;
   public static readonly consideredVisits: number = 500;
   public static readonly maximumSearchWords: number = 8;
   public static readonly maximumVisitUrlLength: number = 2_048;
@@ -1301,6 +1302,10 @@ export class Resources {
 
   public static formatNotClearedUnposted(error: string): string {
     return `The notification that not everything was deleted wasn't posted: ${error}`;
+  }
+
+  public static formatTitledPage(host: string, title: string): string {
+    return `${host}\n${title}`;
   }
 
   public static formatFilterFile(updatedAt: number, key: string, isWhole: boolean): string {
