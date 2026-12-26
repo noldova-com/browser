@@ -6,10 +6,12 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { WebViewAction } from "@noldova/desktop.protocol";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import type { ViewEvent } from "../../../src/app/models/view-event.ts";
+import { ViewHistoryEvent } from "../../../src/app/models/view-history-event.ts";
 import { ViewKeyEvent } from "../../../src/app/models/view-key-event.ts";
 import { ViewLoadFailureEvent } from "../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
@@ -41,20 +43,24 @@ describe("PaneHearing", () => {
     expect(changes).toStrictEqual([event]);
   });
 
-  it("tells each new-window and key listener of its event, in order, until it stops listening, without a change of status", () => {
+  it("tells each new-window, key and history listener of its event, in order, until it stops listening, without a change of status", () => {
     const heard: string[] = [];
     const stopWindows: () => void = hearing.onNewWindow(t => heard.push(`window ${t.address}`));
     hearing.onNewWindow(t => heard.push(`second ${t.address}`));
     const stopKeys: () => void = hearing.onKey(t => heard.push(`key ${t.name}`));
+    const stopHistory: () => void = hearing.onHistory(t => heard.push(`history ${t.action}`));
 
     hearing.openWindow(new ViewNewWindowEvent("https://two.example/", true, null));
     hearing.pressKey(new ViewKeyEvent("reload"));
+    hearing.moveInHistory(new ViewHistoryEvent(WebViewAction.Back));
     stopWindows();
     stopKeys();
+    stopHistory();
     hearing.openWindow(new ViewNewWindowEvent("https://three.example/", true, null));
     hearing.pressKey(new ViewKeyEvent("newPage"));
+    hearing.moveInHistory(new ViewHistoryEvent(WebViewAction.Forward));
 
-    expect([heard, changes]).toStrictEqual([["window https://two.example/", "second https://two.example/", "key reload", "second https://three.example/"], []]);
+    expect([heard, changes]).toStrictEqual([["window https://two.example/", "second https://two.example/", "key reload", "history Back", "second https://three.example/"], []]);
   });
 
   it("keeps the view's zoom from 1 and tells the zoom listeners of each change once, until they stop listening", () => {
@@ -146,6 +152,7 @@ describe("PaneHearing", () => {
     const heard: string[] = [];
     hearing.onNewWindow(() => heard.push("window"));
     hearing.onKey(() => heard.push("key"));
+    hearing.onHistory(() => heard.push("history"));
     hearing.onZoom(() => heard.push("zoom"));
     hearing.onFavicon(() => heard.push("favicon"));
     hearing.onRefusedRedirect(() => {
@@ -160,6 +167,7 @@ describe("PaneHearing", () => {
     hearing.clear();
     hearing.openWindow(new ViewNewWindowEvent("https://two.example/", true, null));
     hearing.pressKey(new ViewKeyEvent("reload"));
+    hearing.moveInHistory(new ViewHistoryEvent(WebViewAction.Back));
     hearing.zoomTo(2);
     hearing.showFavicon("data:image/png;base64,iVBORw0KGgo=");
     hearing.refuse(REFUSED_REDIRECT);

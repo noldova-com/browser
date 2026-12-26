@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
+import { WebViewEvent, WebViewEventKind, WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewHandle } from "@noldova/desktop.window";
 import { describe, expect, it } from "vitest";
 
@@ -84,6 +84,17 @@ describe("FakeWebViews' scripts", () => {
 
     expect([isOpened, isOpen, view.hasDeveloperTools]).toEqual([true, true, false]);
     expect(view.calls).toEqual(["openDeveloperTools", "closeDeveloperTools"]);
+  });
+
+  it("keeps the zooms of its sites that it was given, and its own", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+
+    const zooms: WebViewZooms = new WebViewZooms(1.25);
+
+    await view.setZoomsAsync(zooms);
+
+    expect(view.zooms).toEqual([zooms]);
+    expect(await view.getZoomAsync()).toBe(1);
   });
 
   it("follows a scripted redirect with the target's address and title", async () => {

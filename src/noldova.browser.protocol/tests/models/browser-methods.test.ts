@@ -45,6 +45,10 @@ describe("BrowserMethods", () => {
       .toEqual(["browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark"]);
   });
 
+  it("names the sites' zooms' requests under the module's id", () => {
+    expect([BrowserMethods.readSiteZooms, BrowserMethods.rememberZoom]).toEqual(["browser.readSiteZooms", "browser.rememberZoom"]);
+  });
+
   it("names the closed tabs' requests under the module's id", () => {
     expect([BrowserMethods.readClosedPages, BrowserMethods.reopenClosedPage, BrowserMethods.keepLastPage, BrowserMethods.reopenLastPage])
       .toEqual(["browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"]);

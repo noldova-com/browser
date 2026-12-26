@@ -9,8 +9,8 @@
 import { Component, ErrorHandler, type Signal, type WritableSignal, signal, viewChild } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BlockedHost, BlockingState, Bookmark, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
-import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
-import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
+import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting, WebViewZooms } from "@noldova/desktop.protocol";
+import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, TextFieldComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -60,6 +60,10 @@ class HostComponent {
   public left: number = 0;
   public findings: number = 0;
   public readonly toolbar: Signal<PaneToolbarComponent> = viewChild.required(PaneToolbarComponent);
+}
+
+@Component({ imports: [TextFieldComponent], template: `<input class="kit-field" nol-text-field type="text"><input class="kit-refused" nol-text-field type="text" aria-invalid="true">` })
+class KitFieldsComponent {
 }
 
 describe("PaneToolbarComponent", () => {
@@ -283,6 +287,14 @@ describe("PaneToolbarComponent", () => {
 
   it("does nothing for the reload key without a page", async () => {
     fixture.componentInstance.toolbar().reloadPage();
+    await fixture.whenStable();
+
+    expect([view.calls, errors]).toEqual([[], []]);
+  });
+
+  it("does nothing for back and forward asked for without its buttons, where the page has no history", async () => {
+    fixture.componentInstance.toolbar().goBack();
+    fixture.componentInstance.toolbar().goForward();
     await fixture.whenStable();
 
     expect([view.calls, errors]).toEqual([[], []]);
@@ -895,9 +907,9 @@ describe("PaneToolbarComponent", () => {
     expect(states).toEqual([["true", null, null], [null, "true", null], [null, null, null]]);
   });
 
-  it("offers a reset to the zoom from Settings, unavailable at that zoom alone", async () => {
+  it("offers a reset to the zoom from Settings, unavailable at that zoom unless the site has it as its own", async () => {
     await loadAsync("https://one.example/");
-    await controller.useZoomAsync(1.25);
+    await controller.useZoomsAsync(new WebViewZooms(1.25));
     await fixture.whenStable();
     const resetRow = async (): Promise<(string | null | undefined)[]> => {
       const row = (await openZoomAsync())[2];
@@ -908,8 +920,11 @@ describe("PaneToolbarComponent", () => {
 
     const atUsual = await resetRow();
     await showAsync(new ViewZoomEvent(1));
+    const atOther = await resetRow();
+    await controller.useZoomsAsync(new WebViewZooms(1.25, new Map([["one.example", 1.25]])));
+    await fixture.whenStable();
 
-    expect([atUsual, await resetRow()]).toEqual([["Reset to 125%", "true"], ["Reset to 125%", null]]);
+    expect([atUsual, atOther, await resetRow(), controller.zoom]).toEqual([["Reset to 125%", "true"], ["Reset to 125%", null], ["Reset to 125%", null], 1.25]);
   });
 
   it("hands a zoom that failed to the error handler, and says no zoom", async () => {
@@ -1868,7 +1883,37 @@ describe("PaneToolbarComponent", () => {
       await userEvent.click(field());
       await fixture.whenStable();
 
-      expect([style.backgroundColor, style.borderTopColor, style.outlineColor, style.outlineStyle]).toEqual([probe.backgroundColor, probe.outlineColor, probe.outlineColor, "solid"]);
+      expect([style.backgroundColor, style.borderTopColor]).toEqual([probe.backgroundColor, probe.outlineColor]);
+    });
+
+    it(`draws one line around the edited and the refused address, the same as the kit's text field does, in the ${mode} theme`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await showAsync(state("https://docs.example.com/pricing"));
+      await measuredAsync();
+      const lineOf = (selector: string): readonly string[] => {
+        const style: CSSStyleDeclaration = getComputedStyle(find(selector));
+        return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderTopStyle, style.borderTopColor, style.outlineStyle, style.boxShadow];
+      };
+      await userEvent.click(field());
+      await fixture.whenStable();
+      const edited: readonly string[] = lineOf(".nol-browser-toolbar-address");
+      field().select();
+      await userEvent.keyboard("file:///etc/hosts{Enter}");
+      controller.refuseAddress(TypedAddressRefusal.NotWeb);
+      await fixture.whenStable();
+      const refused: readonly string[] = lineOf(".nol-browser-toolbar-address");
+      const [accent, error]: string[] = [getComputedStyle(find(".probe")).outlineColor, getComputedStyle(find(".error")).borderTopColor];
+      // A second component takes the first one off the page.
+      const kit: ComponentFixture<KitFieldsComponent> = TestBed.createComponent(KitFieldsComponent);
+      await kit.whenStable();
+      find(".kit-field").focus();
+      const kitFocused: readonly string[] = lineOf(".kit-field");
+      find(".kit-refused").focus();
+      const kitRefused: readonly string[] = lineOf(".kit-refused");
+      kit.destroy();
+
+      expect([edited, refused]).toEqual([kitFocused, kitRefused]);
+      expect([edited.slice(4), refused.slice(4)]).toEqual([["solid", accent, "none", "none"], ["solid", error, "none", "none"]]);
     });
 
     it(`draws the site's name stronger than the rest of the address, and a stronger fill of the same size under the pointer, all readable, in the ${mode} theme`, async () => {

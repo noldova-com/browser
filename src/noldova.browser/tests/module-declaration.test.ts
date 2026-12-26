@@ -38,12 +38,12 @@ describe("module.json", () => {
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
-      "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"] } });
+      "browser.readSiteZooms", "browser.rememberZoom", "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"] } });
   });
 
-  it("declares the page activity, shared tabs, ad blocker, cleared icon, history and bookmark events the runtime part publishes, and no other", async () => {
+  it("declares the page activity, shared tabs, ad blocker, cleared icon, history, site zoom and bookmark events the runtime part publishes, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged",
-      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
+      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.siteZoomsChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
   });
 
   it("declares the one notification the runtime part posts, that something wasn't cleared where the window that would say so is gone", async () => {
@@ -96,18 +96,23 @@ describe("module.json's window contributions", () => {
   it("declares the page, history and bookmarks documents and their commands, which the window part registers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({
       contributes: { documents: ["browser.page", "browser.history", "browser.bookmarks"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search",
-        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault"] }
+        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault",
+        "browser.openInTab", "browser.openPicture", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage"] }
     });
   });
 
-  it("declares the page document's tab row place, with the new page command and the share submenu, where only Stop sharing is the module's own", async () => {
+  it("declares the page document's tab row place, with the new page command and the share submenu, where only Stop sharing is the module's own, and its groups in the menu of a page", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { menus: ["browser.pageTabRow", "browser.pageShare"] } });
     expect(await readDeclarationAsync("../menus.json")).toEqual({
       places: [{ name: "browser.pageTabRow", title: "Page tab row" }, { name: "browser.pageShare", title: "Let a teammate use this tab", icon: "group_add" }],
       groups: [
         { name: "browser.pageTabRowNew", place: "browser.pageTabRow", items: [{ command: "browser.newPage" }] },
         { name: "browser.pageTabRowShare", place: "browser.pageTabRow", items: [{ submenu: "browser.pageShare" }] },
-        { name: "browser.pageShareStop", place: "browser.pageShare", items: [{ command: "browser.stopSharingTab" }] }
+        { name: "browser.pageShareStop", place: "browser.pageShare", items: [{ command: "browser.stopSharingTab" }] },
+        { name: "browser.pageLink", place: "desktop.page", before: "desktop.pageLink", dynamic: true },
+        { name: "browser.pagePicture", place: "desktop.page", before: "desktop.pagePicture", dynamic: true },
+        { name: "browser.pageSearch", place: "desktop.page", after: "desktop.pageEditing", dynamic: true },
+        { name: "browser.pageGo", place: "desktop.page", before: "desktop.pageAddress", dynamic: true }
       ]
     });
   });
@@ -130,6 +135,10 @@ describe("webViews.json", () => {
 
   it("declares that it sets its pages' privacy and keeps their connections apart by site", async () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ privacy: { settings: true, partitionConnections: true } });
+  });
+
+  it("declares that its pages move through their own history", async () => {
+    expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ history: true });
   });
 
   it("declares Escape as the loading key that stops a loading page, which reaches the page once it has loaded", async () => {

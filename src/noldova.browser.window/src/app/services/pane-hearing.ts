@@ -7,6 +7,7 @@
  */
 
 import type { ViewEvent } from "../models/view-event.ts";
+import type { ViewHistoryEvent } from "../models/view-history-event.ts";
 import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import type { ViewLoadFailureEvent } from "../models/view-load-failure-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
@@ -19,7 +20,8 @@ export class PaneHearing {
   private readonly redirectListeners: Set<(event: ViewRefusalEvent) => boolean> = new Set<(event: ViewRefusalEvent) => boolean>();
   private readonly pressListeners: Set<(event: ViewRefusalEvent) => boolean> = new Set<(event: ViewRefusalEvent) => boolean>();
   private readonly keyListeners: Set<(event: ViewKeyEvent) => void> = new Set<(event: ViewKeyEvent) => void>();
-  private readonly zoomListeners: Set<(factor: number) => void> = new Set<(factor: number) => void>();
+  private readonly historyListeners: Set<(event: ViewHistoryEvent) => void> = new Set<(event: ViewHistoryEvent) => void>();
+  private readonly zoomListeners: Set<(factor: number, isBySite: boolean) => void> = new Set<(factor: number, isBySite: boolean) => void>();
   private readonly faviconListeners: Set<(image: string | null) => void> = new Set<(image: string | null) => void>();
   private cancelled: string | null = null;
   private factor: number = 1;
@@ -53,7 +55,12 @@ export class PaneHearing {
     return () => this.keyListeners.delete(listener);
   }
 
-  public onZoom(listener: (factor: number) => void): () => void {
+  public onHistory(listener: (event: ViewHistoryEvent) => void): () => void {
+    this.historyListeners.add(listener);
+    return () => this.historyListeners.delete(listener);
+  }
+
+  public onZoom(listener: (factor: number, isBySite: boolean) => void): () => void {
     this.zoomListeners.add(listener);
     return () => this.zoomListeners.delete(listener);
   }
@@ -87,11 +94,17 @@ export class PaneHearing {
       listener(event);
   }
 
-  public zoomTo(factor: number): number {
+  public moveInHistory(event: ViewHistoryEvent): void {
+    for (const listener of [...this.historyListeners])
+      listener(event);
+  }
+
+  // Noldova Desktop says when the zoom came with the page's site, so it isn't taken for the person's own.
+  public zoomTo(factor: number, isBySite: boolean = false): number {
     if (factor !== this.factor) {
       this.factor = factor;
       for (const listener of [...this.zoomListeners])
-        listener(factor);
+        listener(factor, isBySite);
     }
     return factor;
   }
@@ -128,6 +141,7 @@ export class PaneHearing {
     this.redirectListeners.clear();
     this.pressListeners.clear();
     this.keyListeners.clear();
+    this.historyListeners.clear();
     this.zoomListeners.clear();
     this.faviconListeners.clear();
   }

@@ -14,6 +14,7 @@ import { ProfileKeyInvalidException } from "../../src/exceptions/profile-key-inv
 import { ShareRequestInvalidException } from "../../src/exceptions/share-request-invalid.exception.ts";
 import type { WindowRequestMalformedException } from "../../src/exceptions/window-request-malformed.exception.ts";
 import { WindowRequestUnreadException } from "../../src/exceptions/window-request-unread.exception.ts";
+import { ZoomRequestInvalidException } from "../../src/exceptions/zoom-request-invalid.exception.ts";
 import { PageRequests } from "../../src/services/page-requests.ts";
 import type { JsonValue } from "../../src/types/json-value.ts";
 
@@ -96,6 +97,17 @@ describe("PageRequests", () => {
     expect(() => PageRequests.readBrowsingData({ profileKey: "-workspace", part: "SiteData", since: null })).toThrow(ProfileKeyInvalidException);
     expect(() => PageRequests.readStop({ instance: "page", isTakingOver: true })).toThrow(PageInstanceInvalidException);
     expect(() => PageRequests.readOpenPages({ instances: [instance, "page"] })).toThrow(PageInstanceInvalidException);
+  });
+
+  it("reads a zoom from 0.25 to 5 with a host name of up to 255 characters, or none, and fails any other", () => {
+    const taken: readonly JsonValue[] = [{ instance, host: "h".repeat(255), zoom: 0.25 }, { instance, host: "example.com", zoom: 5 }];
+
+    expect(taken.map(t => PageRequests.readZoom(t))).toEqual(taken);
+    expect(PageRequests.readZoom({ instance, host: "example.com" })).toEqual({ instance, host: "example.com", zoom: null });
+    for (const params of [{ instance, host: "" }, { instance, host: "Example.com" }, { instance, host: "example.com:8080" }, { instance, host: "example.com/a" }, { instance, host: "h".repeat(256) }, { instance, host: "example.com", zoom: 0.24 }, { instance, host: "example.com", zoom: 5.1 }])
+      expect(() => PageRequests.readZoom(params), JSON.stringify(params)).toThrow(ZoomRequestInvalidException);
+    expect(() => PageRequests.readZoom({ instance: "page", host: "example.com" })).toThrow(PageInstanceInvalidException);
+    expect(() => PageRequests.readZoom({ instance, host: 1 })).toThrow(WindowRequestUnreadException);
   });
 
   it("reads a share by the page, a session of up to 256 characters and an agent's name of up to 80, and fails any other", () => {

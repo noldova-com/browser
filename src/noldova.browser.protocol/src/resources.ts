@@ -96,6 +96,7 @@ export class Resources {
   public static readonly placeField: string = "place";
   public static readonly pointField: string = "point";
   public static readonly profileKeyField: string = "profileKey";
+  public static readonly zoomField: string = "zoom";
   public static readonly reasonField: string = "reason";
   public static readonly recordField: string = "record";
   public static readonly sinceField: string = "since";

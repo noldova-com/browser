@@ -5,13 +5,14 @@ It sends Noldova nothing but its requests for updates.
 
 ## What stays on your computer
 
-- **History:** the addresses and titles of the pages you visit, for 90 days.
+- **History:** the addresses and titles of the pages you visit, for 90 days, and the zoom you gave a site.
   Turn off **Save history** in Settings to add no new pages.
   **Clear history** deletes it, and **Clear browsing data** does when you choose it there.
 - **Bookmarks and open tabs:** their addresses, names and icons, so they are there after a restart.
 - **Closed tabs:** the last 25, and after a start with a single tab also the tabs that were open the last time.
   They are in memory only, so the list is gone once the app ends.
-- **Site data:** the cookies, sign-ins and storage of the sites you visit.
+- **Site data:** the cookies, sign-ins and storage of the sites you visit, and their pictures, scripts and other files, so a site opens faster the next time.
+  These files stay on the disk after the app ends, and they aren't encrypted.
   **Delete what sites saved** in Settings deletes them and keeps your history.
   In **Clear browsing data** you choose what goes: your history, the site data and your answers to sites.
 - **Settings.**

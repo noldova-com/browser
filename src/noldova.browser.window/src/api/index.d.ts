@@ -7,7 +7,7 @@
  */
 
 import type { Exception, ExceptionOptions } from "@noldova/context.exceptions";
-import type { WebViewNavigation } from "@noldova/desktop.protocol";
+import type { WebViewAction, WebViewNavigation, WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWindowPart, WebViewDismissal } from "@noldova/desktop.window";
 
 /**
@@ -202,6 +202,11 @@ export declare const ViewEventKind: {
   readonly Key: "Key";
 
   /**
+   * The person asked for the page before or after, from the `History` event, value `"History"`.
+   */
+  readonly History: "History";
+
+  /**
    * The view's zoom changed, from the `Zoom` event, value `"Zoom"`.
    */
   readonly Zoom: "Zoom";
@@ -368,6 +373,69 @@ export declare class ViewCrashEvent extends ViewEvent {
    *
    * const hearing: PaneHearing = new PaneHearing(() => undefined);
    * new ViewCrashEvent().followIn(hearing);
+   * ```
+   */
+  public followIn(hearing: PaneHearing): void;
+}
+
+/**
+ * The person asked for the page before or after, with the mouse's side buttons, the system's keys for back and forward or a swipe.
+ *
+ * @remarks
+ * The pane reads it from Noldova Desktop's `History` web view event, which the host sends once per press since the module's `webViews.json`
+ * declares `history`; an agent's press never sends it. Nothing has moved yet: the pane goes back or forward as its toolbar's buttons do.
+ */
+export declare class ViewHistoryEvent extends ViewEvent {
+  /**
+   * Names this event's kind among the {@link ViewEvent} classes.
+   */
+  public readonly kind: typeof ViewEventKind.History;
+
+  /**
+   * Whether the person asked for the page before, `Back`, or after, `Forward`.
+   */
+  public readonly action: WebViewAction.Back | WebViewAction.Forward;
+
+  /**
+   * Makes the event.
+   *
+   * @param action `Back` or `Forward`.
+   * @example
+   * ```ts
+   * import { ViewHistoryEvent } from "@noldova/browser.window";
+   * import { WebViewAction } from "@noldova/desktop.protocol";
+   *
+   * const back: ViewHistoryEvent = new ViewHistoryEvent(WebViewAction.Back);
+   * ```
+   */
+  public constructor(action: WebViewAction.Back | WebViewAction.Forward);
+
+  /**
+   * Gives the status unchanged: the pane's status follows the page once it moves.
+   *
+   * @param status The status before the event.
+   * @returns This same status: the event changes nothing shown.
+   * @example
+   * ```ts
+   * import { PaneStatus, ViewHistoryEvent } from "@noldova/browser.window";
+   * import { WebViewAction } from "@noldova/desktop.protocol";
+   *
+   * const after: PaneStatus = new ViewHistoryEvent(WebViewAction.Back).applyTo(PaneStatus.empty);
+   * ```
+   */
+  public applyTo(status: PaneStatus): PaneStatus;
+
+  /**
+   * Tells the hearing's history listeners of the press, as {@link PaneHearing.moveInHistory} does.
+   *
+   * @param hearing The pane's hearing.
+   * @example
+   * ```ts
+   * import { PaneHearing, ViewHistoryEvent } from "@noldova/browser.window";
+   * import { WebViewAction } from "@noldova/desktop.protocol";
+   *
+   * const hearing: PaneHearing = new PaneHearing(() => undefined);
+   * new ViewHistoryEvent(WebViewAction.Back).followIn(hearing);
    * ```
    */
   public followIn(hearing: PaneHearing): void;
@@ -564,9 +632,15 @@ export declare class ViewZoomEvent extends ViewEvent {
   public readonly factor: number;
 
   /**
+   * Whether the zoom came with a page of another site, as the zoom kept for that site or the usual one, and not from the person or a call.
+   */
+  public readonly isBySite: boolean;
+
+  /**
    * Makes the event.
    *
    * @param factor The zoom as a factor, 1 for 100%.
+   * @param isBySite Whether the zoom came with a page of another site; false by default.
    * @example
    * ```ts
    * import { ViewZoomEvent } from "@noldova/browser.window";
@@ -574,7 +648,7 @@ export declare class ViewZoomEvent extends ViewEvent {
    * const zoomed: ViewZoomEvent = new ViewZoomEvent(1.25);
    * ```
    */
-  public constructor(factor: number);
+  public constructor(factor: number, isBySite?: boolean);
 
   /**
    * Gives the status unchanged: a zoom changes nothing shown.
@@ -1639,9 +1713,15 @@ export declare class PaneController {
   public get zoom(): number;
 
   /**
-   * The zoom the page has until the person zooms it, and again once they reset it, as a factor: 1 until {@link PaneController.useZoomAsync} gives another.
+   * The zoom the page has until the person zooms it, and again once they reset it, as a factor: 1 until {@link PaneController.useZoomAsync} or {@link PaneController.useZoomsAsync} gives another.
    */
   public get defaultZoom(): number;
+
+  /**
+   * Whether {@link PaneController.resetZoomAsync} changes anything: true while the page isn't at the default zoom, and while its site has a zoom
+   * of its own, also one that equals the default.
+   */
+  public get canResetZoom(): boolean;
 
   /**
    * The page's icon as a `data:image` URL, which starts as null for none and follows the view's `Favicon` events.
@@ -1713,6 +1793,22 @@ export declare class PaneController {
   public onKey(listener: (event: ViewKeyEvent) => void): () => void;
 
   /**
+   * Tells the listener each time the person asks for the page before or after, until it stops listening or the controller closes.
+   *
+   * @param listener Called with each press.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneController, ViewHistoryEvent } from "@noldova/browser.window";
+   *
+   * function follow(controller: PaneController): () => void {
+   *   return controller.onHistory((event: ViewHistoryEvent) => console.log(event.action));
+   * }
+   * ```
+   */
+  public onHistory(listener: (event: ViewHistoryEvent) => void): () => void;
+
+  /**
    * Tells the listener of each change of the view's zoom, by the zoom calls, the person's keys or the wheel, once each, without a change of status,
    * until it stops listening or the controller closes.
    *
@@ -1728,6 +1824,23 @@ export declare class PaneController {
    * ```
    */
   public onZoom(listener: (factor: number) => void): () => void;
+
+  /**
+   * Tells the listener that the person zoomed the site the page is of, or reset it, until it stops listening or the controller closes. A page
+   * whose zooms have no `hosts` tells none, nor does one without a site.
+   *
+   * @param listener Called with the site's host name, and its zoom as a factor, or null for the default one.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function follow(controller: PaneController): () => void {
+   *   return controller.onSiteZoom((host: string, zoom: number | null) => console.log(host, zoom));
+   * }
+   * ```
+   */
+  public onSiteZoom(listener: (host: string, zoom: number | null) => void): () => void;
 
   /**
    * Waits for the person's next click or Escape in the page, or for the page's next navigation, and tells the listener once which came,
@@ -2071,7 +2184,10 @@ export declare class PaneController {
   public resetZoomAsync(): Promise<number>;
 
   /**
-   * Takes another default zoom, and zooms the page to it unless the person zoomed the page.
+   * Takes another default zoom, and zooms the page to it unless the person zoomed the page or its site has a zoom of its own.
+   *
+   * @remarks
+   * The zooms of sites that {@link PaneController.useZoomsAsync} gave stay.
    *
    * @param factor The zoom as a factor, 1 for 100%.
    * @returns A promise that settles once the page has the zoom, at once for a page that keeps its own, without a view, or closed.
@@ -2085,6 +2201,27 @@ export declare class PaneController {
    * ```
    */
   public useZoomAsync(factor: number): Promise<void>;
+
+  /**
+   * Takes other zooms: the default one, and with `hosts` that of each site that has its own.
+   *
+   * @remarks
+   * With `hosts`, the page takes its site's zoom, or the default one, and so does each later page of another site from its first frame.
+   * Without them, the page takes the default zoom unless the person zoomed it.
+   *
+   * @param zooms The zooms, as Noldova Desktop's `WebViewZooms`.
+   * @returns A promise that settles once the page has the zoom, at once for a page that keeps its own, without a view, or closed.
+   * @example
+   * ```ts
+   * import { WebViewZooms } from "@noldova/desktop.protocol";
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * async function startLargerAsync(controller: PaneController): Promise<void> {
+   *   await controller.useZoomsAsync(new WebViewZooms(1.25, new Map([["docs.example.com", 1.5]])));
+   * }
+   * ```
+   */
+  public useZoomsAsync(zooms: WebViewZooms): Promise<void>;
 
   /**
    * Searches the view's page for the text, ending any running search, and marks the first match, as the find bar does as the person types.
@@ -2296,9 +2433,25 @@ export declare class PaneHearing {
   public onKey(listener: (event: ViewKeyEvent) => void): () => void;
 
   /**
+   * Tells the listener each time the person asks for the page before or after, until it stops listening or the hearing is cleared.
+   *
+   * @param listener Called with each press.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneHearing, ViewHistoryEvent } from "@noldova/browser.window";
+   *
+   * function follow(hearing: PaneHearing): () => void {
+   *   return hearing.onHistory((event: ViewHistoryEvent) => console.log(event.action));
+   * }
+   * ```
+   */
+  public onHistory(listener: (event: ViewHistoryEvent) => void): () => void;
+
+  /**
    * Tells the listener of each change of the view's zoom, once each, until it stops listening or the hearing is cleared.
    *
-   * @param listener Called with each factor.
+   * @param listener Called with each factor, and whether it came with a page of another site.
    * @returns The function that stops it listening.
    * @example
    * ```ts
@@ -2309,7 +2462,7 @@ export declare class PaneHearing {
    * }
    * ```
    */
-  public onZoom(listener: (factor: number) => void): () => void;
+  public onZoom(listener: (factor: number, isBySite: boolean) => void): () => void;
 
   /**
    * Tells the listener each icon report from Desktop, including equal images across documents, until it stops listening or the hearing is cleared.
@@ -2402,9 +2555,25 @@ export declare class PaneHearing {
   public pressKey(event: ViewKeyEvent): void;
 
   /**
+   * Tells each history listener that the person asked for the page before or after.
+   *
+   * @param event The press.
+   * @example
+   * ```ts
+   * import { PaneHearing, ViewHistoryEvent } from "@noldova/browser.window";
+   * import { WebViewAction } from "@noldova/desktop.protocol";
+   *
+   * const hearing: PaneHearing = new PaneHearing(() => undefined);
+   * hearing.moveInHistory(new ViewHistoryEvent(WebViewAction.Back));
+   * ```
+   */
+  public moveInHistory(event: ViewHistoryEvent): void;
+
+  /**
    * Keeps the view's new zoom and tells each zoom listener of it, once: a zoom equal to the one kept tells none.
    *
    * @param factor The new zoom, 1 for 100%.
+   * @param isBySite Whether the zoom came with a page of another site, which the listeners hear too; false by default.
    * @returns The factor.
    * @example
    * ```ts
@@ -2414,7 +2583,7 @@ export declare class PaneHearing {
    * const zoom: number = hearing.zoomTo(1.25);
    * ```
    */
-  public zoomTo(factor: number): number;
+  public zoomTo(factor: number, isBySite?: boolean): number;
 
   /**
    * Forwards each report, including null for no icon and equal images from successive documents.

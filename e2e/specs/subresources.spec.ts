@@ -314,7 +314,8 @@ test.describe("subresources", () => {
     allowed.serve("/sw.js", "", { "content-type": "text/javascript" });
     await openAllowedAsync(app, allowed, [allowed.origin]);
 
-    const outcome = await app.viewPages.runAsync("navigator.serviceWorker.register(\"/sw.js\").then(() => \"registered\", () => \"failed\")");
+    expect(await app.viewPages.runAsync("\"serviceWorker\" in navigator"), "The page finds service workers.").toBe("false");
+    const outcome = await app.viewPages.runBesideAsync(allowed.url("/"), "navigator.serviceWorker.register(\"/sw.js\").then(() => \"registered\", () => \"failed\")");
 
     expect(outcome, "The service worker registered.").toBe("failed");
     await expectRefusedAsync(app, FETCH, allowed.url("/sw.js"), "the service worker's script", 0, allowed.url(CONTROL_FRAME));

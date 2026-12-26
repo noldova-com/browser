@@ -8,7 +8,7 @@
 
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer } from "@noldova/desktop.protocol";
+import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewLink, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
@@ -67,6 +67,7 @@ export class FakeWebView implements IWebViewHandle {
     [ViewEventKind.RequestRefused]: WebViewEventKind.RequestRefused,
     [ViewEventKind.NewWindowRequested]: WebViewEventKind.NewWindowRequested,
     [ViewEventKind.Key]: WebViewEventKind.Key,
+    [ViewEventKind.History]: WebViewEventKind.History,
     [ViewEventKind.Zoom]: WebViewEventKind.Zoom,
     [ViewEventKind.Favicon]: WebViewEventKind.Favicon,
     [ViewEventKind.FilesGiven]: WebViewEventKind.FilesGiven
@@ -98,6 +99,10 @@ export class FakeWebView implements IWebViewHandle {
   // The addresses after which an earlier answer to what a page may use still doesn't count.
   public readonly keptAsking: string[] = [];
   public readonly answers: string[] = [];
+  // The zooms the module gave, which are no call of a test's own list, since every view gets them as it opens.
+  public readonly zooms: WebViewZooms[] = [];
+  // Those it had as it was first sent to an address.
+  public firstZooms: WebViewZooms | null = null;
   public answersPermission: () => Promise<boolean> = () => Promise.resolve(true);
   public readonly downloadChoices: WebViewDownloads[] = [];
   public downloadChoiceFailure: Error | null = null;
@@ -171,6 +176,12 @@ export class FakeWebView implements IWebViewHandle {
     return this.takeZoom(factor);
   }
 
+  public async setZoomsAsync(zooms: WebViewZooms): Promise<void> {
+    if (this.isClosed)
+      throw new Error(FakeWebView.CLOSED);
+    this.zooms.push(zooms);
+  }
+
   public async zoomInAsync(): Promise<number> {
     this.record("zoomIn");
     return this.takeZoom(FakeWebView.ZOOM_STEPS.find(t => t > this.factor) ?? this.factor);
@@ -215,6 +226,8 @@ export class FakeWebView implements IWebViewHandle {
   }
 
   private static write(event: ViewEvent, details: WebViewDetails): WebViewDetails {
+    if (event instanceof ViewZoomEvent)
+      return event.isBySite ? { factor: event.factor, bySite: true } : { factor: event.factor };
     if (event instanceof ViewRequestRefusalEvent)
       return { ...details, request: Resources.refusedRequestNames[event.request] ?? null };
     if (event instanceof ViewNewWindowEvent)
@@ -311,6 +324,7 @@ export class FakeWebView implements IWebViewHandle {
 
   public async navigateAsync(url: string, options?: IWebViewNavigateOptions): Promise<WebViewNavigation> {
     this.record(`navigate ${url}`);
+    this.firstZooms ??= this.zooms.at(-1) ?? null;
     if (options?.countsAsPress === true)
       this.asked.push(url);
     if (!Object.isUndefined(options) && "opensLocal" in options)

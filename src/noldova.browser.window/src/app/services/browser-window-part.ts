@@ -22,6 +22,7 @@ import { LocalSiteCheck } from "./local-site-check.ts";
 import { OpenPageArguments } from "./open-page-arguments.ts";
 import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
+import { PageRows } from "./page-rows.ts";
 import { Pages } from "./pages.ts";
 import { SearchArguments } from "./search-arguments.ts";
 import { ShareTabArguments } from "./share-tab-arguments.ts";
@@ -123,6 +124,7 @@ export class BrowserWindowPart implements IWindowPart {
       await this.askDefaultAsync?.();
       return null;
     }, () => !Object.isNull(this.askDefaultAsync), null, () => context.isBrowserApp));
+    new PageRows(context, pages).register();
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
@@ -151,10 +153,11 @@ export class BrowserWindowPart implements IWindowPart {
     const isRead: boolean = await pages.readActivitiesAsync();
     const isShareRead: boolean = await pages.readSharesAsync();
     const isListingRead: boolean = await pages.listings.readAsync();
+    const areZoomsRead: boolean = await pages.siteZooms.readAsync();
     const areBookmarksRead: boolean = await pages.bookmarks.readAsync();
     await pages.closedPages.readAsync();
     const targetsRead = await pages.targets.refreshAsync();
-    return isReported && isRead && isShareRead && isListingRead && areBookmarksRead && targetsRead && this.pages === pages;
+    return isReported && isRead && isShareRead && isListingRead && areZoomsRead && areBookmarksRead && targetsRead && this.pages === pages;
   }
 
   // The same window as Clear browsing data in a page of the person's own, with only what the sites saved chosen.
