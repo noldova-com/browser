@@ -137,7 +137,10 @@ describe("SleepingTabs", () => {
     ["its site stays awake", () => context.settings.set("browser.awakeSites", "https://, example.com")],
     ["it is in view in a window or a group", tab => pages.sleeping.noteView(tab.id, true)],
     ["the address field holds typed text", tab => { tab.hasDraft = () => true; }],
-    ["it is on a site on this computer", tab => viewOf(tab).emit(new ViewStateEvent("http://localhost:3000/", "Local", false, false, false))],
+    ["it is on a site on this computer", tab => {
+      context.answer("isBrowserApp", true);
+      viewOf(tab).emit(new ViewStateEvent("http://localhost:3000/", "Local", false, false, false));
+    }],
     ["its page didn't load", tab => viewOf(tab).emit(new ViewLoadFailureEvent(DOCS, -105, "ERR_NAME_NOT_RESOLVED"))],
     ["its page loads", tab => viewOf(tab).emit(new ViewStateEvent(DOCS, "Docs", true, false, false))],
     ["its site may use the camera", tab => viewOf(tab).emitOther(WebViewEventKind.PermissionUsed, { origin: "https://docs.example.com", permissions: ["Camera"] })],
@@ -216,6 +219,31 @@ describe("SleepingTabs", () => {
     await passAsync(0);
 
     expect([atFirst, asking, row()]).toEqual([false, false, true]);
+  });
+
+  it("asks anew each second while a menu shows its row, and once more as it opens later", async () => {
+    const tab: PaneTab = await openAsync();
+    const row: Signal<boolean> = computed(() => pages.sleeping.canSleep(tab.id));
+    const readAsync = async (): Promise<boolean> => {
+      row();
+      await passAsync(0);
+      return row();
+    };
+    viewOf(tab).awakeReason = WebViewSleepAnswer.Sound;
+    const playing: boolean = await readAsync();
+    viewOf(tab).awakeReason = null;
+    await passAsync(1000);
+    const quiet: boolean = await readAsync();
+    tab.hasDraft = () => true;
+    await passAsync(1000);
+    const typed: boolean = await readAsync();
+    tab.hasDraft = () => false;
+    await passAsync(HOUR / 2);
+    const later: boolean = await readAsync();
+    const asked: number = viewOf(tab).calls.filter(t => t === "findAwakeReason").length;
+    await passAsync(MINUTE);
+
+    expect([playing, quiet, typed, later, viewOf(tab).calls.filter(t => t === "findAwakeReason").length - asked]).toEqual([false, true, false, true, 0]);
   });
 
   it("asks a tab to sleep once at a time, and leaves one alone that closes meanwhile", async () => {

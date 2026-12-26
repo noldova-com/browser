@@ -31,6 +31,9 @@ export class SleepingTabs {
   private readonly current: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   // What Noldova Desktop last said of each tab the person opened the menu of.
   private readonly answers: WritableSignal<ReadonlyMap<string, boolean>> = signal(new Map<string, boolean>());
+  // Changes a second after a menu asked for its row.
+  private readonly round: WritableSignal<number> = signal(0);
+  private renewal: ReturnType<typeof setInterval> | null = null;
 
   public readonly instances: Signal<ReadonlySet<string>> = this.current.asReadonly();
 
@@ -61,10 +64,15 @@ export class SleepingTabs {
     return this.inView().has(instance);
   }
 
-  // Whether the person may put the tab to sleep. A menu asks this as it opens, and again once Noldova Desktop answered for the page, so the row is unavailable until then.
+  // Whether the person may put the tab to sleep. The row is unavailable until Noldova Desktop answered for the page. A menu keeps what it got until a
+  // signal it read changes, also until the next time it opens, and most of what keeps a tab awake is none, so it asks anew each second while it shows.
   public canSleep(instance: string): boolean {
     const tab: PaneTab | undefined = this.openTabs().find(t => t.id === instance);
-    if (Object.isUndefined(tab) || !this.isFree(tab))
+    if (Object.isUndefined(tab))
+      return false;
+    this.round();
+    this.renewal ??= setInterval(() => this.renew(), Resources.sleepRowInterval);
+    if (!this.isFree(tab))
       return false;
     void Promise.resolve().then(() => this.askAsync(tab));
     return this.answers().get(instance) === true;
@@ -93,6 +101,7 @@ export class SleepingTabs {
 
   public close(): void {
     this.stop();
+    this.endRenewal();
     this.current.set(new Set<string>());
     this.answers.set(new Map<string, boolean>());
   }
@@ -101,6 +110,17 @@ export class SleepingTabs {
     if (!Object.isNull(this.timer))
       clearInterval(this.timer);
     this.timer = null;
+  }
+
+  private renew(): void {
+    this.endRenewal();
+    this.round.update(t => t + 1);
+  }
+
+  private endRenewal(): void {
+    if (!Object.isNull(this.renewal))
+      clearInterval(this.renewal);
+    this.renewal = null;
   }
 
   private check(): void {

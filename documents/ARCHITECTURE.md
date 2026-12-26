@@ -620,6 +620,7 @@ A tab of the person's own that nobody has looked at for a while gives back its p
   - `browser.awakeSites`, Sites that stay awake: hosts separated by commas, read and checked as `browser.popupSites` is, each with its subdomains.
 - **By hand:** Put to sleep, `browser.putTabToSleep`, in the tab's menu puts a tab to sleep at once, also with the setting off.
   As the menu opens, the window part asks Noldova Desktop with `findAwakeReasonAsync`, which ends nothing, and the row is available once nothing speaks against it.
+  It asks again each second while the menu shows, since a menu asks by itself only when a signal changes, and sound that ends or a field that empties is none.
   A page that asks before it closes shows only as it is asked, so such a tab stays awake although the row was available.
 
 ### New tab page

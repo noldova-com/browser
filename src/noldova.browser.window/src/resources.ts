@@ -177,6 +177,7 @@ export class Resources {
   public static readonly awakeSitesSetting: string = "browser.awakeSites";
   public static readonly minute: number = 60_000;
   public static readonly sleepCheckInterval: number = 60_000;
+  public static readonly sleepRowInterval: number = 1_000;
   public static readonly asleep: string = "asleep";
   public static readonly sleepTabCommand: string = "browser.putTabToSleep";
   public static readonly sleepTabTitle: string = "Put to sleep";
