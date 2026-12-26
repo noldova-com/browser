@@ -1111,6 +1111,26 @@ describe("PaneToolbarComponent", () => {
     expect(field().value).toBe("https://two.example/");
   });
 
+  it("shows the entered address while it loads, without a word on its security, and never over what the person types meanwhile", async () => {
+    const isMarked = (): boolean => !Object.isNull(element.querySelector(".nol-browser-toolbar-security"));
+    await loadAsync("http://one.example/");
+    const before: boolean = isMarked();
+    views.script("http://two.example/", { kind: "awaited" });
+    await controller.navigateAsync("http://two.example/", true, false, false, "http://two.example/");
+    view.emit(state("http://one.example/", true));
+    await fixture.whenStable();
+    const loading: unknown[] = [field().value, field().getAttribute("aria-label"), isMarked()];
+    await userEvent.click(field());
+    field().select();
+    await userEvent.keyboard("three");
+    await showAsync(state("http://two.example/", true));
+    const typed: string = field().value;
+    await userEvent.keyboard("{Escape}");
+    await showAsync(state("http://two.example/"));
+
+    expect([before, loading, typed, field().value, isMarked()]).toEqual([true, ["http://two.example/", "http://two.example/", false], "three", "http://two.example/", true]);
+  });
+
   it("shows the address of a page that opens before the toolbar renders, when the person typed exactly that address", async () => {
     await userEvent.click(field());
     await userEvent.keyboard("https://two.example/{Enter}");
