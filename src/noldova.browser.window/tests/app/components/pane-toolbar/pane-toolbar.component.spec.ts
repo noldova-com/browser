@@ -1767,8 +1767,9 @@ describe("PaneToolbarComponent", () => {
       const pressable = (): readonly boolean[] => [...document.querySelectorAll(".nol-browser-toolbar-address button")].map(t => {
         const { left, right, top, bottom } = t.getBoundingClientRect();
         const [x, y] = [(left + right) / 2, (top + bottom) / 2];
-        // The bar's own edge takes the outermost pixel of a button.
-        return [[left + 0.5, y], [right - 1.5, y], [x, top + 1.5], [x, bottom - 1.5]].every(([across, down]) => t.contains(document.elementFromPoint(across ?? 0, down ?? 0)));
+        // The bar's border takes the outermost pixel of a button.
+        const end: number = Math.min(right, bar().right - 1);
+        return end - left >= AppearanceFixture.toPixels(1.5) - 0.5 && [[left + 0.5, y], [end - 0.5, y], [x, top + 1.5], [x, bottom - 1.5]].every(([across, down]) => t.contains(document.elementFromPoint(across ?? 0, down ?? 0)));
       });
       const measured: unknown[] = [];
       const measureAsync = async (): Promise<void> => {
@@ -1855,7 +1856,7 @@ describe("PaneToolbarComponent", () => {
 
       AppearanceFixture.expectPixels(sign.right, box.right);
       AppearanceFixture.expectPixels((sign.top + sign.bottom) / 2, (box.top + box.bottom) / 2);
-      expect([rem(lock.left - box.left - border), rem(sign.width), place.right <= sign.left + 0.5, sign.top >= box.top, sign.bottom <= box.bottom])
+      expect([rem(lock.left - box.left - border), rem(sign.width - border), place.right <= sign.left + 0.5, sign.top >= box.top, sign.bottom <= box.bottom])
         .toEqual([0.5, 1.5, true, true, true]);
     });
   }
