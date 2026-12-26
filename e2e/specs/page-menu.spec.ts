@@ -70,7 +70,8 @@ test.describe("the menu of a page", () => {
     expect(await menu.openAsync(300, 200)).toEqual(["Back", "Reload", "Find on page", "Copy page address"]);
     await menu.closeAsync();
     expect(await menu.openAsync(60, 70)).toEqual(["Open picture in a new tab", "Copy picture", "Copy picture address"]);
-    await menu.closeAsync();
+    await menu.pressAsync("Open picture in a new tab");
+    await expect(app.window.getByRole("tab", { name: "hills.svg" })).toHaveCount(1);
     await app.viewPages.runAtAsync(docs.url("/"), "getSelection().selectAllChildren(document.getElementById(\"plants\")); \"\"");
     expect(await menu.openAsync(20, 110)).toContain(SEARCH);
     await menu.closeAsync();

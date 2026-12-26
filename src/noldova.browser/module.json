@@ -7,7 +7,7 @@
   "dependencies": {},
   "noldovaDesktop": ">=0.0.87 <0.1.0",
   "contributes": {
-    "commands": ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault", "browser.openInTab", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage"],
+    "commands": ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault", "browser.openInTab", "browser.openPicture", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage"],
     "documents": ["browser.page", "browser.history", "browser.bookmarks"],
     "events": ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged", "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"],
     "notifications": ["browser.siteDataNotDeleted"],

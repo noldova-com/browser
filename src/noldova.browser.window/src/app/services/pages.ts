@@ -633,11 +633,18 @@ export class Pages {
     return navigation.kind === WebViewNavigationKind.Started ? EntryAnswer.Gone : EntryAnswer.Refused;
   }
 
-  // A link or picture the person opens from the page's menu, behind the page, as their own press with Ctrl or Cmd does.
+  // A link the person opens from the page's menu, behind the page, as their own press with Ctrl or Cmd does.
   public openPressed(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (!Object.isUndefined(place))
       this.openLinkTab(tab, place, url, true);
+  }
+
+  // The page chose a picture's address and the person doesn't see it, so its site joins nothing.
+  public openPicture(tab: PaneTab, url: string): void {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (!Object.isUndefined(place))
+      this.openWindow(tab, place, url, true);
   }
 
   public openPopup(tab: PaneTab, url: string): void {

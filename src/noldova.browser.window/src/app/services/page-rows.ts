@@ -29,6 +29,7 @@ export class PageRows {
 
   public register(): void {
     this.registerAddressCommand(Resources.openInTabCommand, Resources.openInTab, Resources.openInTabGlyph, (url, tab) => this.pages.openPressed(tab, url));
+    this.registerAddressCommand(Resources.openPictureCommand, Resources.openPicture, Resources.openInTabGlyph, (url, tab) => this.pages.openPicture(tab, url));
     if (!this.context.isBrowserApp)
       this.registerAddressCommand(Resources.openOutsideCommand, Resources.openExternal, Resources.externalGlyph, t => this.context.openLinkAsync(t, { place: LinkPlace.System }));
     this.registerPageCommand(Resources.goBackCommand, Resources.back, Resources.backGlyph, t => t.controller.status.canGoBack, t => t.controller.goBackAsync());
@@ -88,7 +89,7 @@ export class PageRows {
 
   private static listPicture(place: JsonObject): readonly MenuRowContribution[] {
     const picture: JsonObject | null = PageRows.readText(place, Resources.mediaArgument) === WebViewMenuMedia.Image ? PageRows.toAddress(place, Resources.mediaAddressArgument) : null;
-    return Object.isNull(picture) ? [] : [new MenuRowContribution(Resources.openInTabCommand, picture, Resources.openPicture)];
+    return Object.isNull(picture) ? [] : [new MenuRowContribution(Resources.openPictureCommand, picture)];
   }
 
   // Where a person right-clicks away from everything the page's menu has rows for, the rows are about the page.

@@ -119,7 +119,23 @@ describe("PageRows", () => {
     expect([await page.command("browser.openInTab").runAsync({ view: page.view }), await page.command("browser.openInTab").runAsync({ view: page.view, url: "file:///etc" }), page.context.opened.length]).toEqual([null, null, 1]);
   });
 
-  it("opens a link and a picture behind the page, as the person's own press on a link does, and passes one to the other browser", async () => {
+  for (const profile of ["links", "chat-1"]) {
+    it(`opens a link and a picture of a ${profile} page behind it, and adds the link's site to those an agent may open but never the picture's`, async () => {
+      const page: MenuPage = await MenuPage.openAsync(false, profile);
+
+      await page.pressAsync("browser.pagePicture", 0, { media: "Image", mediaAddress: PICTURE });
+      await vi.waitFor(() => expect(page.context.opened).toHaveLength(2));
+      const joined: readonly unknown[] = page.context.requests.filter(t => t.method === BrowserMethods.allowTypedAddress);
+      await page.pressAsync("browser.pageLink", 0, { link: LINK });
+      await vi.waitFor(() => expect(page.context.opened).toHaveLength(3));
+
+      expect(joined).toEqual([]);
+      expect(page.context.requests.filter(t => t.method === BrowserMethods.allowTypedAddress).map(t => t.parameters)).toEqual([expect.objectContaining({ profileKey: profile, url: LINK, isPressed: true })]);
+      expect(page.context.opened.slice(1).map(t => [t.title, t.activate])).toEqual([[PICTURE, false], [LINK, false]]);
+    });
+  }
+
+  it("asks the runtime part before it opens a link's or a picture's tab from the person's own, and passes a link to the other browser", async () => {
     const page: MenuPage = await MenuPage.openAsync();
 
     await page.pressAsync("browser.pageLink", 0, { link: LINK });
@@ -127,10 +143,7 @@ describe("PageRows", () => {
     await page.pressAsync("browser.pageLink", 1, { link: LINK });
     await vi.waitFor(() => expect(page.context.opened).toHaveLength(3));
 
-    expect(page.context.requests.filter(t => t.method === BrowserMethods.allowTypedAddress).map(t => t.parameters)).toEqual([
-      expect.objectContaining({ profileKey: "links", url: LINK, isPressed: true }), expect.objectContaining({ profileKey: "links", url: PICTURE, isPressed: true })]);
     expect(page.context.requests.filter(t => t.method === BrowserMethods.openFromPage)).toHaveLength(2);
-    expect(page.context.opened.slice(1).map(t => [t.title, t.activate])).toEqual([[LINK, false], [PICTURE, false]]);
     expect([page.context.links, page.context.linkPlaces]).toEqual([[LINK], [LinkPlace.System]]);
   });
 
@@ -143,11 +156,20 @@ describe("PageRows", () => {
     expect([page.tab.controller.status.refusedTarget, page.context.opened.map(t => t.title)]).toEqual(["http://192.168.1.20", ["New tab", PAGE]]);
   });
 
+  it("opens no picture from this computer or its network in a browser, and the tab says so", async () => {
+    const page: MenuPage = await MenuPage.openAsync(true);
+
+    await page.pressAsync("browser.pagePicture", 0, { media: "Image", mediaAddress: "http://192.168.1.20/camera.png" });
+
+    expect([page.tab.controller.status.refusedAddress, page.context.opened.map(t => t.title)]).toEqual(["LocalFromPage", ["New tab", PAGE]]);
+  });
+
   it("opens nothing for a tab that was let go", async () => {
     const page: MenuPage = await MenuPage.openAsync();
     page.pages.release(page.tab);
 
     page.pages.openPressed(page.tab, LINK);
+    page.pages.openPicture(page.tab, PICTURE);
 
     expect([page.rows({ link: LINK }), page.context.opened.length]).toEqual([[], 1]);
   });

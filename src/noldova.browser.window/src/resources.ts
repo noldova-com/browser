@@ -35,6 +35,7 @@ export class Resources {
   public static readonly newPageCommand: string = "browser.newPage";
   public static readonly searchCommand: string = "browser.search";
   public static readonly openInTabCommand: string = "browser.openInTab";
+  public static readonly openPictureCommand: string = "browser.openPicture";
   public static readonly openOutsideCommand: string = "browser.openOutside";
   public static readonly goBackCommand: string = "browser.goBack";
   public static readonly goForwardCommand: string = "browser.goForward";

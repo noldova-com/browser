@@ -1164,9 +1164,10 @@ Browser adds its rows to that menu's place, `desktop.page`, with four groups tha
 
 - A row that can't do anything there is left out, such as "Forward" with no page ahead.
 - "Open in a new tab" opens the tab behind the page, as a Ctrl or Command click does, by the same rules as a link the person presses.
+- "Open picture in a new tab" opens the tab behind the page too, but the picture's site doesn't join those an agent may open, since the page chose the address and the person doesn't see it.
 - Only a web address, `http:` or `https:`, gets a row.
 - Each group stands next to Noldova Desktop's rows for the same thing, so no line separates them.
-- The search's row shows the first 32 characters of a longer text, and there is none while an agent uses the tab, in a password field or for a text over 500 characters.
+- The search's row shows the first 32 characters of a longer text, and there is none while an agent uses the tab, also between two of its calls, in a password field or for a text over 500 characters.
 
 ### Hosting
 
