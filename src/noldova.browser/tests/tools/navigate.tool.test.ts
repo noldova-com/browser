@@ -24,6 +24,7 @@ import { NameRefusedException } from "../../src/exceptions/name-refused.exceptio
 import { NavigationRefusedException } from "../../src/exceptions/navigation-refused.exception.ts";
 import { NoHistoryException } from "../../src/exceptions/no-history.exception.ts";
 import { PageChangedAfterGrantException } from "../../src/exceptions/page-changed-after-grant.exception.ts";
+import { PageCrashedException } from "../../src/exceptions/page-crashed.exception.ts";
 import { PermissionDeniedException } from "../../src/exceptions/permission-denied.exception.ts";
 import { PermissionExpiredException } from "../../src/exceptions/permission-expired.exception.ts";
 import { Resources } from "../../src/resources.ts";
@@ -464,8 +465,22 @@ describe("NavigateTool", () => {
 
   it("says that a page that came from a form sends it again only for the person, with nothing sent", async () => {
     bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.NoHistory);
+    bench.surface.afterNavigation = (): void => undefined;
 
     await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), FormNotSentException, { reason: "Refused", moduleCode: "browser.formNotSent" });
+  });
+
+  it("says that the page crashed, and nothing of a form, when it crashes just before the reload reaches it", async () => {
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.NoHistory);
+    bench.surface.afterNavigation = (viewId: string): void => bench.surface.crash(viewId);
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), PageCrashedException, { reason: "Unavailable", moduleCode: "browser.pageCrashed" });
+  });
+
+  it("says that the page changed, and nothing of a form, when another page is there after a reload that started nothing", async () => {
+    bench.surface.navigationOutcome = new WebViewNavigation(WebViewNavigationKind.NoHistory);
+
+    await CallFailures.expectAsync(bench.runAsync(tool, bench.call({ action: "reload" })), PageChangedAfterGrantException, { reason: "Stale" });
   });
 
   it("reloads a page that failed to load at a fragment, which lands there once it loads", async () => {

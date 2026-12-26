@@ -120,7 +120,8 @@ export class ToolFailures {
     }
   }
 
-  // Noldova Desktop answers an agent's reload with no history only for the page of a sent form, which it never sends again for an agent.
+  // Noldova Desktop answers an agent's reload of a page that is still there with no history only when the page came from a sent form, which it
+  // never sends again for an agent. A page that crashed gets the same answer, so the caller makes sure of the page first.
   public static fromNavigation(outcome: WebViewNavigation, isReload: boolean): CallFailureException | null {
     switch (outcome.kind) {
       case WebViewNavigationKind.Started:

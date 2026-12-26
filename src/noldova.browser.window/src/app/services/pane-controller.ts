@@ -186,9 +186,14 @@ export class PaneController {
     if (this.formQuestion !== FormQuestion.Due)
       return;
     this.formQuestion = FormQuestion.Asked;
-    const answer: WebViewNavigation = this.followAnswer(await this.requireView().reloadAsync(), this.current.url);
-    if (answer.kind !== WebViewNavigationKind.Started)
-      this.endFormQuestion();
+    let isStarted: boolean = false;
+    try {
+      isStarted = this.followAnswer(await this.requireView().reloadAsync(), this.current.url).kind === WebViewNavigationKind.Started;
+    }
+    finally {
+      if (!isStarted)
+        this.endFormQuestion();
+    }
   }
 
   public endFormQuestion(): void {

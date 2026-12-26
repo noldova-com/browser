@@ -1514,13 +1514,17 @@ describe("PageComponent", () => {
     expect(view.formQuestions).toBe(1);
   });
 
-  it("hands a question for a form that couldn't be asked to the error handler", async () => {
+  it("hands a question for a form that couldn't be asked to the error handler, and puts the failed load's state back, whose Try again asks again", async () => {
     const view: FakeWebView = await stateAsync(PaneState.Failed);
     view.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
     const failure: Error = new Error("Gone.");
-    vi.spyOn(view, "reloadAsync").mockRejectedValue(failure);
+    vi.spyOn(view, "reloadAsync").mockRejectedValueOnce(failure);
 
     await vi.waitFor(() => expectErrors([failure]));
+    await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
+    view.holdsForm = true;
+    await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
+    await vi.waitFor(() => expect([view.isShown, view.formQuestions]).toEqual([true, 1]));
   });
 
   it("keeps a failed load's state for typed text that isn't an address, and puts the refused state of a typed address the runtime part refuses in its place, so the page and its field name one address", async () => {

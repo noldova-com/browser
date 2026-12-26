@@ -9,7 +9,7 @@
 import { WebViewEventKind } from "@noldova/desktop.protocol";
 import { TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { IWebViewFound } from "@noldova/desktop.window";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
@@ -269,7 +269,8 @@ describe("PaneController", () => {
     expect([asked, view.calls.filter(t => t === "reload")]).toEqual([[], []]);
     await controller.reloadAsync();
     controller.endFormQuestion();
-    expect([controller.asksForm, controller.status.state, view.formQuestions]).toEqual([true, PaneState.Failed, 0]);
+    view.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
+    expect([asked, controller.asksForm, controller.status.state, view.formQuestions]).toEqual([[true], true, PaneState.Failed, 0]);
     view.show();
     await controller.askFormAsync();
     await controller.askFormAsync();
@@ -299,6 +300,24 @@ describe("PaneController", () => {
     await controller.askFormAsync();
 
     expect([controller.asksForm, controller.status.state]).toEqual([false, PaneState.Failed]);
+  });
+
+  it("ends the question for a form when it can't be asked, and asks again after the next try", async () => {
+    const { surface, view, controller } = open();
+    surface.script("https://gone.example/", { kind: "fail", code: -105, description: "ERR_NAME_NOT_RESOLVED" });
+    await controller.navigateAsync("https://gone.example/");
+    view.holdsForm = true;
+    await controller.reloadAsync();
+    const failure: Error = new Error("Gone.");
+    vi.spyOn(view, "reloadAsync").mockRejectedValueOnce(failure);
+
+    await expect(controller.askFormAsync()).rejects.toBe(failure);
+
+    expect([controller.asksForm, controller.status.state]).toEqual([false, PaneState.Failed]);
+    await controller.reloadAsync();
+    view.show();
+    await controller.askFormAsync();
+    expect([controller.asksForm, view.formQuestions]).toEqual([true, 1]);
   });
 
   it("takes a box a shown page couldn't open for no question of its own", async () => {
