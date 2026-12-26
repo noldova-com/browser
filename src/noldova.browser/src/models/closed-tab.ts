@@ -14,10 +14,12 @@ export class ClosedTab {
   public readonly isHeld: boolean;
   // Whether the person is asked again there what a page may use.
   public readonly isAsking: boolean;
+  public readonly closedAt: number;
 
-  public constructor(page: ClosedPage, isHeld: boolean, isAsking: boolean) {
+  public constructor(page: ClosedPage, isHeld: boolean, isAsking: boolean, closedAt: number) {
     this.page = page;
     this.isHeld = isHeld;
     this.isAsking = isAsking;
+    this.closedAt = closedAt;
   }
 }

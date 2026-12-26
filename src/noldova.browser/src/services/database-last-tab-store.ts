@@ -16,7 +16,10 @@ import { Resources } from "../resources.ts";
 
 // The closed tab the app's last window closed with, for the next start, with what it is held to.
 export class DatabaseLastTabStore {
-  public static readonly migration: Migration = { id: Resources.lastTabMigrationId, statements: [Resources.createLastTabTable] };
+  public static readonly migrations: readonly Migration[] = [
+    { id: Resources.lastTabMigrationId, statements: [Resources.createLastTabTable] },
+    { id: Resources.lastTabTimeMigrationId, statements: [Resources.addLastTabTime] }
+  ];
 
   private readonly database: IModuleDatabase;
 
@@ -31,11 +34,11 @@ export class DatabaseLastTabStore {
       return null;
     const image: unknown = row[Resources.imageColumn];
     return new ClosedTab(new ClosedPage(randomUUID(), String(row[Resources.urlColumn]), String(row[Resources.titleColumn]), Object.isString(image) ? image : null),
-      isRestored || Number(row[Resources.heldColumn]) === 1, isRestored || Number(row[Resources.askingColumn]) === 1);
+      isRestored || Number(row[Resources.heldColumn]) === 1, isRestored || Number(row[Resources.askingColumn]) === 1, Number(row[Resources.closedAtColumn]));
   }
 
   public write(tab: ClosedTab): void {
-    this.database.run(Resources.writeLastTabStatement, tab.page.url, tab.page.title, tab.page.image, Number(tab.isHeld), Number(tab.isAsking));
+    this.database.run(Resources.writeLastTabStatement, tab.page.url, tab.page.title, tab.page.image, Number(tab.isHeld), Number(tab.isAsking), tab.closedAt);
   }
 
   public delete(): void {

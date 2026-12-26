@@ -90,12 +90,14 @@ export class Resources {
   public static readonly opensTabField: string = "opensTab";
   public static readonly openerField: string = "opener";
   public static readonly originField: string = "origin";
+  public static readonly partField: string = "part";
   public static readonly phrasesField: string = "phrases";
   public static readonly placeField: string = "place";
   public static readonly pointField: string = "point";
   public static readonly profileKeyField: string = "profileKey";
   public static readonly reasonField: string = "reason";
   public static readonly recordField: string = "record";
+  public static readonly sinceField: string = "since";
   public static readonly refusalField: string = "refusal";
   public static readonly causeField: string = "cause";
   public static readonly refusedField: string = "refused";
@@ -122,6 +124,7 @@ export class Resources {
   public static readonly xField: string = "x";
   public static readonly yField: string = "y";
   public static readonly fieldPathSeparator: string = ".";
+  public static readonly timeOnlyForHistory: string = "Only the history is cleared by time.";
   public static readonly unknownField: string = "The field isn't part of the message.";
   public static readonly coordinateNotFinite: string = "The coordinate isn't a finite number.";
   public static readonly sizeNegative: string = "The size isn't a finite number of zero or more.";

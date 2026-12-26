@@ -293,13 +293,23 @@ describe("RuntimePart's closed tabs", () => {
   it.each([
     ["a window opens a tab", BrowserMethods.claimPage, { instance: SECOND }], ["a window has a tab", BrowserMethods.holdPages, { instances: [SECOND] }],
     ["the person opens it again", BrowserMethods.reopenClosedPage, { instance: null }], ["the person clears the history", BrowserMethods.clearHistory, null],
-    ["the person clears the browsing data", BrowserMethods.clearBrowsingData, { profileKey: "links" }], ["the person removes its site", BrowserMethods.removeSiteVisits, { host: "example.com" }]
+    ["the person clears the browsing data", BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }], ["the person removes its site", BrowserMethods.removeSiteVisits, { host: "example.com" }]
   ] as const)("keeps the last tab for the next start no more once %s", async (_name, method, payload) => {
     await closeLastAsync(FIRST, "https://example.com/a", closureOf(false));
     await requestAsync(method, payload);
     await startAgainAsync([]);
 
     expect(await reopenLastAsync()).toBeNull();
+  });
+
+  it.each([[3_600_000, "https://example.com/a"], [-3_600_000, undefined]])("clears the closed tabs with the history's time, also the one the last window closed with, from %d ms after now", async (after, left) => {
+    await closeLastAsync(FIRST, "https://example.com/a", closureOf(false));
+    await startAgainAsync([]);
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: Date.now() + after });
+
+    expect((await listAsync()).pages.map(t => t.url)).toEqual(Object.isUndefined(left) ? [] : [left]);
+    await startAgainAsync([]);
+    expect((await reopenLastAsync())?.url).toBe(left);
   });
 
   it("keeps the last tab while a window without a tab says so, keeps none that isn't among the closed ones, and holds one from a restored database", async () => {
@@ -340,7 +350,7 @@ describe("RuntimePart's closed tabs", () => {
   });
 
   it.each([
-    ["the browsing data", BrowserMethods.clearBrowsingData, { profileKey: "links" }], ["the history", BrowserMethods.clearHistory, null], ["the site", BrowserMethods.removeSiteVisits, { host: "example.com" }]
+    ["the browsing data", BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }], ["the history", BrowserMethods.clearHistory, null], ["the site", BrowserMethods.removeSiteVisits, { host: "example.com" }]
   ] as const)("forgets the closed tabs with %s, also one that closes while it is being cleared", async (_name, method, payload) => {
     await closeAsync(FIRST, "https://example.com/a");
     await requestAsync(BrowserMethods.rememberPage, { instance: SECOND, profileKey: "links", url: "https://example.com/b", image: ICON });
@@ -376,7 +386,7 @@ describe("RuntimePart's closed tabs", () => {
   it("keeps the closed tabs of other sites, and all of them when a chat's data is cleared", async () => {
     await closeAsync(FIRST, "https://example.com/a");
     await requestAsync(BrowserMethods.removeSiteVisits, { host: "other.example" });
-    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" });
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null });
 
     expect((await listAsync()).pages).toHaveLength(1);
   });

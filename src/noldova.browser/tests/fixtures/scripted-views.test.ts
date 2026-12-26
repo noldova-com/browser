@@ -131,7 +131,7 @@ describe("ScriptedViews", () => {
 
     await cleared;
     views.acknowledge("Page.enable");
-    expect([views.pendingCount, await views.relay.sendAsync("view", "Page.enable", {}, 100), views.clearedProfiles]).toEqual([1, {}, ["workspace-1"]]);
+    expect([views.pendingCount, await views.relay.sendAsync("view", "Page.enable", {}, 100), views.clearedProfiles, views.keptAnswers]).toEqual([1, {}, ["workspace-1"], []]);
     expect(events.map(t => [t.view, t.kind, t.details])).toEqual([["view", WebViewEventKind.ProfileCleared, { profileKey: "workspace-1" }],
       ["crashed", WebViewEventKind.ProfileCleared, { profileKey: "workspace-1" }]]);
   });

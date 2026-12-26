@@ -6,13 +6,14 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BookmarkEditRequest, BookmarkFolderRequest, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BrowsingDataRequest, ClosedPageRequest, HistoryRequest, OpenPagesRequest, PageClosingRequest,
+import { BookmarkEditRequest, BookmarkFolderRequest, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BrowsingDataPart, BrowsingDataRequest, ClosedPageRequest, HistoryRequest, OpenPagesRequest, PageClosingRequest,
   PageOpeningRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, SearchRequest, SiteRequest, SuggestionRequest, type TypedAddressRequest, TypedRedirectRequest,
   VisitRequest } from "@noldova/browser.protocol";
 
 import { PageInstanceInvalidException } from "../exceptions/page-instance-invalid.exception.ts";
 import { PageUrlInvalidException } from "../exceptions/page-url-invalid.exception.ts";
 import { ShareRequestInvalidException } from "../exceptions/share-request-invalid.exception.ts";
+import { WindowRequestUnreadException } from "../exceptions/window-request-unread.exception.ts";
 import { BrowserLimits } from "../models/browser-limits.ts";
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
@@ -131,6 +132,8 @@ export class PageRequests {
   public static readBrowsingData(params: JsonValue): BrowsingDataRequest {
     const request: BrowsingDataRequest = WindowRequests.read(() => BrowsingDataRequest.fromJson(params));
     TypedAddressRequests.checkProfileKey(request.profileKey);
+    if (request.part === BrowsingDataPart.History && request.profileKey !== Resources.linkProfile)
+      throw new WindowRequestUnreadException(Resources.profileKeyPath);
     return request;
   }
 

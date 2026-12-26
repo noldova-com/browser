@@ -65,24 +65,23 @@ async function searchAsync(app: TestApp): Promise<void> {
   await app.window.keyboard.type("Delete what sites saved");
   await expect(app.window.getByRole("option").first(), "The search doesn't offer the command first.").toHaveAttribute("data-item", "desktop.commands/browser.deleteSiteData");
   await app.window.keyboard.press("Enter");
-  await confirmAsync(app, "Delete");
 }
 
 async function answerAsync(app: TestApp, row: Locator, answer: string): Promise<void> {
   await row.getByRole("button", { name: "Delete what sites saved…", exact: true }).click();
   await confirmAsync(app, answer);
+  await expect(app.window.getByRole("dialog", { name: "Clear browsing data", exact: true }), "The window stays.").toHaveCount(0);
 }
 
 async function confirmAsync(app: TestApp, answer: string): Promise<void> {
-  const question = app.window.getByRole("dialog", { name: "Delete what sites saved?", exact: true });
+  const question = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
   await expect(question.getByRole("button", { name: "Cancel", exact: true }), "The question's Cancel doesn't have the focus.").toBeFocused();
   await question.getByRole("button", { name: answer, exact: true }).click();
-  await expect(question).toHaveCount(0);
 }
 
 async function deleteAsync(app: TestApp): Promise<void> {
   const row = await openRowAsync(app);
-  await answerAsync(app, row, "Delete");
+  await answerAsync(app, row, "Clear");
   await expect(row, "The row never said that the data was deleted.").toContainText(/Deleted .+ An open page may look signed in until you reload it\./u);
 }
 
@@ -99,7 +98,7 @@ async function expectDeletedAsync(app: TestApp, garden: FixtureServer): Promise<
   await answerAsync(app, row, "Cancel");
   expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "Cancel deleted the site's cookie.").toEqual(["session"]);
   await expect(row, "The row says something was deleted after Cancel.").not.toContainText("Deleted ");
-  await answerAsync(app, row, "Delete");
+  await answerAsync(app, row, "Clear");
   await expect(row, "The row never said that the data was deleted.").toContainText(/Deleted .+ An open page may look signed in until you reload it\./u);
 
   expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "The row said so before the cookie was gone.").toEqual([]);
@@ -141,21 +140,22 @@ test.describe("Delete what sites saved…", () => {
     expect(await app.viewPages.viewCookiesAsync(chat.url("/"), chat.origin), "The chat's page lost its sign-in.").toEqual(["session"]);
   });
 
-  test("says in a notification that stays that not everything was deleted, also when it was started from the window's search with Settings closed", async ({ app, servers }) => {
+  test("stays and says what wasn't cleared, also when it was started from the window's search with Settings closed, and clears it at the next try", async ({ app, servers }) => {
     const garden = await startAsync(servers);
     await app.requestAsync("agent-double.shareTab", { url: garden.url("/"), agentName: "Scout" });
     await signInAsync(app, garden);
-    const failure = app.window.locator("[data-notification]").filter({ hasText: "Not everything was deleted, so you may still be signed in to some sites." });
+    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
     await app.viewPages.refuseClearingAsync(true);
 
     await searchAsync(app);
+    await confirmAsync(app, "Clear");
 
-    await expect(failure, "Nothing says that the deletion failed.").toContainText("Try again. If that doesn't help, restart the app and try once more.");
+    await expect(dialog.getByRole("alert"), "Nothing says that the clearing failed.").toHaveText("Not cleared: Cookies and sign-ins. Try again. If that doesn't help, restart the app and try once more.");
     await expect(app.window.locator(ROW), "Settings is open, so the test proves nothing.").toHaveCount(0);
-    await showsAsync(app, garden, SIGNED_IN, "The refused deletion signed the person out.");
+    await showsAsync(app, garden, SIGNED_IN, "The refused clearing signed the person out.");
     await app.viewPages.refuseClearingAsync(false);
-    await searchAsync(app);
-    await expect(failure, "The failure stays after the deletion worked.").toHaveCount(0);
+    await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(dialog, "The window stays after the clearing worked.").toHaveCount(0);
     expect(await app.viewPages.viewCookiesAsync(garden.url("/"), garden.origin), "The second try didn't delete the cookie.").toEqual([]);
   });
 

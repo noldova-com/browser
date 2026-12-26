@@ -21,8 +21,8 @@ export class ClearDataDialogComponent {
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
 
-  public readonly title = input<string>(Resources.clearDataTitle);
-  public readonly detail = input<string>(Resources.clearDataDetail);
+  public readonly title = input.required<string>();
+  public readonly detail = input.required<string>();
   public readonly action = input<string>(Resources.clearData);
   public readonly isDanger = input<boolean>(true);
   public readonly answered = output<boolean>();

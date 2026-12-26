@@ -25,6 +25,7 @@ import type { RefusedPage } from "../../models/refused-page.ts";
 import type { SiteDetail } from "../../models/site-detail.ts";
 import { TargetRecipient } from "../../models/target-recipient.ts";
 import type { Bookmarks } from "../../services/bookmarks.ts";
+import type { DataClearing } from "../../services/data-clearing.ts";
 import type { EntrySuggester } from "../../services/entry-suggester.ts";
 import type { Downloads } from "../../services/downloads.ts";
 import { MarkLayer } from "../../services/mark-layer.ts";
@@ -32,7 +33,7 @@ import { PageKeys } from "../../services/page-keys.ts";
 import { Pages } from "../../services/pages.ts";
 import { PlaceholderTracker } from "../../services/placeholder-tracker.ts";
 import { AgentBarComponent } from "../agent-bar/agent-bar.component.ts";
-import { ClearDataDialogComponent } from "../clear-data-dialog/clear-data-dialog.component.ts";
+import { BrowsingDataDialogComponent } from "../browsing-data-dialog/browsing-data-dialog.component.ts";
 import { FindBarComponent } from "../find-bar/find-bar.component.ts";
 import { NewPageComponent } from "../new-page/new-page.component.ts";
 import { PageStateComponent } from "../page-state/page-state.component.ts";
@@ -452,16 +453,15 @@ export class PageComponent {
   }
 
   protected clearBrowsingData(tab: PaneTab): void {
-    const dialog = this.dialogs.open(ClearDataDialogComponent, Resources.clearDataInitialFocus);
-    if (this.pages.isOwn(tab))
-      dialog.componentRef?.setInput("detail", Resources.clearOwnDataDetail);
+    const clearing: DataClearing | null = this.pages.clearingFor(tab);
+    if (Object.isNull(clearing))
+      return;
+    const dialog = this.dialogs.open(BrowsingDataDialogComponent, Resources.clearDataInitialFocus);
+    dialog.componentRef?.setInput("clearing", clearing);
+    dialog.componentRef?.setInput("preset", Resources.usualClearing);
     const stop: () => void = this.destroyRef.onDestroy(() => dialog.close());
     dialog.closed.subscribe(() => stop());
-    dialog.componentInstance?.answered.subscribe(isCleared => {
-      dialog.close();
-      if (isCleared)
-        this.pages.clearBrowsingDataAsync(tab).catch((error: unknown) => this.errors.handleError(error));
-    });
+    dialog.componentInstance?.ended.subscribe(() => dialog.close());
   }
 
   protected close(): void {

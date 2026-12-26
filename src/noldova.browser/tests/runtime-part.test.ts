@@ -462,7 +462,7 @@ describe("RuntimePart", () => {
     expect(await from(2, BrowserMethods.claimPage, { instance })).toEqual({ agentName: null, isClaimed: true, isHere: false, record });
   });
 
-  it("clears a workspace's browsing data", async () => {
+  it("clears what a workspace's sites saved and its tabs' icons, and keeps what the person answered the sites", async () => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const context: BrowserContext = new BrowserContext(surface);
     await new RuntimePart().activateAsync(context);
@@ -473,8 +473,8 @@ describe("RuntimePart", () => {
     const other = { ...record, instance: "6ba7b810-9dad-11d1-80b4-00c04fd430c8", profileKey: "workspace-2", image };
     await requestAsync(context, BrowserMethods.rememberPage, { ...record, image });
     await requestAsync(context, BrowserMethods.rememberPage, other);
-    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" })).toBeNull();
-    expect(surface.clearedProfiles).toEqual(["workspace-1"]);
+    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null })).toBeNull();
+    expect([surface.clearedProfiles, surface.keptAnswers]).toEqual([["workspace-1"], ["workspace-1"]]);
     expect(context.events.get(BrowserEvents.iconsCleared)).toEqual(["workspace-1"]);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance })).toEqual(record);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance: other.instance })).toEqual(other);
@@ -489,8 +489,8 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.rememberPage, { instance, profileKey: "workspace-1", url: "" }),
       new MethodRequest(BrowserMethods.readPage, { instance }),
       new MethodRequest(BrowserMethods.forgetPage, { instance }),
-      new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1" }),
-      new MethodRequest(BrowserMethods.clearSiteData, null),
+      new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: "SiteData", since: null }),
+      new MethodRequest(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }),
       new MethodRequest(BrowserMethods.stopPage, { instance, isTakingOver: true }),
       new MethodRequest(BrowserMethods.readActivities, null),
       new MethodRequest(BrowserMethods.claimPage, { instance }),

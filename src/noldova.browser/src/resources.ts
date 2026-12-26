@@ -266,6 +266,7 @@ export class Resources {
   public static readonly pageBinding: string = "page";
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
+  public static readonly profileKeyPath: string = "$.profileKey";
   public static readonly runningField: string = "running";
   public static readonly downloadWork: string = "Downloading a file";
   public static readonly downloadKindOne: string = "download";
@@ -604,11 +605,15 @@ export class Resources {
   public static readonly lastTabMigrationId: string = "create-last-tab";
   public static readonly createLastTabTable: string =
     "CREATE TABLE last_tab (id INTEGER PRIMARY KEY CHECK (id = 1), url TEXT NOT NULL, title TEXT NOT NULL, image TEXT, held INTEGER NOT NULL, asking INTEGER NOT NULL) STRICT";
-  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking FROM last_tab";
-  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking) VALUES (1, ?, ?, ?, ?, ?)";
+  public static readonly lastTabTimeMigrationId: string = "add-last-tab-time";
+  // A tab kept by a version that wrote no time counts as closed long ago.
+  public static readonly addLastTabTime: string = "ALTER TABLE last_tab ADD COLUMN closed_at INTEGER NOT NULL DEFAULT 0";
+  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at FROM last_tab";
+  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at) VALUES (1, ?, ?, ?, ?, ?, ?)";
   public static readonly deleteLastTabStatement: string = "DELETE FROM last_tab";
   public static readonly heldColumn: string = "held";
   public static readonly askingColumn: string = "asking";
+  public static readonly closedAtColumn: string = "closed_at";
   public static readonly instanceColumn: string = "instance";
   public static readonly maximumClosedTabs: number = 25;
   public static readonly bookmarksMigrationId: string = "create-bookmarks";
@@ -665,6 +670,9 @@ export class Resources {
   public static readonly removeVisitStatement: string = "DELETE FROM visits WHERE id = ?";
   public static readonly removeSiteStatement: string = "DELETE FROM visits WHERE host = ?";
   public static readonly removeVisitsStatement: string = "DELETE FROM visits";
+  public static readonly readVisitedHostsSinceStatement: string = "SELECT DISTINCT host FROM visits WHERE visited_at >= ?";
+  public static readonly removeVisitsSinceStatement: string = "DELETE FROM visits WHERE visited_at >= ?";
+  public static readonly readSiteVisitStatement: string = "SELECT id FROM visits WHERE host = ? LIMIT 1";
   public static readonly removeOldVisitsStatement: string = "DELETE FROM visits WHERE visited_at < ?";
   public static readonly removeExcessVisitsStatement: string = "DELETE FROM visits WHERE id IN (SELECT id FROM visits ORDER BY visited_at DESC, id DESC LIMIT -1 OFFSET ?)";
   // Stands in the file from a removal until the file is written anew, so also after the app ended in between.

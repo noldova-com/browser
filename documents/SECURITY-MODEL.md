@@ -343,19 +343,22 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - **One tab outlives the app:** the one its last window closed with, for that window or the next start, in the module's database, with its address, title and icon and whether it was held.
   It leaves the disk as it leaves the list, so also with what the person clears, and once a window has a tab; read from a restored database, it counts as held.
 - The kept note that a closed tab was held goes with the tab, as it leaves the list.
-- **What the person clears doesn't come back:** Clear browsing data and clearing the history empty the list as they start and again once they are done, since a tab closed in between still shows what is being cleared.
+- **What the person clears doesn't come back:** clearing the history empties the list as it starts and again once it is done, since a tab closed in between still shows what is being cleared.
+  With a time, only the tabs closed since then go; a tab kept on disk from before the time was kept counts as closed long ago, so only clearing all of the history removes it.
   Removing a site from the history does the same for its tabs.
 - No log holds a closed tab's address or title.
 
 ### Clearing browsing data
 
-- Clear browsing data… asks the person in a dialog first, and only Clear has the runtime part clear the workspace's partition through the base, which removes its cookies, storage and cache and ends every pending request.
-- The runtime removes that workspace's saved tab icons from the database. Each window drops those icons, including ones on tabs that have yet to load.
+- Clear browsing data… opens a window in which the person chooses what goes, and nothing is removed before they press Clear.
+- Cookies and sign-ins clears the profile key's partition through the base, which removes its cookies, storage and cache and what a restart keeps of its tabs' pages, and ends every pending request. It keeps what the person answered the sites, which Your answers to sites removes.
+- The runtime removes the saved tab icons from the database, in the person's own tabs with the whole history and in a workspace with what its sites saved. Each window drops those icons, including ones on tabs that have yet to load.
   The kept titles of open tabs stay, as their addresses do.
-- In a tab of the person's own it removes the whole [history](#history) too, as its dialog says, and the [closed tabs](#closed-tabs).
+- In a tab of the person's own, History removes the [history](#history) and the [closed tabs](#closed-tabs), all of them or those since the time the person chose.
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
-- Delete what sites saved…, in Settings, clears only the partition of the person's own tabs, and keeps their history.
-  Only the person can do it: no tool reaches it, the runtime part answers its request only for the app's windows, and the command deletes nothing before the person presses Delete in its question.
+- Each kind is its own request, so one that fails leaves none of the others behind, and the window says which kind wasn't cleared. Nothing says that something is gone before it is.
+- Delete what sites saved…, in Settings, opens the same window with only Cookies and sign-ins chosen, for the person's own tabs.
+  Only the person can do it: no tool reaches either, the runtime part answers the request only for the app's windows, and the command only opens the window.
   A failure is said under the setting, with what to do, and nothing says that the data is deleted before it is.
 
 ### Ad blocking

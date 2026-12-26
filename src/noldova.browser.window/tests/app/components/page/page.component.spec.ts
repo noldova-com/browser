@@ -1179,7 +1179,7 @@ describe("PageComponent", () => {
     menuItem("Clear browsing data…")?.click();
     await stableAsync();
     return vi.waitFor(() => {
-      const dialog: HTMLElement | null = document.querySelector<HTMLElement>("nol-browser-clear-data-dialog");
+      const dialog: HTMLElement | null = document.querySelector<HTMLElement>("nol-browser-browsing-data-dialog");
       expect(dialog).not.toBeNull();
       if (Object.isNull(dialog))
         throw new MissingPartError("open clear browsing data dialog");
@@ -1201,28 +1201,27 @@ describe("PageComponent", () => {
     return found;
   }
 
-  it("asks before it clears the workspace's browsing data, over the live page, with the focus on Cancel, and clears it on Clear", async () => {
+  it("asks what to clear of the workspace's browsing data, over the live page, with the focus on Cancel, and clears it on Clear", async () => {
     const view: FakeWebView = await placeAsync();
 
     const dialog: HTMLElement = await askToClearAsync();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton(dialog, "cancel")));
     expectOverView(dialogPart(dialog, "nol-dialog"), view);
-    expect([dialog.querySelector("[nolDialogDescription]")?.textContent?.trim(), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([
-      "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your history stays.", []
-    ]);
+    expect([[...dialog.querySelectorAll<HTMLInputElement>("input")].map(t => t.checked), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([[true, false], []]);
     dialogButton(dialog, "clear").click();
     await stableAsync();
 
-    await vi.waitFor(() => expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-1" }]));
-    expect([document.querySelector("nol-browser-clear-data-dialog"), view.isShown, errors]).toEqual([null, true, []]);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-1", part: "SiteData", since: null }]));
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
+    expect([view.isShown, errors]).toEqual([true, []]);
   });
 
-  it("says that Clear browsing data also removes the history in a tab of the person's own, and opens the History page from More", async () => {
+  it("offers the history too in a tab of the person's own, and opens the History page from More", async () => {
     await showAsync(pages.open("links", "https://one.example/"));
 
     const dialog: HTMLElement = await askToClearAsync();
-    const detail: string | undefined = dialog.querySelector("[nolDialogDescription]")?.textContent?.trim();
+    const chosen: readonly boolean[] = [...dialog.querySelectorAll<HTMLInputElement>("input")].map(t => t.checked);
     dialogButton(dialog, "cancel").click();
     await stableAsync();
     button("More").click();
@@ -1230,7 +1229,7 @@ describe("PageComponent", () => {
     menuItem("History")?.click();
     await stableAsync();
 
-    expect(detail).toBe("The sites you opened in your own tabs forget you: their cookies, sign-ins and data are removed, and you sign in again. Your whole history is removed too.");
+    expect(chosen).toEqual([true, true, false]);
     expect(context.opened.at(-1)?.name).toBe("browser.history");
   });
 
@@ -1326,18 +1325,19 @@ describe("PageComponent", () => {
     await userEvent.keyboard("{Escape}");
     await stableAsync();
 
-    await vi.waitFor(() => expect(document.querySelector("nol-browser-clear-data-dialog")).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
     expect([requestsOf(BrowserMethods.clearBrowsingData), view.isShown, errors]).toEqual([[], true, []]);
   });
 
-  it("hands a clear that failed to the error handler", async () => {
+  it("opens nothing for a tab it let go of", async () => {
     await placeAsync();
-    const failure: Error = new Error("The profile is in use.");
-    context.answerRequest = () => Promise.reject(failure);
+    vi.spyOn(pages, "clearingFor").mockReturnValue(null);
+    button("More").click();
+    await stableAsync();
+    menuItem("Clear browsing data…")?.click();
+    await stableAsync();
 
-    dialogButton(await askToClearAsync(), "clear").click();
-
-    await vi.waitFor(() => expectErrors([failure]));
+    expect([document.querySelector("nol-browser-browsing-data-dialog"), errors]).toEqual([null, []]);
   });
 
   it("closes the dialog with the page's document", async () => {
@@ -1347,7 +1347,7 @@ describe("PageComponent", () => {
     fixture?.componentInstance.isShown.set(false);
     await stableAsync();
 
-    await vi.waitFor(() => expect(document.querySelector("nol-browser-clear-data-dialog")).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
     expect([requestsOf(BrowserMethods.clearBrowsingData), view.isClosed, errors]).toEqual([[], true, []]);
   });
 

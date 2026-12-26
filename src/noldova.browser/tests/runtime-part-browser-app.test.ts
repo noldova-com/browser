@@ -101,7 +101,7 @@ describe("RuntimePart in an app that is a browser", () => {
     expect([kept(), namedInHistory()]).toEqual([[], ["pressed.example"]]);
   });
 
-  it.each([[BrowserMethods.clearHistory, null], [BrowserMethods.clearBrowsingData, { profileKey: "links" }]] as const)("names no site any more after %s, and keeps the bookmarks and the open tabs", async (method, payload) => {
+  it.each([[BrowserMethods.clearHistory, null], [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }]] as const)("names no site any more after %s, and keeps the bookmarks and the open tabs", async (method, payload) => {
     await visitAsync("https://typed.example/a", "https://pressed.example/b");
     await requestAsync(BrowserMethods.addBookmark, { url: "https://typed.example/a", name: "Garden", image: null });
     await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://pressed.example/b" });

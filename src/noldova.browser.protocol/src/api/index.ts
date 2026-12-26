@@ -8,6 +8,7 @@
 
 export { AddressKind } from "../enums/address-kind.ts";
 export { BlockingState } from "../enums/blocking-state.ts";
+export { BrowsingDataPart } from "../enums/browsing-data-part.ts";
 export { PageAction } from "../enums/page-action.ts";
 export { PageActivityState } from "../enums/page-activity-state.ts";
 export { PageRefusalCause } from "../enums/page-refusal-cause.ts";

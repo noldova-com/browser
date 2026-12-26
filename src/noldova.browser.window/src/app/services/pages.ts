@@ -7,7 +7,7 @@
  */
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
-import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
+import { type Bookmark, BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageClosingRequest, PageOpeningRequest, PageRecord, type PageRefusal, PageRefusalCause, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
@@ -52,6 +52,7 @@ import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { Bookmarks } from "./bookmarks.ts";
 import { ClosedPages } from "./closed-pages.ts";
+import { DataClearing } from "./data-clearing.ts";
 import { Downloads } from "./downloads.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { EntrySuggester } from "./entry-suggester.ts";
@@ -735,10 +736,10 @@ export class Pages {
     }
   }
 
-  public async clearBrowsingDataAsync(tab: PaneTab): Promise<void> {
+  // Null for a tab that was let go of.
+  public clearingFor(tab: PaneTab): DataClearing | null {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
-    if (!Object.isUndefined(place))
-      await this.context.requestAsync(BrowserMethods.clearBrowsingData, new BrowsingDataRequest(place.profileKey).toJson());
+    return Object.isUndefined(place) ? null : new DataClearing(this.context, place.profileKey);
   }
 
   public stop(instance: string, isTakingOver: boolean): void {

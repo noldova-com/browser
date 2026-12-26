@@ -54,8 +54,9 @@ export class ClosedTabs {
     this.change(this.tabs.filter(t => URL.parse(t.page.url)?.host !== host));
   }
 
-  public clear(): void {
-    this.change([]);
+  // Those closed since then, or all of them without a time.
+  public clear(since: number | null): void {
+    this.change(Object.isNull(since) ? [] : this.tabs.filter(t => t.closedAt < since));
   }
 
   private change(tabs: readonly ClosedTab[]): void {

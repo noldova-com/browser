@@ -34,7 +34,7 @@ describe("module.json", () => {
 
   it("declares the methods the runtime part registers, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { methods: ["browser.allowTypedAddress", "browser.passTypedRedirect",
-      "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.clearSiteData", "browser.readAppName",
+      "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName",
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
@@ -46,8 +46,8 @@ describe("module.json", () => {
       "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
   });
 
-  it("declares the one notification the window part posts, that not everything the sites saved was deleted", async () => {
-    expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { notifications: ["browser.siteDataNotDeleted"] } });
+  it("declares no notification, since the window that clears the browsing data says itself what wasn't cleared", async () => {
+    expect(await readDeclarationAsync("../module.json")).not.toHaveProperty("contributes.notifications");
   });
 });
 

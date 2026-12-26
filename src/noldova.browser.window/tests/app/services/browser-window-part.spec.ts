@@ -6,16 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, computed } from "@angular/core";
+import type { DialogRef } from "@angular/cdk/dialog";
+import { type Signal, type Type, computed } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import { type CommandContribution, ContentPadding, type IInAppBrowser, LinkPlace, type SettingsPageContribution } from "@noldova/desktop.window";
-import { LinkGesture } from "@noldova/ui.components.angular";
+import { type CommandContribution, ContentPadding, type IInAppBrowser, type IWindowDialog, LinkPlace, type SettingsPageContribution } from "@noldova/desktop.window";
+import { DialogService, LinkGesture } from "@noldova/ui.components.angular";
 import { describe, expect, it, vi } from "vitest";
 
 import { FilterListsComponent } from "../../../src/app/components/filter-lists/filter-lists.component.ts";
 import { BookmarksComponent } from "../../../src/app/components/bookmarks/bookmarks.component.ts";
+import { BrowsingDataDialogComponent } from "../../../src/app/components/browsing-data-dialog/browsing-data-dialog.component.ts";
 import { HistoryComponent } from "../../../src/app/components/history/history.component.ts";
 import { NoTabComponent } from "../../../src/app/components/no-tab/no-tab.component.ts";
 import { PageComponent } from "../../../src/app/components/page/page.component.ts";
@@ -343,14 +346,37 @@ describe("BrowserWindowPart", () => {
     expect(context.opened.map(t => [t.name, t.instance, t.title, t.imageGlyph])).toEqual([["browser.bookmarks", "bookmarks", "Bookmarks", "bookmarks"], ["browser.bookmarks", "bookmarks", "Bookmarks", "bookmarks"]]);
   });
 
-  it("registers browser.deleteSiteData, Delete what sites saved…, which asks the person and deletes nothing when they cancel", async () => {
+  it("registers browser.deleteSiteData, Delete what sites saved…, which opens the window that clears browsing data with only what sites saved chosen, and clears nothing by itself", async () => {
     const context: WindowContext = new WindowContext();
-    context.answer("confirmAsync", () => Promise.resolve(false));
+    context.webViews.answer("clearPermissionsAsync", () => Promise.resolve(true));
+    const openDialogAsync = async <T>(load: () => Promise<Type<T>>, initialFocus?: string): Promise<IWindowDialog<T>> => {
+      const component: Type<T> = await load();
+      expect(component).toBe(BrowsingDataDialogComponent);
+      const dialog: DialogRef<unknown, T> = TestBed.inject(DialogService).open(component, initialFocus);
+      return { componentRef: dialog.componentRef, closed: new Promise(resolve => dialog.closed.subscribe(() => resolve())), close: () => dialog.close() };
+    };
+    context.answer("openDialogAsync", openDialogAsync);
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 9);
+    const checked = (): readonly boolean[] => [...document.querySelectorAll<HTMLInputElement>("nol-browser-browsing-data-dialog input")].map(t => t.checked);
 
     expect([command.name, command.title, command.icon, command.defaultKey, command.isEnabled(null)]).toEqual(["browser.deleteSiteData", "Delete what sites saved…", "delete_sweep", null, true]);
-    expect([await command.runAsync(null), context.callsOf("confirmAsync").length, context.requests.filter(t => t.method === BrowserMethods.clearSiteData)]).toEqual([null, 1, []]);
+    expect(await command.runAsync(null)).toBeNull();
+    await vi.waitFor(() => expect(checked()).toEqual([false, true, false]));
+    await vi.waitFor(() => expect(document.activeElement?.classList.contains("nol-browser-clear-data-cancel")).toBe(true));
+    document.querySelector<HTMLElement>(".nol-browser-clear-data-cancel")?.click();
+    await vi.waitFor(() => expect(checked()).toEqual([]));
+
+    expect(context.requests.filter(t => t.method === BrowserMethods.clearBrowsingData)).toEqual([]);
+  });
+
+  it("clears nothing when the part went while the window loaded", async () => {
+    const context: WindowContext = new WindowContext();
+    context.answer("openDialogAsync", () => Promise.resolve(null));
+    await new BrowserWindowPart().activateAsync(context);
+
+    expect(await commandAt(context, 9).runAsync(null)).toBeNull();
+    expect(context.requests.filter(t => t.method === BrowserMethods.clearBrowsingData)).toEqual([]);
   });
 
   it("registers browser.newPage, New tab with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {
