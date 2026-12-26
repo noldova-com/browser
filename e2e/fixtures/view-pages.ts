@@ -119,6 +119,7 @@ interface IViewFrame {
 
 interface IViewHistoryEntry {
   readonly pageState?: string;
+  readonly url: string;
 }
 
 interface IViewHistory {
