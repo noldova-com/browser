@@ -153,6 +153,19 @@ describe("HistoryList", () => {
     expect([list.isSaving(), next, list.today()]).toEqual([false, new Date(2026, 11, 25).getTime(), new Date(2026, 11, 26).getTime()]);
   });
 
+  it("reads nothing more when it closed before an entry, a site or all of it was removed", async () => {
+    const { promise, resolve } = Promise.withResolvers<JsonValue>();
+    context.answerRequest = () => promise;
+    const removals: readonly Promise<void>[] = [list.removeAsync(1), list.removeSiteAsync("other.example"), list.clearAsync()];
+    list.close();
+    resolve(null);
+    await Promise.all(removals);
+    const timers: number = vi.getTimerCount();
+    await passAsync(250);
+
+    expect([timers, asked().length, context.requests.length]).toEqual([0, 1, 4]);
+  });
+
   it("stops once it's closed", async () => {
     context.emit(BrowserEvents.historyChanged, null);
     list.close();
