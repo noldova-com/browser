@@ -9,6 +9,7 @@
 import "@noldova/context.core";
 import { AppBrowser } from "../fixtures/app-browser.ts";
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
@@ -106,7 +107,7 @@ test.describe("schemes", () => {
       // A refused reload changes nothing a test can wait for, so the next navigation is the barrier: the pane's calls reach the view in
       // order, so a navigation the reload started, however late its request, starts before this one and stays in the view's log.
       await field.fill(allowed.url("/again"));
-      await field.press("Enter");
+      await EntryKey.pressAsync(app.window);
       await expectPageAsync(app, allowed.url("/again"), ALLOWED_TITLE, `The allowed page didn't load again after ${SRCDOC} from ${start.name}.`);
       const started = (await app.viewPages.readLogAsync()).slice(logged).map(t => / starts (\S+)$/.exec(t)?.[1]).filter(t => !Object.isUndefined(t));
       expect(started, `${SRCDOC}'s reload from ${start.name} started a navigation.`).toEqual([allowed.url("/again")]);
@@ -160,7 +161,7 @@ test.describe("schemes", () => {
 
     const field = app.window.locator(ADDRESS_FIELD);
     await field.fill("javascript:document.title='Typed'");
-    await field.press("Enter");
+    await EntryKey.pressAsync(app.window);
 
     await expect(app.window.locator(NOTICE_MESSAGE), "The pane never refused the typed javascript: address.").toHaveText(NOT_WEB_MESSAGE);
     expect(await app.viewPages.runAsync("document.title"), "The typed javascript: address ran in the page.").toBe(ALLOWED_TITLE);

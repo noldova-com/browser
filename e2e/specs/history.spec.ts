@@ -12,6 +12,7 @@ import { HistoryListing, type HistoryVisit } from "@noldova/browser.protocol";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
@@ -94,7 +95,7 @@ async function showsAsync(app: TestApp, title: string): Promise<void> {
 async function typeAsync(app: TestApp, url: string): Promise<void> {
   const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
   await field.fill(url);
-  await field.press("Enter");
+  await EntryKey.pressAsync(app.window);
 }
 
 async function openHistoryAsync(app: TestApp): Promise<void> {

@@ -261,6 +261,8 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
   Windows can also refuse a folder or a file that is just being removed, with `EPERM`; it counts as gone only when its folder no longer lists it.
   Any other error still fails the test.
   `e2e/tests/live-folder.test.ts` takes a folder away between the two reads.
+- A test opens what it wrote in the address field with `e2e/fixtures/entry-key.ts`, never with Playwright's own press of Enter, which also waits for the answer to the key-up.
+  The page that opens takes the focus then, and a key-up that reaches a document the engine is just replacing is never answered ([#567](https://github.com/noldova-com/browser/issues/567)).
 - A test may restart the app on the same data and device folders; the requests recorded before the restart stay in the record the loopback guard reads at the test's end.
 
 ### Fixture servers

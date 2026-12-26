@@ -9,6 +9,7 @@
 import type { Locator, Page } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
@@ -133,7 +134,7 @@ test.describe("focus between the page and the pane", () => {
       await expect(field, "The tab doesn't show its own address.").toHaveValue(url === docs.url("/new") ? "" : docs.url("/"));
       await field.click();
       await app.window.keyboard.type(url);
-      await app.window.keyboard.press("Enter");
+      await EntryKey.pressAsync(app.window);
 
       await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.url), { message: "The address the person entered didn't open." }).toContain(url);
       await expectPageFocusAsync(app, `of ${url}`);
@@ -150,7 +151,7 @@ test.describe("focus between the page and the pane", () => {
     const field = app.window.locator(ADDRESS_FIELD);
     await field.click();
     await app.window.keyboard.type(gone.url("/"));
-    await app.window.keyboard.press("Enter");
+    await EntryKey.pressAsync(app.window);
 
     await expect(app.window.locator("h2.nol-browser-page-state-heading")).toHaveText(`Can't reach ${new URL(gone.origin).host}`);
     await expect(field, "The address field doesn't have the focus.").toBeFocused();

@@ -9,6 +9,7 @@
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { TestApp } from "../fixtures/test-app.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
@@ -323,7 +324,7 @@ test.describe("the person's own clicks on a link to a site the workspace doesn't
 
     await expect.poll(() => app.viewPages.listAsync(), { message: "The person's key didn't reach the page's handler." }).toEqual([new ViewPage(docs.url("/public-keys"), "Pressed")]);
     await field.fill(docs.url("/a"));
-    await field.press("Enter");
+    await EntryKey.pressAsync(app.window);
     await expect.poll(() => app.viewPages.listAsync(), { message: "The page didn't load the allowed page after the key." }).toEqual([new ViewPage(docs.url("/a"), "A")]);
     const started = (await app.viewPages.readLogAsync()).slice(logged).map(t => / starts (\S+)$/u.exec(t)?.[1]).filter(t => !Object.isUndefined(t));
     expect(started, "The page's own navigation on the person's key didn't start before the typed address.").toEqual([other.url("/"), docs.url("/a")]);

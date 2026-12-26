@@ -9,6 +9,7 @@
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { PopUp, PopUps } from "../fixtures/pop-ups.ts";
@@ -291,7 +292,7 @@ test.describe("the person's own tabs", () => {
     await expect(app.window.locator(STATE_DETAIL).filter({ visible: true })).toContainText("Type it in the address field to open it.");
     const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
     await field.fill(shop.url("/"));
-    await field.press("Enter");
+    await EntryKey.pressAsync(app.window);
     await expect.poll(() => titlesAsync(app), { message: "The address the person typed didn't open." }).toEqual(["Shop"]);
     await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
 
@@ -333,7 +334,7 @@ test.describe("the person's own tabs", () => {
     await openAsync(app, shop.url("/"), "Shop");
     const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
     await field.fill(shop.url("/"));
-    await field.press("Enter");
+    await EntryKey.pressAsync(app.window);
     await expect.poll(() => shop.pagePaths, { message: "The address the person typed didn't load." }).toEqual(["/", "/"]);
     await agentClicksPayAsync(app, await sharedTabAsync(app));
     await expect.poll(() => titlesAsync(app), { message: "The agent's click didn't open the listed site." }).toEqual(["More"]);
