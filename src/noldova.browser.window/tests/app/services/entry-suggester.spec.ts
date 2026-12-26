@@ -309,10 +309,10 @@ describe("EntrySuggester", () => {
     expect(rows().filter(([, note]) => note === "History")).toEqual([]);
   });
 
-  it("keeps a page of the history whose site and title an open tab or a bookmark has at another address", async () => {
-    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://garden.test/", "Garden", "tab-1"),
+  it("hides a page of the history behind an open tab or a bookmark with its address, also at a place in the page, and keeps one with only their site and title", async () => {
+    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://garden.test/#top", "Garden", "tab-1"),
       SuggestedSite.match(typed, "https://garden.test/beds", "Garden", null, true)].filter(t => !Object.isNull(t)) }], () => false);
-    visits = () => Promise.resolve(listingOf([["https://garden.test/seeds", "Garden"], ["https://garden.test/tools", "Garden"], ["https://garden.test/beds", "Garden"]]));
+    visits = () => Promise.resolve(listingOf([["https://garden.test/seeds", "Garden"], ["https://garden.test/tools", "Garden"], ["https://garden.test/beds", "Garden"], ["https://garden.test/", "Start"]]));
 
     type("gard");
     await vi.advanceTimersByTimeAsync(50);

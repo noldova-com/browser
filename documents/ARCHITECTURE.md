@@ -407,6 +407,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - **The rows:** what Enter does, the search when that isn't it, up to four pages open in the window, among the [bookmarks](#bookmarks) or in the [history](#history), and up to four of the engine's phrases.
   A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the bookmarks or the history opens as its typed address would, and an address stands once, as its open page first and then as its bookmark; the row starts with the host, since a page chooses its own title.
   Pages of the history with the same host and title, as a search's have, stand once, as the latest, and none stands there for the address that the first row opens.
+  An open tab or a bookmark hides a page of the history only when it has the same address, whatever place in the page it's at, since the person can't reach the other page from the list otherwise.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
 - **What a row shows:** the site's icon in front, from what the window has already: the open tab's, the bookmark's or the history's.
   No request goes out for one, and a row of a site without one keeps its symbol: a globe, a star or a clock.

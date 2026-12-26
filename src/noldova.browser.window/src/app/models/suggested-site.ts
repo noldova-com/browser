@@ -8,6 +8,8 @@
 
 import { SiteFit } from "@noldova/browser.protocol";
 
+import { Resources } from "../../resources.ts";
+
 // A site the person knows that fits what they type: the lower its rank, the better it fits.
 export class SuggestedSite {
   // What the person typed, which the site fits.
@@ -34,6 +36,12 @@ export class SuggestedSite {
   // Whether it stands only in the history.
   public get isVisit(): boolean {
     return Object.isNull(this.instance) && !this.isBookmark;
+  }
+
+  // The address without a part after `#` that only marks a place in the page. One that the site uses as its path stays, as in the history.
+  public get page(): string {
+    const { href, hash }: URL = this.url;
+    return Resources.routePrefixes.some(t => hash.startsWith(t)) ? href : href.slice(0, href.length - hash.length);
   }
 
   // Null for a page that isn't on the web, or one that doesn't fit.

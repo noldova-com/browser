@@ -546,6 +546,8 @@ export class Resources {
   // A page's tab shows its favicon, which Noldova Desktop draws only from a data:image URL, with the web's glyph in its place while it has none.
   public static readonly pageImageGlyph: IconName = "public";
   public static readonly siteSeparator: string = " · ";
+  // How the part after `#` starts where a site uses it as its path.
+  public static readonly routePrefixes: readonly string[] = ["#/", "#!"];
   // No letter or digit stands before it.
   public static readonly wordStart: string = "(?<![\\p{L}\\p{N}])";
   public static readonly pageImagePattern: RegExp = /^data:image\/[a-z0-9.+-]+(;[^,]*)?,/i;
