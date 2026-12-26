@@ -3686,14 +3686,15 @@ export declare class SearchOpening {
  */
 export declare class SiteZooms {
   /**
-   * Each site's zoom as a factor, 1 for 100%, by its host name without a port.
+   * Each site's zoom as a factor, 1 for 100%, by its host name without a port. Null while no zoom can be read or kept, as when the history's
+   * file can't be opened or written, so each page keeps its own.
    */
-  public readonly hosts: ReadonlyMap<string, number>;
+  public readonly hosts: ReadonlyMap<string, number> | null;
 
   /**
    * Creates the message.
    *
-   * @param hosts Each site's zoom as a factor, 1 for 100%, by its host name without a port.
+   * @param hosts Each site's zoom as a factor, 1 for 100%, by its host name without a port, or null while no zoom can be read or kept.
    *
    * @example
    * ```ts
@@ -3702,7 +3703,7 @@ export declare class SiteZooms {
    * const message: SiteZooms = new SiteZooms(new Map([["docs.example.com", 1.25]]));
    * ```
    */
-  public constructor(hosts: ReadonlyMap<string, number>);
+  public constructor(hosts: ReadonlyMap<string, number> | null);
 
   /**
    * Reads the message from its wire form, `{ hosts }`.
@@ -3710,7 +3711,7 @@ export declare class SiteZooms {
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
    * @returns The message.
-   * @throws JsonException synchronously when the value isn't an object, `hosts` is missing or isn't an object of numbers, or it holds another field, with the path of the field.
+   * @throws JsonException synchronously when the value isn't an object, `hosts` is missing or is neither null nor an object of numbers, or it holds another field, with the path of the field.
    *
    * @example
    * ```ts

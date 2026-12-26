@@ -222,13 +222,14 @@ describe("HistoryStore", () => {
     store.writeZoom("workspace-1", "oldest.example", 2, NOON);
     database.run("WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000) "
       + "INSERT INTO site_zooms (profile_key, host, zoom, changed_at) SELECT 'links', 'site' || i || '.example', 2, i FROM n");
-    store.writeZoom("links", "new.example", 2, NOON);
-    store.writeZoom("links", "new.example", 1.5, NOON + 1);
+    const isOneTooMany: readonly boolean[] = [store.hasRemoval(), store.writeZoom("links", "new.example", 2, NOON), store.hasRemoval()];
+    store.forgetRemoval();
+    const isAgain: readonly boolean[] = [store.writeZoom("links", "new.example", 1.5, NOON + 1), store.hasRemoval()];
     const { size }: ReadonlyMap<string, number> = store.readZooms("links");
     const isRemoved: readonly boolean[] = [store.removeZoom("links", "site1.example"), store.clearZooms("workspace-2"), store.hasRemoval(), store.removeZoom("links", "new.example"), store.hasRemoval()];
     store.forgetRemoval();
 
-    expect([size, isRemoved]).toEqual([2_000, [false, false, false, true, true]]);
+    expect([isOneTooMany, isAgain, size, isRemoved]).toEqual([[false, true, true], [false, false], 2_000, [false, false, false, true, true]]);
     expect([store.clearZooms("workspace-1"), store.hasRemoval(), store.readZooms("workspace-1").size, store.readZooms("links").size]).toEqual([true, true, 0, 1_999]);
   });
 

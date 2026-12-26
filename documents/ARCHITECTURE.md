@@ -171,6 +171,7 @@ Its look follows the app's design, whose rules this section writes out.
   The zoom the person gives a page is its site's, by the page's host name: every open tab of the site in the workspace follows at once, and the site's pages open at it from their first frame, also after a restart.
   Reset goes back to the setting's zoom in each of them, and the site is forgotten.
   Each workspace remembers its own sites, in the [history's](SECURITY-MODEL.md#history) file, only while Save history is on.
+  While that is off, or the file can't be opened or written, no site's zoom is remembered, and each page keeps the one the person gives it.
   A site's zoom goes with the site's last history entry, and with the whole history.
   One the person gives a page that stayed open while they cleared the history has no entry, so it goes after the 90 days an entry is kept for.
   A workspace has no history, so there the zooms go with what its sites saved.

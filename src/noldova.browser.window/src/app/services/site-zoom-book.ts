@@ -16,7 +16,7 @@ import { PageAnswers } from "./page-answers.ts";
 export class SiteZoomBook {
   private readonly context: IWindowPartContext;
   private readonly tell: () => void;
-  private readonly zooms: Map<string, ReadonlyMap<string, number>> = new Map<string, ReadonlyMap<string, number>>();
+  private readonly zooms: Map<string, ReadonlyMap<string, number> | null> = new Map<string, ReadonlyMap<string, number> | null>();
   private readonly firstReads: Map<string, Promise<void>> = new Map<string, Promise<void>>();
   private readonly changes: Map<string, number> = new Map<string, number>();
   private readonly stops: readonly (() => void)[];
@@ -33,9 +33,12 @@ export class SiteZoomBook {
     ];
   }
 
-  // The zooms of a workspace's sites by host name. Null while the history isn't saved, when no site's is remembered.
+  // The zooms of a workspace's sites by host name. Null while no site's is remembered: the history isn't saved, or its file can't be opened or written.
   public hostsOf(profileKey: string): ReadonlyMap<string, number> | null {
-    return this.context.readSetting(Resources.saveHistorySetting) === true ? this.zooms.get(profileKey) ?? new Map<string, number>() : null;
+    if (this.context.readSetting(Resources.saveHistorySetting) !== true)
+      return null;
+    const hosts: ReadonlyMap<string, number> | null | undefined = this.zooms.get(profileKey);
+    return hosts === undefined ? new Map<string, number>() : hosts;
   }
 
   // Settles once the workspace's zooms are known, or couldn't be read.

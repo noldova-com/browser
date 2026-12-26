@@ -33,6 +33,8 @@ export class History implements Disposable {
   private cleaning: NodeJS.Timeout | null = null;
   private overwriting: NodeJS.Timeout | null = null;
   private isClosed: boolean = false;
+  // A zoom couldn't be read or saved, so the file doesn't say what the person chose. The next change that is saved ends it.
+  private areZoomsLost: boolean = false;
 
   public constructor(folder: string, isSaving: () => boolean, publish: () => void, publishZooms: () => void, log: IModuleLog) {
     this.folder = folder;
@@ -145,17 +147,19 @@ export class History implements Disposable {
     });
   }
 
-  // The zoom of each site the person zoomed in the workspace, by host name. None while saving is off or the file can't be opened.
-  public async readZoomsAsync(profileKey: string): Promise<ReadonlyMap<string, number>> {
+  // The zoom of each site the person zoomed in the workspace, by host name. Null while none can be kept: saving is off, the file can't be opened, or
+  // the last zoom wasn't saved. A page then keeps the zoom the person gives it.
+  public async readZoomsAsync(profileKey: string): Promise<ReadonlyMap<string, number> | null> {
     if (!this.isSaving())
-      return new Map<string, number>();
+      return null;
     try {
-      return await this.runAsync(store => store.readZooms(profileKey));
+      return await this.runAsync(store => this.areZoomsLost ? null : store.readZooms(profileKey));
     }
     catch (error) {
       if (!(error instanceof HistoryNotOpenedException))
         throw error;
-      return new Map<string, number>();
+      this.areZoomsLost = true;
+      return null;
     }
   }
 
@@ -164,7 +168,8 @@ export class History implements Disposable {
       this.save(store => {
         if (!this.isSaving())
           return false;
-        store.writeZoom(profileKey, host, zoom, Date.now());
+        if (this.changeZoom(() => store.writeZoom(profileKey, host, zoom, Date.now())))
+          this.overwriteLater(Resources.overwriteMilliseconds);
         return true;
       }, this.publishZooms);
   }
@@ -172,7 +177,7 @@ export class History implements Disposable {
   // Also while saving is off, since the person wants it gone.
   public forgetZoom(profileKey: string, host: string): void {
     this.save(store => {
-      const isChanged: boolean = store.removeZoom(profileKey, host);
+      const isChanged: boolean = this.changeZoom(() => store.removeZoom(profileKey, host));
       if (isChanged)
         this.overwriteLater(Resources.overwriteMilliseconds);
       return isChanged;
@@ -196,6 +201,13 @@ export class History implements Disposable {
     this.database = null;
   }
 
+  private changeZoom(change: () => boolean): boolean {
+    this.areZoomsLost = true;
+    const isChanged: boolean = change();
+    this.areZoomsLost = false;
+    return isChanged;
+  }
+
   // The person may turn saving off while the change waits for its turn.
   private saveWhileOn(change: (store: HistoryStore) => boolean): void {
     if (this.isSaving())
@@ -205,8 +217,10 @@ export class History implements Disposable {
   private save(change: (store: HistoryStore, database: HistoryDatabase) => boolean | Promise<boolean>, publish: () => void = this.publish): void {
     this.runAsync(change)
       .then(isChanged => {
-        if (isChanged)
-          publish();
+        if (!isChanged)
+          return;
+        publish();
+        this.findZooms();
       })
       .catch((error: unknown) => {
         // The log has said once that the file can't be opened.
@@ -230,8 +244,17 @@ export class History implements Disposable {
   private async eraseAsync<T>(change: (store: HistoryStore) => T): Promise<T> {
     const changed: T = await this.runAsync(change);
     this.overwriteLater(Resources.overwriteMilliseconds);
+    this.areZoomsLost = false;
     this.publishAll();
     return changed;
+  }
+
+  // The file takes changes again, so the windows read its zooms.
+  private findZooms(): void {
+    if (!this.areZoomsLost)
+      return;
+    this.areZoomsLost = false;
+    this.publishZooms();
   }
 
   // The zoom of a site goes with its last entry.

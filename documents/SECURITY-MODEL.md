@@ -327,6 +327,7 @@ The history holds the pages the person visits in their own tabs, on their comput
   One given to a page that stayed open while the person cleared the history has no entry: it goes 90 days after they gave it, or once they clear the time in which they did.
   A workspace has no history, so there it goes with "Cookies and sign-ins".
   Only the app's windows can read these zooms, no tool or command answers with one, and `browser.siteZoomsChanged` carries nothing.
+  Each zoom that goes is gone from the file as a removed entry is, also one of no entry and one too many, of which a workspace keeps the 2,000 zoomed last.
 - No log holds an entry's address or title.
 
 **What this doesn't prevent:**

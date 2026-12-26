@@ -701,7 +701,7 @@ describe("PaneController", () => {
   it("gives the view the zooms of sites, shows a page at its site's or the usual one, and tells the site the person zoomed, but not the zoom its site brought", async () => {
     const { controller, view } = open();
     const zoomed: (readonly [string, number | null])[] = [];
-    controller.onSiteZoom((host, zoom) => zoomed.push([host, zoom]));
+    const stop: () => void = controller.onSiteZoom((host, zoom) => zoomed.push([host, zoom]));
     view.emit(new ViewStateEvent("https://docs.example:8443/", "Docs", false, false, false));
     const zooms: WebViewZooms = new WebViewZooms(1.1, new Map([["docs.example", 1.5]]));
 
@@ -713,6 +713,8 @@ describe("PaneController", () => {
     view.emit(new ViewZoomEvent(1.1));
     await controller.zoomInAsync();
     const reset: number = await controller.resetZoomAsync();
+    stop();
+    view.emit(new ViewZoomEvent(2));
 
     expect([own, reset, view.zooms]).toEqual([1.5, 1.1, [zooms]]);
     expect(zoomed).toEqual([["other.example", 1.25], ["other.example", null], ["other.example", 1.75], ["other.example", null]]);

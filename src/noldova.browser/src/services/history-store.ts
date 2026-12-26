@@ -150,11 +150,11 @@ export class HistoryStore {
     return new Map<string, number>(this.database.readAll(Resources.readZoomsStatement, profileKey).map(t => [String(t[Resources.hostColumn]), Number(t[Resources.zoomColumn])]));
   }
 
-  // The sites zoomed last stay when there are too many.
-  public writeZoom(profileKey: string, host: string, zoom: number, now: number): void {
-    this.database.transaction(() => {
+  // The sites zoomed last stay when there are too many. Returns whether one went.
+  public writeZoom(profileKey: string, host: string, zoom: number, now: number): boolean {
+    return this.removeZooms(() => {
       this.database.run(Resources.writeZoomStatement, profileKey, host, zoom, now);
-      this.database.run(Resources.removeExcessZoomsStatement, profileKey, Resources.maximumSiteZooms);
+      return this.change(Resources.removeExcessZoomsStatement, profileKey, Resources.maximumSiteZooms);
     });
   }
 

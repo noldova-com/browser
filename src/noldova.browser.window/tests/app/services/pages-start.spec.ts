@@ -108,6 +108,20 @@ describe("Pages' first tab and zoom", () => {
     expect([own.controller.defaultZoom, context.logs]).toEqual([0.9, []]);
   });
 
+  it("leaves a page at the zoom the person gives it while the runtime part can't keep one", async () => {
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readSiteZooms ? Promise.resolve({ hosts: null }) : declared(method, parameters);
+    const tab: PaneTab = await openAsync("links");
+    viewOf(tab).emit(new ViewStateEvent("https://docs.example/", "Docs", false, false, false));
+    const zoom: number = await tab.controller.zoomInAsync();
+
+    context.emit(BrowserEvents.siteZoomsChanged, null);
+    await vi.waitFor(() => expect(context.requests.filter(t => t.method === BrowserMethods.readSiteZooms)).toHaveLength(2));
+    setZoom("90");
+
+    expect([zoom > 1, tab.controller.zoom, tab.controller.defaultZoom]).toEqual([true, zoom, 0.9]);
+  });
+
   it("lets the person reset a site whose zoom Settings has now too, after which each of its tabs follows Settings", async () => {
     const tabs: readonly PaneTab[] = [await openAsync("links"), await openAsync("links")];
     for (const tab of tabs)

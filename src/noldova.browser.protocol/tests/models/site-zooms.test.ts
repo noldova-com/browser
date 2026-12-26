@@ -19,6 +19,12 @@ describe("SiteZooms", () => {
     expect(message.toJson()).toEqual({ hosts: { "docs.example.com": 1.25, "[::1]": 0.5 } });
   });
 
+  it("round-trips that no zoom can be read or kept", () => {
+    const message: SiteZooms = SiteZooms.fromJson({ hosts: null });
+
+    expect([message, message.toJson()]).toEqual([new SiteZooms(null), { hosts: null }]);
+  });
+
   it.each([
     ["hosts", {}],
     ["hosts", { hosts: ["example.com"] }],

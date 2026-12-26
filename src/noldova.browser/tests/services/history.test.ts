@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HistoryClosedException } from "../../src/exceptions/history-closed.exception.ts";
 import { HistoryNotOpenedException } from "../../src/exceptions/history-not-opened.exception.ts";
 import { Visit } from "../../src/models/visit.ts";
+import { Resources } from "../../src/resources.ts";
 import { HistoryDatabase } from "../../src/services/history-database.ts";
 import { HistoryStore } from "../../src/services/history-store.ts";
 import { History } from "../../src/services/history.ts";
@@ -224,11 +225,11 @@ describe("History", () => {
     isSaving = false;
     history.rememberZoom("links", "off.example", 2);
     history.forgetZoom("links", "example.com");
-    const off: ReadonlyMap<string, number> = await history.readZoomsAsync("links");
+    const off: ReadonlyMap<string, number> | null = await history.readZoomsAsync("links");
     await urlsAsync();
     isSaving = true;
 
-    expect([off, await history.readZoomsAsync("links")]).toEqual([new Map(), new Map([["example.org", 1.5]])]);
+    expect([off, await history.readZoomsAsync("links")]).toEqual([null, new Map([["example.org", 1.5]])]);
   });
 
   it("clears one workspace's zooms, and tells of it only when there were any", async () => {
@@ -246,11 +247,49 @@ describe("History", () => {
       .toEqual([new Map([["example.com", 1.25]]), new Map(), 1, false]);
   });
 
-  it("gives no zoom while the file can't be opened", async () => {
-    const open = vi.spyOn(HistoryDatabase, "openAsync").mockRejectedValueOnce(new Error("The file is newer."));
-    const none: ReadonlyMap<string, number> = await history.readZoomsAsync("links");
+  it("says that no zoom can be kept while the file can't be opened, until the person clears the history", async () => {
+    vi.spyOn(HistoryDatabase, "openAsync").mockRejectedValueOnce(new Error("The file is newer."));
+    history.rememberZoom("links", "example.com", 1.25);
+    const none: unknown[] = [await history.readZoomsAsync("links"), await history.readZoomsAsync("links"), zoomChanges];
 
-    expect([none, open.mock.calls.length]).toEqual([new Map(), 1]);
+    await history.clearAsync([]);
+
+    expect([none, await history.readZoomsAsync("links"), zoomChanges]).toEqual([[null, null, 0], new Map(), 1]);
+  });
+
+  it("says that no zoom can be kept once one wasn't saved, and tells the windows to read them again after the next change that is", async () => {
+    history.rememberZoom("links", "example.com", 1.25);
+    await urlsAsync();
+    const write = vi.spyOn(HistoryStore.prototype, "writeZoom").mockImplementation(() => {
+      throw Object.assign(new Error("database or disk is full"), { errcode: 13 });
+    });
+    history.rememberZoom("links", "example.com", 2);
+    const lost: unknown[] = [await history.readZoomsAsync("links"), zoomChanges];
+    write.mockRestore();
+    history.add(visit("https://example.com/a"));
+    history.add(visit("https://example.com/b"));
+    await urlsAsync();
+
+    expect([lost, await history.readZoomsAsync("links"), zoomChanges]).toEqual([[null, 1], new Map([["example.com", 1.25]]), 2]);
+    expect(writtenTo(log)).toEqual(["A change of the browsing history wasn't saved: Error: database or disk is full"]);
+  });
+
+  it("writes the file anew without a zoom that was one too many, and without one of no entry that got too old, which it tells of", async () => {
+    history.rememberZoom("links", "removed.example", 1.25);
+    await openAgainAsync();
+    await urlsAsync();
+    fakeTimers();
+    vi.spyOn(Resources, "maximumSiteZooms", "get").mockReturnValue(1);
+    history.rememberZoom("links", "example.com", 2);
+    await passAsync();
+    await passAsync();
+    const isLeft: boolean = await holdsAsync("removed.example");
+    const told: number = zoomChanges;
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 91 * 24 * 60 * 60 * 1_000);
+    history.start();
+    await passAsync(10_000);
+
+    expect([isLeft, await holdsAsync("example.com"), await history.readZoomsAsync("links"), zoomChanges - told]).toEqual([false, false, new Map(), 1]);
   });
 
   it("reads no zoom once it closed", async () => {

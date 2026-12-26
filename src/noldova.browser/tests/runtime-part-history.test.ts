@@ -176,7 +176,7 @@ describe("RuntimePart's history", () => {
     await expect(requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null })).rejects.toBe(failure);
   });
 
-  async function zoomsAsync(profileKey: string = "links"): Promise<ReadonlyMap<string, number>> {
+  async function zoomsAsync(profileKey: string = "links"): Promise<ReadonlyMap<string, number> | null> {
     return SiteZooms.fromJson(await requestAsync(BrowserMethods.readSiteZooms, { profileKey })).hosts;
   }
 
@@ -217,7 +217,7 @@ describe("RuntimePart's history", () => {
     load("https://example.com/");
     load("https://removed.example/");
     await requestAsync(BrowserMethods.removeSiteVisits, { host: "removed.example" });
-    const afterSite: ReadonlyMap<string, number> = await zoomsAsync();
+    const afterSite: ReadonlyMap<string, number> | null = await zoomsAsync();
     const chat: string = surface.webViews.list()[0]?.profileKey ?? "";
     await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: chat, part: "SiteData", since: null });
     const afterChat: readonly unknown[] = [await zoomsAsync(), await zoomsAsync(chat)];

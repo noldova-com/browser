@@ -73,6 +73,18 @@ describe("SiteZoomBook", () => {
       .toEqual([{ instance: INSTANCE, host: "other.example", zoom: 1.25 }, { instance: INSTANCE, host: "docs.example" }]);
   });
 
+  it("has no zooms once the runtime part can't keep them, so each page keeps its own, and has them again after", async () => {
+    await book.prepareAsync("links");
+    kept = new Map<string, JsonValue>([["links", { hosts: null }]]);
+    book.remember(INSTANCE, "links", "docs.example", 2);
+    await vi.waitFor(() => expect(book.hostsOf("links")).toBeNull());
+
+    kept = new Map<string, JsonValue>([["links", { hosts: { "docs.example": 1.5 } }]]);
+    context.emit(BrowserEvents.siteZoomsChanged, null);
+
+    await vi.waitFor(() => expect(book.hostsOf("links")).toEqual(new Map([["docs.example", 1.5]])));
+  });
+
   it("leaves what was read before the person's latest change", async () => {
     let answer: (value: JsonValue) => void = () => undefined;
     context.answerRequest = method => method === BrowserMethods.readSiteZooms ? new Promise<JsonValue>(resolve => { answer = resolve; }) : new Promise<JsonValue>(() => undefined);
