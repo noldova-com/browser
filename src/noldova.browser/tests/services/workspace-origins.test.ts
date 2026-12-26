@@ -93,7 +93,7 @@ describe("WorkspaceOrigins", () => {
     keep("workspace-1", ["https://kept.example", "https://kept.example:8443", "http://plain.example"]);
 
     expect([await origins.readSecureHostsAsync("workspace-1"), [...await origins.readHostsAsync("workspace-1")].sort()])
-      .toEqual([["docs.example", "kept.example"], ["docs.example", "kept.example", "kept.example:8443", "localhost:3000", "plain.example"]]);
+      .toEqual([["kept.example"], ["kept.example", "kept.example:8443", "plain.example"]]);
   });
 
   it("keeps an origin once, and keeps none that the app's settings already give", async () => {

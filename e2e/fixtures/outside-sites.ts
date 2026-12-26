@@ -12,6 +12,11 @@ interface ISiteSession {
   readonly protocol: ISiteProtocol;
 }
 
+interface ISiteContents {
+  getType(): string;
+  readonly session: ISiteSession;
+}
+
 interface ISiteProtocol {
   handle(scheme: string, answer: (request: Request) => Response): void;
 }
@@ -24,7 +29,7 @@ export class OutsideSites {
       const serve = (session: ISiteSession): void => session.protocol.handle("https", request =>
         new Response(`<!doctype html><title>${new URL(request.url).host}</title><link rel="icon" href="data:,"><p>${new URL(request.url).host}</p>`,
           { headers: { "content-type": "text/html" } }));
-      new Set(webContents.getAllWebContents().filter(t => t.getType() === "webview").map(t => t.session)).forEach(serve);
+      new Set<ISiteSession>(webContents.getAllWebContents().filter((t: ISiteContents) => t.getType() === "webview").map((t: ISiteContents) => t.session)).forEach(t => serve(t));
       electron.on("session-created", serve);
     });
   }
