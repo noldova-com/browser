@@ -1571,7 +1571,7 @@ describe("Pages", () => {
   }
 
   function sessionKeys(): readonly (string | undefined)[] {
-    return surface().options.map(t => t?.sessionKey);
+    return surface().options.map(t => Object.isUndefined(t?.sessionKey) ? undefined : `${t.sessionKey}${t.startsFresh === true ? " afresh" : ""}`);
   }
 
   it("keeps the pages of the person's own tabs for the next start, never those of a chat's workspace, and brings a restored tab's back at its address", async () => {
@@ -1606,7 +1606,7 @@ describe("Pages", () => {
     place(tab);
 
     await vi.waitFor(() => expect(viewOf(tab).calls).toEqual(["navigate https://docs.example.com/"]));
-    expect([before, sessionKeys(), viewOf(tab).openings, context.logs]).toEqual([0, [undefined], [], []]);
+    expect([before, sessionKeys(), viewOf(tab).openings, context.logs]).toEqual([0, ["page afresh"], [], []]);
   });
 
   it("brings a restored tab back at its address alone when that isn't answered in time or fails, and logs it by the failure's kind alone", async () => {
@@ -1623,7 +1623,7 @@ describe("Pages", () => {
     answerRestored("links", () => Promise.reject(new TypeError("The runtime part went away.")));
     await pages.showAsync(RESTORED);
 
-    expect([before, sessionKeys(), context.logs]).toEqual([0, [undefined, undefined], [
+    expect([before, sessionKeys(), context.logs]).toEqual([0, ["page afresh", "page afresh"], [
       "Whether something the person removed is still kept of a tab wasn't known within 5 s, so the tab comes back with its address alone.",
       "Whether something the person removed is still kept of a tab isn't known, so the tab comes back with its address alone: TypeError."]]);
   });

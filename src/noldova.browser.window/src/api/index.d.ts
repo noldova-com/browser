@@ -2019,7 +2019,7 @@ export declare class PaneController {
   public waitForPerson(url: string, title?: string): void;
 
   /**
-   * Tells that the view may come back with the pages the tab had before the app closed, the one at the address on show. The first load of that address then brings them back.
+   * Tells that the view may come back with the pages the tab had before the app closed, the one at the address on show. The first navigation then brings them back, behind its page when it goes to another address.
    *
    * @param url The address the tab came back with.
    * @example

@@ -382,7 +382,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - **It goes** when the tab closes, with Clear history, with either of the history and the cookies and sign-ins in Clear browsing data, and with Delete what sites saved….
   Removing a site or a page from the history takes every page of it out of every tab, also one that stands only in Back or Forward, with the text typed there. Where one can't be taken out, all that is kept of that tab goes.
   An open tab goes on with its pages, but writes none of the removed ones again.
-- **A removal is never lost:** it is noted with the history's own, in one transaction, and the note stays until Noldova Desktop has done it. No tab comes back with its pages while one waits.
+- **A removal is never lost:** it is noted with the history's own, in one transaction, and the note stays until Noldova Desktop has done it. While one waits, no tab comes back with its pages, and what was kept of a tab that comes back then goes for good.
   Clear history and Clear browsing data say that it isn't done when it couldn't be; removing one entry or site from the history doesn't, and is done later.
   Until it is done, the note names the removed site or page in the history's file; it then leaves the file as a removed entry does.
 - **A tab an agent acted in** comes back held to the workspace's sites before any of its pages loads, so Back and Forward open no other site either, also when the person presses them, until they take another step there, such as typing an address or Reload.

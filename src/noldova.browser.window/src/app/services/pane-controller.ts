@@ -49,7 +49,7 @@ export class PaneController {
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
   private readonly permissions: PagePermissions;
-  // The address the tab had before the app closed, until its view shows a page. Asked for, it brings back the tab's earlier pages with it.
+  // The address the tab had before the app closed, until its view shows a page. The first navigation goes to it and brings back the tab's earlier pages with it.
   private kept: string | null = null;
   // Whether Back and Forward may still lead to pages from before the app closed, which are no step of the person's out of an agent's list.
   private isBroughtBack: boolean = false;
@@ -192,8 +192,11 @@ export class PaneController {
     this.entered.set(entered);
     let isStarted: boolean = false;
     try {
-      const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking, ...opensLocal ? { opensLocal } : {},
-        ...url === this.kept ? { isOpening: true } : {} });
+      const isOpening: boolean = url === this.kept;
+      if (!isOpening)
+        this.openKept(view);
+      const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
+        ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {} });
       if (given.kind === WebViewNavigationKind.Started)
         this.kept = null;
       const answer: WebViewNavigation = this.followAnswer(given, url);
@@ -204,6 +207,19 @@ export class PaneController {
       if (entered !== null && this.entered() === entered && (!isStarted || entered.isOver(this.current, true)))
         this.entered.set(null);
     }
+  }
+
+  // Before the first address the person goes to instead of the kept one, so that the tab's earlier pages are behind it. Noldova Desktop still
+  // refuses a kept address on this computer or its network, which nobody asked for here, and keeps its pages for the address that follows.
+  private openKept(view: IWebViewHandle): void {
+    if (this.kept === null)
+      return;
+    view.navigateAsync(this.kept, { countsAsPress: false, keepsAsking: this.keepsAsking(), isOpening: true })
+      .then(({ kind }) => {
+        if (kind === WebViewNavigationKind.Started)
+          this.kept = null;
+      })
+      .catch(() => undefined);
   }
 
   // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
