@@ -26,6 +26,7 @@ export class NoTabComponent {
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
   private readonly pages: Pages = Pages.of(this.context);
   private readonly isClosing: WritableSignal<boolean> = signal(false);
+  private isDestroyed: boolean = false;
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
 
   protected readonly resources: typeof Resources = Resources;
@@ -35,7 +36,10 @@ export class NoTabComponent {
 
   // Desktop makes this component once the last tab is gone, however it closed and whichever module's it was, and at a start before the tabs are known.
   public constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.timer));
+    inject(DestroyRef).onDestroy(() => {
+      this.isDestroyed = true;
+      clearTimeout(this.timer);
+    });
     if (untracked(this.pages.start.isOver) && this.context.isBrowserApp && this.context.readSetting(Resources.lastTabSetting) === LastTabChoice.CloseWindow)
       void this.closeWindowAsync();
   }
@@ -53,6 +57,9 @@ export class NoTabComponent {
     catch (error) {
       this.context.log(Resources.formatLastTabNotKept(error));
     }
+    // A tab opened meanwhile, so the window is in use again.
+    if (this.isDestroyed)
+      return;
     try {
       await this.context.closeWindowAsync();
     }
@@ -61,7 +68,8 @@ export class NoTabComponent {
     }
     finally {
       // The window is only asked to close, so it is still here for a moment.
-      this.timer = setTimeout(() => this.isClosing.set(false), Resources.closingPauseMilliseconds);
+      if (!this.isDestroyed)
+        this.timer = setTimeout(() => this.isClosing.set(false), Resources.closingPauseMilliseconds);
     }
   }
 }

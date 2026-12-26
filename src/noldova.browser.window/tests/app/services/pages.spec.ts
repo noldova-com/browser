@@ -262,15 +262,44 @@ describe("Pages", () => {
     expect([before, context.opened.map(t => t.instance).slice(1)]).toEqual([["New tab"], [REOPENED.instance]]);
   });
 
-  it("names the tab that closed last in the window to keep for the next start, and none before one closed or after the history did", async () => {
+  it("opens no new tab beside a link that arrives while the last window's tab is asked for, and one when the link is refused", async () => {
+    context.answer("isBrowserApp", true);
+    const opened: string[][] = [];
+    for (const isRefused of [false, true]) {
+      context.openDocuments = [];
+      const last: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      const link: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      context.answerRequest = (method, parameters) => method === BrowserMethods.reopenLastPage ? last.promise
+        : method === BrowserMethods.allowTypedAddress ? link.promise : declared(method, parameters);
+      void link.promise.then(() => void (context.openDocuments = ["link"]), () => undefined);
+      const before: number = context.opened.length;
+      const starting: Promise<void> = pages.startTabs.startAsync();
+      const arriving: Promise<void> = pages.openLinkAsync("https://link.example/");
+      const settled: Promise<unknown> = Promise.allSettled([arriving]);
+      last.resolve(null);
+      if (isRefused)
+        link.reject(new Error("refused"));
+      else
+        declared(BrowserMethods.allowTypedAddress, null).then(link.resolve, link.reject);
+      await Promise.all([starting, settled]);
+      opened.push(context.opened.slice(before).map(t => t.title));
+    }
+
+    expect(opened).toEqual([["https://link.example/"], ["New tab"]]);
+  });
+
+  it("names the tab that closed last in the window to keep for the next start, and none before one closed or after the history or the bookmarks did", async () => {
     await pages.keepLastAsync();
     context.closeByPerson("page-1", "browser.page");
     context.closeByPerson("page-2", "browser.page");
     await pages.keepLastAsync();
     context.closeByPerson("history", "browser.history");
     await pages.keepLastAsync();
+    context.closeByPerson("page-3", "browser.page");
+    context.closeByPerson("bookmarks", "browser.bookmarks");
+    await pages.keepLastAsync();
 
-    expect(requestsOf(BrowserMethods.keepLastPage)).toEqual([{ instance: "page-2" }]);
+    expect(requestsOf(BrowserMethods.keepLastPage)).toEqual([{ instance: null }, { instance: "page-2" }, { instance: null }, { instance: null }]);
   });
 
   it("gives a closed tab back when the part closed before the answer", async () => {

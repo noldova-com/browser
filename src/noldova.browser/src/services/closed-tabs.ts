@@ -14,11 +14,14 @@ import { Resources } from "../resources.ts";
 
 // The tabs of their own that the person closed, the last one first. Only in memory, so none but LastTab's outlives the app, and what a tab was held to goes with it.
 export class ClosedTabs {
-  private readonly tell: (tabs: readonly ClosedTab[]) => void;
+  private readonly settle: (tabs: readonly ClosedTab[]) => void;
+  private readonly tell: () => void;
   private tabs: readonly ClosedTab[] = [];
   private limit: number = Resources.maximumClosedTabs;
 
-  public constructor(tell: (tabs: readonly ClosedTab[]) => void) {
+  // The first function takes what leaves the list off the disk, and the second tells of the change.
+  public constructor(settle: (tabs: readonly ClosedTab[]) => void, tell: () => void) {
+    this.settle = settle;
     this.tell = tell;
   }
 
@@ -58,10 +61,12 @@ export class ClosedTabs {
     this.change([]);
   }
 
+  // The list stays as it was when the disk keeps a tab, so what the person does again to remove that tab finds it.
   private change(tabs: readonly ClosedTab[]): void {
-    const isChanged: boolean = tabs.length !== this.tabs.length || tabs.some((t, index) => t !== this.tabs[index]);
+    if (tabs.length === this.tabs.length && tabs.every((t, index) => t === this.tabs[index]))
+      return;
+    this.settle(tabs);
     this.tabs = tabs;
-    if (isChanged)
-      this.tell(tabs);
+    this.tell();
   }
 }

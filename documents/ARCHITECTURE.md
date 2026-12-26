@@ -575,7 +575,9 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
     At the next start, `browser.reopenLastPage` gives it to the first window that starts without a tab, which opens it instead of a new one; with one tab alone at the start it stands among the closed tabs.
     A window that opens again while the app runs, as with a click on the Dock icon on macOS, gets its own tab back the same way; `LastTab` knows it by its key.
     Only the last window's counts: `LastTab` drops the tab when its window closed while others stayed open, and once any window has a tab, as a new one from the Dock on macOS.
-    A window whose last tab was the history or the bookmarks keeps none.
+    A window whose last tab was the history or the bookmarks keeps none, and gives up a tab it had kept when the person cancelled an earlier close.
+    When the tab can't be taken off the disk, it stays among the closed tabs and the removal fails as a whole, so clearing again removes it.
+    A tab that opens while the window is about to close, or while the start still asks for the last one, stays the only one: the window stays open, and the start adds none.
   In an app that is a browser itself, the keys for a new tab and for the tab closed last work in a window without a tab too.
   A page, the history and the bookmarks count as tabs; another module's document doesn't.
   Noldova Browser closes the window by default, through its manifest's `settingDefaults`.

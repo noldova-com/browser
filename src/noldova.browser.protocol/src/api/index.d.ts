@@ -795,7 +795,8 @@ export declare class BrowserMethods {
   public static readonly reopenClosedPage: string;
 
   /**
-   * Keeps the closed tab a {@link PageRequest} names for the app's next start, since the window closes with it. It's answered with null.
+   * Keeps the closed tab a {@link ClosedPageRequest} names for the app's next start, since the window closes with it. With null the window closes with no page of its own,
+   * and a tab it had kept before is kept no more. It's answered with null.
    * The tab is kept no more once a window opens a tab, or when the window closed while others stayed open.
    *
    * @example
@@ -3869,11 +3870,11 @@ export declare class ClosedPageListing {
 }
 
 /**
- * Names a closed tab to open again.
+ * Names a closed tab, to open it again or to keep it for the app's next start.
  */
 export declare class ClosedPageRequest {
   /**
-   * The tab's document instance, or null for the one closed last.
+   * The tab's document instance, or null for the one closed last; to keep one for the next start, null for none.
    */
   public readonly instance: string | null;
 

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, HistoryListing, ListedPages, PageRecord } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, HistoryListing, type HistoryVisit, ListedPages, PageRecord } from "@noldova/browser.protocol";
 import { ShellClients } from "@noldova/desktop.protocol";
 import { ClientClosure, type IMethodHandler, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -302,6 +302,33 @@ describe("RuntimePart's closed tabs", () => {
     expect(await reopenLastAsync()).toBeNull();
   });
 
+  it.each([
+    ["the history", BrowserMethods.clearHistory, null], ["its site", BrowserMethods.removeSiteVisits, { host: "example.com" }]
+  ] as const)("fails to clear %s while the last tab stays on the disk, and takes it off when the person tries again", async (_name, method, payload) => {
+    await closeLastAsync(FIRST, "https://example.com/a", null);
+    context.database.failNext("run", new Error("disk I/O error"));
+    await expect(requestAsync(method, payload)).rejects.toThrow("disk I/O error");
+    const left: number = (await listAsync()).pages.length;
+    await requestAsync(method, payload);
+    const cleared: number = (await listAsync()).pages.length;
+    await startAgainAsync([]);
+
+    expect([left, cleared, await reopenLastAsync()]).toEqual([1, 0, null]);
+  });
+
+  it("gives up the tab a window kept, as before the person cancelled its close, once the window closes with none, and leaves another window's", async () => {
+    await closeLastAsync(FIRST, "https://example.com/a", null);
+    await requestAsync(BrowserMethods.keepLastPage, { instance: null });
+    const listed: readonly string[] = (await listAsync()).pages.map(t => t.instance);
+    await startAgainAsync([]);
+    const own: ClosedPage | null = await reopenLastAsync();
+    await closeLastAsync(SECOND, "https://example.com/b", closureOf(false));
+    await context.methods.get(BrowserMethods.keepLastPage)?.handleAsync(new RequestContext(ShellClients.mainProcess, { instance: null }, new AbortController().signal, 2, 2));
+    await startAgainAsync([]);
+
+    expect([listed, own, (await reopenLastAsync())?.url]).toEqual([[FIRST], null, "https://example.com/b"]);
+  });
+
   it("keeps the last tab while a window without a tab says so, keeps none that isn't among the closed ones, and holds one from a restored database", async () => {
     await requestAsync(BrowserMethods.keepLastPage, { instance: UNKNOWN });
     await startAgainAsync([]);
@@ -351,7 +378,8 @@ describe("RuntimePart's closed tabs", () => {
     expect(await listAsync()).toEqual(new ClosedPageListing([]));
   });
 
-  it("forgets a closed tab whose page the person removes from the history", async () => {
+  // Shows the page of the second tab, so the history has a visit of it.
+  async function visitAsync(): Promise<readonly HistoryVisit[]> {
     await part.deactivateAsync();
     const surface: ScriptedViews = new ScriptedViews([]);
     surface.instances.set("view-1", SECOND);
@@ -364,13 +392,34 @@ describe("RuntimePart's closed tabs", () => {
     surface.open("view-1", "links");
     surface.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "main", url: "https://example.com/b", loaderId: "loader", navigationType: "differentDocument" });
     surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://example.com/b" }, type: "Navigation" });
-    const { visits }: HistoryListing = HistoryListing.fromJson(await requestAsync(BrowserMethods.readHistory, { text: "", before: null }));
+    return readVisitsAsync();
+  }
+
+  async function readVisitsAsync(): Promise<readonly HistoryVisit[]> {
+    return HistoryListing.fromJson(await requestAsync(BrowserMethods.readHistory, { text: "", before: null })).visits;
+  }
+
+  it("forgets a closed tab whose page the person removes from the history", async () => {
+    const visits: readonly HistoryVisit[] = await visitAsync();
     await closeAsync(FIRST, "https://example.com/a");
     await closeAsync(SECOND, "https://example.com/b");
     for (const { id } of [...visits, ...visits])
       await requestAsync(BrowserMethods.removeVisit, { id });
 
     expect([visits.length, (await listAsync()).pages.map(t => t.url)]).toEqual([1, ["https://example.com/a"]]);
+  });
+
+  it("keeps a visit in the history while its closed tab stays on the disk, so removing it again takes both", async () => {
+    const id: number = (await visitAsync())[0]?.id ?? 0;
+    await closeLastAsync(SECOND, "https://example.com/b", null);
+    context.database.failNext("run", new Error("disk I/O error"));
+    await expect(requestAsync(BrowserMethods.removeVisit, { id })).rejects.toThrow("disk I/O error");
+    const left: readonly number[] = [(await readVisitsAsync()).length, (await listAsync()).pages.length];
+    await requestAsync(BrowserMethods.removeVisit, { id });
+    const removed: readonly number[] = [(await readVisitsAsync()).length, (await listAsync()).pages.length];
+    await startAgainAsync([]);
+
+    expect([left, removed, await reopenLastAsync()]).toEqual([[1, 1], [0, 0], null]);
   });
 
   it("keeps the closed tabs of other sites, and all of them when a chat's data is cleared", async () => {

@@ -42,6 +42,12 @@ export class LastTab {
     this.closingKey = window.windowKey;
   }
 
+  // The window closes with none of its pages, so a tab it kept before, as when the person kept it open then, doesn't come back. One another window closed with stays.
+  public release(window: RequestContext): void {
+    if (Object.isNull(this.closing) || this.closing.isOf(window))
+      this.drop();
+  }
+
   public drop(): void {
     if (Object.isNull(this.kept))
       return;
