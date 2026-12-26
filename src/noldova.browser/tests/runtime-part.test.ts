@@ -480,7 +480,8 @@ describe("RuntimePart", () => {
     expect(await requestAsync(context, BrowserMethods.readPage, { instance: other.instance })).toEqual(other);
   });
 
-  it.each(["workspace-1", "links"])("clears what the person answered the sites of %s, and keeps what they saved and the tabs' icons", async profileKey => {
+  it.each([["workspace-1", "Answers", WebViewDataKind.Permissions], ["links", "Answers", WebViewDataKind.Permissions], ["workspace-1", "SavedFiles", WebViewDataKind.SavedFiles],
+    ["links", "SavedFiles", WebViewDataKind.SavedFiles]])("clears of %s only the part %s, and keeps the tabs' icons", async (profileKey, part, kind) => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const clears: unknown[] = [];
     surface.webViews.answer("clearProfileAsync", (...t: readonly unknown[]) => {
@@ -492,9 +493,9 @@ describe("RuntimePart", () => {
     const record = { instance: "0f8fad5b-d9cb-469f-a165-70867728950e", profileKey, url: "https://docs.example.com/", image: "data:image/png;base64,iVBORw0KGgo=" };
     await requestAsync(context, BrowserMethods.rememberPage, record);
 
-    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey, part: "Answers", since: null })).toBeNull();
+    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, { profileKey, part, since: null })).toBeNull();
 
-    expect([clears, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([[[profileKey, [WebViewDataKind.Permissions]]], []]);
+    expect([clears, context.events.get(BrowserEvents.iconsCleared) ?? []]).toEqual([[[profileKey, [kind]]], []]);
     expect(await requestAsync(context, BrowserMethods.readPage, { instance: record.instance })).toEqual(record);
   });
 

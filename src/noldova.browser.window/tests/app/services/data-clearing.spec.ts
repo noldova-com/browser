@@ -16,7 +16,7 @@ import { DataClearing } from "../../../src/app/services/data-clearing.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
 const NOW: number = new Date(2026, 11, 25, 12).getTime();
-const EVERYTHING: readonly ClearingChoice[] = [ClearingChoice.History, ClearingChoice.SiteData, ClearingChoice.Answers];
+const EVERYTHING: readonly ClearingChoice[] = [ClearingChoice.History, ClearingChoice.SiteData, ClearingChoice.SavedFiles, ClearingChoice.Answers];
 
 describe("DataClearing", () => {
   let context: WindowContext;
@@ -40,13 +40,14 @@ describe("DataClearing", () => {
     const saved: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     context.answerRequest = (_method, parameters) => JSON.stringify(parameters).includes("SiteData") ? saved.promise : Promise.resolve(null);
     const clearing: Promise<readonly ClearingChoice[]> = new DataClearing(context, "links").clearAsync(EVERYTHING, HistoryRange.All);
-    await vi.waitFor(() => expect(context.requests).toHaveLength(3));
+    await vi.waitFor(() => expect(context.requests).toHaveLength(4));
     const meanwhile: readonly unknown[] = notes();
     saved.resolve(null);
 
     expect(await clearing).toEqual([]);
     expect(requests()).toEqual([[BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }],
-      [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null }], [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "Answers", since: null }]]);
+      [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null }], [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SavedFiles", since: null }],
+      [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "Answers", since: null }]]);
     expect(meanwhile).toEqual([["browser.siteData", "Deleting…"]]);
     expect(notes().slice(1)).toEqual([["browser.siteData", expect.stringMatching(/^Deleted .*\d.*\. An open page may look signed in until you reload it\.$/u)]]);
   });
@@ -60,7 +61,7 @@ describe("DataClearing", () => {
   it("names every choice that wasn't cleared, clears the others, and logs none of the data", async () => {
     context.answerRequest = (_method, parameters) => JSON.stringify(parameters).includes("History") ? Promise.resolve(null) : Promise.reject(new RangeError("https://example.com/"));
 
-    expect(await new DataClearing(context, "links").clearAsync(EVERYTHING, HistoryRange.Hour)).toEqual([ClearingChoice.SiteData, ClearingChoice.Answers]);
+    expect(await new DataClearing(context, "links").clearAsync(EVERYTHING, HistoryRange.Hour)).toEqual([ClearingChoice.SiteData, ClearingChoice.SavedFiles, ClearingChoice.Answers]);
     expect(context.logs).toEqual(expect.arrayContaining(["Clearing the browsing data left SiteData: RangeError.", "Clearing the browsing data left Answers: RangeError."]));
     expect(notes().at(-1)).toEqual(["browser.siteData", "Not everything was deleted, so you may still be signed in to some sites. Try again. If that doesn't help, restart the app and try once more."]);
   });
@@ -75,8 +76,8 @@ describe("DataClearing", () => {
     const clearing: DataClearing = new DataClearing(context, "workspace-1");
     await clearing.clearAsync(clearing.choices, HistoryRange.All);
 
-    expect([clearing.isOwn, clearing.choices, notes()]).toEqual([false, [ClearingChoice.SiteData, ClearingChoice.Answers], []]);
-    expect(requests()).toEqual(["SiteData", "Answers"].map(t => [BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: t, since: null }]));
+    expect([clearing.isOwn, clearing.choices, notes()]).toEqual([false, [ClearingChoice.SiteData, ClearingChoice.SavedFiles, ClearingChoice.Answers], []]);
+    expect(requests()).toEqual(["SiteData", "SavedFiles", "Answers"].map(t => [BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: t, since: null }]));
   });
 
   it.each([["links", true, "Sites"], ["links", false, "The sites in your own tabs"], ["workspace-1", false, "The sites opened in this workspace"]])("says whose data goes, for %s in an app that is a browser itself: %s", (profileKey, isBrowserApp, sites) => {
@@ -84,6 +85,6 @@ describe("DataClearing", () => {
     const clearing: DataClearing = new DataClearing(context, profileKey);
 
     expect(EVERYTHING.map(t => clearing.detailOf(t))).toEqual(["The pages you visited and the tabs you closed.", `${sites} forget you, and you sign in again.`,
-      `${sites} ask again for the camera, the microphone and copied text.`]);
+      `${sites} open a little slower the next time.`, `${sites} ask again for the camera, the microphone and copied text.`]);
   });
 });

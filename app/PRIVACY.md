@@ -16,12 +16,12 @@ It sends Noldova nothing but its requests for updates.
   They are in memory only, so the list is gone once the app ends.
   One tab is the exception: when closing the last tab closes the last window, that tab's address, title and icon are kept on the disk, so you can open it again after the next start.
   They go once a tab opens again or that tab leaves the list of closed tabs, such as when you clear the history.
-- **Site data:** the cookies, sign-ins and storage of the sites you visit, and their pictures, scripts and other files, so a site opens faster the next time.
+- **Site data:** the cookies, sign-ins and storage of the sites you visit, and up to 250 MB of their pictures, scripts and other files, so a site opens faster the next time.
   All of it stays on the disk after the app ends.
   The cookies are encrypted; the rest isn't.
   **Delete what sites saved** in Settings deletes it and keeps your history.
 - **Your answers to sites:** whether a site may use the camera or the microphone, or read what you copied.
-  In **Clear browsing data** you choose what goes: your history, the site data and your answers to sites.
+  In **Clear browsing data** you choose what goes: your history, the site data, only the saved pictures and files, and your answers to sites.
 - **Settings.**
 
 All of it is in the folder `.noldova/browser` in your home folder and in the app's device folder: `Noldova/Browser` in your system's local application data on Windows and macOS, `noldova/browser` on Linux.

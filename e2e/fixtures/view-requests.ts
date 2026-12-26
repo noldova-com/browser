@@ -30,6 +30,15 @@ interface IRequestSession {
   readonly webRequest: IViewWebRequest;
 }
 
+// Electron keeps one listener for each of these events, the last one set.
+type RequestEvent = "onCompleted" | "onErrorOccurred";
+
+type RequestListener = (details: unknown) => void;
+
+interface IRequestProfile {
+  readonly webRequest: Record<RequestEvent, (listener: RequestListener) => void>;
+}
+
 interface IViewContents {
   getType(): string;
   readonly session: IRequestSession;
@@ -55,7 +64,25 @@ export class ViewRequests {
   }
 
   public static async watchAsync(application: ElectronApplication, carried: readonly ViewRequest[] = []): Promise<ViewRequests> {
-    await application.evaluate(({ app }) => {
+    await application.evaluate(({ app, session }) => {
+      // The app hears how each request ends too, which its cache needs, so the listener below comes beside the app's own and not in its place.
+      const openProfile: (...rest: unknown[]) => IRequestProfile = session.fromPartition.bind(session);
+      const joined = new WeakSet<object>();
+      session.fromPartition = (...rest: unknown[]): IRequestProfile => {
+        const profile = openProfile(...rest);
+        if (joined.has(profile))
+          return profile;
+        joined.add(profile);
+        for (const name of ["onCompleted", "onErrorOccurred"] as const) {
+          const listeners: RequestListener[] = [];
+          const listen = profile.webRequest[name].bind(profile.webRequest);
+          profile.webRequest[name] = (listener: RequestListener): void => {
+            listeners.push(listener);
+            listen(details => listeners.forEach(t => t(details)));
+          };
+        }
+        return profile;
+      };
       const records: { url: string; error: string | null; address: string | null }[] = [];
       const inFlight = new Map<number, string>();
       globalThis.noldovaViewRequests = records;

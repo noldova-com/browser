@@ -57,7 +57,8 @@ describe("PartClearing", () => {
     expect(shown).toEqual([]);
   });
 
-  it.each([[BrowsingDataPart.History, "Not cleared: History."], [BrowsingDataPart.Answers, "Not cleared: Your answers to sites."]])("names the part %s", async (part, title) => {
+  it.each([[BrowsingDataPart.History, "Not cleared: History."], [BrowsingDataPart.SavedFiles, "Not cleared: Saved pictures and files."],
+    [BrowsingDataPart.Answers, "Not cleared: Your answers to sites."]])("names the part %s", async (part, title) => {
     await failAsync(gone, new PartClearing(context, "links", part));
 
     expect(shown.map(t => [t.key, t.title])).toEqual([[`${part} links`, title]]);

@@ -87,7 +87,7 @@ describe("BrowsingDataDialogComponent", () => {
     await openAsync();
 
     expect(rows()).toEqual([["History", "The pages you visited and the tabs you closed.", true], ["Cookies and sign-ins", "Sites forget you, and you sign in again.", true],
-      ["Your answers to sites", "Sites ask again for the camera, the microphone and copied text.", false]]);
+      ["Saved pictures and files", "Sites open a little slower the next time.", false], ["Your answers to sites", "Sites ask again for the camera, the microphone and copied text.", false]]);
     expect([find(".nol-dialog-title").textContent, find(".nol-select-value").textContent?.trim(), find(".kept").textContent]).toEqual(["Clear browsing data", "All time", "Your bookmarks and downloaded files stay."]);
   });
 
@@ -95,7 +95,7 @@ describe("BrowsingDataDialogComponent", () => {
     await openAsync("workspace-1", [ClearingChoice.History, ClearingChoice.Answers]);
 
     expect([rows().map(t => [t[0], t[2]]), document.querySelector("nol-browser-browsing-data-dialog nol-select"), find(".kept").textContent])
-      .toEqual([[["Cookies and sign-ins", false], ["Your answers to sites", true]], null, "Your history, bookmarks and downloaded files stay."]);
+      .toEqual([[["Cookies and sign-ins", false], ["Saved pictures and files", false], ["Your answers to sites", true]], null, "Your history, bookmarks and downloaded files stay."]);
   });
 
   it("clears what is chosen with the time of the history, and ends once all of it is cleared, not before", async () => {
@@ -103,7 +103,7 @@ describe("BrowsingDataDialogComponent", () => {
     context.answerRequest = () => answered.promise;
     await openAsync();
     await pressAsync(boxes()[1]);
-    await pressAsync(boxes()[2]);
+    await pressAsync(boxes()[3]);
     await pressAsync(find(".nol-select-button"));
     await pressAsync([...document.querySelectorAll<HTMLElement>(".nol-select-option")].find(t => t.textContent?.trim() === "Last hour"));
 
@@ -142,7 +142,7 @@ describe("BrowsingDataDialogComponent", () => {
     await pressAsync(find(".nol-browser-clear-data-clear"));
     await vi.waitFor(() => expect(ends).toBe(1));
 
-    expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, true], true], undefined, 4]);
+    expect([failed, problem(), context.requests.length]).toEqual([[0, [false, false, false, true], true], undefined, 4]);
   });
 
   it.each([[true, []], [false, ["SiteData"]]])("has a notification say what wasn't cleared when it closed meanwhile, and nothing when all was: %s", async (isCleared, said) => {
