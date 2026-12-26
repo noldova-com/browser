@@ -250,7 +250,9 @@ describe("PaneToolbarComponent's suggestions", () => {
   it("closes the list, and leaves only what was typed, when the page scrolls the field away from it", async () => {
     await typeAsync("nold");
     const shown: number = options().length;
-    document.body.style.minBlockSize = "300vh";
+    // Its own element, since the body can keep an empty style after a change, which the next file's tests read.
+    const tall: HTMLElement = document.body.appendChild(document.createElement("div"));
+    tall.style.blockSize = "300vh";
 
     try {
       window.scrollTo({ top: 40, behavior: "instant" });
@@ -259,8 +261,7 @@ describe("PaneToolbarComponent's suggestions", () => {
       expect([shown, field().value, document.activeElement === field(), fixture.componentInstance.events]).toEqual([2, "nold", true, []]);
     }
     finally {
-      // Without an empty attribute left for the next file, whose tests can read the page's own style.
-      document.body.removeAttribute("style");
+      tall.remove();
       window.scrollTo({ top: 0, behavior: "instant" });
     }
   });
