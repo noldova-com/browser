@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewEvent, WebViewEventKind } from "@noldova/desktop.protocol";
+import { WebViewEvent, WebViewEventKind, WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewHandle } from "@noldova/desktop.window";
 import { describe, expect, it } from "vitest";
 
@@ -73,6 +73,26 @@ describe("FakeWebViews' scripts", () => {
 
     expect(view.isFullScreen).toBe(false);
     expect(view.calls).toEqual(["leaveFullScreen"]);
+  });
+
+  it("opens and closes its developer tools", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+
+    const isOpened: boolean = await view.openDeveloperToolsAsync();
+    const isOpen: boolean = view.hasDeveloperTools;
+    await view.closeDeveloperToolsAsync();
+
+    expect([isOpened, isOpen, view.hasDeveloperTools]).toEqual([true, true, false]);
+    expect(view.calls).toEqual(["openDeveloperTools", "closeDeveloperTools"]);
+  });
+
+  it("takes the zooms by site, and leaves its own zoom", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    const zooms: WebViewZooms = new WebViewZooms(1.25, new Map<string, number>([["old.example", 2]]));
+
+    await view.setZoomsAsync(zooms);
+
+    expect(view.calls).toEqual([`setZooms ${JSON.stringify(zooms.toJson())}`]);
   });
 
   it("follows a scripted redirect with the target's address and title", async () => {

@@ -8,7 +8,7 @@
 
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer, WebViewSleepAnswer } from "@noldova/desktop.protocol";
+import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer, WebViewSleepAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewLink, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
@@ -108,6 +108,7 @@ export class FakeWebView implements IWebViewHandle {
   public isShown: boolean = false;
   public isClosed: boolean = false;
   public isFullScreen: boolean = false;
+  public hasDeveloperTools: boolean = false;
   // Whether the page came from a sent form, whose reload only asks the person, over a view that shows, and otherwise says that it couldn't.
   public holdsForm: boolean = false;
   public formQuestions: number = 0;
@@ -174,6 +175,12 @@ export class FakeWebView implements IWebViewHandle {
   public async setZoomAsync(factor: number): Promise<number> {
     this.record(`setZoom ${String(factor)}`);
     return this.takeZoom(factor);
+  }
+
+  // Browser's parts set one zoom for the view and none by site.
+  public setZoomsAsync(zooms: WebViewZooms): Promise<void> {
+    this.record(`setZooms ${JSON.stringify(zooms.toJson())}`);
+    return Promise.resolve();
   }
 
   public async zoomInAsync(): Promise<number> {
@@ -395,6 +402,18 @@ export class FakeWebView implements IWebViewHandle {
   public async leaveFullScreenAsync(): Promise<void> {
     this.record("leaveFullScreen");
     this.isFullScreen = false;
+  }
+
+  public openDeveloperToolsAsync(): Promise<boolean> {
+    this.record("openDeveloperTools");
+    this.hasDeveloperTools = true;
+    return Promise.resolve(true);
+  }
+
+  public closeDeveloperToolsAsync(): Promise<void> {
+    this.record("closeDeveloperTools");
+    this.hasDeveloperTools = false;
+    return Promise.resolve();
   }
 
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
