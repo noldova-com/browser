@@ -138,6 +138,7 @@ describe("EntrySuggester", () => {
   });
 
   it("completes nothing for a letter typed before the list of sites came, so the field never changes on its own", async () => {
+    suggester = new EntrySuggester(context, [], () => false, new CompletableSites(context));
     suggester.begin();
     type("git");
     await vi.advanceTimersByTimeAsync(0);
@@ -324,6 +325,9 @@ describe("EntrySuggester", () => {
   });
 
   it("keeps the pages of the history that still fit until the next answer, completes none of them, and takes no answer once the person chose or left", async () => {
+    hosts = [];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
     visits = () => Promise.resolve(listingOf([["https://github.com/", "GitHub"], ["https://gitlab.test/", "GitLab"]]));
     type("git");
     await vi.advanceTimersByTimeAsync(50);
