@@ -187,7 +187,7 @@ test.describe("denied by default", () => {
       await app.viewPages.runAsync(`window.asked = window.outcomeAsync(() => navigator.mediaDevices.getUserMedia({ ${constraint}: true })); "asked"`);
       await expect(question, `The pane never asked the person for the ${device}.`).toBeVisible();
       expect(await app.viewPages.runAsync(`window.permissionAsync({ name: "${device}" })`), `The page reads a yes for the ${device} before the person's.`).toBe(DENIED);
-      await PersonAnswer.pressAsync(question, "Block");
+      await PersonAnswer.pressAsync(app, question, "Block");
 
       expect(await app.viewPages.runAsync("window.asked"), `The page got the ${device} after the person's no.`).toBe(NOT_ALLOWED);
       await expect(app.window.locator(NOTICE_MESSAGE), "The person's own no showed a notice.").toHaveCount(0);
