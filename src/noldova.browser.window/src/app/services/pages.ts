@@ -1353,11 +1353,12 @@ export class Pages {
     this.trackImage(instance, place);
     // The first page shows at its site's zoom from its first frame, so the zooms come before it.
     const preparing: Promise<unknown> = Promise.all([this.listings.prepareAsync(), this.siteZooms.prepareAsync(place.profileKey)]);
-    const isKept: boolean = await this.isKeptAsync(place);
+    const isKept: boolean = place.profileKey === Resources.linkProfile;
+    const isSettled: boolean = !isKept || !place.isRestored || await this.isSettledAsync();
     // No view opens only to close again, which would take what is kept of the tab with it.
     if (this.isClosed)
       return null;
-    const options: IWebViewOpenOptions = { ...this.viewOptions(place.profileKey), ...isKept ? { sessionKey: Resources.pageSessionKey } : {} };
+    const options: IWebViewOpenOptions = { ...this.viewOptions(place.profileKey), ...isKept ? { sessionKey: Resources.pageSessionKey, startsFresh: !isSettled } : {} };
     const view: IWebViewHandle | null = await this.context.webViews.openAsync(pane, place.profileKey, options).catch((error: unknown) => {
       this.context.log(Resources.formatViewNotOpened(error));
       return null;
@@ -1374,7 +1375,7 @@ export class Pages {
         this.markElsewhere(instance, true);
       return null;
     }
-    if (isKept && place.isRestored)
+    if (isKept && place.isRestored && isSettled)
       tab.controller.bringBack(place.url);
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
     this.sleeping.noteOpened(instance);
@@ -1400,11 +1401,9 @@ export class Pages {
     return tab;
   }
 
-  // Whether the tab comes back at the next start with its Back and Forward and the text typed there: only one of the person's own, never a page of a chat's workspace. One that
-  // comes back now waits until nothing the person removed is left in what was kept, and comes back with its address alone while that can't be said.
-  private async isKeptAsync(place: PagePlace): Promise<boolean> {
-    if (place.profileKey !== Resources.linkProfile || !place.isRestored)
-      return place.profileKey === Resources.linkProfile;
+  // Whether nothing the person removed is left in what is kept of their own tabs. A tab that comes back waits for the answer. While that can't be said, it comes back with
+  // its address alone, and what was kept of it goes: it would otherwise come back at a later start, when the tab has long moved on.
+  private async isSettledAsync(): Promise<boolean> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late: Promise<boolean> = new Promise<boolean>(resolve => {
       timer = setTimeout(() => {
@@ -1745,7 +1744,7 @@ export class Pages {
   // keep to the workspace's sites too. When it doesn't take that, nothing opens.
   private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, isAsked: boolean): Promise<void> {
     const instance: string = crypto.randomUUID();
-    if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, tab.id).toJson()) === true)
+    if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, tab.id, !isAsked).toJson()) === true)
       this.listed.add(instance);
     if (isAsked) {
       this.asked.add(instance);

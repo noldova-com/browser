@@ -24,8 +24,9 @@ export class EntryRow {
     this.choice = choice;
   }
 
-  public static address(text: string): EntryRow {
-    return new EntryRow(EntryRowKind.Address, text, new CompletionChoice(text, Resources.addressNote, Resources.pageImageGlyph));
+  // The address is the one to open when it isn't the text itself.
+  public static address(text: string, address: string = text): EntryRow {
+    return new EntryRow(EntryRowKind.Address, address, new CompletionChoice(text, Resources.addressNote, Resources.pageImageGlyph));
   }
 
   public static search(words: string, engine: string, opensTab: boolean): EntryRow {

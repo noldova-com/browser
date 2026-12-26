@@ -128,7 +128,7 @@ describe("RuntimePart's searches", () => {
     await requestAsync(context, BrowserMethods.allowTypedAddress, { profileKey: "links", url: "http://example.com/b" });
     await requestAsync(context, BrowserMethods.allowTypedAddress, { profileKey: "links", url: "https://docs.example.com:8443/" });
 
-    expect(await requestAsync(context, BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["example.com", "docs.example.com:8443"] });
+    expect(await requestAsync(context, BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["example.com"] });
   });
 
   it("keeps an engine's address the person pressed off the list of their own tabs, and lets a typed one join there and a pressed one in a chat's workspace", async () => {

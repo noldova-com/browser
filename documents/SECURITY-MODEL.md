@@ -349,7 +349,7 @@ The history holds the pages the person visits in their own tabs, on their comput
 - A name starts as the page's own title: it is cut at 512 characters, loses control and direction characters, is shown only as text, and stands beside its host.
 - An icon passes the same check as a [page record](#page-records)'s, belongs to a site with a bookmark, and goes with the last one.
 - A press on a bookmark is the person's own step: its site joins those an agent may open, as a typed address's does.
-  The address field never completes a host from a bookmark alone.
+  The address field never completes a host because of its bookmark.
 - **After a restore** of the module's database from its backup, a mark that an agent acted in a tab since then would be missing.
   So each of the person's tabs keeps to the allowed origins, until the person's own next step opens it again; one the window reports that the restored database doesn't know counts the same.
   The restore is settled only once a window has named its tabs, so a start before that marks them again.
@@ -382,7 +382,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - **It goes** when the tab closes, with Clear history, with either of the history and the cookies and sign-ins in Clear browsing data, and with Delete what sites saved….
   Removing a site or a page from the history takes every page of it out of every tab, also one that stands only in Back or Forward, with the text typed there. Where one can't be taken out, all that is kept of that tab goes.
   An open tab goes on with its pages, but writes none of the removed ones again.
-- **A removal is never lost:** it is noted with the history's own, in one transaction, and the note stays until Noldova Desktop has done it. No tab comes back with its pages while one waits.
+- **A removal is never lost:** it is noted with the history's own, in one transaction, and the note stays until Noldova Desktop has done it. While one waits, no tab comes back with its pages, and what was kept of a tab that comes back then goes for good.
   Clear history and Clear browsing data say that it isn't done when it couldn't be; removing one entry or site from the history doesn't, and is done later.
   Until it is done, the note names the removed site or page in the history's file; it then leaves the file as a removed entry does.
 - **A tab an agent acted in** comes back held to the workspace's sites before any of its pages loads, so Back and Forward open no other site either, also when the person presses them, until they take another step there, such as typing an address or Reload.
