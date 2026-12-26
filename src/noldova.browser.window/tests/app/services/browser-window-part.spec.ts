@@ -339,7 +339,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([11, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([18, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -631,7 +631,8 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
 
     expect(context.commands.filter(t => t.needsArguments).map(t => t.name))
-      .toEqual(["browser.openPage", "browser.shareTab", "browser.stopSharingTab", "browser.closePage", "browser.search"]);
+      .toEqual(["browser.openPage", "browser.shareTab", "browser.stopSharingTab", "browser.closePage", "browser.search",
+        "browser.openInTab", "browser.openPicture", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage"]);
   });
 
   it("registers browser.stopSharingTab, which applies to a shared tab's row only and stops sharing it", async () => {

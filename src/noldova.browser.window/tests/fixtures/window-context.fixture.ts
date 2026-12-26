@@ -74,9 +74,11 @@ export class WindowContext extends FakeWindowPartContext {
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
-    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault"
+    "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab",
+    "browser.deleteSiteData", "browser.makeDefault", "browser.openInTab", "browser.openPicture", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage"
   ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
+  private static readonly declaredMenuGroups: ReadonlySet<string> = new Set<string>(["browser.pageLink", "browser.pagePicture", "browser.pageSearch", "browser.pageGo"]);
   private static readonly declaredStatusBarItems: ReadonlySet<string> = new Set<string>(["browser.agentPages"]);
   private static readonly requestAnswers: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>([
     ["browser.readAppName", WindowContext.appName],
@@ -162,6 +164,7 @@ export class WindowContext extends FakeWindowPartContext {
   public settingFailure: Error | null = null;
   public answerRequest: (method: string, parameters: JsonValue) => Promise<JsonValue> = t => WindowContext.answerDeclared(t);
   public inAppBrowser: Parameters<IWindowPartContext["registerInAppBrowser"]>[0] | null = null;
+  public readonly menuGroups: Map<string, Parameters<IWindowPartContext["provideMenuGroup"]>[1]> = new Map<string, Parameters<IWindowPartContext["provideMenuGroup"]>[1]>();
   public readonly settingChecks: Map<string, (value: string) => string | null> = new Map<string, (value: string) => string | null>();
 
   public constructor() {
@@ -236,8 +239,15 @@ export class WindowContext extends FakeWindowPartContext {
         release();
       };
     });
+    const provideMenuGroup: IWindowPartContext["provideMenuGroup"] = this.provideMenuGroup;
+    vi.spyOn(context, "provideMenuGroup").mockImplementation((group, provider) => {
+      if (!WindowContext.declaredMenuGroups.has(group))
+        throw new UnansweredCallException(group);
+      this.menuGroups.set(group, provider);
+      return provideMenuGroup(group, provider);
+    });
     this.beStrict();
-    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingNote", "setSettingsRows");
+    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "provideMenuGroup", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingNote", "setSettingsRows");
   }
 
   public get row(): string[] {

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewEventKind } from "@noldova/desktop.protocol";
+import { WebViewAction, WebViewEventKind } from "@noldova/desktop.protocol";
 import { TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { IWebViewFound } from "@noldova/desktop.window";
 import { describe, expect, it, vi } from "vitest";
@@ -18,6 +18,7 @@ import { PaneStatus } from "../../../src/app/models/pane-status.ts";
 import { PopupOffer } from "../../../src/app/models/popup-offer.ts";
 import { ViewCloseEvent } from "../../../src/app/models/view-close-event.ts";
 import { ViewCrashEvent } from "../../../src/app/models/view-crash-event.ts";
+import { ViewHistoryEvent } from "../../../src/app/models/view-history-event.ts";
 import { ViewKeyEvent } from "../../../src/app/models/view-key-event.ts";
 import { ViewLoadFailureEvent } from "../../../src/app/models/view-load-failure-event.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
@@ -521,6 +522,23 @@ describe("PaneController", () => {
     view.emit(new ViewKeyEvent("reload"));
 
     expect([heard, statuses]).toEqual([["reload", "also reload", "also newPage"], []]);
+  });
+
+  it("tells each history listener when the person asks for the page before or after, without a move or a change of status, until it stops listening or the controller closes", () => {
+    const { controller, view } = open();
+    const statuses: PaneStatus[] = [];
+    const heard: string[] = [];
+    controller.onChange(t => statuses.push(t));
+    const stop = controller.onHistory(t => heard.push(t.action));
+    controller.onHistory(t => heard.push(`also ${t.action}`));
+
+    view.emit(new ViewHistoryEvent(WebViewAction.Back));
+    stop();
+    view.emit(new ViewHistoryEvent(WebViewAction.Forward));
+    controller.close();
+    view.emit(new ViewHistoryEvent(WebViewAction.Back));
+
+    expect([heard, statuses, view.calls.filter(t => t === "back" || t === "forward")]).toEqual([["Back", "also Back", "also Forward"], [], []]);
   });
 
   it("offers a pop-up in its status and tells each change, and offers none once closed or without a view", () => {

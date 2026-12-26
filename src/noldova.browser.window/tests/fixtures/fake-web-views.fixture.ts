@@ -67,6 +67,7 @@ export class FakeWebView implements IWebViewHandle {
     [ViewEventKind.RequestRefused]: WebViewEventKind.RequestRefused,
     [ViewEventKind.NewWindowRequested]: WebViewEventKind.NewWindowRequested,
     [ViewEventKind.Key]: WebViewEventKind.Key,
+    [ViewEventKind.History]: WebViewEventKind.History,
     [ViewEventKind.Zoom]: WebViewEventKind.Zoom,
     [ViewEventKind.Favicon]: WebViewEventKind.Favicon,
     [ViewEventKind.FilesGiven]: WebViewEventKind.FilesGiven
@@ -169,6 +170,11 @@ export class FakeWebView implements IWebViewHandle {
   public async setZoomAsync(factor: number): Promise<number> {
     this.record(`setZoom ${String(factor)}`);
     return this.takeZoom(factor);
+  }
+
+  public setZoomsAsync(): Promise<void> {
+    this.record("setZooms");
+    return Promise.resolve();
   }
 
   public async zoomInAsync(): Promise<number> {

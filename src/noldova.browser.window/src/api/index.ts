@@ -26,6 +26,7 @@ export { ViewCrashEvent } from "../app/models/view-crash-event.ts";
 export { ViewEvent } from "../app/models/view-event.ts";
 export { ViewFaviconEvent } from "../app/models/view-favicon-event.ts";
 export { ViewFilesEvent } from "../app/models/view-files-event.ts";
+export { ViewHistoryEvent } from "../app/models/view-history-event.ts";
 export { ViewKeyEvent } from "../app/models/view-key-event.ts";
 export { ViewLoadFailureEvent } from "../app/models/view-load-failure-event.ts";
 export { ViewNewWindowEvent } from "../app/models/view-new-window-event.ts";
