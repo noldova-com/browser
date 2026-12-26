@@ -89,7 +89,8 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
     await expectNewTabAsync(app.window, "at startup");
     await app.launchAgainAsync("--open-web-link", "--", "http://0.0.0.0/");
     await expect(tabsOf(app.window)).toHaveCount(2);
-    await expect(app.window.getByText("never opens this address.", { exact: false })).toBeVisible();
+    const notice = app.window.locator("nol-browser-request-notice");
+    await expect(notice.getByText("never opens this address.")).toBeVisible();
   });
 
   browserAppTest("a cold link opens once in front and later links open in the last used window", async ({ app, servers }) => {

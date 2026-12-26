@@ -1476,6 +1476,18 @@ describe("PageComponent", () => {
     expect([entered, view.calls.filter(t => t === "reload" || t === "navigate https://three.example/"), field().value]).toEqual(["three.example", ["reload"], "https://two.example/"]);
   });
 
+  it("names macOS' Local Network setting with the app's own name on a Mac when a device on the person's network can't be reached", async () => {
+    const view: FakeWebView = await openAsync();
+    const name: string = WindowContext.appName;
+
+    view.emit(new ViewLoadFailureEvent("http://192.168.1.1/", -109, "ERR_ADDRESS_UNREACHABLE"));
+    await stableAsync();
+
+    expect([heading(), element.querySelector(".nol-browser-page-state-detail")?.textContent]).toEqual(["Can't reach 192.168.1.1", navigator.platform.startsWith("Mac")
+      ? `The device may be off, or macOS doesn't let ${name} open devices on your network. To allow it, open System Settings, then Privacy & Security, then Local Network, and turn on ${name}.`
+      : "The address may be mistyped, or the site is down. The server's address can't be reached from this network."]);
+  });
+
   it("says why it didn't go to typed text that isn't an address, at the top of the page area, and names the notice as the field's description", async () => {
     await openAsync();
 
