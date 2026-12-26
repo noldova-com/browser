@@ -159,6 +159,29 @@ describe("EntrySuggester", () => {
     expect([taken, asked()]).toEqual([["github.com", null], []]);
   });
 
+  it("opens a completion the person takes at the address they know, also without the list, until they edit it or leave", async () => {
+    hosts = ["www.example.test"];
+    suggester.begin();
+    await vi.advanceTimersByTimeAsync(0);
+    const opened = (): readonly (string | undefined)[] => [suggester.rows()[0]?.value, suggester.destinationOf("example.test")];
+
+    type("exa");
+    const seen: (readonly (string | undefined)[])[] = [opened()];
+    suggester.accept();
+    seen.push(opened());
+    suggester.close();
+    seen.push(opened());
+    type("example.test", null, "deleteContentBackward");
+    seen.push(opened());
+    type("exa");
+    suggester.accept();
+    suggester.leave();
+    seen.push(opened());
+
+    const [known, shown]: [string, string] = ["https://www.example.test/", "example.test"];
+    expect(seen).toEqual([[known, shown], [known, known], [undefined, known], [shown, shown], [undefined, shown]]);
+  });
+
   it("keeps what the person typed when there is no completion to take", () => {
     type("rust");
 

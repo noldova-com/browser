@@ -412,6 +412,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The window keeps the list for all its tabs and reads it as it starts, when the history changes and as a field takes the focus.
   So a new tab's field has it before the first letter, and the field never changes on its own.
   It completes the first site of the list that goes on from the text, with or without its `www.`, and Enter opens that site's front page at the address on the list: "goo" becomes `google.com` and opens `https://www.google.com/`.
+  A completion the person takes with Tab or the right arrow opens that address too, until they edit it.
   The field writes a name alone, so the list leaves out a site with a port of its own and one without `https:`.
 - **Which comes first:** the site the person went to most, and lately.
   Each entry of the history counts one, two when it is of the last 30 days and four when it is of the last 7, and of two equal sites the one visited later is first.

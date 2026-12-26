@@ -38,6 +38,8 @@ export class EntrySuggester {
   private readonly current: WritableSignal<number> = signal(-1);
   private typed: string = "";
   private completed: SiteCompletion | null = null;
+  // The completion the person took, until they edit the text, which can leave out the `www.` of the address it opens.
+  private accepted: SiteCompletion | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private visitTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private serial: number = 0;
@@ -64,6 +66,11 @@ export class EntrySuggester {
     return this.typed;
   }
 
+  // The address that the field's text opens while no list shows it: the one of the completion the person took, or the text itself.
+  public destinationOf(text: string): string {
+    return this.accepted?.text === text ? this.accepted.address : text;
+  }
+
   // The person starts editing the field, which holds the page's address or what they left there.
   public begin(): void {
     this.completable.read();
@@ -73,6 +80,7 @@ export class EntrySuggester {
   public type(edit: FieldEdit): void {
     this.record.note(edit, Object.isNull(this.completed) ? null : this.typed);
     this.typed = edit.value;
+    this.accepted = null;
     if (edit.isComposing)
       this.close();
     else
@@ -86,6 +94,7 @@ export class EntrySuggester {
   // The person takes the completed address, which they didn't type, so none of it goes to the engine.
   public accept(): void {
     this.typed = this.completion ?? this.typed;
+    this.accepted = this.completed;
     this.record.forget();
     this.suggest(false);
   }
@@ -101,6 +110,7 @@ export class EntrySuggester {
 
   // The field holds something else now, such as the page's address or what the person chose from the list, which isn't theirs to send.
   public leave(): void {
+    this.accepted = null;
     this.record.forget();
     this.close();
   }
@@ -141,10 +151,11 @@ export class EntrySuggester {
     const known: readonly SuggestedSite[] = String.isNullOrEmpty(words) ? [] : EntrySuggester.order(this.sources.flatMap(t => t.find(words)));
     const completed: SiteCompletion | null = canComplete ? this.complete() : null;
     const typed: EntryReading = EntryReader.read(this.typed, this.localOrigins);
-    const entered: EntryReading = Object.isNull(completed) ? typed : EntryReader.read(completed.text, this.localOrigins);
+    const site: SiteCompletion | null = completed ?? this.accepted;
+    const entered: EntryReading = Object.isNull(site) ? typed : EntryReader.read(site.text, this.localOrigins);
     this.completed = completed;
     this.own.set([
-      ...entered.kind === EntryKind.Address ? [EntryRow.address(entered.text, completed?.address)] : [],
+      ...entered.kind === EntryKind.Address ? [EntryRow.address(entered.text, site?.address)] : [],
       ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : []
     ]);
     this.known.set(known);

@@ -168,10 +168,12 @@ describe("PaneToolbarComponent's suggestions", () => {
     await pressAsync("u{Tab}");
     seen.push(selection());
     const isKept: boolean = document.activeElement === field();
+    await typeAsync("git{Enter}");
     await typeAsync("git{ArrowRight}{Enter}");
+    await typeAsync("git{Tab}{Escape}{Enter}");
 
     expect(seen).toEqual([["github.com", 3, 10], ["github.com", 4, 10], ["gith", 4, 4], ["github.com", 10, 10]]);
-    expect([isKept, fixture.componentInstance.events]).toEqual([true, ["go github.com"]]);
+    expect([isKept, fixture.componentInstance.events]).toEqual([true, ["go https://github.com/", "go https://github.com/", "go https://github.com/"]]);
   });
 
   it("closes the list with the first Escape, leaving what was typed, and puts back the page's address with the next", async () => {
