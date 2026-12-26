@@ -14,11 +14,13 @@ import { ViewEvent } from "./view-event.ts";
 export class ViewZoomEvent extends ViewEvent {
   public readonly kind: typeof ViewEventKind.Zoom;
   public readonly factor: number;
+  public readonly isBySite: boolean;
 
-  public constructor(factor: number) {
+  public constructor(factor: number, isBySite: boolean = false) {
     super();
     this.kind = ViewEventKind.Zoom;
     this.factor = factor;
+    this.isBySite = isBySite;
   }
 
   public applyTo(status: PaneStatus): PaneStatus {
@@ -26,6 +28,6 @@ export class ViewZoomEvent extends ViewEvent {
   }
 
   public followIn(hearing: PaneHearing): void {
-    hearing.zoomTo(this.factor);
+    hearing.zoomTo(this.factor, this.isBySite);
   }
 }

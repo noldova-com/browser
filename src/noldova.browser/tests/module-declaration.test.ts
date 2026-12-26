@@ -38,12 +38,12 @@ describe("module.json", () => {
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
-      "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"] } });
+      "browser.readSiteZooms", "browser.rememberZoom", "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"] } });
   });
 
-  it("declares the page activity, shared tabs, ad blocker, cleared icon, history and bookmark events the runtime part publishes, and no other", async () => {
+  it("declares the page activity, shared tabs, ad blocker, cleared icon, history, site zoom and bookmark events the runtime part publishes, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged",
-      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
+      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.siteZoomsChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"] } });
   });
 
   it("declares the one notification the runtime part posts, that something wasn't cleared where the window that would say so is gone", async () => {

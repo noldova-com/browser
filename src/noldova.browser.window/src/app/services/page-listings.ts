@@ -18,10 +18,13 @@ export class PageListings {
   private readonly context: IWindowPartContext;
   private readonly current: WritableSignal<ListedPages> = signal(new ListedPages([], [], []));
   private readonly isRead: WritableSignal<boolean> = signal(false);
+  private readonly tell: () => void;
   private readonly stop: () => void;
+  private reading: Promise<boolean> | null = null;
 
-  public constructor(context: IWindowPartContext) {
+  public constructor(context: IWindowPartContext, tell: () => void = () => undefined) {
     this.context = context;
+    this.tell = tell;
     this.stop = context.onEvent(BrowserEvents.listedPages, t => this.take(PageAnswers.readListedPages(t)));
   }
 
@@ -51,6 +54,17 @@ export class PageListings {
     return profileKey !== Resources.linkProfile || !this.isRead() || this.current().asking.includes(instance);
   }
 
+  // Whether an agent has one of the person's tabs, until they take it over, or acted in a page of an app's workspace, as far as this window knows:
+  // any page counts as one while the runtime part hasn't said.
+  public isAgents(instance: string, profileKey: string): boolean {
+    return !this.isRead() || (profileKey === Resources.linkProfile ? this.isListed(instance) : this.current().asking.includes(instance));
+  }
+
+  // Settles once the runtime part has said it first, or couldn't.
+  public async prepareAsync(): Promise<void> {
+    await (this.reading ?? this.readAsync());
+  }
+
   // The person goes on in a page themself, which opens it to any public site again if no agent has it, before the page goes there. Null for a
   // page that keeps to no list because of an agent, which has nothing to wait for.
   public resume(instance: string): Promise<void> | null {
@@ -60,7 +74,16 @@ export class PageListings {
       : null;
   }
 
-  public async readAsync(): Promise<boolean> {
+  public readAsync(): Promise<boolean> {
+    this.reading = this.readListedAsync();
+    return this.reading;
+  }
+
+  public close(): void {
+    this.stop();
+  }
+
+  private async readListedAsync(): Promise<boolean> {
     try {
       const before: ListedPages = this.current();
       const listed: ListedPages = PageAnswers.readListedPages(await this.context.requestAsync(BrowserMethods.readListedPages, null));
@@ -74,12 +97,9 @@ export class PageListings {
     }
   }
 
-  public close(): void {
-    this.stop();
-  }
-
   private take(listed: ListedPages): void {
     this.isRead.set(true);
     this.current.set(listed);
+    this.tell();
   }
 }

@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
   BrowserMethods, BrowsingDataPart, type BrowsingDataRequest, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
-  type SiteRequest, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest } from "@noldova/browser.protocol";
+  type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -150,7 +150,10 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(kit.navigations);
       const historyChanged: EventChannel = context.declareEvent(BrowserEvents.historyChanged);
       registrations.push(historyChanged);
-      const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, () => historyChanged.publish(null), context.log);
+      const zoomsChanged: EventChannel = context.declareEvent(BrowserEvents.siteZoomsChanged);
+      registrations.push(zoomsChanged);
+      const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, () => historyChanged.publish(null),
+        () => zoomsChanged.publish(null), context.log);
       registrations.push(history);
       const visits: VisitWatch = new VisitWatch(context.webViews, origins, history, t => kit.navigations.frameOf(t));
       registrations.unshift(visits);
@@ -432,6 +435,8 @@ export class RuntimePart implements IRuntimePart {
               : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
             if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
               clearIcons(profileKey);
+            if (profileKey !== Resources.linkProfile && part === BrowsingDataPart.SiteData)
+              await history.clearZoomsAsync(profileKey);
           });
           return null;
         }
@@ -478,6 +483,23 @@ export class RuntimePart implements IRuntimePart {
           await clearHistoryAsync(null);
           return null;
         }
+      });
+      context.registerMethod(BrowserMethods.readSiteZooms, {
+        handleAsync: async t => new SiteZooms(await history.readZoomsAsync(PageRequests.readSiteZooms(RuntimePart.fromWindow(t).payload).profileKey)).toJson()
+      });
+      // The workspace is the one the tab's view belongs to, whatever the window says. A tab that an agent has changes nothing.
+      context.registerMethod(BrowserMethods.rememberZoom, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const { instance, host, zoom }: ZoomRequest = PageRequests.readZoom(RuntimePart.fromWindow(t).payload);
+          const view: WebViewInfo | undefined = context.webViews.list().find(u => u.pane.name.text === Resources.pageDocument && u.pane.instance === instance);
+          if (Object.isUndefined(view) || (view.profileKey === Resources.linkProfile ? origins.keepsToList(instance) : asking.has(instance)))
+            return null;
+          if (Object.isNull(zoom))
+            history.forgetZoom(view.profileKey, host);
+          else
+            history.rememberZoom(view.profileKey, host, zoom);
+          return null;
+        })
       });
       context.registerMethod(BrowserMethods.readBookmarks, {
         handleAsync: t => RuntimePart.answer(() => {

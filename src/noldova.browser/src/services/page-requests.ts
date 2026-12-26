@@ -8,12 +8,13 @@
 
 import { BookmarkEditRequest, BookmarkFolderRequest, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BrowsingDataPart, BrowsingDataRequest, ClosedPageRequest, HistoryRequest, OpenPagesRequest, PageClosingRequest,
   PageOpeningRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, SearchRequest, SiteRequest, SuggestionRequest, type TypedAddressRequest, TypedRedirectRequest,
-  VisitRequest } from "@noldova/browser.protocol";
+  SiteZoomsRequest, VisitRequest, ZoomRequest } from "@noldova/browser.protocol";
 
 import { PageInstanceInvalidException } from "../exceptions/page-instance-invalid.exception.ts";
 import { PageUrlInvalidException } from "../exceptions/page-url-invalid.exception.ts";
 import { ShareRequestInvalidException } from "../exceptions/share-request-invalid.exception.ts";
 import { WindowRequestUnreadException } from "../exceptions/window-request-unread.exception.ts";
+import { ZoomRequestInvalidException } from "../exceptions/zoom-request-invalid.exception.ts";
 import { BrowserLimits } from "../models/browser-limits.ts";
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
@@ -126,6 +127,21 @@ export class PageRequests {
     PageRequests.checkInstance(request.instance);
     if (request.session === "" || request.session.length > Resources.maximumSessionLength || request.agentName.length > Resources.maximumNameLength)
       throw new ShareRequestInvalidException();
+    return request;
+  }
+
+  public static readSiteZooms(params: JsonValue): SiteZoomsRequest {
+    const request: SiteZoomsRequest = WindowRequests.read(() => SiteZoomsRequest.fromJson(params));
+    TypedAddressRequests.checkProfileKey(request.profileKey);
+    return request;
+  }
+
+  public static readZoom(params: JsonValue): ZoomRequest {
+    const request: ZoomRequest = WindowRequests.read(() => ZoomRequest.fromJson(params));
+    PageRequests.checkInstance(request.instance);
+    const { host, zoom }: ZoomRequest = request;
+    if (host.length > Resources.longestHost || URL.parse(`https://${host}`)?.hostname !== host || !Object.isNull(zoom) && !(zoom >= Resources.leastZoom && zoom <= Resources.greatestZoom))
+      throw new ZoomRequestInvalidException();
     return request;
   }
 

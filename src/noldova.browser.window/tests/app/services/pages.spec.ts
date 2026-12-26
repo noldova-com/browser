@@ -1922,7 +1922,8 @@ describe("Pages", () => {
 
     const tab = await openAsync();
 
-    await vi.waitFor(() => expect(context.logs).toEqual(["A page's record wasn't kept or forgotten, so the window may not restore it: string."]));
+    await vi.waitFor(() => expect(context.logs).toEqual(["The zoom of the sites the person zoomed wasn't read: string.",
+      "A page's record wasn't kept or forgotten, so the window may not restore it: string."]));
     expect(tab.controller.status).toBe(PaneStatus.empty);
   });
 

@@ -17,13 +17,14 @@ import { Resources } from "../resources.ts";
 import { HistoryDatabase } from "./history-database.ts";
 import { HistoryStore } from "./history-store.ts";
 
-// The pages the person visited in their own tabs. Every call waits its turn, the first for the file to open. A damaged file is deleted, never
+// The pages the person visited in their own tabs, and the zoom they gave sites. Every call waits its turn, the first for the file to open. A damaged file is deleted, never
 // put aside, since a kept one would hold what the person later removes; a file that a newer version wrote stays as it is, and the history is
 // off until that version runs again or the person clears it. No entry's address or title reaches a log or an event.
 export class History implements Disposable {
   private readonly folder: string;
   private readonly isSaving: () => boolean;
   private readonly publish: () => void;
+  private readonly publishZooms: () => void;
   private readonly log: IModuleLog;
   private database: HistoryDatabase | null = null;
   private failure: HistoryNotOpenedException | null = null;
@@ -32,11 +33,15 @@ export class History implements Disposable {
   private cleaning: NodeJS.Timeout | null = null;
   private overwriting: NodeJS.Timeout | null = null;
   private isClosed: boolean = false;
+  // A zoom couldn't be read or saved, so the file doesn't say what the person chose. The next change that is saved ends it. In a file that opened
+  // before, one is tried each minute.
+  private areZoomsLost: boolean = false;
 
-  public constructor(folder: string, isSaving: () => boolean, publish: () => void, log: IModuleLog) {
+  public constructor(folder: string, isSaving: () => boolean, publish: () => void, publishZooms: () => void, log: IModuleLog) {
     this.folder = folder;
     this.isSaving = isSaving;
     this.publish = publish;
+    this.publishZooms = publishZooms;
     this.log = log;
   }
 
@@ -53,10 +58,7 @@ export class History implements Disposable {
   }
 
   public move(from: Visit, to: Visit): void {
-    this.saveWhileOn(store => {
-      store.move(from, to);
-      return true;
-    });
+    this.saveWhileOn(store => store.move(from, to));
   }
 
   public name(visit: Visit, title: string): void {
@@ -148,6 +150,51 @@ export class History implements Disposable {
     });
   }
 
+  // The zoom of each site the person zoomed in the workspace, by host name. Null while none can be kept: saving is off, the file can't be opened, or
+  // the last zoom wasn't saved. A page then keeps the zoom the person gives it.
+  public async readZoomsAsync(profileKey: string): Promise<ReadonlyMap<string, number> | null> {
+    if (!this.isSaving())
+      return null;
+    try {
+      return await this.runAsync(store => this.areZoomsLost ? null : store.readZooms(profileKey));
+    }
+    catch (error) {
+      if (!(error instanceof HistoryNotOpenedException))
+        throw error;
+      this.loseZooms();
+      return null;
+    }
+  }
+
+  public rememberZoom(profileKey: string, host: string, zoom: number): void {
+    if (this.isSaving())
+      this.save(store => {
+        if (!this.isSaving())
+          return false;
+        if (this.changeZoom(() => store.writeZoom(profileKey, host, zoom, Date.now())))
+          this.overwriteLater(Resources.overwriteMilliseconds);
+        return true;
+      }, () => this.tellSaved(false, true));
+  }
+
+  // Also while saving is off, since the person wants it gone.
+  public forgetZoom(profileKey: string, host: string): void {
+    this.save(store => {
+      const isChanged: boolean = this.changeZoom(() => store.removeZoom(profileKey, host));
+      if (isChanged)
+        this.overwriteLater(Resources.overwriteMilliseconds);
+      return isChanged;
+    }, () => this.tellSaved(false, true));
+  }
+
+  // The history of the person's own tabs stays. Theirs go with it in `clearAsync`.
+  public async clearZoomsAsync(profileKey: string): Promise<void> {
+    if (!await this.runAsync(store => store.clearZooms(profileKey)))
+      return;
+    this.overwriteLater(Resources.overwriteMilliseconds);
+    this.tellSaved(false, true);
+  }
+
   public [Symbol.dispose](): void {
     this.isClosed = true;
     if (!Object.isNull(this.cleaning))
@@ -157,17 +204,27 @@ export class History implements Disposable {
     this.database = null;
   }
 
+  private changeZoom(change: () => boolean): boolean {
+    try {
+      return change();
+    }
+    catch (error) {
+      this.loseZooms();
+      throw error;
+    }
+  }
+
   // The person may turn saving off while the change waits for its turn.
   private saveWhileOn(change: (store: HistoryStore) => boolean): void {
     if (this.isSaving())
       this.save(store => this.isSaving() && change(store));
   }
 
-  private save(change: (store: HistoryStore, database: HistoryDatabase) => boolean | Promise<boolean>): void {
+  private save(change: (store: HistoryStore, database: HistoryDatabase) => boolean | Promise<boolean>, tell: () => void = () => this.tellSaved(true, false)): void {
     this.runAsync(change)
       .then(isChanged => {
         if (isChanged)
-          this.publish();
+          tell();
       })
       .catch((error: unknown) => {
         // The log has said once that the file can't be opened.
@@ -180,9 +237,11 @@ export class History implements Disposable {
     this.cleaning = setTimeout(() => {
       this.cleanLater(Resources.cleanHistoryMilliseconds);
       this.save(async (store, database) => {
-        const isChanged: boolean = store.clean(Date.now());
+        // Told first, so that the overwriting finds the zooms kept again and tells nothing of its own.
+        if (store.clean(Date.now()))
+          this.tellSaved(true, true);
         await this.overwriteAsync(store, database);
-        return isChanged;
+        return false;
       });
     }, milliseconds);
     this.cleaning.unref();
@@ -191,8 +250,30 @@ export class History implements Disposable {
   private async eraseAsync<T>(change: (store: HistoryStore) => T): Promise<T> {
     const changed: T = await this.runAsync(change);
     this.overwriteLater(Resources.overwriteMilliseconds);
-    this.publish();
+    this.tellSaved(true, true);
     return changed;
+  }
+
+  // Every window reads the zooms again, so all of them follow the sites' zooms, or none does. An app with workspaces may save nothing for long, so
+  // the file is tried again by itself. One that never opened stays as it is until the person clears the history or the app starts again.
+  private loseZooms(): void {
+    if (this.areZoomsLost)
+      return;
+    this.areZoomsLost = true;
+    this.publishZooms();
+    if (this.wasOpened && Object.isNull(this.overwriting))
+      this.overwriteLater(Resources.overwriteAgainMilliseconds);
+  }
+
+  // Something was saved, which ends the time without zooms. That and a change of the zooms themselves are told as one, since every window reads
+  // all of them again each time. A removal of entries may change both, as the zoom of a site goes with its last entry.
+  private tellSaved(areEntriesChanged: boolean, areZoomsChanged: boolean): void {
+    const areZoomsRead: boolean = areZoomsChanged || this.areZoomsLost;
+    this.areZoomsLost = false;
+    if (areEntriesChanged)
+      this.publish();
+    if (areZoomsRead)
+      this.publishZooms();
   }
 
   private runAsync<T>(work: (store: HistoryStore, database: HistoryDatabase) => T | Promise<T>): Promise<T> {
@@ -268,6 +349,8 @@ export class History implements Disposable {
 
   // Writes the file anew without what was removed. The file notes that a removal waits until neither it nor its log holds one any more.
   private async overwriteAsync(store: HistoryStore, database: HistoryDatabase): Promise<void> {
+    if (this.areZoomsLost && !this.triesChange(store))
+      return;
     this.cancelOverwrite();
     if (!store.hasRemoval())
       return;
@@ -288,6 +371,21 @@ export class History implements Disposable {
       throw new HistoryClosedException();
     store.forgetRemoval();
     this.cancelOverwrite();
+  }
+
+  // Only a change that is saved proves that zooms can be kept again: on a full disk the file still opens and reads. The log said so when the zoom
+  // wasn't saved, so it says nothing of another try.
+  private triesChange(store: HistoryStore): boolean {
+    try {
+      store.noteRemoval();
+    }
+    catch (error) {
+      if (HistoryDatabase.isDamage(error))
+        throw error;
+      return false;
+    }
+    this.tellSaved(false, false);
+    return true;
   }
 
   // Noldova Desktop's background saves may have ended, as on a full disk, and only a newly opened file has them again. So the next call opens it anew.

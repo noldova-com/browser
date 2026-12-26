@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { BrowserMethods, SiteZooms, ZoomRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { type CommandContribution, type DocumentContribution, type IDocumentMarker, type IDocumentUpdate, type IWindowPartContext, type LinkPlace,
@@ -70,6 +71,7 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
     "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory",
+    "browser.readSiteZooms", "browser.rememberZoom",
     "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
@@ -161,8 +163,10 @@ export class WindowContext extends FakeWindowPartContext {
   public readonly settings: Map<string, JsonValue> = new Map<string, JsonValue>();
   public openDocuments: readonly string[] | null | Error = [];
   public readonly openLists: Map<string, readonly string[]> = new Map<string, readonly string[]>();
+  // The zooms the runtime part keeps, whatever the workspace.
+  public readonly siteZooms: Map<string, number> = new Map<string, number>();
   public settingFailure: Error | null = null;
-  public answerRequest: (method: string, parameters: JsonValue) => Promise<JsonValue> = t => WindowContext.answerDeclared(t);
+  public answerRequest: (method: string, parameters: JsonValue) => Promise<JsonValue> = (method, parameters) => this.answerDeclared(method, parameters);
   public inAppBrowser: Parameters<IWindowPartContext["registerInAppBrowser"]>[0] | null = null;
   public readonly menuGroups: Map<string, Parameters<IWindowPartContext["provideMenuGroup"]>[1]> = new Map<string, Parameters<IWindowPartContext["provideMenuGroup"]>[1]>();
   public readonly settingChecks: Map<string, (value: string) => string | null> = new Map<string, (value: string) => string | null>();
@@ -289,7 +293,17 @@ export class WindowContext extends FakeWindowPartContext {
       throw new UnansweredCallException(name);
   }
 
-  private static answerDeclared(method: string): Promise<JsonValue> {
+  private answerDeclared(method: string, parameters: JsonValue): Promise<JsonValue> {
+    if (method === BrowserMethods.readSiteZooms)
+      return Promise.resolve(new SiteZooms(this.siteZooms).toJson());
+    if (method === BrowserMethods.rememberZoom) {
+      const { host, zoom }: ZoomRequest = ZoomRequest.fromJson(parameters);
+      if (Object.isNull(zoom))
+        this.siteZooms.delete(host);
+      else
+        this.siteZooms.set(host, zoom);
+      return Promise.resolve(null);
+    }
     const answer: JsonValue | undefined = WindowContext.requestAnswers.get(method);
     return Object.isUndefined(answer) ? Promise.reject(new UnansweredCallException(method)) : Promise.resolve(answer);
   }

@@ -145,6 +145,7 @@ describe("WebViewEventReader", () => {
 
   it("reads the view's new zoom factor", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.Zoom, { factor: 1.25 }))).toStrictEqual(new ViewZoomEvent(1.25));
+    expect(WebViewEventReader.read(event(WebViewEventKind.Zoom, { factor: 0.5, bySite: true }))).toStrictEqual(new ViewZoomEvent(0.5, true));
   });
 
   it("reads the page's new icon as an image URL, or none", () => {
