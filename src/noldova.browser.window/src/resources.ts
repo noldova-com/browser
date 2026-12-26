@@ -304,7 +304,6 @@ export class Resources {
   public static readonly suggestionsLabel: string = "Suggestions";
   public static readonly suggestionsId: string = "nol-browser-suggestions-";
   public static readonly overlayPaneClass: string = "nol-browser-suggestions-pane";
-  public static readonly suggestionsGap: number = 0.25;
   public static readonly suggestionDelayMilliseconds: number = 200;
   public static readonly maximumSites: number = 4;
   public static readonly addressNote: string = "Go to address";
@@ -546,6 +545,11 @@ export class Resources {
   public static readonly pageBlockedGlyph: IconName = "block";
   // A page's tab shows its favicon, which Noldova Desktop draws only from a data:image URL, with the web's glyph in its place while it has none.
   public static readonly pageImageGlyph: IconName = "public";
+  public static readonly siteSeparator: string = " · ";
+  // How the part after `#` starts where a site uses it as its path.
+  public static readonly routePrefixes: readonly string[] = ["#/", "#!"];
+  // No letter or digit stands before it.
+  public static readonly wordStart: string = "(?<![\\p{L}\\p{N}])";
   public static readonly pageImagePattern: RegExp = /^data:image\/[a-z0-9.+-]+(;[^,]*)?,/i;
   public static readonly thisBrowser: string = "this browser";
   public static readonly thisBrowserStart: string = "This browser";
@@ -848,10 +852,15 @@ export class Resources {
     return `Search with ${engine}${opensTab ? ", in a new tab" : ""}`;
   }
 
+  // A page without a title of its own may have its address for one.
+  public static hasTitle(url: URL, title: string): boolean {
+    return !String.isNullOrWhitespace(title) && title !== url.href;
+  }
+
   // The host comes first, since a page chooses its own title.
   public static formatSite(url: URL, title: string): string {
     const place: string = `${url.host}${url.pathname === Resources.pathStart ? "" : url.pathname}`;
-    return String.isNullOrWhitespace(title) || title === url.href ? place : `${url.host} · ${title}`;
+    return Resources.hasTitle(url, title) ? `${url.host}${Resources.siteSeparator}${title}` : place;
   }
 
   // These name only the kind of failure, so no log holds what the person typed.

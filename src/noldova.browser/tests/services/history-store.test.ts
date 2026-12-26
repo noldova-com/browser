@@ -141,15 +141,35 @@ describe("HistoryStore", () => {
     expect(store.readVisitedHosts(NOON)).toEqual(["week.example", "sooner.example", "later.example", "month.example", "old.example"]);
   });
 
-  it("suggests the four best fits, each address once with its latest title, and nothing for no text", () => {
+  it("suggests the eight best fits with their sites' icons, each address once with its latest title, and nothing for no text", () => {
     for (const [index, url] of ["https://garden.example/", "https://example.com/garden", "https://www.garden.test/a", "https://garden.test/b", "https://garden.test/c", "https://my.garden.test/"].entries())
       store.add(visit(url, NOON + index));
     store.add(visit("https://garden.example/", NOON - DAY));
-    store.add(visit("https://example.com/?q=garden", NOON + 9));
+    for (const path of ["d", "e", "f", "g"])
+      store.add(visit(`https://garden.test/${path}`, NOON - 1));
+    store.writeIcon("www.garden.test", ICON);
+    store.writeIcon("my.garden.test", ICON);
 
     const found: HistoryListing = store.suggest(" Garden ");
-    expect([urlsOf(found), found.hasMore, found.icons]).toEqual([["https://garden.test/c", "https://garden.test/b", "https://www.garden.test/a", "https://garden.example/"], true, []]);
+    expect([urlsOf(found).slice(0, 4), found.visits.length, found.hasMore]).toEqual([["https://garden.test/c", "https://garden.test/b", "https://www.garden.test/a", "https://garden.example/"], 8, true]);
+    expect(found.icons.map(t => [t.host, t.image])).toEqual([["www.garden.test", ICON]]);
     expect([urlsOf(store.suggest(" ")), store.suggest("my.").hasMore]).toEqual([[], false]);
+  });
+
+  it("suggests pages of one site with the same title once, as the latest, and keeps those of another site, with another title or without one", () => {
+    const add = (url: string, title: string, time: number): void => {
+      store.add(visit(url, time));
+      store.name(visit(url, time), title);
+    };
+    add("https://search.example/?q=garden&page=1", "garden - Search", NOON);
+    add("https://search.example/?q=garden&page=2", "garden - Search", NOON + 1);
+    add("https://other.example/?q=garden", "garden - Search", NOON + 2);
+    add("https://search.example/garden", "Garden help", NOON + 3);
+    store.add(visit("https://plain.example/garden/a", NOON + 4));
+    store.add(visit("https://plain.example/garden/b", NOON + 5));
+
+    expect([...urlsOf(store.suggest("garden"))].sort()).toEqual(["https://other.example/?q=garden", "https://plain.example/garden/a", "https://plain.example/garden/b",
+      "https://search.example/?q=garden&page=2", "https://search.example/garden"]);
   });
 
   it("removes an entry, a site or everything, with the icons no entry needs, and marks the sites the person cleared until one is completed again", () => {

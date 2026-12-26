@@ -676,7 +676,7 @@ export declare class BrowserMethods {
   public static readonly readHistory: string;
 
   /**
-   * Finds the pages of the history that fit what the person types in the address field best, at most four and each address once. It carries a {@link HistoryRequest} and is answered with a {@link HistoryListing} without icons.
+   * Finds the pages of the history that fit what the person types in the address field best, at most eight, each address once and pages of one site with the same title once. It carries a {@link HistoryRequest} and is answered with a {@link HistoryListing}.
    *
    * @example
    * ```ts

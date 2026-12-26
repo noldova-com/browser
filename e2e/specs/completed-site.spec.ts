@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { HistoryListing } from "@noldova/browser.protocol";
 import { expect } from "../fixtures/app-test.ts";
 import { browserAppTest as test } from "../fixtures/browser-app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
@@ -21,7 +22,7 @@ const FRAME = "https://duckduckgo.com/play";
 const LOOK_ALIKE = "https://www.gardens.open.test/";
 
 test.describe("the address field of a browser", () => {
-  test.use({ expectedViolations: [`A view's request to ${FRONT_PAGE}beds completed.`, `A view's request to ${FRONT_PAGE} completed.`] });
+  test.use({ expectedViolations: ["beds", "seeds", ""].map(t => `A view's request to ${FRONT_PAGE}${t} completed.`) });
 
   test("completes the first letters of a site the person went to, which Enter opens and Backspace leaves for a search, also right after a start", async ({ app }) => {
     await OutsideSites.serveAsync(app);
@@ -32,6 +33,12 @@ test.describe("the address field of a browser", () => {
     await EntryKey.pressAsync(app.window);
     await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The site's page never loaded." }).toEqual([HOST]);
     await expect.poll(() => app.requestAsync(SITES, null), { message: "The history never held the site." }).toEqual({ hosts: [HOST] });
+    // Another page of the site with the same title: the list shows the two as one, the latest.
+    await field.click();
+    await app.window.keyboard.type(`${HOST}/seeds`);
+    await EntryKey.pressAsync(app.window);
+    await expect.poll(async () => HistoryListing.fromJson(await app.requestAsync("browser.readHistory", { text: "", before: null })).visits.map(t => [t.url, t.title]),
+      { message: "The history never held the second page." }).toEqual([[`${FRONT_PAGE}seeds`, HOST], [`${FRONT_PAGE}beds`, HOST]]);
 
     await field.press("ControlOrMeta+KeyT");
     await expect(field, "The new tab doesn't show.").toHaveValue("");
