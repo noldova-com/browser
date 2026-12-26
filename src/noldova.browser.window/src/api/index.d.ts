@@ -11,9 +11,9 @@ import type { WebViewAction, WebViewNavigation } from "@noldova/desktop.protocol
 import type { IWebViewFound, IWebViewHandle, IWindowPart, WebViewDismissal } from "@noldova/desktop.window";
 
 /**
- * Why the pane didn't go to an address the person typed: the pane's or the runtime part's refusal, the protocol's `TypedAddressRefusal`
+ * Why the pane didn't go to an address: the pane's or the runtime part's refusal, the protocol's `TypedAddressRefusal`
  * with the same values, `Failed` when the runtime part's request to allow the address failed, or `SearchFailed` or `SearchTooLong` for a search
- * that didn't start.
+ * that didn't start. `ExternalLinkFailed` is for a failed check of a link from another program.
  */
 export declare const AddressRefusal: {
   /**
@@ -55,6 +55,11 @@ export declare const AddressRefusal: {
    * The runtime part's request to allow the address failed, such as when the module's storage failed, value `"Failed"`.
    */
   readonly Failed: "Failed";
+
+  /**
+   * The request to check a link from another program failed, value `"ExternalLinkFailed"`.
+   */
+  readonly ExternalLinkFailed: "ExternalLinkFailed";
 
   /**
    * The runtime part's request to start a search failed, value `"SearchFailed"`.
