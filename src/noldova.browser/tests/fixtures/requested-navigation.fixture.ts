@@ -14,6 +14,7 @@ import { ToolBench } from "./tool-bench.fixture.ts";
 export class RequestedNavigation {
   public static readonly URL: string = "https://shop.test/help/";
   public static readonly TITLE: string = "Help";
+  private static readonly LEFT_TITLE: string = "Cart";
   public static readonly LOAD_MILLISECONDS: number = 1_000;
 
   // The input is the call of `method` whose `type` is `type`. The help page commits and loads `LOAD_MILLISECONDS` after it on the test's
@@ -32,11 +33,50 @@ export class RequestedNavigation {
     });
   }
 
+  // The page asks only while the answer to the input reads its title, as a busy page does that handles the input late. With `isStarting` the
+  // engine starts the navigation at once, so the title's read waits for the help page; otherwise that read ends first, with the shop's title.
+  // The help page commits and loads `LOAD_MILLISECONDS` later on the test's fake clock, unless `isLoading` keeps it loading.
+  public static serveLate(bench: ToolBench, isStarting: boolean, isLoading: boolean = false): void {
+    let isRequested: boolean = false;
+    bench.surface.answerWith("Accessibility.getFullAXTree", () => {
+      if (isRequested)
+        return new Promise<JsonObject>(() => undefined);
+      isRequested = true;
+      const titled: PromiseWithResolvers<JsonObject> = Promise.withResolvers<JsonObject>();
+      bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.frameRequestedNavigation",
+        { frameId: "F1", reason: "formSubmissionGet", url: RequestedNavigation.URL, disposition: "currentTab" });
+      if (isStarting)
+        RequestedNavigation.start(bench);
+      else
+        titled.resolve(RequestedNavigation.titleTree(RequestedNavigation.LEFT_TITLE));
+      if (!isLoading)
+        setTimeout(() => {
+          if (!isStarting)
+            RequestedNavigation.start(bench);
+          RequestedNavigation.commit(bench);
+          titled.resolve(RequestedNavigation.titleTree(RequestedNavigation.TITLE));
+        }, RequestedNavigation.LOAD_MILLISECONDS);
+      return titled.promise;
+    });
+  }
+
   private static load(bench: ToolBench): void {
-    bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "F1", loaderId: "L2", url: RequestedNavigation.URL, securityOrigin: ShopPage.ORIGIN } } });
-    bench.surface.answer("Accessibility.getFullAXTree", { nodes: [{ nodeId: "1", role: { value: "RootWebArea" }, name: { value: RequestedNavigation.TITLE } }] });
+    RequestedNavigation.start(bench);
+    RequestedNavigation.commit(bench);
+  }
+
+  private static titleTree(title: string): JsonObject {
+    return { nodes: [{ nodeId: "1", role: { value: "RootWebArea" }, name: { value: title } }] };
+  }
+
+  private static start(bench: ToolBench): void {
     bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.frameStartedNavigating",
       { frameId: "F1", url: RequestedNavigation.URL, loaderId: "L2", navigationType: "differentDocument" });
+  }
+
+  private static commit(bench: ToolBench): void {
+    bench.surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "F1", loaderId: "L2", url: RequestedNavigation.URL, securityOrigin: ShopPage.ORIGIN } } });
+    bench.surface.answer("Accessibility.getFullAXTree", RequestedNavigation.titleTree(RequestedNavigation.TITLE));
     bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.frameNavigated", { frame: { id: "F1", loaderId: "L2", url: RequestedNavigation.URL } });
     bench.surface.emitProtocolEvent(ToolBench.VIEW, "Page.loadEventFired", { timestamp: 2 });
   }
