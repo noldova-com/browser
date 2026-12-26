@@ -26,9 +26,9 @@ export class EntryRow {
     this.choice = choice;
   }
 
-  // What the person entered, as an address to open.
-  public static address(text: string): EntryRow {
-    return new EntryRow(EntryRowKind.Address, text, new CompletionChoice(text, Resources.addressNote, Resources.pageImageGlyph));
+  // What the person entered, as an address to open, or the site they took from its completion, at the address they know.
+  public static address(text: string, address: string = text): EntryRow {
+    return new EntryRow(EntryRowKind.Address, address, new CompletionChoice(text, Resources.addressNote, Resources.pageImageGlyph));
   }
 
   // The site whose name goes on from what the person typed, which opens at the address they know.

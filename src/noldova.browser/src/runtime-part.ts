@@ -150,10 +150,15 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(kit.navigations);
       const historyChanged: EventChannel = context.declareEvent(BrowserEvents.historyChanged);
       registrations.push(historyChanged);
+      const historyRemoved: EventChannel = context.declareEvent(BrowserEvents.historyRemoved);
+      registrations.push(historyRemoved);
       const zoomsChanged: EventChannel = context.declareEvent(BrowserEvents.siteZoomsChanged);
       registrations.push(zoomsChanged);
-      const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, () => historyChanged.publish(null),
-        () => zoomsChanged.publish(null), context.log);
+      const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, isRemoval => {
+        if (isRemoval)
+          historyRemoved.publish(null);
+        historyChanged.publish(null);
+      }, () => zoomsChanged.publish(null), context.log);
       registrations.push(history);
       const visits: VisitWatch = new VisitWatch(context.webViews, origins, history, t => kit.navigations.frameOf(t));
       registrations.unshift(visits);

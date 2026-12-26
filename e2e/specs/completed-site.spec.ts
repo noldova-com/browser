@@ -64,6 +64,28 @@ test.describe("the address field of a browser", () => {
   });
 });
 
+test.describe("the address field of a browser that completes a site known with www", () => {
+  test.use({ expectedViolations: ["beds", ""].map(t => `A view's request to ${FRONT_PAGE}${t} completed.`) });
+
+  test("opens the address the person knows, also once they take the completion with the right arrow", async ({ app }) => {
+    await OutsideSites.serveAsync(app);
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await field.click();
+    await app.window.keyboard.type(`${HOST}/beds`);
+    await EntryKey.pressAsync(app.window);
+    await expect.poll(() => app.requestAsync(SITES, null), { message: "The history never held the site." }).toEqual({ hosts: [HOST] });
+
+    await field.press("ControlOrMeta+KeyT");
+    await expect(field, "The new tab doesn't show.").toHaveValue("");
+    await app.window.keyboard.type("gar");
+    await expect(field).toHaveValue("garden.open.test");
+    await app.window.keyboard.press("ArrowRight");
+    await EntryKey.pressAsync(app.window);
+
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.url), { message: "The site's front page never opened at its known address." }).toContain(FRONT_PAGE);
+  });
+});
+
 test.describe("the address field of a browser after a page sent the tab on", () => {
   test.use({ expectedViolations: [FRONT_PAGE, FRAME, LOOK_ALIKE].map(t => `A view's request to ${t} completed.`) });
 

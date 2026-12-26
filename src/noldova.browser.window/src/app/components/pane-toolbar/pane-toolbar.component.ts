@@ -522,7 +522,7 @@ export class PaneToolbarComponent {
     if (!Object.isUndefined(row))
       this.take(row);
     else if (!String.isNullOrEmpty(text.trim()))
-      this.takeText(text, this.addressEntered);
+      this.takeText(suggester?.destinationOf(text) ?? text, this.addressEntered);
   }
 
   private take(row: EntryRow): void {
