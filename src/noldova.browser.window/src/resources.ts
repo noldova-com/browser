@@ -547,13 +547,14 @@ export class Resources {
   public static readonly deletedInput: string = "delete";
   public static readonly hostLabelSeparator: string = ".";
   public static readonly ipv6Opening: string = "[";
+  private static readonly unreachableFailure: string = "ERR_ADDRESS_UNREACHABLE";
   private static readonly loadFailures: ReadonlyMap<string, string> = new Map<string, string>([
     ["ERR_NAME_NOT_RESOLVED", "The server couldn't be found (DNS)."],
     ["ERR_CONNECTION_REFUSED", "The server refused the connection."],
     ["ERR_CONNECTION_TIMED_OUT", "The server took too long to answer."],
     ["ERR_TIMED_OUT", "The server took too long to answer."],
     ["ERR_INTERNET_DISCONNECTED", "This computer isn't connected to the internet."],
-    ["ERR_ADDRESS_UNREACHABLE", "The server's address can't be reached from this network."]
+    [Resources.unreachableFailure, "The server's address can't be reached from this network."]
   ]);
   public static readonly localStartPage: string = "The start page can be on this computer or its network only once Settings names its site, under Sites on this computer or network.";
   public static readonly externalLinkFailure: string = "Browser couldn’t open the link from another program.";
@@ -629,14 +630,17 @@ export class Resources {
   }
 
   // The agent is the one a tab is shared with while the tab keeps to the workspace's sites because of it, or null. An app that is a browser
-  // itself shows its person no workspace, so a refusal there doesn't name one.
-  public static formatPageStateText(status: PaneStatus, browserName: string | null, agentName: string | null = null, isBrowserApp: boolean = false): PageStateText {
+  // itself shows its person no workspace, so a refusal there doesn't name one. The app's own name is the one macOS lists it by.
+  public static formatPageStateText(status: PaneStatus, browserName: string | null, agentName: string | null = null, isBrowserApp: boolean = false,
+    appName: string | null = null, platform: string | null = null): PageStateText {
     const browser: string = Resources.formatBrowserStart(browserName);
     switch (status.state) {
       case PaneState.Empty:
         return new PageStateText("travel_explore", Resources.emptyPageHint, null);
       case PaneState.Failed: {
         const reason: string = `${status.failureReason}`;
+        if (platform === Resources.macPlatform && !Object.isNull(appName) && Resources.isUnreachableDevice(status.url, reason))
+          return new PageStateText("cloud_off", `Can't reach ${Resources.hostOf(status.url)}`, Resources.formatLocalNetworkHint(appName));
         const why: string = Resources.loadFailures.get(reason) ?? `The page didn't load (${reason}).`;
         return new PageStateText("cloud_off", `Can't reach ${Resources.hostOf(status.url)}`, `The address may be mistyped, or the site is down. ${why}`);
       }
@@ -1269,6 +1273,16 @@ export class Resources {
   // it to the list; any other origin, or an opaque one's address, is refused by its kind, whatever the list says.
   private static isPublicWebOrigin(origin: string): boolean {
     return Resources.kindOfWeb(origin) === AddressKind.Public;
+  }
+
+  // macOS gives an app no way to ask whether it may open devices on the person's network: a refusal looks like a device that is off.
+  private static isUnreachableDevice(address: string, reason: string): boolean {
+    return reason === Resources.unreachableFailure && Resources.kindOfWeb(address) === AddressKind.Private;
+  }
+
+  private static formatLocalNetworkHint(appName: string): string {
+    return `The device may be off, or macOS doesn't let ${appName} open devices on your network. `
+      + `To allow it, open System Settings, then Privacy & Security, then Local Network, and turn on ${appName}.`;
   }
 
   private static kindOfWeb(address: string): AddressKind | null {
