@@ -195,7 +195,11 @@ Its look follows the app's design, whose rules this section writes out.
   The field is a combobox that names its list and its active row to a screen reader.
   Up and Down move through the rows and around, Enter and a press choose one, the first Escape closes the list and leaves what was typed, and the next puts back the page's address; losing the focus closes it too.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
-- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, or Open in your default browser in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, Bookmarks, which opens the [Bookmarks page](#bookmarks), History, which opens the [History page](#history), Clear browsing data…, and Settings, which opens Settings on the Browser page, each with its glyph.
+- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu, each row with its glyph, in three groups parted by the kit's menu separator.
+  A group's rows keep one order in every app and at every width; a row that doesn't apply is left out, and no group is ever without rows.
+  1. **This page:** Edit address, only in a narrow pane; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; and Add to bookmarks or Remove from bookmarks, only in a narrow pane.
+  2. **What the person saved:** Bookmarks, which opens the [Bookmarks page](#bookmarks), and History, which opens the [History page](#history).
+  3. **The browser:** Clear browsing data…, and Settings, which opens Settings on the Browser page.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
   Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
@@ -431,7 +435,7 @@ The window part is Noldova Desktop's in-app browser: a web link the person opens
   Shift and Alt don't change a gesture.
 - **Browser app:** in an app that is a browser itself, which names a `browserModule` in its root `package.json`'s `desktop.product`, the person is in a browser already, so the three settings are hidden with `shownWith`, and `placeFor` answers `InApp` for every gesture, whatever they hold.
   Its person never meets a workspace either, so a refused site that isn't on the tab's list is said not to have opened, with the address field as the way there.
-  The window part reads it as its context's `isBrowserApp`, and Open in external browser then reads "Open in your default browser", in More and on the notices.
+  The window part reads it as its context's `isBrowserApp`, and Open in external browser then reads "Open in your default browser" on the notices and is left out of More.
   An empty History page then doesn't speak of teammates.
 - **Open in external browser:** the toolbar's menu item, a refused request's notice action and the notice action of a new window Noldova Desktop didn't open pass `LinkPlace.System` with the address, so Noldova Desktop opens it in the person's browser without asking `placeFor`, whatever the Links settings say; it is the person's own choice of place.
 - **Opening:** `openAsync` treats the link as the person's own action, as a [typed address](#typed-addresses) is: the runtime part allows its origin first, through `browser.allowTypedAddress`, then the link opens in a new tab of the document area, as a page on the workspace `links`.
