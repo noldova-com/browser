@@ -200,7 +200,7 @@ describe("RequestNoticeComponent", () => {
     expect([alone, shown()[1]]).toEqual([[undefined, undefined, []], "This page can't download files here."]);
   });
 
-  it("says why the pane didn't go to a typed address, each reason in its own words, with no action, in place of a refused request", async () => {
+  it("says why the pane didn't go to an address, each reason in its own words, with no action, in place of a refused request", async () => {
     const controller: PaneController = fixture.componentInstance.controller();
     await refuseAsync(RefusedRequest.Download);
     const texts: (string | undefined)[] = [];
@@ -221,6 +221,7 @@ describe("RequestNoticeComponent", () => {
       "Fixture App's browser never opens this address.",
       "http://192.168.1.20 is on this computer or its network, so a page can't open it. Type its address to open it.",
       "Fixture App's browser couldn't open this address. Try again.",
+      "Browser couldn’t open the link from another program.",
       "Fixture App's browser couldn't start the search. Try again.",
       "This text is too long to search for."
     ]);
@@ -328,13 +329,6 @@ describe("RequestNoticeComponent", () => {
     }
 
     expect([lines, others]).toEqual([Resources.fileRequests.map(() => ["Close", undefined, 1]), []]);
-  });
-
-  it("explains a failed check of a link from another program", async () => {
-    fixture.componentInstance.controller().refuseAddress(AddressRefusal.ExternalLinkFailed);
-    await fixture.whenStable();
-
-    expect(shown()[1]).toBe("Browser couldn’t open the link from another program.");
   });
 
   it("closes the line about an address a page asked for, shows it again for the next one, and gives a typed address's line no button", async () => {
