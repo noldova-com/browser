@@ -79,14 +79,17 @@ export class HistoryStore {
     return new HistoryListing(best, [], ranks.size > best.length);
   }
 
-  // Returns the address of the visit, or null when it is gone already.
-  public remove(id: number): string | null {
-    return this.database.transaction(() => {
-      const url: unknown = this.database.read(Resources.readVisitUrlStatement, id)?.[Resources.urlColumn];
+  // Null when the visit is gone already.
+  public readUrl(id: number): string | null {
+    const url: unknown = this.database.read(Resources.readVisitUrlStatement, id)?.[Resources.urlColumn];
+    return Object.isString(url) ? url : null;
+  }
+
+  public remove(id: number): void {
+    this.database.transaction(() => {
       this.database.run(Resources.removeVisitStatement, id);
       this.database.run(Resources.noteRemovalStatement);
       this.database.run(Resources.removeUnusedIconsStatement);
-      return Object.isString(url) ? url : null;
     });
   }
 
@@ -109,6 +112,18 @@ export class HistoryStore {
       this.database.run(Resources.removeUnusedIconsStatement);
       this.database.run(Resources.removeClearedHostsStatement);
       for (const host of hosts)
+        this.database.run(Resources.addClearedHostStatement, host);
+    });
+  }
+
+  // The hosts are those the address field completes now. It goes on with the ones that keep an entry from before.
+  public clearSince(since: number, hosts: readonly string[]): void {
+    this.database.transaction(() => {
+      const visited: readonly string[] = this.database.readAll(Resources.readVisitedHostsSinceStatement, since).map(t => String(t[Resources.hostColumn]));
+      this.database.run(Resources.removeVisitsSinceStatement, since);
+      this.database.run(Resources.noteRemovalStatement);
+      this.database.run(Resources.removeUnusedIconsStatement);
+      for (const host of visited.filter(t => hosts.includes(t) && Object.isUndefined(this.database.read(Resources.readSiteVisitStatement, t))))
         this.database.run(Resources.addClearedHostStatement, host);
     });
   }

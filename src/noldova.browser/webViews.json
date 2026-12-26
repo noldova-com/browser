@@ -89,5 +89,5 @@
   "fileUploads": true,
   "filter": { "requests": true, "inject": true },
   "privacy": { "settings": true, "partitionConnections": true },
-  "browser": { "name": "NoldovaBrowser", "version": "0.0.24" }
+  "browser": { "name": "NoldovaBrowser", "version": "0.0.27" }
 }

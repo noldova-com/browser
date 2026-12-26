@@ -8,11 +8,14 @@
 
 import type { PageShare, PageShareRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { CommandContribution, ContentPadding, DocumentContribution, type IWindowPart, type IWindowPartContext, SettingsPageContribution, SettingsRow } from "@noldova/desktop.window";
+import { CommandContribution, ContentPadding, DocumentContribution, type IDocumentContributionOptions, type IWindowDialog, type IWindowPart, type IWindowPartContext, SettingsPageContribution, SettingsRow } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
+import type { BrowsingDataDialogComponent } from "../components/browsing-data-dialog/browsing-data-dialog.component.ts";
+import { ClearingChoice } from "../enums/clearing-choice.ts";
 import { ShareChangedException } from "../exceptions/share-changed.exception.ts";
 import { ClosePageArguments } from "./close-page-arguments.ts";
+import { DataClearing } from "./data-clearing.ts";
 import { FilterListUpdates } from "./filter-list-updates.ts";
 import { LinkPlaces } from "./link-places.ts";
 import { LocalSiteCheck } from "./local-site-check.ts";
@@ -27,6 +30,9 @@ import { StartPage } from "./start-page.ts";
 
 export class BrowserWindowPart implements IWindowPart {
   private pages: Pages | null = null;
+  private browser: IWindowPartContext | null = null;
+  private links: Promise<void> = Promise.resolve();
+  private askDefaultAsync: (() => Promise<void>) | null = null;
   private updates: FilterListUpdates | null = null;
   private hasStarted: boolean = false;
 
@@ -35,12 +41,15 @@ export class BrowserWindowPart implements IWindowPart {
   public activateAsync(context: IWindowPartContext): Promise<void> {
     const pages: Pages = new Pages(context);
     context.registerDocument(new DocumentContribution(Resources.pageDocument,
-      () => import("../components/page/page.component.ts").then(t => t.PageComponent), ContentPadding.None, { tabRowPlace: Resources.pageTabRowPlace }));
+      () => import("../components/page/page.component.ts").then(t => t.PageComponent), ContentPadding.None, {
+        tabRowPlace: Resources.pageTabRowPlace,
+        ...(context.isBrowserApp ? { loadWhenNone: () => import("../components/no-tab/no-tab.component.ts").then(t => t.NoTabComponent) } : {})
+      }));
     context.registerCommand(new CommandContribution(Resources.openPageCommand, Resources.openPageTitle, null, null, async (commandArguments: JsonValue) => {
       const { profileKey, url, instance } = OpenPageArguments.read(commandArguments);
       return pages.openAsync(profileKey, url, instance);
     }, () => true, null, t => OpenPageArguments.isValid(t), true));
-    context.registerCommand(new CommandContribution(Resources.newPageCommand, Resources.newPageTitle, Resources.newPageGlyph, Resources.newPageChord, (commandArguments: JsonValue) => {
+    context.registerCommand(new CommandContribution(Resources.newPageCommand, Resources.newTab, Resources.newPageGlyph, Resources.newPageChord, (commandArguments: JsonValue) => {
       pages.openBeside(commandArguments);
       return Promise.resolve(null);
     }, t => pages.canOpenBeside(t)));
@@ -92,18 +101,29 @@ export class BrowserWindowPart implements IWindowPart {
     context.registerCommand(new CommandContribution(Resources.searchCommand, Resources.searchTitle, null, null,
       async (commandArguments: JsonValue) => pages.searchInNewTabAsync(SearchArguments.read(commandArguments)),
       () => true, null, t => SearchArguments.isValid(t), true));
+    // Beside the history or the bookmarks alone, a browser's person still opens a new tab from the row.
+    const ownRow: IDocumentContributionOptions = context.isBrowserApp ? { tabRowPlace: Resources.pageTabRowPlace } : {};
     context.registerDocument(new DocumentContribution(Resources.historyDocument,
-      () => import("../components/history/history.component.ts").then(t => t.HistoryComponent), ContentPadding.None));
+      () => import("../components/history/history.component.ts").then(t => t.HistoryComponent), ContentPadding.None, ownRow));
     context.registerCommand(new CommandContribution(Resources.showHistoryCommand, Resources.showHistoryTitle, Resources.historyGlyph, null, () => {
       pages.showHistory();
       return Promise.resolve(null);
     }));
     context.registerDocument(new DocumentContribution(Resources.bookmarksDocument,
-      () => import("../components/bookmarks/bookmarks.component.ts").then(t => t.BookmarksComponent), ContentPadding.None));
+      () => import("../components/bookmarks/bookmarks.component.ts").then(t => t.BookmarksComponent), ContentPadding.None, ownRow));
     context.registerCommand(new CommandContribution(Resources.showBookmarksCommand, Resources.showBookmarksTitle, Resources.bookmarksGlyph, null, () => {
       pages.showBookmarks();
       return Promise.resolve(null);
     }));
+    context.registerCommand(new CommandContribution(Resources.deleteSiteDataCommand, Resources.deleteSiteDataTitle, Resources.clearGlyph, null, async () => {
+      await BrowserWindowPart.askToClearAsync(context);
+      return null;
+    }));
+    this.browser = context.isBrowserApp ? context : null;
+    context.registerCommand(new CommandContribution(Resources.makeDefaultCommand, Resources.makeDefaultTitle, null, null, async () => {
+      await this.askDefaultAsync?.();
+      return null;
+    }, () => !Object.isNull(this.askDefaultAsync), null, () => context.isBrowserApp));
     new PageRows(context, pages).register();
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
@@ -118,8 +138,7 @@ export class BrowserWindowPart implements IWindowPart {
       () => import("../components/filter-lists/filter-lists.component.ts").then(t => t.FilterListsComponent)));
     context.setSettingsRows(Resources.filterListsPage, [new SettingsRow(Resources.updateListsRow, Resources.filterListsTitle, Resources.filterListsDescription)]);
     this.pages = pages;
-    // Desktop activates the same part again after a failure or a switch in Settings, which isn't the window's start.
-    void (this.hasStarted ? Promise.all([pages.reportOpenAsync(), pages.startTabs.keepAsync()]) : pages.start.startAsync());
+    this.links = this.hasStarted ? pages.start.resumeAsync() : pages.start.startAsync();
     this.hasStarted = true;
     return Promise.resolve();
   }
@@ -138,6 +157,15 @@ export class BrowserWindowPart implements IWindowPart {
     await pages.closedPages.readAsync();
     const targetsRead = await pages.targets.refreshAsync();
     return isReported && isRead && isShareRead && isListingRead && areBookmarksRead && targetsRead && this.pages === pages;
+  }
+
+  // The same window as Clear browsing data in a page of the person's own, with only what the sites saved chosen.
+  private static async askToClearAsync(context: IWindowPartContext): Promise<void> {
+    const dialog: IWindowDialog<BrowsingDataDialogComponent> | null = await context.openDialogAsync(
+      () => import("../components/browsing-data-dialog/browsing-data-dialog.component.ts").then(t => t.BrowsingDataDialogComponent), Resources.clearDataInitialFocus);
+    dialog?.componentRef?.setInput("clearing", new DataClearing(context, Resources.linkProfile));
+    dialog?.componentRef?.setInput("preset", [ClearingChoice.SiteData]);
+    dialog?.componentRef?.instance.ended.subscribe(() => dialog.close());
   }
 
   private static captureStop(pages: Pages, stops: WeakMap<object, () => Promise<void>>, value: JsonValue): boolean {
@@ -165,7 +193,24 @@ export class BrowserWindowPart implements IWindowPart {
     return !Object.isUndefined(share) && share.session === request.session;
   }
 
+  public defaultBrowserChanged(http: boolean | null, https: boolean | null, askAsync: () => Promise<void>): void {
+    if (Object.isNull(this.browser))
+      return;
+    this.askDefaultAsync = http && https ? null : askAsync;
+    this.browser.setSettingNote(Resources.defaultBrowserSetting, Resources.formatBrowserDefault(http, https));
+  }
+
+  public openBrowserLink(address: string): void {
+    const browser = this.browser;
+    const pages = this.pages;
+    if (!Object.isNull(browser) && !Object.isNull(pages))
+      this.links = this.links.then(() => pages === this.pages ? pages.openBrowserLinkAsync(address) : undefined)
+        .catch(() => browser.log(Resources.externalLinkFailure));
+  }
+
   public deactivateAsync(): Promise<void> {
+    this.askDefaultAsync = null;
+    this.browser = null;
     if (!Object.isNull(this.pages))
       this.pages.close();
     this.updates?.close();

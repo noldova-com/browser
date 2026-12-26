@@ -7,6 +7,7 @@
  */
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import { OutsideSites } from "../fixtures/outside-sites.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
@@ -32,7 +33,7 @@ test.describe("a search from the address field", () => {
     await field.click();
     await app.window.keyboard.type("rust book");
     await expect(app.window.locator(ROW).first()).toContainText("Search for “rust book” in a new tab");
-    await app.window.keyboard.press("Enter");
+    await EntryKey.pressAsync(app.window);
 
     await expect(tabs).toHaveCount(2);
     await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
@@ -44,7 +45,7 @@ test.describe("a search from the address field", () => {
     await app.window.keyboard.type("nova");
     await expect(app.window.locator(ROW).first()).toContainText("Search for “nova”");
     await expect(app.window.locator(ROW).first()).not.toContainText("in a new tab");
-    await app.window.keyboard.press("Enter");
+    await EntryKey.pressAsync(app.window);
 
     await expect(field).toHaveValue(NEXT_RESULTS);
     await expect(tabs).toHaveCount(2);

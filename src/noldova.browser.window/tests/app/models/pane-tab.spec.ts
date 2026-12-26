@@ -8,6 +8,7 @@
 
 import { describe, expect, it } from "vitest";
 
+import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { FakeWebViews } from "../../fixtures/fake-web-views.fixture.ts";
@@ -39,6 +40,38 @@ describe("PaneTab", () => {
     titles.push(heardTab.title, unheardTab.title);
 
     expect(titles).toEqual(["New tab", "New tab", "https://example.test/", "https://example.test/"]);
+  });
+
+  it("is titled with a refused address while it shows that refusal, and with the page's title again once the page is back", () => {
+    const view = new FakeWebViews().open("workspace-1");
+    const tab = new PaneTab("7", view);
+    view.emit(new ViewStateEvent("https://example.test/", "Example", true, false, false));
+    view.emit(new ViewStateEvent("https://example.test/", "Example", false, false, false));
+
+    tab.controller.refuseNavigation("http://intranet.test", "http://intranet.test/start");
+    const titles: string[] = [tab.title];
+    view.emit(new ViewStateEvent("https://example.test/", "Example", false, false, false));
+    titles.push(tab.title);
+    view.emit(new ViewStateEvent("https://example.test/", "Example", true, false, false));
+    titles.push(tab.title);
+
+    expect(titles).toEqual(["http://intranet.test", "http://intranet.test", "Example"]);
+  });
+
+  it("keeps the page's title for a refused link that leaves the page open, for a refusal that names no address, and for a tab that waits for the person", () => {
+    const view = new FakeWebViews().open("workspace-1");
+    const tab = new PaneTab("8", view);
+    view.emit(new ViewStateEvent("https://example.test/", "Example", true, false, false));
+    view.emit(new ViewStateEvent("https://example.test/", "Example", false, false, false));
+
+    tab.controller.refuseAddress(AddressRefusal.LocalFromPage, "http://192.168.1.1");
+    const titles: string[] = [tab.title];
+    tab.controller.refuseNavigation("null");
+    titles.push(tab.title);
+    tab.controller.waitForPerson("http://192.168.1.1/", "Router");
+    titles.push(tab.title);
+
+    expect(titles).toEqual(["Example", "Example", "Router"]);
   });
 
   it("has no settled title before its first page or while a load has no page title, and its title otherwise", () => {

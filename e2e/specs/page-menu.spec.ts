@@ -15,7 +15,7 @@ import { ViewPage } from "../fixtures/view-pages.ts";
 const VIEW = ".nol-browser-page-view";
 const FIND_FIELD = "nol-browser-find-bar input";
 const GARDEN = "<!doctype html><title>Garden</title><body style=\"margin:0;height:400px\">"
-  + "<a href=\"/shade\" style=\"display:block;width:120px;height:40px\">Shade</a><img src=\"/hills.svg\" style=\"display:block;width:120px;height:60px\"></body>";
+  + "<a href=\"/shade\" style=\"display:block;width:120px;height:40px\">Shade</a><img src=\"/hills.svg\" style=\"display:block;width:120px;height:60px\"><p id=\"plants\" style=\"margin:0;width:120px;height:40px\">Ferns and moss</p></body>";
 const HILLS = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"120\" height=\"60\"><rect width=\"120\" height=\"60\" fill=\"green\"/></svg>";
 
 // The menu Noldova Desktop opens on a page's right click.
@@ -49,7 +49,7 @@ class PageMenu {
 }
 
 test.describe("the menu of a page", () => {
-  test("a right click offers Browser's rows for a link, a picture and the page, which open tabs behind the page, load it again and open the find bar", async ({ app, servers }) => {
+  test("a right click offers Browser's rows for a link, a picture, selected text and the page, which open tabs behind the page, load it again and open the find bar", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": GARDEN, "/shade": "<!doctype html><title>Shade</title>" });
     docs.serve("/hills.svg", HILLS, { "content-type": "image/svg+xml" });
     await app.allowLocalSitesAsync([docs.origin]);
@@ -61,6 +61,9 @@ test.describe("the menu of a page", () => {
     expect(await menu.openAsync(300, 200)).toEqual(["Back", "Reload", "Find on page", "Copy page address"]);
     await menu.closeAsync();
     expect(await menu.openAsync(60, 70)).toEqual(["Open picture in a new tab", "Copy picture", "Copy picture address"]);
+    await menu.closeAsync();
+    await app.viewPages.runAtAsync(docs.url("/"), "getSelection().selectAllChildren(document.getElementById(\"plants\")); \"\"");
+    expect(await menu.openAsync(20, 110)).toContain("Search the web for “Ferns and moss”");
     await menu.closeAsync();
     expect((await menu.openAsync(20, 10)).slice(0, 3)).toEqual(["Open in a new tab", "Open in external browser", "Copy link address"]);
     await menu.pressAsync("Open in a new tab");

@@ -31,6 +31,9 @@ const PAGE = (title: string): string => `<!doctype html><title>${title}</title><
 const LINK_PAGE = (href: string): string => `<!doctype html><title>One</title><body style="margin:0"><a href="${href}" style="display:block;width:200px;height:40px">Out</a>`
   + "<script>window.downs = 0; addEventListener('mousedown', () => downs++, true);</script>";
 
+// A page whose script sends its form.
+const FORM_PAGE = (action: string): string => `<!doctype html><title>Order</title><form method="post" action="${action}"><input name="item" value="tea"></form>`;
+
 // Each shown view's address, the box of the element that holds it and the box of its page, in the window's CSS pixels; a view the pane
 // hides, as it does under a failed load or a crash, stays in its element, hidden.
 interface IShownView {
@@ -205,7 +208,7 @@ test.describe("the page's view", () => {
     await expect.poll(() => ticksAsync(app, url), { message: "The page stopped under the menu." }).toBeGreaterThan(beforeMenu);
 
     await menu.getByRole("menuitem", { name: "Clear browsing data…", exact: true }).click();
-    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data?", exact: true });
+    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
     await expect(dialog).toBeVisible();
 
     expect(await liesOverViewAsync(app.window, dialog), "The dialog isn't drawn over the view.").toEqual([true, true]);
@@ -249,6 +252,46 @@ test.describe("the pane", () => {
     await expect(app.window.locator(STATE_HEADING)).toHaveText(`Can't reach ${host}`);
     await expect(app.window.locator(STATE_ACTION).filter({ hasText: "Try again" })).toBeVisible();
     expect(await shownViewsAsync(app.window), "The failed page's view is still shown.").toEqual([]);
+  });
+
+  test("asks before it sends the form of a page that can't be reached again, and sends it only after the person's yes", async ({ app, servers }) => {
+    const gone = await servers.startAsync("gone.localhost", { "/order": PAGE("Ordered") });
+    const docs = await servers.startAsync("docs.localhost", { "/": FORM_PAGE(gone.url("/order")) });
+    await app.allowLocalSitesAsync([docs.origin, gone.origin]);
+    await openAsync(app, docs, "/", "Order");
+    await gone.closeAsync();
+    const heading = app.window.locator(STATE_HEADING);
+    // The engine gives a page that can't be reached no origin, so the question can't name the site.
+    const question = app.window.getByRole("heading", { name: "Send the form again?", exact: true });
+    // Noldova Desktop ignores a press in the question's first half second, so the button is pressed until the question goes.
+    const answerAsync = async (name: "Cancel" | "Send again"): Promise<void> => {
+      const button = app.window.getByRole("button", { name, exact: true });
+      await expect(async () => {
+        if (await button.count() > 0)
+          await button.click({ timeout: 1000 });
+        expect(await question.count()).toBe(0);
+      }).toPass({ timeout: 10_000 });
+    };
+    await app.viewPages.runAtAsync(docs.url("/"), "document.forms[0].submit(); true");
+    await expect(heading).toHaveText(`Can't reach gone.localhost:${String(gone.port)}`);
+    await gone.reopenAsync();
+
+    await app.window.locator(STATE_ACTION).filter({ hasText: "Try again" }).click();
+    await expect(question, "Try again didn't ask before it sends the form again.").toBeVisible();
+    await test.info().attach("The question over the page that can't be reached", { body: await app.window.screenshot(), contentType: "image/png" });
+    await answerAsync("Cancel");
+    await expect(heading, "The failed load's state didn't come back after Cancel.").toHaveText(`Can't reach gone.localhost:${String(gone.port)}`);
+    await expect(app.window.getByRole("button", { name: "Reload", exact: true }), "Reload didn't get the focus after Cancel.").toBeFocused();
+    expect(await shownViewsAsync(app.window), "The failed page's view still shows after Cancel.").toEqual([]);
+
+    await app.window.getByRole("button", { name: "Reload", exact: true }).click();
+    await expect(question, "Reload didn't ask before it sends the form again.").toBeVisible();
+    expect(gone.methodLog, "The form was sent without the person's yes.").toEqual([]);
+    await answerAsync("Send again");
+
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The form's page didn't load." }).toEqual(["Ordered"]);
+    await expect(heading).toHaveCount(0);
+    expect(gone.methodLog.filter(t => t.endsWith("/order")), "The form wasn't sent once.").toEqual(["POST /order"]);
   });
 
   test("shows a navigation the base refused, naming its origin, and no view", async ({ app, servers }) => {

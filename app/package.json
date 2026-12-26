@@ -1,6 +1,6 @@
 {
   "name": "noldova-browser-app",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "description": "A web browser that blocks ads and trackers.",
   "desktop": {
     "protocolVersion": 1,
@@ -78,7 +78,8 @@
       ]
     },
     "settingDefaults": {
-      "browser.lastTab": "NewTab"
+      "browser.lastTab": "CloseWindow",
+      "desktop.trayIcon": false
     },
     "signedPlatforms": [
       "windows",
@@ -158,14 +159,14 @@
     "@noldova/context.json": "0.0.24",
     "@noldova/context.processes": "0.0.24",
     "@noldova/context.text": "0.0.24",
-    "@noldova/desktop.cli": "0.0.84",
-    "@noldova/desktop.electron": "0.0.84",
-    "@noldova/desktop.protocol": "0.0.84",
-    "@noldova/desktop.runtime": "0.0.84"
+    "@noldova/desktop.cli": "0.0.87",
+    "@noldova/desktop.electron": "0.0.87",
+    "@noldova/desktop.protocol": "0.0.87",
+    "@noldova/desktop.runtime": "0.0.87"
   },
   "devDependencies": {
     "@noldova/brand": "0.0.5",
-    "@noldova/desktop.build": "0.0.84",
+    "@noldova/desktop.build": "0.0.87",
     "@types/node": "26.6.6",
     "electron": "45.8.2",
     "electron-builder": "26.16.1",

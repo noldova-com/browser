@@ -7,10 +7,10 @@ LICENSE file in the root directory of this source tree.
 -->
 
 @if (tab(); as tab) {
-  <nol-browser-toolbar [controller]="tab.controller" [openLink]="openLink" [externalTitle]="externalTitle" [noticeId]="noticeId" [refusalId]="stateHeadingId" [shownAddress]="awaitedAddress()" [hint]="hint()" [suggester]="suggester()" (addressEntered)="enter(tab, $event)" (searchEntered)="search(tab, $event)" (tabChosen)="showTab($event)" (entryLeft)="leaveEntry(tab)" (historyRequested)="showHistory()" [bookmarks]="bookmarks" [addBookmark]="addBookmark" (bookmarksRequested)="showBookmarks()" (clearBrowsingData)="clearBrowsingData(tab)" (settingsRequested)="openSettings()"
+  <nol-browser-toolbar [controller]="tab.controller" [openLink]="openLink" [isBrowserApp]="isBrowserApp" [noticeId]="noticeId" [refusalId]="stateHeadingId" [shownAddress]="awaitedAddress()" [hint]="hint()" [suggester]="suggester()" (addressEntered)="enter(tab, $event)" (searchEntered)="search(tab, $event)" (tabChosen)="showTab($event)" (entryLeft)="leaveEntry(tab)" (historyRequested)="showHistory()" [bookmarks]="bookmarks" [addBookmark]="addBookmark" (bookmarksRequested)="showBookmarks()" (clearBrowsingData)="clearBrowsingData(tab)" (settingsRequested)="openSettings()"
     (findRequested)="openFind(tab)" [blocking]="blocking()" (blockingTurned)="turnBlocking(tab, $event)" (trackingTurned)="turnTracking(tab, $event)" [readPermissions]="readPermissions" [choosePermission]="choosePermission" [isHeld]="activity() !== null || isHeld()"
     [keepsAsking]="keepsAsking()" (failed)="report($event)" [downloads]="downloads" [viewId]="tab.view?.id ?? null" (downloadPageOpened)="openDownloadPage($event)"
-    (addressEdited)="keepTab(tab)" (popupOpened)="openPopup(tab, $event)" (popupsAllowed)="allowPopups(tab, $event)" />
+    (addressEdited)="keepEntry(tab)" (popupOpened)="openPopup(tab, $event)" (popupsAllowed)="allowPopups(tab, $event)" />
   @if (isFinding()) {
     <nol-browser-find-bar [controller]="tab.controller" (closed)="closeFind()" />
   }
@@ -29,10 +29,10 @@ LICENSE file in the root directory of this source tree.
 <div class="nol-browser-page-area" [id]="pageId" [attr.aria-busy]="isLoading() || null">
   @if (tab(); as tab) {
     <nol-browser-permission-question [permissions]="tab.permissions" (focusLeaving)="focusToolbar()" (failed)="report($event)" />
-    <nol-browser-request-notice [controller]="tab.controller" [messageId]="noticeId" [browserName]="browserName()" [externalTitle]="externalTitle" [isHeld]="isHeld()"
+    <nol-browser-request-notice [controller]="tab.controller" [messageId]="noticeId" [browserName]="browserName()" [isBrowserApp]="isBrowserApp" [isHeld]="isHeld()"
       [isAgents]="activity() !== null" (focusLeaving)="focusToolbar()" (externalOpened)="openExternal($event)" (pdfAsked)="reloadPage()" />
   }
-  <div #view class="nol-browser-page-view">
+  <div #view class="nol-browser-page-view" [class.nol-browser-page-view-whole]="isBrowserApp" [style.anchor-name]="pageAnchor">
     @if (isElsewhere()) {
       <nol-browser-page-state [isElsewhere]="true" (closed)="close()" />
     } @else if (isForgotten()) {
@@ -42,8 +42,9 @@ LICENSE file in the root directory of this source tree.
         <nol-browser-new-page [favorites]="favorites()" [closed]="closedPages()" (opened)="openEntry(tab, $event)" (openedBehind)="openBehind($event)" (reopened)="reopen(tab, $event)" />
       } @else if (placedTab() === null) {
         <nol-browser-page-state [controller]="tab.controller" [refusal]="refusal()" [browserName]="browserName()" [agentName]="sharedAgent()" [headingId]="stateHeadingId"
-          [isBrowserApp]="isBrowserApp" (focusLeaving)="focusToolbar()" (refusalAnswered)="answerRefusal(tab, $event)" />
+          [isBrowserApp]="isBrowserApp" [appName]="appName()" [platform]="platform" (focusLeaving)="focusToolbar()" (refusalAnswered)="answerRefusal(tab, $event)" />
       }
     }
   </div>
+  <nol-browser-link-label [view]="placedTab()?.view ?? null" [page]="view" [anchor]="pageAnchor" />
 </div>

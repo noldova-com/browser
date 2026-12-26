@@ -42,7 +42,7 @@ export class RequestNoticeComponent {
       return new RequestNotice(Resources.refusedAddressGlyph, Resources.formatRefusedAddress(status.refusedAddress, this.browserName(), status.refusedTarget), null);
     if (status.refusedRequest !== null)
       return new RequestNotice(Resources.refusedRequestGlyphs[status.refusedRequest], Resources.formatRefusedRequest(status.refusedRequest, this.browserName(), this.isHeld()),
-        Resources.settingRequests.includes(status.refusedRequest) ? null : this.externalTitle());
+        this.isBrowserApp() || Resources.settingRequests.includes(status.refusedRequest) ? null : Resources.openExternal);
     if (!this.isPdfHidden() || status.state !== PaneState.Loaded)
       return null;
     return this.isAgents()
@@ -55,7 +55,8 @@ export class RequestNoticeComponent {
 
   public readonly controller = input.required<PaneController>();
   public readonly browserName = input<string | null>(null);
-  public readonly externalTitle = input<string>(Resources.openExternal);
+  // An app that is a browser itself sends no page to another one.
+  public readonly isBrowserApp = input<boolean>(false);
   public readonly isHeld = input<boolean>(false);
   // Whether an agent uses the tab, so Noldova Desktop shows no PDF in it.
   public readonly isAgents = input<boolean>(false);

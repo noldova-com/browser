@@ -9,6 +9,8 @@
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { browserAppTest } from "../fixtures/browser-app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureHalf, FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { PersonAnswer } from "../fixtures/person-answer.ts";
 import { SharedAgent } from "../fixtures/shared-agent.ts";
@@ -41,22 +43,40 @@ class PhotosSite {
     this.question = app.window.getByRole("group", { name: "photos.localhost" });
   }
 
-  public static async openAsync(app: TestApp, servers: FixtureServers): Promise<PhotosSite> {
-    const server = await servers.startAsync("photos.localhost", { "/": PAGE });
+  public static async openAsync(app: TestApp, servers: FixtureServers, isBrowser: boolean = false): Promise<PhotosSite> {
+    const server = await servers.startAsync("photos.localhost", { "/": PAGE, "/outside": PAGE });
     // The system's own question, which no test may bring up, answered yes as macOS keeps it.
     await app.application.evaluate(({ systemPreferences }): void => {
       systemPreferences.askForMediaAccess = () => Promise.resolve(true);
       systemPreferences.getMediaAccessStatus = () => "granted";
     });
-    await app.allowLocalSitesAsync([server.origin]);
-    await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: SharedAgent.NAME });
+    if (isBrowser) {
+      await app.window.locator(ADDRESS).filter({ visible: true }).fill(server.url("/"));
+      await EntryKey.pressAsync(app.window);
+    }
+    else {
+      await app.allowLocalSitesAsync([server.origin]);
+      await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: SharedAgent.NAME });
+    }
     const site = new PhotosSite(app, server);
     await site.waitForPageAsync();
     return site;
   }
 
-  public async waitForPageAsync(): Promise<void> {
-    await expect.poll(() => this.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)").catch(() => "none"),
+  public get url(): string {
+    return this.server.url("/");
+  }
+
+  public async openFromOutsideAsync(): Promise<void> {
+    const outside = this.server.url("/outside");
+    await this.app.launchAgainAsync("--open-web-link", "--", outside);
+    await expect(this.app.window.getByRole("tab", { name: /Photos/u })).toHaveCount(2);
+    await this.waitForPageAsync(outside);
+  }
+
+  public async waitForPageAsync(url?: string): Promise<void> {
+    const painted = "String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)";
+    await expect.poll(() => (Object.isUndefined(url) ? this.runAsync(painted) : this.app.viewPages.runAtAsync(url, painted)).catch(() => "none"),
       { message: "The page never painted." }).toBe("true");
   }
 
@@ -69,7 +89,7 @@ class PhotosSite {
     await this.leaveAsync();
     const address = this.app.window.locator(ADDRESS).filter({ visible: true });
     await address.fill(this.server.url("/"));
-    await address.press("Enter");
+    await EntryKey.pressAsync(this.app.window);
     await this.waitForPageAsync();
   }
 
@@ -90,7 +110,7 @@ class PhotosSite {
   public async visitPartAsync(): Promise<void> {
     const address = this.app.window.locator(ADDRESS).filter({ visible: true });
     await address.fill(this.server.url("/#part"));
-    await address.press("Enter");
+    await EntryKey.pressAsync(this.app.window);
     await expect.poll(() => this.app.viewPages.runAsync("location.hash"), { message: "The page didn't go to its part." }).toBe("#part");
     await this.app.window.locator("nol-browser-toolbar").filter({ visible: true }).getByRole("button", { name: "Back", exact: true }).click();
     await expect.poll(() => this.app.viewPages.runAsync("location.hash"), { message: "The page didn't go back." }).toBe("");
@@ -109,13 +129,30 @@ class PhotosSite {
   }
 
   private runAsync(script: string): Promise<string> {
-    return this.isLoading ? this.app.viewPages.runLoadingAsync(script) : this.app.viewPages.runAsync(script);
+    return this.isLoading ? this.app.viewPages.runLoadingAsync(this.server.url("/"), script) : this.app.viewPages.runAsync(script);
   }
 
   public async expectGotAsync(got: string): Promise<void> {
     await expect.poll(() => this.runAsync("window.got.join(\", \")"), { message: "The page got something else." }).toBe(got);
   }
 }
+
+browserAppTest("a link from another program opens once and asks again despite a saved camera Allow", async ({ app, servers }) => {
+  const site = await PhotosSite.openAsync(app, servers, true);
+  await site.pressAsync(50);
+  await PersonAnswer.pressAsync(site.question, "Allow");
+  await site.expectGotAsync("camera");
+  await site.enterAsync();
+  await site.pressAsync(50);
+  await site.expectGotAsync("camera");
+
+  await site.openFromOutsideAsync();
+  await site.pressAsync(50);
+
+  await expect(site.question).toBeVisible();
+  await expect(site.question.getByRole("button", { name: "Allow", exact: true })).toHaveCount(0);
+  await PersonAnswer.pressAsync(site.question, "Cancel");
+});
 
 test.describe("what a page may use", () => {
   test("a site gets the camera after the person's yes, also when its page loads again, until the person blocks it in Site details", async ({ app, servers }) => {
@@ -220,6 +257,31 @@ test.describe("what a page may use", () => {
     await expect(site.question).toHaveCount(0);
   });
 
+  test("a question that comes back into view with its tab takes the person's answer after a moment", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const photos = app.window.getByRole("tab", { name: /^Photos/u });
+    const allow = site.question.getByRole("button", { name: "Allow", exact: true });
+    await site.pressAsync(50);
+    await expect(site.question).toBeVisible();
+    // The window's clock, which the test moves on and holds. The question has been told that it is in view once an observer that came later has been.
+    await app.window.evaluate(async () => {
+      const row = document.querySelector("nol-browser-permission-question [role=group]");
+      await new Promise<void>(t => { new IntersectionObserver((_entries, observer) => { observer.disconnect(); t(); }).observe(row ?? document.body); });
+      const later = performance.now() + 1_000;
+      Object.defineProperty(performance, "now", { configurable: true, value: () => later });
+    });
+    await app.window.getByRole("button", { name: "New tab", exact: true }).first().click();
+    await expect(allow).toHaveCount(0);
+
+    await photos.click();
+    await allow.click();
+    await app.window.evaluate(() => Reflect.deleteProperty(performance, "now"));
+    // An early yes that counted would have given the page the camera.
+    await PersonAnswer.pressAsync(site.question, "Block");
+
+    await expect.poll(() => app.viewPages.runAtAsync(site.url, "window.got.join(\", \")"), { message: "The page got something else." }).toBe("NotAllowedError");
+  });
+
   test("a site reads what the person copied only after their press and their yes", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     await app.application.evaluate(({ clipboard }, text: string): void => clipboard.writeText(text), COPIED);
@@ -230,5 +292,26 @@ test.describe("what a page may use", () => {
     await PersonAnswer.pressAsync(site.question, "Allow once");
 
     await site.expectGotAsync(`read ${COPIED}`);
+  });
+
+  test("a site that was allowed the camera once asks again after the person cleared their answers to sites", async ({ app, servers }) => {
+    const site = await PhotosSite.openAsync(app, servers);
+    const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
+    await site.pressAsync(50);
+    await PersonAnswer.pressAsync(site.question, "Allow once");
+    await site.expectGotAsync("camera");
+    await site.pressAsync(50);
+    await site.expectGotAsync("camera, camera");
+
+    await app.window.getByRole("button", { name: "More", exact: true }).filter({ visible: true }).click();
+    await app.window.getByRole("menuitem", { name: "Clear browsing data…", exact: true }).click();
+    for (const [name, isChosen] of [[/^History/u, false], [/^Cookies and sign-ins/u, false], [/^Your answers to sites/u, true]] as const)
+      await dialog.getByRole("checkbox", { name }).setChecked(isChosen);
+    await dialog.getByRole("button", { name: "Clear", exact: true }).click();
+    await expect(dialog, "The window stays after the clearing.").toHaveCount(0);
+    await site.pressAsync(50);
+
+    await expect(site.question, "The answer for once still counts.").toBeVisible();
+    await site.expectGotAsync("camera, camera");
   });
 });

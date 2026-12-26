@@ -25,6 +25,7 @@ import { ViewZoomEvent } from "../../../../src/app/models/view-zoom-event.ts";
 import { Bookmarks } from "../../../../src/app/services/bookmarks.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
 import { BookmarkAnswers } from "../../../fixtures/bookmark-answers.fixture.ts";
+import { ContrastFixture } from "../../../fixtures/contrast.fixture.ts";
 import { FakeWebView, FakeWebViews, WebViewValues } from "../../../fixtures/fake-web-views.fixture.ts";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
@@ -32,16 +33,17 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
 @Component({
   imports: [PaneToolbarComponent],
-  template: `<div class="frame" style="margin-top: 20rem" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [openLink]="openLink()" noticeId="notice-1" refusalId="refusal-1" [shownAddress]="shownAddress()" (addressEntered)="entered.push($event)"
+  template: `<div class="frame" style="margin-top: 20rem" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [openLink]="openLink()" [isBrowserApp]="isBrowserApp()" noticeId="notice-1" refusalId="refusal-1" [shownAddress]="shownAddress()" (addressEntered)="entered.push($event)"
     (entryLeft)="left = left + 1" (historyRequested)="histories = histories + 1" [bookmarks]="bookmarks()" [addBookmark]="addBookmark()" (bookmarksRequested)="shownBookmarks = shownBookmarks + 1" (clearBrowsingData)="cleared = cleared + 1" (findRequested)="findings = findings + 1" (popupOpened)="opened.push($event)"
     (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" (trackingTurned)="trackingTurned.push($event)" /></div>
     <div class="probe" style="background: var(--nol-input); border: 1px solid var(--nol-input-border); color: var(--nol-text-strong); outline: 1px solid var(--nol-accent)"></div>
     <div class="muted" style="color: var(--nol-text-muted); border-radius: var(--nol-radius-small); height: var(--nol-field-height)"></div>
-    <div class="error" style="border: 1px solid var(--nol-error)"></div><h2 id="refusal-1">This workspace doesn't allow refused.example</h2>`
+    <div class="error" style="border: 1px solid var(--nol-error)"></div><div class="calm" style="background: var(--nol-hover); outline: 1px solid var(--nol-selected)"></div><h2 id="refusal-1">This workspace doesn't allow refused.example</h2>`
 })
 class HostComponent {
   public readonly width: WritableSignal<number> = signal(640);
   public readonly controller: WritableSignal<PaneController> = signal(new PaneController(null));
+  public readonly isBrowserApp: WritableSignal<boolean> = signal(false);
   public readonly openLink: WritableSignal<((url: string) => Promise<void>) | null> = signal(null);
   public readonly shownAddress: WritableSignal<string | null> = signal(null);
   public readonly blocking: WritableSignal<PageBlocking | null> = signal(null);
@@ -142,6 +144,16 @@ describe("PaneToolbarComponent", () => {
     return [...document.querySelectorAll<HTMLButtonElement>(".nol-browser-toolbar-menu button[nol-menu-item]")];
   }
 
+  function menuGroups(): string[][] {
+    const found: string[][] = [[]];
+    for (const part of document.querySelectorAll(".nol-browser-toolbar-menu :is(nol-menu-separator, .nol-menu-item-label)"))
+      if (part.matches("nol-menu-separator"))
+        found.push([]);
+      else
+        found.at(-1)?.push(part.textContent?.trim() ?? "");
+    return found;
+  }
+
   async function openMenuAsync(): Promise<HTMLButtonElement[]> {
     button("More").click();
     await fixture.whenStable();
@@ -161,7 +173,7 @@ describe("PaneToolbarComponent", () => {
   }
 
   async function openZoomAsync(): Promise<HTMLButtonElement[]> {
-    (await openMenuAsync())[2]?.click();
+    (await openMenuAsync())[3]?.click();
     await fixture.whenStable();
     await vi.waitFor(() => expect(zoomItems().length).toBe(3));
     return zoomItems();
@@ -176,7 +188,7 @@ describe("PaneToolbarComponent", () => {
   }
 
   async function shownZoomAsync(): Promise<string | undefined> {
-    const shown: string | undefined = percent((await openMenuAsync())[2]);
+    const shown: string | undefined = percent((await openMenuAsync())[3]);
     await closeMenusAsync();
     return shown;
   }
@@ -516,7 +528,7 @@ describe("PaneToolbarComponent", () => {
     expect([tip.textContent?.trim(), tip.getBoundingClientRect().top >= button("More").getBoundingClientRect().bottom - 0.5, button("More").textContent?.trim()]).toEqual(["More", true, "more_horiz"]);
   });
 
-  it("opens Copy address, Open in external browser, Zoom, Find on page, Bookmarks, History, Clear browsing data and Settings under More, each with its glyph", async () => {
+  it("opens Copy address, Open in external browser, Find on page, Zoom, Bookmarks, History, Clear browsing data and Settings under More, each with its glyph", async () => {
     fixture.componentInstance.openLink.set(() => Promise.resolve());
     await loadAsync("https://one.example/");
 
@@ -525,8 +537,8 @@ describe("PaneToolbarComponent", () => {
     expect(labels(opened)).toEqual([
       ["content_copy", "Copy address", null],
       ["open_in_new", "Open in external browser", null],
-      ["zoom_in", "Zoom", null],
       ["find_in_page", "Find on page", null],
+      ["zoom_in", "Zoom", null],
       ["bookmarks", "Bookmarks", null],
       ["history", "History", null],
       ["delete_sweep", "Clear browsing data…", null],
@@ -539,6 +551,30 @@ describe("PaneToolbarComponent", () => {
     await fixture.whenStable();
 
     expect([items(), document.activeElement]).toEqual([[], button("More")]);
+  });
+
+  it("parts More into the page's own rows, what the person saved and the browser's, in one order at each width and in each app, and names no other browser in an app that is one", async () => {
+    const seen: string[][][] = [];
+    fixture.componentInstance.openLink.set(() => Promise.resolve());
+    fixture.componentInstance.addBookmark.set(() => Promise.resolve(null));
+    await loadAsync("https://one.example/");
+
+    for (const [isBrowserApp, width] of [[false, 16], [false, 15.75], [true, 16], [true, 15.75]] as const) {
+      fixture.componentInstance.isBrowserApp.set(isBrowserApp);
+      await sizeAsync(width);
+      await openMenuAsync();
+      seen.push(menuGroups());
+      await closeMenusAsync();
+    }
+
+    const saved: string[] = ["Bookmarks", "History"];
+    const browser: string[] = ["Clear browsing data…", "Settings"];
+    expect(seen).toEqual([
+      [["Copy address", "Open in external browser", "Find on page", "Zoom"], saved, browser],
+      [["Edit address", "Copy address", "Open in external browser", "Find on page", "Zoom", "Add to bookmarks"], saved, browser],
+      [["Copy address", "Find on page", "Zoom"], saved, browser],
+      [["Edit address", "Copy address", "Find on page", "Zoom", "Add to bookmarks"], saved, browser]
+    ]);
   });
 
   it("opens the menu from the keyboard, with Enter or Down, with the focus on its first item", async () => {
@@ -564,7 +600,7 @@ describe("PaneToolbarComponent", () => {
 
     await userEvent.keyboard("{ArrowDown}");
 
-    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", null, "true", null, null, null, null]]);
+    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", "true", null, null, null, null, null]]);
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard("{ArrowUp}{Enter}");
     await fixture.whenStable();
@@ -738,11 +774,11 @@ describe("PaneToolbarComponent", () => {
   });
 
   it("asks the page to find on it from Find on page, which shows Noldova Desktop's find key, and does nothing for it without a page", async () => {
-    (await openMenuAsync())[3]?.click();
+    (await openMenuAsync())[2]?.click();
     await closeMenusAsync();
     const shown: number = fixture.componentInstance.findings;
     await loadAsync("https://one.example/");
-    const find = (await openMenuAsync())[3];
+    const find = (await openMenuAsync())[2];
 
     expect(trail(find)).toBe(navigator.platform.startsWith("Mac") ? "⌘F" : "Ctrl+F");
     find?.click();
@@ -770,13 +806,13 @@ describe("PaneToolbarComponent", () => {
     await fixture.whenStable();
     await readAsync();
 
-    expect(states).toEqual([["true", "true", null, "true", null, null, null, null], [null, "true", null, null, null, null, null, null], [null, "true", null, null, null, null, null, null],
+    expect(states).toEqual([["true", "true", "true", null, null, null, null, null], [null, "true", null, null, null, null, null, null], [null, "true", null, null, null, null, null, null],
       [null, null, null, null, null, null, null, null], ["true", "true", "true", "true", null, null, "true", null]]);
   });
 
   it("shows the page's zoom at More's Zoom, which opens Zoom in, Zoom out and Reset to 100%, each with its glyph and Noldova Desktop's key", async () => {
     await loadAsync("https://one.example/");
-    const zoom = (await openMenuAsync())[2];
+    const zoom = (await openMenuAsync())[3];
 
     expect([percent(zoom), trail(zoom), zoom?.querySelector(".nol-menu-item-chevron") !== null, zoom?.getAttribute("aria-haspopup")]).toEqual(["100%", undefined, false, "menu"]);
     zoom?.click();
@@ -817,7 +853,7 @@ describe("PaneToolbarComponent", () => {
     await userEvent.keyboard("{ArrowDown}");
     await vi.waitFor(() => expect(document.activeElement).toBe(items()[0]));
 
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowRight}");
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowRight}");
     await vi.waitFor(() => expect(document.activeElement).toBe(zoomItems()[0]));
     await userEvent.keyboard("{Enter}");
     await fixture.whenStable();
@@ -830,7 +866,7 @@ describe("PaneToolbarComponent", () => {
     await loadAsync("https://one.example/");
     await showAsync(new ViewZoomEvent(1.5));
     const first = await shownZoomAsync();
-    const zoom = (await openMenuAsync())[2];
+    const zoom = (await openMenuAsync())[3];
     await showAsync(new ViewZoomEvent(0.67));
     const open = percent(zoom);
     await closeMenusAsync();
@@ -895,7 +931,7 @@ describe("PaneToolbarComponent", () => {
       if (isForced)
         await ForcedColorsFixture.activateAsync();
       await loadAsync("https://one.example/");
-      const [copy, , zoom] = await openMenuAsync();
+      const [copy, , , zoom] = await openMenuAsync();
       await measuredAsync();
       const part = (row: Element | undefined, selector: string): HTMLElement => {
         const found: HTMLElement | null | undefined = row?.querySelector<HTMLElement>(selector);
@@ -1073,6 +1109,26 @@ describe("PaneToolbarComponent", () => {
     await showAsync(state("https://two.example/", true));
 
     expect(field().value).toBe("https://two.example/");
+  });
+
+  it("shows the entered address while it loads, without a word on its security, and never over what the person types meanwhile", async () => {
+    const isMarked = (): boolean => !Object.isNull(element.querySelector(".nol-browser-toolbar-security"));
+    await loadAsync("http://one.example/");
+    const before: boolean = isMarked();
+    views.script("http://two.example/", { kind: "awaited" });
+    await controller.navigateAsync("http://two.example/", true, false, false, "http://two.example/");
+    view.emit(state("http://one.example/", true));
+    await fixture.whenStable();
+    const loading: unknown[] = [field().value, field().getAttribute("aria-label"), isMarked()];
+    await userEvent.click(field());
+    field().select();
+    await userEvent.keyboard("three");
+    await showAsync(state("http://two.example/", true));
+    const typed: string = field().value;
+    await userEvent.keyboard("{Escape}");
+    await showAsync(state("http://two.example/"));
+
+    expect([before, loading, typed, field().value, isMarked()]).toEqual([true, ["http://two.example/", "http://two.example/", false], "three", "http://two.example/", true]);
   });
 
   it("shows the address of a page that opens before the toolbar renders, when the person typed exactly that address", async () => {
@@ -1785,7 +1841,7 @@ describe("PaneToolbarComponent", () => {
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
-    it(`lays out the toolbar in rem, with the field in the input's colours and the accent while edited, in the ${mode} theme`, async () => {
+    it(`lays out the toolbar in rem, with a quiet fill and no line on the field, and the input's colours with the accent while edited, in the ${mode} theme`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       await showAsync(state("https://docs.example.com/pricing"));
       await measuredAsync();
@@ -1799,7 +1855,7 @@ describe("PaneToolbarComponent", () => {
       const reload = button("Reload", "Stop").getBoundingClientRect();
       const more = button("More").getBoundingClientRect();
       const border = Number.parseFloat(getComputedStyle(address).borderLeftWidth);
-      const [probe, muted] = [getComputedStyle(find(".probe")), getComputedStyle(find(".muted"))];
+      const [probe, muted, calm] = [getComputedStyle(find(".probe")), getComputedStyle(find(".muted")), getComputedStyle(find(".calm"))];
       const style = getComputedStyle(address);
 
       expect([rem(row.height), rem(back.left - box.left), rem(box.right - more.right), rem(forward.left - back.right), rem(reload.left - forward.right)]).toEqual([2.5, 0.375, 0.375, 0.125, 0.125]);
@@ -1808,14 +1864,60 @@ describe("PaneToolbarComponent", () => {
       AppearanceFixture.expectPixels(place.right - border - find(".nol-browser-toolbar-place").getBoundingClientRect().right, AppearanceFixture.toPixels(0.5));
       AppearanceFixture.expectPixels(place.height, Number.parseFloat(muted.height));
       AppearanceFixture.expectPixels(place.top - row.top, row.bottom - place.bottom);
-      expect([style.backgroundColor, style.borderTopColor, style.borderTopLeftRadius, getComputedStyle(find(".nol-browser-toolbar-host")).color, getComputedStyle(find(".nol-browser-toolbar-path")).color])
-        .toEqual([probe.backgroundColor, probe.borderTopColor, muted.borderTopLeftRadius, probe.color, muted.color]);
+      expect([style.backgroundColor, style.borderTopColor, style.borderTopLeftRadius]).toEqual([calm.backgroundColor, "rgba(0, 0, 0, 0)", muted.borderTopLeftRadius]);
       await userEvent.click(field());
       await fixture.whenStable();
 
-      expect([getComputedStyle(address).borderTopColor, getComputedStyle(address).outlineColor, getComputedStyle(address).outlineStyle]).toEqual([probe.outlineColor, probe.outlineColor, "solid"]);
+      expect([style.backgroundColor, style.borderTopColor, style.outlineColor, style.outlineStyle]).toEqual([probe.backgroundColor, probe.outlineColor, probe.outlineColor, "solid"]);
+    });
+
+    it(`draws the site's name stronger than the rest of the address, and a stronger fill of the same size under the pointer, all readable, in the ${mode} theme`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      await loadAsync("http://docs.example.com/pricing");
+      await measuredAsync();
+      const address: HTMLElement = find(".nol-browser-toolbar-address");
+      const style: CSSStyleDeclaration = getComputedStyle(address);
+      const [host, path] = [find(".nol-browser-toolbar-host"), find(".nol-browser-toolbar-path")];
+      const [calm, plain] = [getComputedStyle(find(".calm")), getComputedStyle(path).fontWeight];
+      const measure = (): [string, string, number, number, boolean, boolean[]] => {
+        const box: DOMRect = address.getBoundingClientRect();
+        const ratios: number[] = [host, path, find(".nol-browser-toolbar-security")].map(t => ContrastFixture.ofText(t));
+        return [style.backgroundColor, style.borderTopColor, rem(box.width), rem(box.height), (ratios[0] ?? 0) > (ratios[1] ?? 0), ratios.map(t => t >= 4.5)];
+      };
+      const resting: ReturnType<typeof measure> = measure();
+      await userEvent.hover(address);
+      const under: ReturnType<typeof measure> = measure();
+
+      expect([getComputedStyle(host).fontWeight, plain]).toEqual(["500", "400"]);
+      expect(resting).toEqual([calm.backgroundColor, "rgba(0, 0, 0, 0)", resting[2], resting[3], true, [true, true, true]]);
+      expect(under).toEqual([calm.outlineColor, "rgba(0, 0, 0, 0)", resting[2], resting[3], true, [true, true, true]]);
+      await userEvent.click(field());
+      field().select();
+      await userEvent.keyboard("file:///etc/hosts{Enter}");
+      controller.refuseAddress(TypedAddressRefusal.NotWeb);
+      await fixture.whenStable();
+
+      expect([style.backgroundColor, style.borderTopColor]).toEqual([getComputedStyle(find(".probe")).backgroundColor, getComputedStyle(find(".error")).borderTopColor]);
+    });
+
+    it(`keeps an empty field's hint readable on both fills, in the ${mode} theme`, async () => {
+      AppearanceFixture.apply(DefaultTheme.theme, mode);
+      const address: HTMLElement = find(".nol-browser-toolbar-address");
+      const ratio = (): number => ContrastFixture.ratio(ContrastFixture.parse(getComputedStyle(field(), "::placeholder").color), ContrastFixture.backgroundOf(address));
+      const resting: number = ratio();
+      await userEvent.hover(address);
+
+      expect([resting, ratio()].map(t => t >= 4.5)).toEqual([true, true]);
     });
   }
+
+  it("leaves the resting field as the system draws it under forced colours, with its line and one weight", async () => {
+    await ForcedColorsFixture.activateAsync();
+    await loadAsync("https://docs.example.com/pricing");
+    const style: CSSStyleDeclaration = getComputedStyle(find(".nol-browser-toolbar-address"));
+
+    expect([style.borderTopStyle, style.borderTopColor, getComputedStyle(find(".nol-browser-toolbar-host")).fontWeight]).toEqual(["solid", ForcedColorsFixture.resolve("CanvasText"), "400"]);
+  });
 
   for (const [mode, isForced] of [[ThemeMode.Light, false], [ThemeMode.Dark, false], [ThemeMode.Dark, true]] as const) {
     it(`draws the address once in every state of the field, in the ${isForced ? "forced colours" : mode} look`, async () => {

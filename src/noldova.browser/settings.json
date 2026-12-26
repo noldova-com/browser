@@ -1,6 +1,22 @@
 {
   "settings": [
     {
+      "name": "browser.defaultBrowser",
+      "title": "Default browser",
+      "description": "Open web links from other programs in this browser.",
+      "type": {
+        "kind": "Action",
+        "command": "browser.makeDefault",
+        "label": "Make default"
+      },
+      "default": null,
+      "locality": "Shared",
+      "scopes": [],
+      "shownWith": "BrowserModule",
+      "page": "Browser",
+      "group": "Links"
+    },
+    {
       "name": "browser.linkClick",
       "title": "Open a link you click",
       "description": "Where a link you click in the app opens. Ctrl+click, Cmd+click on macOS, opens it in the other place.",
@@ -224,6 +240,21 @@
       "group": "History"
     },
     {
+      "name": "browser.siteData",
+      "title": "What sites saved",
+      "description": "Cookies, sign-ins and other data the sites in your own tabs keep on this computer. Deleting it signs you out of the sites. Your history, bookmarks and open tabs stay.",
+      "type": {
+        "kind": "Action",
+        "command": "browser.deleteSiteData",
+        "label": "Delete what sites saved…"
+      },
+      "default": null,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Site data"
+    },
+    {
       "name": "browser.newTabPage",
       "title": "Show favorites on a new tab",
       "description": "A new tab of your own shows your favorites and the tabs you closed last. Nothing is loaded from the web for it.",
@@ -279,6 +310,7 @@
       "type": {
         "kind": "Choice",
         "options": [
+          { "value": "CloseWindow", "title": "Close the window", "shownWith": "BrowserModule" },
           { "value": "NoTab", "title": "Show no tab" },
           { "value": "NewTab", "title": "Open a new tab" }
         ]

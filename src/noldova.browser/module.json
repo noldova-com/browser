@@ -1,19 +1,20 @@
 {
   "id": "browser",
-  "version": "0.0.24",
+  "version": "0.0.27",
   "displayName": "Browser",
   "description": "Shows web pages as documents in the app's window and lets the app's agents drive them.",
   "parts": ["runtime", "window"],
   "dependencies": {},
-  "noldovaDesktop": ">=0.0.84 <0.1.0",
+  "noldovaDesktop": ">=0.0.87 <0.1.0",
   "contributes": {
-    "commands": ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.openInTab", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage"],
+    "commands": ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault", "browser.openInTab", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage"],
     "documents": ["browser.page", "browser.history", "browser.bookmarks"],
     "events": ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged", "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.bookmarksChanged", "browser.closedPagesChanged"],
+    "notifications": ["browser.siteDataNotDeleted"],
     "statusBarItems": ["browser.agentPages"],
-    "settings": ["browser.linkClick", "browser.linkMiddleClick", "browser.systemSites", "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory", "browser.newTabPage", "browser.startTabs", "browser.startPage", "browser.lastTab", "browser.pageZoom"],
+    "settings": ["browser.defaultBrowser", "browser.linkClick", "browser.linkMiddleClick", "browser.systemSites", "browser.agentTools", "browser.searchEngine", "browser.searchSuggestions", "browser.localSites", "browser.popupSites", "browser.askWhereToSave", "browser.blockAds", "browser.runScriptlets", "browser.unblockedSites", "browser.stopTracking", "browser.trackingSites", "browser.saveHistory", "browser.siteData", "browser.newTabPage", "browser.startTabs", "browser.startPage", "browser.lastTab", "browser.pageZoom"],
     "settingsPages": ["browser.filterLists"],
-    "methods": ["browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking", "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory", "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage"],
+    "methods": ["browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.prepareBrowserLink", "browser.openFromPage", "browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.sayNotCleared", "browser.readAppName", "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking", "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory", "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"],
     "menus": ["browser.pageTabRow", "browser.pageShare"],
     "tools": [
       "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_press_key", "browser_screenshot", "browser_console", "browser_wait_for", "browser_tabs"

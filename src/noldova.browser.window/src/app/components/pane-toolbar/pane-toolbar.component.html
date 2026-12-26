@@ -84,15 +84,19 @@ LICENSE file in the root directory of this source tree.
       <button nol-menu-item [label]="resources.editAddress" [icon]="resources.editGlyph" (triggered)="focusAddress()"></button>
     }
     <button nol-menu-item [label]="resources.copyAddress" [icon]="resources.copyGlyph" [disabled]="!hasPage()" (triggered)="copyAddress()"></button>
-    <button nol-menu-item [label]="externalTitle()" [icon]="resources.externalGlyph" [disabled]="!canOpenExternal()" (triggered)="openExternal()"></button>
+    @if (!isBrowserApp()) {
+      <button nol-menu-item [label]="resources.openExternal" [icon]="resources.externalGlyph" [disabled]="!canOpenExternal()" (triggered)="openExternal()"></button>
+    }
+    <button nol-menu-item [label]="resources.findOnPage" [icon]="resources.findGlyph" [shortcut]="findKey" [disabled]="!isFindable()" (triggered)="requestFind()"></button>
     <button nol-menu-item [label]="resources.zoom" [icon]="resources.zoomGlyph" [value]="zoomPercent()" [isShowingChevron]="false" [disabled]="!isAvailable()"
       [nolMenuTriggerFor]="zoomMenu"></button>
-    <button nol-menu-item [label]="resources.findOnPage" [icon]="resources.findGlyph" [shortcut]="findKey" [disabled]="!isFindable()" (triggered)="requestFind()"></button>
     @if (isNarrow() && canBookmark()) {
       <button nol-menu-item [label]="bookmark() === null ? resources.addBookmark : resources.removeBookmark" [icon]="resources.bookmarkGlyph" (triggered)="turnBookmark()"></button>
     }
+    <nol-menu-separator />
     <button nol-menu-item [label]="resources.bookmarksTitle" [icon]="resources.bookmarksGlyph" (triggered)="bookmarksRequested.emit()"></button>
     <button nol-menu-item [label]="resources.historyTitle" [icon]="resources.historyGlyph" (triggered)="historyRequested.emit()"></button>
+    <nol-menu-separator />
     <button nol-menu-item [label]="resources.clearBrowsingData" [icon]="resources.clearGlyph" [disabled]="!isAvailable()" (triggered)="clearBrowsingData.emit()"></button>
     <button nol-menu-item [label]="resources.settingsTitle" [icon]="resources.settingsGlyph" (triggered)="settingsRequested.emit()"></button>
   </nol-menu>

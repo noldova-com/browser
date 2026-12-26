@@ -16,7 +16,7 @@ import { MachineState } from "../fixtures/machine-state.ts";
 import { ProcessControl } from "../fixtures/process-control.ts";
 
 describe.skipIf(process.platform === "win32")("MachineState", () => {
-  it("lists the load, the memory, the swap and the ten busiest programs", async () => {
+  it("lists the load, the memory, the swap, how long a small write to the disk took and the ten busiest programs", async () => {
     const lines = (await MachineState.readAsync()).split("\n");
 
     expect(lines[0]).toMatch(/^load averages: \d+\.\d\d, \d+\.\d\d, \d+\.\d\d on \d+ processors$/u);
@@ -24,8 +24,9 @@ describe.skipIf(process.platform === "win32")("MachineState", () => {
     expect(lines[2]).toMatch(process.platform === "darwin"
       ? /^swap: vm\.swapusage: total = .+ used = .+ free = .+; kern\.memorystatus_vm_pressure_level: \d$/u
       : /^swap: SwapCached: .+; SwapTotal: .+; SwapFree: .+$/u);
-    expect(lines[3]).toBe(`busiest programs (${MachineState.HEADER}):`);
-    expect(lines.slice(4).map(t => /^\d+ \d+ [\d.]+ [\d:.-]+ [\d:-]+ \d+ [^/]/u.test(t))).toEqual(Array.from({ length: 10 }, () => true));
+    expect(lines[3]).toMatch(/^disk: 4 KB written and synced in \d+\.\d ms$/u);
+    expect(lines[4]).toBe(`busiest programs (${MachineState.HEADER}):`);
+    expect(lines.slice(5).map(t => /^\d+ \d+ [\d.]+ [\d:.-]+ [\d:-]+ \d+ [^/]/u.test(t))).toEqual(Array.from({ length: 10 }, () => true));
   });
 
   it("puts the busiest program first and names each without its folder", () => {

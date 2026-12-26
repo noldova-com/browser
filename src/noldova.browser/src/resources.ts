@@ -9,7 +9,7 @@
 import { readFileSync } from "node:fs";
 
 import type { RequestType } from "@ghostery/adblocker";
-import { SearchEngine, TypedAddressRefusal } from "@noldova/browser.protocol";
+import { BrowsingDataPart, SearchEngine, TypedAddressRefusal } from "@noldova/browser.protocol";
 import { WebViewResourceType } from "@noldova/desktop.protocol";
 
 import { ConsoleLevel } from "./enums/console-level.ts";
@@ -217,6 +217,7 @@ export class Resources {
   public static readonly expired: string = "The request expired before the person answered.";
   public static readonly withdrawn: string = "The request was withdrawn.";
   public static readonly noHistory: string = "There is no page to go to.";
+  public static readonly formNotSent: string = "The page came from a form, so a reload would send the form again, and only the person can do that. Nothing was sent.";
   public static readonly internalFailure: string = "The tool failed.";
   public static readonly toolIdentity: string = "A browser tool cannot choose its session or sharing recipient.";
   public static readonly identityFields: readonly string[] = ["session", "sessionId", "targetId", "targetLabel", "shareId", "shareTargetId", "bindings"];
@@ -234,6 +235,7 @@ export class Resources {
   public static readonly unknownFrameOrigin: string = "browser:unknown";
   public static readonly malformedReplyCode: string = "browser.malformedReply";
   public static readonly noHistoryCode: string = "browser.noHistory";
+  public static readonly formNotSentCode: string = "browser.formNotSent";
   public static readonly pageCrashedCode: string = "browser.pageCrashed";
   public static readonly profileClearedCode: string = "browser.profileCleared";
   public static readonly protocolCode: string = "browser.protocol";
@@ -266,6 +268,14 @@ export class Resources {
   public static readonly pageBinding: string = "page";
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
+  public static readonly profileKeyPath: string = "$.profileKey";
+  public static readonly notClearedKind: string = "browser.siteDataNotDeleted";
+  public static readonly notClearedTitles: Readonly<Record<BrowsingDataPart, string>> = {
+    [BrowsingDataPart.History]: "Not cleared: History.",
+    [BrowsingDataPart.SiteData]: "Not everything was deleted, so you may still be signed in to some sites.",
+    [BrowsingDataPart.Answers]: "Not cleared: Your answers to sites."
+  };
+  public static readonly notClearedAdvice: string = "Try again. If that doesn't help, restart the app and try once more.";
   public static readonly runningField: string = "running";
   public static readonly downloadWork: string = "Downloading a file";
   public static readonly downloadKindOne: string = "download";
@@ -601,6 +611,18 @@ export class Resources {
   public static readonly insertAskingPageStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) VALUES (?)";
   public static readonly insertAllAskingPagesStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) SELECT instance FROM pages";
   public static readonly deleteAskingPageStatement: string = "DELETE FROM asking_pages WHERE instance = ?";
+  public static readonly lastTabMigrationId: string = "create-last-tab";
+  public static readonly createLastTabTable: string =
+    "CREATE TABLE last_tab (id INTEGER PRIMARY KEY CHECK (id = 1), url TEXT NOT NULL, title TEXT NOT NULL, image TEXT, held INTEGER NOT NULL, asking INTEGER NOT NULL) STRICT";
+  public static readonly lastTabTimeMigrationId: string = "add-last-tab-time";
+  // A tab kept by a version that wrote no time counts as closed long ago.
+  public static readonly addLastTabTime: string = "ALTER TABLE last_tab ADD COLUMN closed_at INTEGER NOT NULL DEFAULT 0";
+  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at FROM last_tab";
+  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at) VALUES (1, ?, ?, ?, ?, ?, ?)";
+  public static readonly deleteLastTabStatement: string = "DELETE FROM last_tab";
+  public static readonly heldColumn: string = "held";
+  public static readonly askingColumn: string = "asking";
+  public static readonly closedAtColumn: string = "closed_at";
   public static readonly instanceColumn: string = "instance";
   public static readonly maximumClosedTabs: number = 25;
   public static readonly bookmarksMigrationId: string = "create-bookmarks";
@@ -657,6 +679,9 @@ export class Resources {
   public static readonly removeVisitStatement: string = "DELETE FROM visits WHERE id = ?";
   public static readonly removeSiteStatement: string = "DELETE FROM visits WHERE host = ?";
   public static readonly removeVisitsStatement: string = "DELETE FROM visits";
+  public static readonly readVisitedHostsSinceStatement: string = "SELECT DISTINCT host FROM visits WHERE visited_at >= ?";
+  public static readonly removeVisitsSinceStatement: string = "DELETE FROM visits WHERE visited_at >= ?";
+  public static readonly readSiteVisitStatement: string = "SELECT id FROM visits WHERE host = ? LIMIT 1";
   public static readonly removeOldVisitsStatement: string = "DELETE FROM visits WHERE visited_at < ?";
   public static readonly removeExcessVisitsStatement: string = "DELETE FROM visits WHERE id IN (SELECT id FROM visits ORDER BY visited_at DESC, id DESC LIMIT -1 OFFSET ?)";
   // Stands in the file from a removal until the file is written anew, so also after the app ended in between.
@@ -1263,6 +1288,14 @@ export class Resources {
 
   public static formatFiltersPartlyUpdated(failures: string): string {
     return `Some of the ad blocker's filter lists weren't updated, so each keeps its version before, or is left out until it can be downloaded: ${failures}`;
+  }
+
+  public static formatClearingKey(part: BrowsingDataPart, profileKey: string): string {
+    return `${part} ${profileKey}`;
+  }
+
+  public static formatNotClearedUnposted(error: string): string {
+    return `The notification that not everything was deleted wasn't posted: ${error}`;
   }
 
   public static formatFilterFile(updatedAt: number, key: string, isWhole: boolean): string {

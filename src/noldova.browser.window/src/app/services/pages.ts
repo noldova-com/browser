@@ -7,11 +7,11 @@
  */
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
-import { type Bookmark, BrowserEvents, BrowserMethods, BrowsingDataRequest, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
+import { type Bookmark, BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageClosingRequest, PageOpeningRequest, PageRecord, type PageRefusal, PageRefusalCause, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
-import { DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
+import { DocumentMarkerTone, DocumentTone, type IDocumentMarker, type IDocumentOptions, type IDocumentStatus, type IWebViewHandle, type IWebViewOpenOptions,
   type IWindowPartContext } from "@noldova/desktop.window";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 
@@ -52,6 +52,7 @@ import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { Bookmarks } from "./bookmarks.ts";
 import { ClosedPages } from "./closed-pages.ts";
+import { DataClearing } from "./data-clearing.ts";
 import { Downloads } from "./downloads.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { EntrySuggester } from "./entry-suggester.ts";
@@ -89,10 +90,11 @@ export class Pages {
   private readonly showing: Set<PageShowing> = new Set<PageShowing>();
   // The pages opened from a tab an agent acts on, until their first load, which the workspace's sites alone may take.
   private readonly listed: Set<string> = new Set<string>();
-  // The pages that opened for a search, whose view takes the focus once it shows.
-  private readonly searched: Set<string> = new Set<string>();
+  // The tabs the person opened with a search or from the closed ones, whose page takes the focus once its view shows.
+  private readonly focusing: Set<string> = new Set<string>();
   // The empty tabs a start opened, which show no favorites.
   private readonly blank: Set<string> = new Set<string>();
+  private readonly external: Map<string, AddressRefusal | null> = new Map<string, AddressRefusal | null>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
   // The new tabs whose address on this computer or its network the person chose themself, until they go there.
@@ -112,11 +114,16 @@ export class Pages {
   private readonly stopDownloadChoice: () => void;
   private readonly stopZoom: () => void;
   private readonly stopClosing: () => void;
+  private readonly stopListClosings: readonly (() => void)[];
   private isClosed: boolean = false;
+  // The page whose tab closed last in the window, or null when that was the history or the bookmarks.
+  private lastClosed: string | null = null;
   private arriving: PageActivity[] | null = null;
   private starting: PaneTab | null = null;
   private startingFirst: PaneTab | null = null;
   private linkTabs: Promise<void> = Promise.resolve();
+  // The tabs about to open, as while the runtime part checks a link's address.
+  private readonly arrivals: Set<Promise<unknown>> = new Set<Promise<unknown>>();
 
   public readonly targets: WindowTargets;
   public readonly blockings: PageBlockings;
@@ -126,6 +133,7 @@ export class Pages {
   public readonly listings: PageListings;
   public readonly startTabs: StartTabs;
   public readonly start: WindowStart;
+  public readonly appName: Signal<string | null> = this.name.asReadonly();
   public readonly browserName: Signal<string | null> = computed(() => {
     const name: string | null = this.name();
     return Object.isNull(name) ? null : Resources.formatBrowserName(name, this.context.isBrowserApp);
@@ -146,7 +154,8 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
-    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t));
+    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
+      () => this.settleArrivalsAsync());
     this.start = new WindowStart(context, this);
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
@@ -171,7 +180,13 @@ export class Pages {
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
     this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZoom([...this.shown.keys()]));
-    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => this.forget(t, true));
+    this.stopClosing = context.onDocumentClosed(Resources.pageDocument, t => {
+      this.lastClosed = t;
+      this.forget(t, true);
+    });
+    this.stopListClosings = [Resources.historyDocument, Resources.bookmarksDocument].map(t => context.onDocumentClosed(t, () => {
+      this.lastClosed = null;
+    }));
     void this.readSharesAsync();
     void this.listings.readAsync();
     void this.downloads.readAsync();
@@ -273,7 +288,36 @@ export class Pages {
   }
 
   // The person chose the address when it is one of their bookmarks, visits or sites, rather than a link of another app's or the start page.
-  public async openLinkAsync(url: string, isBehind: boolean = false, isChosen: boolean = false): Promise<void> {
+  public openLinkAsync(url: string, isBehind: boolean = false, isChosen: boolean = false): Promise<void> {
+    return this.arriveAsync(this.openCheckedLinkAsync(url, isBehind, isChosen));
+  }
+
+  public openBrowserLinkAsync(address: string): Promise<void> {
+    return this.arriveAsync(this.openExternalAsync(address));
+  }
+
+  private async openExternalAsync(address: string): Promise<void> {
+    const instance: string = crypto.randomUUID();
+    const request = new TypedAddressRequest(Resources.linkProfile, address, instance);
+    if (!this.context.isBrowserApp)
+      return;
+    let refusal: AddressRefusal | null;
+    try {
+      const answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.prepareBrowserLink, request.toJson()));
+      if (answer.kind === TypedAddressAnswerKind.Left)
+        return;
+      refusal = answer.kind === TypedAddressAnswerKind.Refused ? answer.reason : null;
+    } catch {
+      this.context.log(Resources.externalLinkFailure);
+      refusal = AddressRefusal.ExternalLinkFailed;
+    }
+    if (this.isClosed)
+      return;
+    this.external.set(instance, refusal);
+    this.open(Resources.linkProfile, Object.isNull(refusal) ? address : null, instance);
+  }
+
+  private async openCheckedLinkAsync(url: string, isBehind: boolean, isChosen: boolean): Promise<void> {
     const opensLocal: boolean = isChosen && this.waitsForPerson(Resources.linkProfile, url);
     const answer: TypedAddressAnswer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress,
       new TypedAddressRequest(Resources.linkProfile, url, null, false, opensLocal).toJson()));
@@ -330,6 +374,7 @@ export class Pages {
     }
     catch (error) {
       this.pending.delete(instance);
+      this.external.delete(instance);
       throw error;
     }
     this.trackImage(instance, next);
@@ -424,13 +469,18 @@ export class Pages {
     return true;
   }
 
-  // The person typed in the tab's address field, so the tab stays whatever its link leads to.
+  // The person typed in the tab's address field, so the tab stays whatever its link leads to, and the focus stays with them.
   public keepFileTab(instance: string): void {
+    this.focusing.delete(instance);
     this.fileTabs.delete(instance);
   }
 
   // A search a command runs, always in a new tab of the person's own.
-  public async searchInNewTabAsync(words: string): Promise<string> {
+  public searchInNewTabAsync(words: string): Promise<string> {
+    return this.arriveAsync(this.openNewSearchAsync(words));
+  }
+
+  private async openNewSearchAsync(words: string): Promise<string> {
     const instance: string = crypto.randomUUID();
     const { url }: SearchOpening = PageAnswers.readSearchOpening(await this.context.requestAsync(BrowserMethods.openSearch, new SearchRequest(words, instance).toJson()));
     if (this.isClosed)
@@ -438,13 +488,13 @@ export class Pages {
     if (Object.isNull(url))
       throw new SearchTooLongException();
     this.open(Resources.linkProfile, url, instance);
-    this.searched.add(instance);
+    this.focusing.add(instance);
     return instance;
   }
 
-  // Whether the page opened for a search and its view hasn't taken the focus yet.
-  public takeSearched(instance: string): boolean {
-    return this.searched.delete(instance);
+  // Whether the page still has to take the focus for the person's search or for the closed tab they opened again.
+  public takeFocus(instance: string): boolean {
+    return this.focusing.delete(instance);
   }
 
   // Whether the page opened with an address, rather than for the person to type one.
@@ -491,7 +541,7 @@ export class Pages {
       tab.controller.refuseAddress(AddressRefusal.SearchTooLong);
       return EntryAnswer.Stayed;
     }
-    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url, false, false)).kind === WebViewNavigationKind.Started)
+    if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab) && (await this.navigateOwnAsync(tab, opening.url, false, false, opening.url)).kind === WebViewNavigationKind.Started)
       return EntryAnswer.Gone;
     if (!this.isLatest(tab, entry))
       return EntryAnswer.Stayed;
@@ -502,7 +552,7 @@ export class Pages {
   private openSearch(tab: PaneTab, url: string): void {
     // Right beside the tab the person searched from, before the ones that opened from it.
     this.lastAsked.delete(tab.id);
-    this.searched.add(this.open(Resources.linkProfile, url, null, tab));
+    this.focusing.add(this.open(Resources.linkProfile, url, null, tab));
   }
 
   private isLatest(tab: PaneTab, entry: TypedEntry): boolean {
@@ -565,14 +615,15 @@ export class Pages {
       return EntryAnswer.Stayed;
     }
     // A link on a page an agent has controlled is no address of the person's own.
-    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey));
+    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey), isPressed ? null : reading.address);
     this.typing.set(tab, typing);
-    let navigation: WebViewNavigation;
+    let navigation: WebViewNavigation | null = null;
     try {
-      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal, typing.keepsAsking);
+      typing.start(reading.address, tab.controller.status);
+      navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal, typing.keepsAsking, typing.address);
     }
     finally {
-      this.endGoing(tab, place, typing);
+      this.endGoing(tab, place, typing, navigation);
     }
     if (!isLatest())
       return EntryAnswer.Stayed;
@@ -671,14 +722,28 @@ export class Pages {
 
   public canOpenBeside(commandArguments: JsonValue): boolean {
     const instance: string | null = Pages.besideOf(commandArguments);
-    return !Object.isNull(instance) && this.shownInstances().has(instance);
+    return Object.isNull(instance) ? this.context.isBrowserApp : this.shownInstances().has(instance);
   }
 
+  // In an app that is a browser, a new tab needs no page to stand beside, as in a window without a tab or from the history.
   public openBeside(commandArguments: JsonValue): void {
     const instance: string | null = Pages.besideOf(commandArguments);
+    if (Object.isNull(instance) && this.context.isBrowserApp) {
+      this.openOwn();
+      return;
+    }
     const tab: PaneTab | undefined = [...this.shown.keys()].find(t => t.id === instance);
     if (!Object.isUndefined(tab))
       this.openNew(tab);
+  }
+
+  private openOwn(): void {
+    try {
+      this.open(Resources.linkProfile, null);
+    }
+    catch (error) {
+      this.context.log(Resources.formatNewPageNotOpened(error));
+    }
   }
 
   // The key works in a tab of any workspace, though only the person's own tabs come back.
@@ -687,15 +752,56 @@ export class Pages {
   }
 
   // Opens a closed tab again, or the one closed last for null, under a new instance. It takes the place of the given tab when that still has no page.
-  public async reopenAsync(instance: string | null, empty: PaneTab | null = null): Promise<void> {
+  public reopenAsync(instance: string | null, empty: PaneTab | null = null): Promise<void> {
+    return this.arriveAsync(this.reopenClosedAsync(instance, empty));
+  }
+
+  private async reopenClosedAsync(instance: string | null, empty: PaneTab | null): Promise<void> {
     const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenClosedPage, new ClosedPageRequest(instance).toJson()));
     // The runtime part has it no more, so what this window shows of it is out of date.
     if (Object.isNull(page))
       return await this.closedPages.readAsync();
+    this.openClosed(page);
+    if (Object.isNull(empty) || !this.shown.has(empty) || empty.controller.status.state !== PaneState.Empty)
+      return;
+    this.context.closeDocument(Resources.pageDocument, empty.id);
+    this.forget(empty.id);
+  }
+
+  // Keeps the tab that closed last here for the app's next start, since the window closes with it. When that was the history or the bookmarks, none comes back, not even
+  // one kept as the window was about to close before.
+  public async keepLastAsync(): Promise<void> {
+    await this.context.requestAsync(BrowserMethods.keepLastPage, new ClosedPageRequest(this.lastClosed).toJson());
+  }
+
+  private async arriveAsync<T>(arrival: Promise<T>): Promise<T> {
+    this.arrivals.add(arrival);
+    try {
+      return await arrival;
+    }
+    finally {
+      this.arrivals.delete(arrival);
+    }
+  }
+
+  private async settleArrivalsAsync(): Promise<void> {
+    while (this.arrivals.size > 0)
+      await Promise.allSettled([...this.arrivals]);
+  }
+
+  private async hasReopenedLastAsync(): Promise<boolean> {
+    const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenLastPage, null));
+    if (!Object.isNull(page))
+      this.openClosed(page);
+    return !Object.isNull(page);
+  }
+
+  private openClosed(page: ClosedPage): void {
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.browserName());
       this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true), page.instance, null, false);
+      this.focusing.add(page.instance);
     }
     catch (error) {
       // The runtime part has the tab as open by now, so it closes again, which puts it back into the list and drops its mark.
@@ -703,16 +809,12 @@ export class Pages {
       this.request(BrowserMethods.forgetPage, new PageClosingRequest(page.instance, page.title).toJson(), Resources.formatNotKept);
       throw error;
     }
-    if (Object.isNull(empty) || !this.shown.has(empty) || empty.controller.status.state !== PaneState.Empty)
-      return;
-    this.context.closeDocument(Resources.pageDocument, empty.id);
-    this.forget(empty.id);
   }
 
-  public async clearBrowsingDataAsync(tab: PaneTab): Promise<void> {
+  // Null for a tab that was let go of.
+  public clearingFor(tab: PaneTab): DataClearing | null {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
-    if (!Object.isUndefined(place))
-      await this.context.requestAsync(BrowserMethods.clearBrowsingData, new BrowsingDataRequest(place.profileKey).toJson());
+    return Object.isUndefined(place) ? null : new DataClearing(this.context, place.profileKey);
   }
 
   public stop(instance: string, isTakingOver: boolean): void {
@@ -852,6 +954,8 @@ export class Pages {
     this.stopDownloadChoice();
     this.stopZoom();
     this.stopClosing();
+    for (const stop of this.stopListClosings)
+      stop();
     this.current.set(new Map<string, PageActivity>());
     this.sharing.set(new Map<string, PageShare>());
     this.refused.set(new Map<string, RefusedPage>());
@@ -940,7 +1044,7 @@ export class Pages {
     this.shownInstances.set(new Set<string>([...this.shown.keys()].filter(t => Pages.showsView(t)).map(t => t.id)));
   }
 
-  // A page with no view, whose controller starts Unavailable, or whose view is gone, opens no page beside it, as ARCHITECTURE.md's New page says.
+  // A page with no view, whose controller starts Unavailable, or whose view is gone, opens no page beside it, as ARCHITECTURE.md's New tab says.
   private static showsView(tab: PaneTab): boolean {
     return tab.controller.status.state !== PaneState.Unavailable;
   }
@@ -968,7 +1072,7 @@ export class Pages {
     if (!Object.isNull(opener)) {
       const last: string | undefined = this.lastAsked.get(opener.id);
       const after: string = !Object.isUndefined(last) && this.holds(last) ? last : opener.id;
-      const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.title) };
+      const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.pageTitle), tone: DocumentMarkerTone.Neutral };
       return isBehind ? { ...Pages.pageOptions, after, marker, activate: false } : { ...Pages.pageOptions, after, marker };
     }
     return isBehind ? { ...Pages.pageOptions, activate: false } : Pages.pageOptions;
@@ -1051,10 +1155,11 @@ export class Pages {
         showing.close();
     this.dismissRefusal(instance);
     this.listed.delete(instance);
-    this.searched.delete(instance);
+    this.focusing.delete(instance);
     this.blank.delete(instance);
     this.asked.delete(instance);
     this.chosen.delete(instance);
+    this.external.delete(instance);
     this.fileTabs.delete(instance);
     if (this.current().has(instance))
       this.closed.add(instance);
@@ -1082,14 +1187,19 @@ export class Pages {
       return false;
     }
     typing.follow();
-    this.goOnAsync(tab, place, typing, event)
-      .catch((error: unknown) => this.context.log(Resources.formatRedirectNotFollowed(error)))
-      .finally(() => this.endGoing(tab, place, typing));
+    void this.goOnAsync(tab, place, typing, event)
+      .catch((error: unknown) => {
+        this.context.log(Resources.formatRedirectNotFollowed(error));
+        return null;
+      })
+      .then(navigation => this.endGoing(tab, place, typing, navigation));
     return true;
   }
 
-  private async goOnAsync(tab: PaneTab, place: PagePlace, typing: TypedLoad, event: ViewRefusalEvent): Promise<void> {
-    const isLatest = (): boolean => this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.typing.get(tab) === typing;
+  private async goOnAsync(tab: PaneTab, place: PagePlace, typing: TypedLoad, event: ViewRefusalEvent): Promise<WebViewNavigation | null> {
+    // Stop, another navigation or a newer entry may have come while the answer was awaited, before a newer load of its own.
+    const isLatest = (): boolean => this.shown.has(tab) && tab.controller.status.state !== PaneState.Unavailable && this.entries.get(tab) === typing.entry
+      && this.typing.get(tab) === typing;
     let answer: TypedAddressAnswer;
     this.passing.add(tab);
     try {
@@ -1097,21 +1207,26 @@ export class Pages {
     } catch (error: unknown) {
       if (isLatest())
         this.refuseRedirect(tab, place, event);
+      else
+        this.leaveTyping(tab, place, typing);
       throw error;
     }
-    if (!isLatest())
-      return;
+    if (!isLatest()) {
+      this.leaveTyping(tab, place, typing);
+      return null;
+    }
     if (answer.kind === TypedAddressAnswerKind.Refused) {
       this.refuseRedirect(tab, place, event);
-      return;
+      return null;
     }
-    await this.navigateOwnAsync(tab, event.address, false, typing.keepsAsking);
+    typing.start(event.address, tab.controller.status);
+    return this.navigateOwnAsync(tab, event.address, false, typing.keepsAsking, typing.address);
   }
 
-  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
+  private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean, keepsAsking: boolean, enteredAddress: string | null): Promise<WebViewNavigation> {
     this.starting = tab;
     try {
-      return tab.controller.navigateAsync(url, true, opensLocal, keepsAsking);
+      return tab.controller.navigateAsync(url, true, opensLocal, keepsAsking, enteredAddress);
     }
     finally {
       this.starting = null;
@@ -1123,14 +1238,20 @@ export class Pages {
     this.endTyping(tab, place);
   }
 
-  private endGoing(tab: PaneTab, place: PagePlace, typing: TypedLoad): void {
-    typing.answer();
-    if (typing.isAnswered && this.typing.get(tab) === typing && tab.controller.status.state !== PaneState.Loading)
+  private endGoing(tab: PaneTab, place: PagePlace, typing: TypedLoad, navigation: WebViewNavigation | null): void {
+    typing.answer(navigation?.kind === WebViewNavigationKind.Started);
+    if (this.typing.get(tab) === typing && typing.isOver(tab.controller.status))
       this.endTyping(tab, place);
+  }
+
+  private leaveTyping(tab: PaneTab, place: PagePlace, typing: TypedLoad): void {
+    if (this.typing.get(tab) === typing)
+      this.endTyping(tab, place, false);
   }
 
   private endTyping(tab: PaneTab, place: PagePlace, mayJoin: boolean = true): void {
     this.typing.delete(tab);
+    tab.controller.leaveRedirect();
     if (!this.passing.delete(tab))
       return;
     const status: PaneStatus = tab.controller.status;
@@ -1171,7 +1292,12 @@ export class Pages {
     if (place.profileKey === Resources.linkProfile)
       void this.targets.refreshAsync();
     this.noteShown();
-    if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
+    const refusal: AddressRefusal | null | undefined = this.external.get(instance);
+    if (!Object.isUndefined(refusal) && !Object.isNull(refusal)) {
+      this.external.delete(instance);
+      tab.controller.refuseAddress(refusal);
+    }
+    else if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
       tab.controller.waitForPerson(place.url, place.title);
     else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place);
@@ -1283,6 +1409,8 @@ export class Pages {
   private startFirstAsync(tab: PaneTab, place: PagePlace, url: string): Promise<WebViewNavigation> {
     this.startingFirst = tab;
     try {
+      if (this.external.delete(tab.id))
+        return tab.controller.navigateAsync(url, false, true, true);
       return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id),
         this.listings.keepsAsking(tab.id, place.profileKey));
     }
@@ -1309,11 +1437,15 @@ export class Pages {
     this.showing.add(showing);
     try {
       const record: PageRecord | null = await this.readAsync(instance);
-      if (record?.instance === instance && !Object.isUndefined(record.image) && !showing.clearedProfiles.has(record.profileKey)
-        && !showing.isClosedMeanwhile && !this.isClosed && !this.holds(instance)) {
+      if (record?.instance !== instance || showing.clearedProfiles.has(record.profileKey) || showing.isClosedMeanwhile || this.isClosed || this.holds(instance))
+        return;
+      if (!Object.isUndefined(record.image)) {
         this.trackImage(instance, new PagePlace(record.profileKey, record.url, record.image));
         this.context.updateDocument(Resources.pageDocument, instance, { image: record.image });
       }
+      // The layout kept the name the tab showed last, which is the refused address's when the app closed on a refusal; the tab holds the page before.
+      if (!Object.isUndefined(record.title))
+        this.context.updateDocument(Resources.pageDocument, instance, { title: record.title });
     }
     catch (error) {
       this.context.log(Resources.formatImageNotRead(error));
@@ -1344,6 +1476,7 @@ export class Pages {
 
   private follow(tab: PaneTab, place: PagePlace): () => void {
     let title: string = "";
+    let refused: string | null = null;
     let url: string = place.url;
     let clearWorking: (() => void) | null = null;
     let shownStatus: IDocumentStatus | null = null;
@@ -1378,7 +1511,7 @@ export class Pages {
         else
           this.fileTabs.delete(tab.id);
       }
-      if (status.state !== PaneState.Loading && this.typing.get(tab)?.isAnswered === true)
+      if (this.typing.get(tab)?.isOver(status) === true)
         this.endTyping(tab, place);
       if (status.state === PaneState.Loading)
         this.dismissRefusal(tab.id);
@@ -1389,8 +1522,12 @@ export class Pages {
         clearWorking = null;
       }
       const settled: string | null = tab.settledTitle;
-      if (!Object.isNull(settled) && settled !== title) {
-        title = settled;
+      refused = status.refusedName ?? refused;
+      // A download, for one, ends a load without a page, and then the refusal before it no longer names the tab.
+      const isRefusalOver: boolean = title === refused && status.state !== PaneState.Loading;
+      const shown: string | null = status.refusedName ?? settled ?? (isRefusalOver ? tab.title : null);
+      if (!Object.isNull(shown) && shown !== title) {
+        title = shown;
         this.context.updateDocument(Resources.pageDocument, tab.id, { title });
       }
       const isMoved: boolean = status.url !== url && !String.isNullOrEmpty(status.url);

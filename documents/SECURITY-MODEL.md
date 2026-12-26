@@ -200,6 +200,15 @@ An address the person types in a page's address field and enters is the person's
 
 ### Links
 
+An address from another program is untrusted.
+Only the window of a browser app without a permissions module can prepare a link through `browser.prepareBrowserLink`.
+The runtime part checks the web address with the same rules as for a typed address, allowing a local web address for this load alone.
+A refusal opens a tab with the reason and no address to load.
+For an allowed address, the runtime part adds no origin to a workspace and records the new tab in the list that must ask again for site permissions before the window opens it.
+The first navigation sets `opensLocal` and `keepsAsking` and counts no press.
+A saved Allow cannot give the page the camera or microphone.
+The usual sandbox requirement still applies.
+
 A web link the person opens elsewhere in the app, which Noldova Desktop's open-link path hands to the window part, is the person's own action, as a typed address is, as [ARCHITECTURE.md](ARCHITECTURE.md#links) says.
 
 - Noldova Desktop asks the module only for `http:` and `https:` links; `file:`, `mailto:` and every other scheme keep Noldova Desktop's own handling and never reach `placeFor` or `openAsync`.
@@ -214,7 +223,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 
 ### Page records
 
-- The runtime part takes `browser.rememberPage`, `browser.readPage`, `browser.forgetPage`, `browser.claimPage`, `browser.holdPages`, `browser.letGoPage`, `browser.clearBrowsingData`, `browser.stopPage`, `browser.readActivities`, `browser.sharePage`, `browser.stopSharing`, `browser.readShares`, `browser.readListedPages`, `browser.resumePage`, `browser.readTargetShares`, `browser.sharePageWithTarget` and `browser.stopTargetShare` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, as it does `browser.allowTypedAddress`.
+- The runtime part takes `browser.rememberPage`, `browser.readPage`, `browser.forgetPage`, `browser.claimPage`, `browser.holdPages`, `browser.letGoPage`, `browser.clearBrowsingData`, `browser.sayNotCleared`, `browser.stopPage`, `browser.readActivities`, `browser.sharePage`, `browser.stopSharing`, `browser.readShares`, `browser.readListedPages`, `browser.resumePage`, `browser.readTargetShares`, `browser.sharePageWithTarget` and `browser.stopTargetShare` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, as it does `browser.allowTypedAddress`.
 - A record holds a page's instance, its workspace's profile key, checked as a profile key, and its last address, at most 32,768 characters; a malformed request is refused and keeps nothing.
 - The optional tab image must have a PNG data URL prefix, a PNG signature in base64 and at most 21,870 characters. Restoring a tab never fetches an icon URL. The image belongs to one page record and is discarded on an origin change, when a successfully loaded page reports no icon, when the tab closes or when the person clears the workspace's browsing data.
 - The title the tab last showed is kept for the person's own tabs only, cut and cleaned as in the [history](#history), so a tab closed before its content came back stands under its title among the [closed tabs](#closed-tabs).
@@ -252,11 +261,12 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 
 - A page can ask the person for the camera, the microphone, or to read what they copied: `webViews.json` names the three under `permissions`, and Noldova Desktop holds the rules, as its [PERMISSIONS.md](https://github.com/noldova-com/desktop/blob/main/documents/PERMISSIONS.md) says.
   Everything else a page may ask for, location among it, is refused without a question.
-- The question is a row above the page that names its site. It holds Block, Allow once, Allow and Cancel, and takes no press until it has been in view for half a second.
+  The page's notice says so only when the person's own press asked for it; the page's console says it otherwise.
+- The question is a row above the page that names its site. It holds Block, Allow once, Allow and Cancel, and takes no press until it has been in view for half a second. The half second starts again each time the row comes into view, also with its tab, or with a window that was minimized or hidden.
   Only the page itself can ask, never a frame in it.
 - Allow and Block are kept for the site in the person's own browsing. Site details shows and changes them, except while an agent acts in the tab.
 - No agent answers a question, changes a choice or gets any of the three.
-  While an agent acts in a tab, its page is refused, and the notice says so.
+  While an agent acts in a tab, its page is refused, and only the page's console says so.
   An earlier answer doesn't count in a page an agent has controlled: the person is asked again there, and the question then offers no Allow.
 - A page the person let use the camera or the microphone takes no agent until it loads again: the agent's call fails with `browser.devicesInUse`, and Browser never loads the page by itself.
 - The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or a new page has loaded after the person took the choice back in Site details.
@@ -336,23 +346,31 @@ After a restore, an app that stops between the reports of two windows leaves a t
 
 ### Closed tabs
 
-- The runtime part takes `browser.readClosedPages`, `browser.reopenClosedPage` and `browser.putAwayPages` only from the app's main process, for one of its windows; no tool answers with a closed tab, and `browser.closedPagesChanged` carries nothing.
+- The runtime part takes `browser.readClosedPages`, `browser.reopenClosedPage`, `browser.keepLastPage`, `browser.reopenLastPage` and `browser.putAwayPages` only from the app's main process, for one of its windows; no tool answers with a closed tab, and `browser.closedPagesChanged` carries nothing.
 - Only a tab of the person's own that they closed themself, or that a start without the tabs from last time puts away, is kept, in memory only, with its address, its title, cut and cleaned as in the [history](#history), and its icon.
 - **Opening one again is no step of the person's in its page:** a tab that kept to the allowed origins as it closed, or one the runtime part can't tell after a restore, keeps to them when it comes back.
   It comes back under a new instance, whose mark is written before the window hears of the tab; when the mark can't be kept, the tab stays on the list and doesn't open.
   It allows no site either, unlike a press on a favorite, which counts as a typed address.
+- **One tab outlives the app:** the one its last window closed with, for that window or the next start, in the module's database, with its address, title and icon and whether it was held.
+  It leaves the disk as it leaves the list, so also with what the person clears, and once a window has a tab; read from a restored database, it counts as held.
 - The kept note that a closed tab was held goes with the tab, as it leaves the list.
-- **What the person clears doesn't come back:** Clear browsing data and clearing the history empty the list as they start and again once they are done, since a tab closed in between still shows what is being cleared.
+- **What the person clears doesn't come back:** clearing the history empties the list as it starts and again once it is done, since a tab closed in between still shows what is being cleared.
+  With a time, only the tabs closed since then go; a tab kept on disk from before the time was kept counts as closed long ago, so only clearing all of the history removes it.
   Removing a site from the history does the same for its tabs.
 - No log holds a closed tab's address or title.
 
 ### Clearing browsing data
 
-- Clear browsing data… asks the person in a dialog first, and only Clear has the runtime part clear the workspace's partition through the base, which removes its cookies, storage and cache and ends every pending request.
-- The runtime removes that workspace's saved tab icons from the database. Each window drops those icons, including ones on tabs that have yet to load.
+- Clear browsing data… opens a window in which the person chooses what goes, and nothing is removed before they press Clear.
+- Cookies and sign-ins clears the profile key's partition through the base, which removes its cookies, storage and cache and what a restart keeps of its tabs' pages, and ends every pending request. It keeps what the person answered the sites, which Your answers to sites removes, also an answer for once, so each site asks again.
+- The runtime removes the saved tab icons from the database, in the person's own tabs with the whole history and in a workspace with what its sites saved. Each window drops those icons, including ones on tabs that have yet to load.
   The kept titles of open tabs stay, as their addresses do.
-- In a tab of the person's own it removes the whole [history](#history) too, as its dialog says, and the [closed tabs](#closed-tabs).
+- In a tab of the person's own, History removes the [history](#history) and the [closed tabs](#closed-tabs), all of them or those since the time the person chose.
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
+- Each kind is its own request, so one that fails leaves none of the others behind, and the window says which kind wasn't cleared, or a notification does when that window has closed. Nothing says that something is gone before it is.
+- Delete what sites saved…, in Settings, opens the same window with only Cookies and sign-ins chosen, for the person's own tabs.
+  Only the person can do it: no tool reaches either, the runtime part answers the request only for the app's windows, and the command only opens the window.
+  A failure is said under the setting, with what to do, and nothing says that the data is deleted before it is.
 
 ### Ad blocking
 

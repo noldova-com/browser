@@ -21,13 +21,14 @@ describe("BrowserMethods", () => {
   });
 
   it("names the request that says which page a new page opens from under the module's id", () => {
+    expect(BrowserMethods.prepareBrowserLink).toBe("browser.prepareBrowserLink");
     expect(BrowserMethods.openFromPage).toBe("browser.openFromPage");
   });
 
   it("names the page records', browsing data's and page stops' requests under the module's id", () => {
-    expect([BrowserMethods.rememberPage, BrowserMethods.readPage, BrowserMethods.forgetPage, BrowserMethods.clearBrowsingData, BrowserMethods.readAppName,
+    expect([BrowserMethods.rememberPage, BrowserMethods.readPage, BrowserMethods.forgetPage, BrowserMethods.clearBrowsingData, BrowserMethods.sayNotCleared, BrowserMethods.readAppName,
       BrowserMethods.stopPage, BrowserMethods.readActivities, BrowserMethods.claimPage, BrowserMethods.holdPages, BrowserMethods.putAwayPages, BrowserMethods.letGoPage])
-      .toEqual(["browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.readAppName", "browser.stopPage",
+      .toEqual(["browser.rememberPage", "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.sayNotCleared", "browser.readAppName", "browser.stopPage",
         "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage"]);
   });
 
@@ -45,6 +46,7 @@ describe("BrowserMethods", () => {
   });
 
   it("names the closed tabs' requests under the module's id", () => {
-    expect([BrowserMethods.readClosedPages, BrowserMethods.reopenClosedPage]).toEqual(["browser.readClosedPages", "browser.reopenClosedPage"]);
+    expect([BrowserMethods.readClosedPages, BrowserMethods.reopenClosedPage, BrowserMethods.keepLastPage, BrowserMethods.reopenLastPage])
+      .toEqual(["browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"]);
   });
 });

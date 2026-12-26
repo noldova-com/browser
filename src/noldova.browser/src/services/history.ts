@@ -75,9 +75,13 @@ export class History implements Disposable {
     return this.runAsync(store => store.suggest(typed));
   }
 
-  // Each removal settles once no list shows what was removed. The file and its log lose it soon after, once for all removals close together.
   // The address of the visit, or null when it is gone already.
-  public removeAsync(id: number): Promise<string | null> {
+  public readUrlAsync(id: number): Promise<string | null> {
+    return this.runAsync(store => store.readUrl(id));
+  }
+
+  // Each removal settles once no list shows what was removed. The file and its log lose it soon after, once for all removals close together.
+  public removeAsync(id: number): Promise<void> {
     return this.eraseAsync(store => store.remove(id));
   }
 
@@ -99,6 +103,11 @@ export class History implements Disposable {
       }
     });
     await this.eraseAsync(store => store.clear(hosts));
+  }
+
+  // Fails with a file that can't be opened, whose older entries the person keeps.
+  public clearSinceAsync(since: number, hosts: readonly string[]): Promise<void> {
+    return this.eraseAsync(store => store.clearSince(since, hosts));
   }
 
   // Which of the hosts the address field may still complete. None while the file can't say what the person cleared.

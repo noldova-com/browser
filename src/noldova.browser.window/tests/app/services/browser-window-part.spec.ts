@@ -6,17 +6,21 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Signal, computed } from "@angular/core";
+import type { DialogRef } from "@angular/cdk/dialog";
+import { type Signal, type Type, computed } from "@angular/core";
+import { TestBed } from "@angular/core/testing";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import { type CommandContribution, ContentPadding, type IInAppBrowser, LinkPlace, type SettingsPageContribution } from "@noldova/desktop.window";
-import { LinkGesture } from "@noldova/ui.components.angular";
+import { type CommandContribution, ContentPadding, type IInAppBrowser, type IWindowDialog, LinkPlace, type SettingsPageContribution } from "@noldova/desktop.window";
+import { DialogService, LinkGesture } from "@noldova/ui.components.angular";
 import { describe, expect, it, vi } from "vitest";
 
 import { FilterListsComponent } from "../../../src/app/components/filter-lists/filter-lists.component.ts";
 import { BookmarksComponent } from "../../../src/app/components/bookmarks/bookmarks.component.ts";
+import { BrowsingDataDialogComponent } from "../../../src/app/components/browsing-data-dialog/browsing-data-dialog.component.ts";
 import { HistoryComponent } from "../../../src/app/components/history/history.component.ts";
+import { NoTabComponent } from "../../../src/app/components/no-tab/no-tab.component.ts";
 import { PageComponent } from "../../../src/app/components/page/page.component.ts";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { ClosePageArgumentsInvalidException } from "../../../src/app/exceptions/close-page-arguments-invalid.exception.ts";
@@ -66,6 +70,115 @@ describe("BrowserWindowPart", () => {
     expect(await present(context.documents[2], "bookmarks document").loadComponent()).toBe(BookmarksComponent);
     expect(Pages.of(context)).toBeInstanceOf(Pages);
     expect(await part.reconnectAsync()).toBe(true);
+  });
+
+  it("shows a page of its own for a window without a tab and a new tab's button beside the history and the bookmarks only in an app that is a browser", async () => {
+    const other: WindowContext = new WindowContext();
+    const browser: WindowContext = new WindowContext();
+    browser.answer("isBrowserApp", true);
+
+    await new BrowserWindowPart().activateAsync(other);
+    await new BrowserWindowPart().activateAsync(browser);
+
+    expect(other.documents.map(t => t.loadWhenNone)).toEqual([null, null, null]);
+    expect(browser.documents.map(t => t.tabRowPlace)).toEqual(["browser.pageTabRow", "browser.pageTabRow", "browser.pageTabRow"]);
+    expect(await browser.documents[0]?.loadWhenNone?.()).toBe(NoTabComponent);
+  });
+
+  it("shows the system choice and asks only on a press in a browser app", async () => {
+    const context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    const note = vi.spyOn(context, "setSettingNote");
+    const part = new BrowserWindowPart();
+    const ask = vi.fn(async () => undefined);
+    await part.activateAsync(context);
+    const command = commandAt(context, 10);
+    expect(command.isApplicable(null)).toBe(true);
+    expect(command.isEnabled(null)).toBe(false);
+    part.defaultBrowserChanged(null, null, ask);
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "Couldn’t tell which browser opens web links.");
+    part.defaultBrowserChanged(true, false, ask);
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "HTTP: default · HTTPS: not default");
+    part.defaultBrowserChanged(null, true, ask);
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "HTTP: unknown · HTTPS: default");
+    part.defaultBrowserChanged(false, false, ask);
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "This isn’t your default browser.");
+    expect(command.isEnabled(null)).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+
+    await command.runAsync(null);
+    part.defaultBrowserChanged(true, true, ask);
+
+    expect(note).toHaveBeenCalledWith("browser.defaultBrowser", "This is your default browser.");
+    expect(command.isEnabled(null)).toBe(false);
+    await command.runAsync(null);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores the system callbacks in an app that only embeds the browser", async () => {
+    const context = new WindowContext();
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    part.defaultBrowserChanged(false, false, async () => undefined);
+    part.openBrowserLink("https://example.com/");
+    expect(commandAt(context, 10).isApplicable(null)).toBe(false);
+    expect(commandAt(context, 10).isEnabled(null)).toBe(false);
+    expect(context.opened).toEqual([]);
+  });
+
+  it("drops a queued link when its window part has already closed", async () => {
+    const context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    part.openBrowserLink("https://example.com/");
+    await part.deactivateAsync();
+    expect(context.requests.some(t => t.method === BrowserMethods.prepareBrowserLink)).toBe(false);
+  });
+
+  it("opens two external links once each in separate foreground tabs", async () => {
+    const context = new WindowContext();
+    context.openDocuments = ["3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"];
+    context.answer("isBrowserApp", true);
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    const addresses = ["https://example.com/", "http://localhost:3000/"];
+    for (const address of addresses)
+      part.openBrowserLink(address);
+    await vi.waitFor(() => expect(context.opened.map(t => t.title)).toEqual(addresses));
+    expect(new Set(context.opened.map(t => t.instance)).size).toBe(2);
+    expect(context.opened.every(t => t.activate !== false)).toBe(true);
+  });
+
+  it("keeps the address and the error out of the log if the tab cannot open", async () => {
+    const context = new WindowContext();
+    context.openDocuments = ["3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"];
+    context.answer("isBrowserApp", true);
+    const address = "https://failed.example/";
+    context.answer("openDocument", () => {
+      throw new Error(address);
+    });
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    part.openBrowserLink(address);
+
+    await vi.waitFor(() => expect(context.logs).toContain("Browser couldn’t open the link from another program."));
+    expect(context.logs.join()).not.toContain(address);
+  });
+
+  it("opens the link after the startup tab and continues after a delivery fails", async () => {
+    const context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    context.settings.set("browser.startTabs", "NewTab");
+    const part = new BrowserWindowPart();
+    const answer = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.prepareBrowserLink && JSON.stringify(parameters).includes("failed.example")
+      ? Promise.reject(new Error("failed")) : answer(method, parameters);
+    await part.activateAsync(context);
+    part.openBrowserLink("https://failed.example/");
+    part.openBrowserLink("https://example.com/");
+    await vi.waitFor(() => expect(context.opened.map(t => t.title)).toEqual(["New tab", "New tab", "https://example.com/"]));
+    expect(context.logs.some(t => t.includes("another program"))).toBe(true);
   });
 
   it("registers Settings' Filter lists page", async () => {
@@ -226,7 +339,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([15, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([17, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -329,7 +442,39 @@ describe("BrowserWindowPart", () => {
     expect(context.opened.map(t => [t.name, t.instance, t.title, t.imageGlyph])).toEqual([["browser.bookmarks", "bookmarks", "Bookmarks", "bookmarks"], ["browser.bookmarks", "bookmarks", "Bookmarks", "bookmarks"]]);
   });
 
-  it("registers browser.newPage, New page with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {
+  it("registers browser.deleteSiteData, Delete what sites saved…, which opens the window that clears browsing data with only what sites saved chosen, and clears nothing by itself", async () => {
+    const context: WindowContext = new WindowContext();
+    const openDialogAsync = async <T>(load: () => Promise<Type<T>>, initialFocus?: string): Promise<IWindowDialog<T>> => {
+      const component: Type<T> = await load();
+      expect(component).toBe(BrowsingDataDialogComponent);
+      const dialog: DialogRef<unknown, T> = TestBed.inject(DialogService).open(component, initialFocus);
+      return { componentRef: dialog.componentRef, closed: new Promise(resolve => dialog.closed.subscribe(() => resolve())), close: () => dialog.close() };
+    };
+    context.answer("openDialogAsync", openDialogAsync);
+    await new BrowserWindowPart().activateAsync(context);
+    const command: CommandContribution = commandAt(context, 9);
+    const checked = (): readonly boolean[] => [...document.querySelectorAll<HTMLInputElement>("nol-browser-browsing-data-dialog input")].map(t => t.checked);
+
+    expect([command.name, command.title, command.icon, command.defaultKey, command.isEnabled(null)]).toEqual(["browser.deleteSiteData", "Delete what sites saved…", "delete_sweep", null, true]);
+    expect(await command.runAsync(null)).toBeNull();
+    await vi.waitFor(() => expect(checked()).toEqual([false, true, false]));
+    await vi.waitFor(() => expect(document.activeElement?.classList.contains("nol-browser-clear-data-cancel")).toBe(true));
+    document.querySelector<HTMLElement>(".nol-browser-clear-data-cancel")?.click();
+    await vi.waitFor(() => expect(checked()).toEqual([]));
+
+    expect(context.requests.filter(t => t.method === BrowserMethods.clearBrowsingData)).toEqual([]);
+  });
+
+  it("clears nothing when the part went while the window loaded", async () => {
+    const context: WindowContext = new WindowContext();
+    context.answer("openDialogAsync", () => Promise.resolve(null));
+    await new BrowserWindowPart().activateAsync(context);
+
+    expect(await commandAt(context, 9).runAsync(null)).toBeNull();
+    expect(context.requests.filter(t => t.method === BrowserMethods.clearBrowsingData)).toEqual([]);
+  });
+
+  it("registers browser.newPage, New tab with the add glyph on Ctrl+T, or Cmd+T on macOS, which opens an empty page on the workspace of the page the tab row names, and is unavailable for any other", async () => {
     const context: WindowContext = new WindowContext();
     await new BrowserWindowPart().activateAsync(context);
     const pages: Pages = Pages.of(context);
@@ -338,7 +483,7 @@ describe("BrowserWindowPart", () => {
     const command: CommandContribution = commandAt(context, 1);
     const row: JsonObject = { tabGroup: "2", document: "browser.page", instance };
 
-    expect([command.name, command.title, command.icon, command.defaultKey?.text]).toEqual(["browser.newPage", "New page", "add", "Mod+T"]);
+    expect([command.name, command.title, command.icon, command.defaultKey?.text]).toEqual(["browser.newPage", "New tab", "add", "Mod+T"]);
     expect([command.isEnabled(row), command.isEnabled({ tabGroup: "2" }), command.isEnabled({ ...row, document: "notes.note" }),
       command.isEnabled({ ...row, instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" }), command.isEnabled({ ...row, instance: 2 }), command.isEnabled([row])])
       .toEqual([true, false, false, false, false, false]);

@@ -53,6 +53,19 @@ describe("RuntimePart in an app that is a browser", () => {
     return handler.handleAsync(new RequestContext(ShellClients.mainProcess, payload, new AbortController().signal, 1, 1));
   }
 
+  it("marks a tab from another program before it opens so a saved Allow cannot carry over", async () => {
+    const request = { profileKey: "links", instance: OWN, url: "http://localhost:3000/" };
+    for (const [url, reason] of [["file:///page", "NotWeb"], ["javascript:void(0)", "NotWeb"], ["https://user@example.com", "Credentials"], ["http://169.254.1.1", "NeverAllowed"]] as const)
+      expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url })).toEqual({ kind: "Refused", reason });
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { profileKey: request.profileKey, url: request.url })).toEqual({ kind: "Left" });
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, profileKey: "other" })).toEqual({ kind: "Left" });
+    expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [] });
+
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, request)).toEqual({ kind: "Allowed", origin: "http://localhost:3000" });
+
+    expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [OWN], held: [], opened: [] });
+  });
+
   // Goes to the address as the person does who types it, and to the next one with a press on a link. The last request waits its turn behind the press.
   async function visitAsync(typed: string, pressed: string): Promise<void> {
     await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed });
@@ -101,7 +114,7 @@ describe("RuntimePart in an app that is a browser", () => {
     expect([kept(), namedInHistory()]).toEqual([[], ["pressed.example"]]);
   });
 
-  it.each([[BrowserMethods.clearHistory, null], [BrowserMethods.clearBrowsingData, { profileKey: "links" }]] as const)("names no site any more after %s, and keeps the bookmarks and the open tabs", async (method, payload) => {
+  it.each([[BrowserMethods.clearHistory, null], [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }]] as const)("names no site any more after %s, and keeps the bookmarks and the open tabs", async (method, payload) => {
     await visitAsync("https://typed.example/a", "https://pressed.example/b");
     await requestAsync(BrowserMethods.addBookmark, { url: "https://typed.example/a", name: "Garden", image: null });
     await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://pressed.example/b" });
@@ -137,6 +150,7 @@ describe("RuntimePart in an app that is a browser", () => {
 
   it.each([["has agents", "permissions", "browser"], ["shows web pages through another module", null, "other"], ["is no browser", null, null]])("keeps the list whatever the history holds in an app that %s", async (_name, permissionsModule, browserModule) => {
     context.runIn(new ProductFile(permissionsModule, browserModule));
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { profileKey: "links", instance: OWN, url: "https://typed.example/" })).toEqual({ kind: "Left" });
     context.changeSetting("browser.saveHistory", false);
     await visitAsync("https://typed.example/a", "https://pressed.example/b");
 

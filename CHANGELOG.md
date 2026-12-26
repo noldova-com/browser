@@ -4,6 +4,58 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.27
+
+Noldova Browser 0.0.2 has this version, with everything 0.0.26 brought.
+
+- Browser requires Noldova Desktop 0.0.87 or later, in the range `>=0.0.87 <0.1.0`, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.130 (#594, #596, #604).
+  An app takes this version and that Desktop together.
+- A small label shows where a link goes when the person points at it or reaches it with the keyboard (#584).
+- When a sent form's page couldn't be reached, "Try again" and Reload ask "Send the form again?", and the form goes only after Send again (#590).
+  An agent that reloads such a page is told that only the person can send the form again.
+- "Delete what sites saved…" opens Settings at its own row before the deletion starts, and the notification of an earlier failure goes once a later deletion works (#588).
+- The half second before a site's question can be answered starts again each time the question comes into view (#600).
+
+## 0.0.26
+
+- Browser requires Noldova Desktop 0.0.86 or later, in the range `>=0.0.86 <0.1.0`, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.127 (#578).
+  An app takes this version and that Desktop together.
+- "When the last tab closes" has a third choice, "Close the window", in an app that is a browser itself (#578).
+  It closes only the window whose last tab the person closed, and asks first while a download runs. Noldova Browser starts with it, and the tab closed last comes back at the next start.
+- With "Show no tab", a window of such an app says that no tab is open and has a button for a new one (#578).
+- Every window of such an app starts with a tab, whatever that setting says, and the keys for a new tab and for the tab closed last work in a window without one (#555).
+- In such an app the page fills its panel up to the window's sides and bottom, without a margin or rounded corners (#565).
+- Such an app no longer offers to open a page in another browser, in More or on a notice (#578).
+- The address field has no line at rest, only a quiet fill, and the website's name is stronger than the rest of the address (#559).
+- After Enter, the address stays in the address field until its page arrives, also for a search or a row of the list, and an address that leads on to another site opens reliably (#591).
+- After an address and Enter, a search or a tile of the new tab page, the keyboard goes to the page, so Space and the arrow keys scroll it (#546).
+  When the address can't open, the focus goes back to the address field.
+- More has three groups: the page's own rows, Bookmarks and History, and Clear browsing data and Settings (#575).
+- The arrow in a tab that another tab opened is gray instead of blue (#565).
+- An address opens again while another tab's page has crashed and that tab is still open, with Noldova Desktop 0.0.86 (#587).
+- After a click, typing or a key, an agent is told the address of the page that opened, also on a busy computer (#562, #578).
+- The notice for something a page may not use shows only after the person's own press (#578).
+
+## 0.0.25
+
+- Browser requires Noldova Desktop 0.0.84 or later, in the range `>=0.0.84 <0.1.0`, and `@noldova/context` from 0.0.24 (#505, #517, #526, #464).
+  An app takes this version, that Desktop and that context together.
+- A page in the person's own tab can ask for the camera, the microphone or what the person copied (#525).
+  The question names the site and has Block, Allow once and Allow; Site details changes the answer later, and the tab shows a camera or a microphone while its page may use one. No agent can answer it or get any of the three.
+  An app that ships this needs macOS's two reasons and entitlements for them, which Noldova Desktop adds to the Mac app.
+- A PDF opens in the tab, in the engine's own viewer (#526).
+  In a tab an agent uses it stays empty, and the tab says why. An agent's call never closes a PDF with changes the person hasn't saved (#504, #526).
+- A right click on a page opens a menu, with rows for what was clicked (#464).
+- A line above the page says when saved sign-ins can't be read or protected, such as with a locked keyring (#526).
+- "Delete what sites saved…" in the settings deletes cookies, sign-ins and stored data, and keeps the history, the bookmarks and the open tabs (#509).
+- The time a person takes to answer no longer counts against an agent's call (#533).
+- An allowed site that can't open says why, to the person and to the agent (#533).
+- A tab whose address is refused shows that address as its name, not the page before (#518).
+- The line about a file a page didn't get goes once the page got one (#505).
+- In an app that is a browser and has no agents, an address on this computer or its network opens when the person types it or opens it from a bookmark, the history or the new tab page (#517).
+  A page, another app's link and the start page never open one.
+- In such an app no list of the person's sites is kept beside the history (#521).
+
 ## 0.0.24
 
 - Browser requires Noldova Desktop 0.0.81 or later, in the range `>=0.0.81 <0.1.0`, `@noldova/context` from 0.0.22, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.125 (#477).

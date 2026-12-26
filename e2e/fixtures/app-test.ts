@@ -13,6 +13,7 @@ import { FixtureServers } from "./fixture-servers.ts";
 import { LaunchSettings } from "./launch-settings.ts";
 import { LoopbackGuard } from "./loopback-guard.ts";
 import { MachineState } from "./machine-state.ts";
+import { QuitChecks } from "./quit-checks.ts";
 import { RecordingProxy } from "./recording-proxy.ts";
 import { TestAppLayout } from "./test-app-layout.ts";
 import { TestApp } from "./test-app.ts";
@@ -25,9 +26,11 @@ interface IAppFixtures {
   readonly dataFiles: Readonly<Record<string, string>>;
   readonly waitsForStart: boolean;
   readonly deviceScale: number | null;
+  readonly opensSites: boolean;
   readonly expectedViolations: readonly string[];
   readonly servers: FixtureServers;
   readonly loopbackProxy: RecordingProxy;
+  readonly quitChecks: QuitChecks;
   readonly app: TestApp;
   readonly guard: LoopbackGuard;
 }
@@ -37,6 +40,7 @@ export const test = base.extend<IAppFixtures>({
   dataFiles: [{}, { option: true }],
   waitsForStart: [true, { option: true }],
   deviceScale: [null, { option: true }],
+  opensSites: [true, { option: true }],
   expectedViolations: [[], { option: true }],
   servers: async ({}, use, testInfo) => {
     const servers = new FixtureServers();
@@ -69,8 +73,14 @@ export const test = base.extend<IAppFixtures>({
       }
     }
   },
-  app: async ({ layout, dataFiles, waitsForStart, deviceScale, loopbackProxy }, use, testInfo) => {
-    const app = await TestApp.launchAsync(layout, testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale)).catch(async (error: unknown) => {
+  quitChecks: async ({}, use) => {
+    const checks = new QuitChecks();
+    await use(checks);
+    await checks.runAsync();
+  },
+  // It takes quitChecks, which it doesn't use, so those run only once this fixture has quit the app.
+  app: async ({ layout, dataFiles, waitsForStart, deviceScale, opensSites, loopbackProxy, quitChecks: _ }, use, testInfo) => {
+    const app = await TestApp.launchAsync(layout, testInfo, dataFiles, LaunchSettings.forRun(loopbackProxy.address, deviceScale, opensSites)).catch(async (error: unknown) => {
       await MachineState.attachAsync(testInfo);
       throw error;
     });

@@ -584,31 +584,45 @@ export class ToolKit {
   // or a form's Enter does, is reported once that navigation loaded, with the page it loaded, or as still loading when the call's time ends
   // first. The page asks for the navigation while it handles the input, and answers a call only after that, so the call after the input
   // lets its request arrive before the wait is decided. Once the engine started the navigation, a call the page answers waits until the
-  // next document's answer came, so the request ends that call's wait, and a page still loading is read from the view's history. In a
-  // shared tab, a page the input took to a site the person hasn't allowed there is named only by its host, and its title isn't read.
+  // next document's answer came, so the request ends that call's wait, and a page still loading is read from the view's history. A busy
+  // page can still ask only while the answer's page is read, so the watch goes on over that read, and a navigation asked for or started
+  // during it is waited for as well before the page is read again. In a shared tab, a page the input took to a site the person hasn't
+  // allowed there is named only by its host, and its title isn't read.
   public async doneAsync(call: ToolCall, page: SessionPage, frameId: string, message: string, element: ShownElement | null, options: CallOptions,
     send: () => Promise<void>): Promise<ToolResult> {
     const viewId: string = page.viewId;
     await this.calls.sendAsync(viewId, Resources.enableMethod, {}, options);
+    const until: number = options.deadline - Resources.readMarginMilliseconds;
     const watch: NavigationWatch = new NavigationWatch(this.webViews, viewId, frameId);
-    let isLoaded: boolean;
+    let done: ToolResult | null;
     try {
       await send();
       const turn: Promise<JsonObject> = this.calls.sendAsync(viewId, Resources.enableMethod, {}, options);
       // The race fails with the call; once the request came, the call's later answer or failure tells nothing.
       turn.catch(() => undefined);
       await Promise.race([turn, watch.requested]);
-      isLoaded = await watch.waitAsync(options.deadline - Resources.readMarginMilliseconds, options.signal);
+      let isAsked: boolean;
+      do {
+        isAsked = watch.isAsked;
+        done = await watch.waitAsync(until, options.signal)
+          ? await this.readSettledAsync(viewId, until, options.signal, () => this.readDoneAsync(call, page, message, element, options)) : null;
+      }
+      while (!Object.isNull(done) && !isAsked && watch.isAsked);
     }
     finally {
       watch[Symbol.dispose]();
     }
-    if (!isLoaded) {
-      if (page.isShared)
-        return ToolResults.status(message);
-      const shown: OriginPage = await this.readShownPageAsync(viewId, options);
-      return ToolResults.done(message, shown.origin, shown.page, element, false);
-    }
+    if (!Object.isNull(done))
+      return done;
+    if (page.isShared)
+      return ToolResults.status(message);
+    const shown: OriginPage = await this.readShownPageAsync(viewId, options);
+    return ToolResults.done(message, shown.origin, shown.page, element, false);
+  }
+
+  // The report of an input whose page is done with it, naming the page the view shows now.
+  private async readDoneAsync(call: ToolCall, page: SessionPage, message: string, element: ShownElement | null, options: CallOptions): Promise<ToolResult> {
+    const viewId: string = page.viewId;
     const frame: FrameFacts = await this.readFrameAsync(viewId, options);
     if (page.isShared && (frame.origin === Resources.opaquePageOrigin || !Object.isNull(frame.failedUrl) || !frame.documentId || !frame.frameId))
       return ToolResults.status(message);

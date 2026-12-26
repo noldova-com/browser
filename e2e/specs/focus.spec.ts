@@ -9,6 +9,7 @@
 import type { Locator, Page } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
@@ -45,6 +46,23 @@ class PaneControl {
 // forward to, takes the focus and does nothing with keys.
 const CONTROLS: readonly PaneControl[] = [new PaneControl("the address field", "cd", false, t => t.locator(ADDRESS_FIELD)),
   new PaneControl("Forward", null, true, t => t.getByRole("toolbar", { name: "Page", exact: true }).getByRole("button", { name: "Forward", exact: true }))];
+
+// A page the person can scroll, titled after its place.
+function longPageOf(title: string): string {
+  return `<!doctype html><title>${title}</title><p>${title}</p><div style="height:9000px"></div>`;
+}
+
+async function expectPageFocusAsync(app: TestApp, how: string): Promise<void> {
+  await expect.poll(() => windowFocusAsync(app), { message: `The page didn't take the focus ${how}.` }).toBe("webview");
+}
+
+// Space goes to the page only once the engine painted it.
+async function expectSpaceScrollsAsync(app: TestApp, url: string): Promise<void> {
+  await expect.poll(() => app.viewPages.runAtAsync(url, "String(performance.getEntriesByName(\"first-contentful-paint\").length)"), { message: "The page never painted its content." }).toBe("1");
+  await app.window.keyboard.press("Space");
+  await expect.poll(() => app.viewPages.runAtAsync(url, "String(scrollY > 0)"), { message: "Space didn't scroll the page." }).toBe("true");
+  await expect(app.window.locator(ADDRESS_FIELD).filter({ visible: true }), "Space reached the address field.").toHaveValue(url);
+}
 
 async function openAsync(app: TestApp, docs: FixtureServer): Promise<void> {
   await app.allowLocalSitesAsync([docs.origin]);
@@ -104,6 +122,43 @@ async function clearFieldAsync(app: TestApp, docs: FixtureServer): Promise<void>
 }
 
 test.describe("focus between the page and the pane", () => {
+  test("An address the person enters gives its page the focus, in a new tab and over another page, so Space scrolls it", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": longPageOf(TITLE), "/next": longPageOf("Next"), "/new": longPageOf("New") });
+    await app.allowLocalSitesAsync([docs.origin]);
+    await openAsync(app, docs);
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    for (const url of [docs.url("/next"), docs.url("/new")]) {
+      if (url === docs.url("/new"))
+        await field.press("ControlOrMeta+KeyT");
+      // The new tab's own field is the empty one: until it shows, the visible field is still the earlier tab's.
+      await expect(field, "The tab doesn't show its own address.").toHaveValue(url === docs.url("/new") ? "" : docs.url("/"));
+      await field.click();
+      await app.window.keyboard.type(url);
+      await EntryKey.pressAsync(app.window);
+
+      await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.url), { message: "The address the person entered didn't open." }).toContain(url);
+      await expectPageFocusAsync(app, `of ${url}`);
+      await expectSpaceScrollsAsync(app, url);
+    }
+  });
+
+  test("An address that can't open leaves the focus and the person's typing in the address field", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.localhost", { "/": longPageOf(TITLE) });
+    const gone = await servers.startAsync("gone.localhost", { "/": longPageOf("Gone") });
+    await openAsync(app, docs);
+    await app.allowLocalSitesAsync([docs.origin, gone.origin]);
+    await gone.closeAsync();
+    const field = app.window.locator(ADDRESS_FIELD);
+    await field.click();
+    await app.window.keyboard.type(gone.url("/"));
+    await EntryKey.pressAsync(app.window);
+
+    await expect(app.window.locator("h2.nol-browser-page-state-heading")).toHaveText(`Can't reach ${new URL(gone.origin).host}`);
+    await expect(field, "The address field doesn't have the focus.").toBeFocused();
+    await app.window.keyboard.type("docs");
+    await expect(field, "The person's typing didn't replace the address.").toHaveValue("docs");
+  });
+
   test("A person's click in the page moves the focus from the address field into the page's field, where their typing goes", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE });
     await openAsync(app, docs);

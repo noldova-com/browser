@@ -268,6 +268,19 @@ export declare class BrowserMethods {
   public static readonly passTypedRedirect: string;
 
   /**
+   * Checks an external address and records that the new tab must ask again for site permissions.
+   * Carries a {@link TypedAddressRequest} with the new tab's instance. Returns a {@link TypedAddressAnswer} with the decision and the reason for a refusal.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const method: string = BrowserMethods.prepareBrowserLink;
+   * ```
+   */
+  public static readonly prepareBrowserLink: string;
+
+  /**
    * The request that names the page a new page opens from, before the new page opens.
    * While an agent acts on a tab of the person's, or on one it opened from, the new page may open only the workspace's allowed sites too.
    * It carries a {@link PageOpeningRequest} and is answered with a boolean, whether the new page may open only those sites.
@@ -354,18 +367,31 @@ export declare class BrowserMethods {
   public static readonly forgetPage: string;
 
   /**
-   * The request that clears a workspace's cookies, storage and cache, and ends the pending calls of its views.
-   * It carries an {@link BrowsingDataRequest} and is answered with null.
+   * The request that clears one part of a profile's browsing data, as {@link BrowsingDataPart} says.
+   * It carries a {@link BrowsingDataRequest} and is answered with null once that part is cleared; it fails when any of it wasn't.
    *
    * @example
    * ```ts
-   * import { BrowserMethods, BrowsingDataRequest } from "@noldova/browser.protocol";
+   * import { BrowserMethods, BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
    *
-   * const request: BrowsingDataRequest = new BrowsingDataRequest("folder-1");
+   * const request: BrowsingDataRequest = new BrowsingDataRequest("folder-1", BrowsingDataPart.SiteData);
    * const method: string = BrowserMethods.clearBrowsingData;
    * ```
    */
   public static readonly clearBrowsingData: string;
+
+  /**
+   * The request that has the runtime part say in a notification that a part wasn't cleared, for a window whose own place to say so has closed.
+   * It carries the {@link BrowsingDataRequest} that failed and is answered with null. Nothing is posted when a later try has cleared the part.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const method: string = BrowserMethods.sayNotCleared;
+   * ```
+   */
+  public static readonly sayNotCleared: string;
 
   /**
    * The request for the name of the app the module runs in, as the app's build names it.
@@ -780,6 +806,33 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly reopenClosedPage: string;
+
+  /**
+   * Keeps the closed tab a {@link ClosedPageRequest} names for the app's next start, since the window closes with it. With null the window closes with no page of its own,
+   * and a tab it had kept before is kept no more. It's answered with null.
+   * The tab is kept no more once a window opens a tab, or when the window closed while others stayed open.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.keepLastPage;
+   * ```
+   */
+  public static readonly keepLastPage: string;
+
+  /**
+   * Takes the tab that the app's last window closed with out of the closed ones, so the window opens it again: at the app's next start, or in that window itself once
+   * it opens again. It carries nothing and is answered with the {@link ClosedPage} under a new instance, or null when there is none.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.reopenLastPage;
+   * ```
+   */
+  public static readonly reopenLastPage: string;
 
   /**
    * Assign an open tab to a registered target at the observed generation.
@@ -1612,42 +1665,77 @@ export declare class PageClaim {
 }
 
 /**
- * Names the workspace whose browsing data the person clears.
+ * A part of what a profile holds, which the person clears by itself.
+ */
+export declare const BrowsingDataPart: {
+  /**
+   * The pages the person visited in their own tabs and the tabs they closed.
+   */
+  readonly History: "History";
+
+  /**
+   * What the sites saved: cookies, sign-ins and stored data. What the person answered the sites stays.
+   */
+  readonly SiteData: "SiteData";
+
+  /**
+   * What the person answered the sites, such as an allowed camera, also when the answer was for once. The questions that are open end without an answer.
+   */
+  readonly Answers: "Answers";
+};
+
+/** One of the values of {@link BrowsingDataPart}. */
+export type BrowsingDataPart = (typeof BrowsingDataPart)[keyof typeof BrowsingDataPart];
+
+/**
+ * Names the part of a profile's browsing data that the person clears.
  */
 export declare class BrowsingDataRequest {
   /**
-   * The workspace's profile key.
+   * The profile's key: a workspace's, or `links` for the person's own tabs, the only one with a history.
    */
   public readonly profileKey: string;
 
   /**
+   * The part to clear.
+   */
+  public readonly part: BrowsingDataPart;
+
+  /**
+   * The time from which the history goes, in milliseconds since 1970, or null for all of it. Null for any other part.
+   */
+  public readonly since: number | null;
+
+  /**
    * Creates the request.
    *
-   * @param profileKey The workspace's profile key.
+   * @param profileKey The profile's key.
+   * @param part The part to clear.
+   * @param since The time from which the history goes; all of it when omitted.
    *
    * @example
    * ```ts
-   * import { BrowsingDataRequest } from "@noldova/browser.protocol";
+   * import { BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
    *
-   * const request: BrowsingDataRequest = new BrowsingDataRequest("folder-1");
+   * const lastHour: BrowsingDataRequest = new BrowsingDataRequest("links", BrowsingDataPart.History, Date.now() - 3_600_000);
    * ```
    */
-  public constructor(profileKey: string);
+  public constructor(profileKey: string, part: BrowsingDataPart, since?: number | null);
 
   /**
-   * Reads the request from its wire form, `{ profileKey }`.
+   * Reads the request from its wire form, `{ profileKey, part, since }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
    * @returns The request.
-   * @throws JsonException synchronously when the value isn't an object, `profileKey` is missing or isn't a string, or it holds another
-   * field, with the path of the field.
+   * @throws JsonException synchronously when the value isn't an object, a field is missing or isn't of its type, `since` is a time for another part than the
+   * history, or it holds another field, with the path of the field.
    *
    * @example
    * ```ts
    * import { BrowsingDataRequest } from "@noldova/browser.protocol";
    *
-   * const request: BrowsingDataRequest = BrowsingDataRequest.fromJson({ profileKey: "folder-1" });
+   * const request: BrowsingDataRequest = BrowsingDataRequest.fromJson({ profileKey: "folder-1", part: "SiteData", since: null });
    * ```
    */
   public static fromJson(value: unknown, path?: string): BrowsingDataRequest;
@@ -1655,14 +1743,14 @@ export declare class BrowsingDataRequest {
   /**
    * Writes the request in its wire form.
    *
-   * @returns A new JSON object with `profileKey`.
+   * @returns A new JSON object with `profileKey`, `part` and `since`.
    *
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
-   * import { BrowsingDataRequest } from "@noldova/browser.protocol";
+   * import { BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new BrowsingDataRequest("folder-1").toJson();
+   * const json: JsonObject = new BrowsingDataRequest("folder-1", BrowsingDataPart.SiteData).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -3830,11 +3918,11 @@ export declare class ClosedPageListing {
 }
 
 /**
- * Names a closed tab to open again.
+ * Names a closed tab, to open it again or to keep it for the app's next start.
  */
 export declare class ClosedPageRequest {
   /**
-   * The tab's document instance, or null for the one closed last.
+   * The tab's document instance, or null for the one closed last; to keep one for the next start, null for none.
    */
   public readonly instance: string | null;
 

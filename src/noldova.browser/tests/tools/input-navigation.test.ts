@@ -89,6 +89,43 @@ describe("an input that navigates", () => {
     expect([lastText(result), result.structured]).toEqual([`URL: ${RequestedNavigation.URL}`, { page: { url: RequestedNavigation.URL, title: RequestedNavigation.TITLE } }]);
   });
 
+  it.each([true, false])("late, while the answer reads the page, is reported with the page it loaded (started during that read: %s)", async (isStarting: boolean) => {
+    ShopPage.serve(bench, ShopPage.SEARCH);
+    RequestedNavigation.serveLate(bench, isStarting);
+
+    const result: ToolResult = await loadedAsync(bench.runAsync(new TypeTool(bench.kit), bench.call({ reference: reference(ShopPage.SEARCH), text: "lamp", submit: true })));
+
+    expect([lastText(result), result.structured]).toMatchObject([`URL: ${RequestedNavigation.URL}`,
+      { page: { url: RequestedNavigation.URL, title: RequestedNavigation.TITLE } }]);
+    expect(bench.surface.calls.filter(t => t.method === "Input.dispatchKeyEvent").length).toBe(2);
+  });
+
+  it.each([true, false])("late, in a shared tab, to a site the person hasn't allowed there is reported by its host alone (started during the read: %s)", async (isStarting: boolean) => {
+    ShopPage.serve(bench, ShopPage.LINK);
+    RequestedNavigation.serveLate(bench, isStarting, false, "https://bank.test/statements?of=ada");
+    bench.surface.answer("Page.getNavigationHistory", CART_HISTORY);
+    bench.surface.profileKeys.set(ToolBench.VIEW, "links");
+    bench.shares.share("page-1", ToolBench.SESSION, "Scout");
+
+    const result: ToolResult = await loadedAsync(bench.runAsync(new ClickTool(bench.kit), bench.call({ reference: reference(ShopPage.LINK), tab: "page-1" })));
+
+    expect([lastText(result), result.structured]).toEqual([Resources.formatUnallowedSite("https://bank.test"),
+      { page: { url: "https://bank.test/", title: "" }, element: { role: "link", name: "Help", isSecret: false } }]);
+    expect(JSON.stringify(result)).not.toMatch(/statements|ada/u);
+  });
+
+  it("late, while the answer reads the page, is reported as still loading when the call's time ends before the load", async () => {
+    ShopPage.serve(bench, ShopPage.SEARCH);
+    RequestedNavigation.serveLate(bench, true, true);
+    bench.surface.answer("Page.getNavigationHistory", CART_HISTORY);
+
+    const running: Promise<ToolResult> = bench.runAsync(new TypeTool(bench.kit), bench.call({ reference: reference(ShopPage.SEARCH), text: "lamp", submit: true }));
+    await vi.advanceTimersByTimeAsync(5_000 - Resources.readMarginMilliseconds);
+    const result: ToolResult = await running;
+
+    expect(result.content.map(t => t.value).slice(-2)).toEqual(["URL: https://shop.test/cart/", Resources.stillLoading]);
+  });
+
   it("is reported as still loading, with the page it left as the view's history holds it, when the call's time ends before the load", async () => {
     ShopPage.serve(bench, ShopPage.LINK);
     RequestedNavigation.serve(bench, "Input.dispatchMouseEvent", "mouseReleased", true);

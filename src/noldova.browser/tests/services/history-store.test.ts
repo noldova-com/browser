@@ -138,7 +138,10 @@ describe("HistoryStore", () => {
       store.add(visit(url));
     for (const host of ["example.com", "example.org", "example.net"])
       store.writeIcon(host, ICON);
-    store.remove(list().visits.find(t => t.url === "https://example.org/")?.id ?? 0);
+    const id: number = list().visits.find(t => t.url === "https://example.org/")?.id ?? 0;
+    const url: string | null = store.readUrl(id);
+    store.remove(id);
+    expect([url, store.readUrl(id)]).toEqual(["https://example.org/", null]);
     const afterEntry: readonly unknown[] = [[...urlsOf(list())].sort(), database.readAll("SELECT host FROM visit_icons ORDER BY host"), store.readClearedHosts()];
     store.removeSite("example.com", true);
     store.removeSite("example.org", false);
@@ -149,6 +152,17 @@ describe("HistoryStore", () => {
     expect(afterEntry).toEqual([["https://example.com/a", "https://example.com/b", "https://example.net/"], [{ host: "example.com" }, { host: "example.net" }], []]);
     expect(afterSite).toEqual([["https://example.net/"], ["example.com"]]);
     expect([urlsOf(list()), store.readClearedHosts(), database.readAll("SELECT host FROM visit_icons")]).toEqual([[], ["example.net"], []]);
+  });
+
+  it("clears the entries since a time with the icons none needs any more, and marks a completed site only when no entry of it is left", () => {
+    for (const [url, time] of [["https://both.example/old", NOON - DAY], ["https://both.example/new", NOON], ["https://new.example/", NOON], ["https://unlisted.example/", NOON + 1], ["https://old.example/", NOON - 1]] as const)
+      store.add(visit(url, time));
+    for (const host of ["both.example", "new.example"])
+      store.writeIcon(host, ICON);
+    store.clearSince(NOON, ["both.example", "new.example", "old.example", "never.example"]);
+
+    expect([urlsOf(list()), store.readClearedHosts(), store.hasRemoval()]).toEqual([["https://old.example/", "https://both.example/old"], ["new.example"], true]);
+    expect(database.readAll("SELECT host FROM visit_icons")).toEqual([{ host: "both.example" }]);
   });
 
   it("cleans away entries over 90 days old, and the oldest above 50,000, and notes a removal only when there were any", () => {

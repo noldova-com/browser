@@ -37,7 +37,6 @@ Browser is one module, `browser`, delivered in two forms from this repository.
 - The app form's `app/package.json` gives the app's identity and lists `browser` as its one module, as Noldova Desktop's build reads them, and it has a version of its own.
   It runs the module of its own commit: `npm run app:prepare` adds the module's packages from the build, as the fixture host app's preparation does, and [its README](../app/README.md) says how to build it.
   "Build and test" packages and starts it on Linux x64.
-  **Not yet:** it has no release.
 - An app includes the module by listing it in `desktop.modules` as `{ "id": "browser", "package": "@noldova/browser" }` and pinning that package to an exact version, as Noldova Desktop's MODULES.md says under "Modules from packages"; the package exports its parts as `@noldova/browser/runtime` and `@noldova/browser/window`.
 
 ## 3. Packages
@@ -127,7 +126,7 @@ Its look follows the app's design, whose rules this section writes out.
   In the person's own browsing the window part first sends the new page's instance and the asking page's to `browser.openFromPage`, so a page opened from a tab an agent acts in keeps to the allowed sites as that tab does; when the request fails, nothing opens and the asking page's notice says so.
   The answer says whether the new page keeps to them; when its first load is then refused, its state says the workspace doesn't allow the site and that typing the address opens it.
   When the asking page is no longer open, the new page opens at the end of the active document group.
-  Its tab carries a marker, `subdirectory_arrow_right`, whose tooltip names the asking page by its title then, such as "Opened from Plans and pricing"; the marker doesn't come back when Noldova Desktop restores the tab after a restart.
+  Its tab carries a gray marker, `subdirectory_arrow_right`, whose tooltip names the asking page by its title then, such as "Opened from Plans and pricing"; the marker doesn't come back when Noldova Desktop restores the tab after a restart.
   The new page has its own view, controller and history, and goes to its address once `browser.readyPage` answers, as **Typed addresses** says; nothing else links it to the asking page, which keeps its own page and history.
   When Noldova Desktop doesn't open it, the asking page's notice says the app's browser didn't open the new window, with Open in external browser, which opens the new window's address, not the asking page's.
   Noldova Desktop gives `fromPress` to one request per press, as a browser's popup rule allows, and never to input an agent relayed, so a page's handler that asks twice within one click gets its first request opened and the second blocked.
@@ -143,7 +142,7 @@ Its look follows the app's design, whose rules this section writes out.
 - **Sign-in pop-ups:** the page's view also asks for `popUps`, so a window a page opens with a popup's features on the person's own press, as sites do for a provider's sign-in, is a small window Noldova Desktop opens over the app's, in the page's workspace and with its tab's allowed sites, which can answer the page that opened it.
   Its title is its page's site, it closes itself, when the person closes it, or with its tab, and a page has at most one at a time.
   Neither the window part nor the runtime part hears that it opened, and it has no tab, toolbar, shield or record, and no agent acts in it or reads it; every other new window takes the path above, an agent's click on the same button included.
-- **Placement:** the window part mounts the page's view as it opens, hidden until its document shows, since a view loads its page only once it is mounted; it mounts it once in the view's place, under the toolbar and any notice and 0.25rem in from the document's sides and bottom, where Noldova Desktop's `<webview>` element fills it as the window lays it out.
+- **Placement:** the window part mounts the page's view as it opens, hidden until its document shows, since a view loads its page only once it is mounted; it mounts it once in the view's place, under the toolbar and any notice and 0.25rem in from the document's sides and bottom, or up to them with no rounded corners in an app that is a browser itself, where Noldova Desktop's `<webview>` element fills it as the window lays it out.
   The view follows each resize and each move of the document between groups and windows, as its place does, with no call.
 - **Visibility:** Noldova Desktop hides the view while its document is inactive or out of place.
 - **Layering:** the page's view is an element of the window's page, so Noldova Desktop's menus, dialogs, cards and notifications, and the module's own menu and dialog, lie over the live page like over any other element, and the page under them stays live.
@@ -159,7 +158,7 @@ Its look follows the app's design, whose rules this section writes out.
   With no arguments the command opens a new page beside the page whose document holds the focus, in its toolbar or its view, which the window part reads from the page element under the window's focused element, by its `data-instance`; anywhere else it is disabled.
   In the window's own elements, such as a terminal, a disabled command leaves the press to the part that has the focus; in another module's web view, Noldova Desktop takes the press before the page sees it and doesn't hand a disabled command's press back, so neither part gets it until [desktop#177](https://github.com/noldova-com/desktop/issues/177) is fixed, and a person who needs Ctrl+T in that module's pages can rebind `browser.newPage`.
   `browser.reopenClosedTab`, on Ctrl+Shift+T or Cmd+Shift+T, works the same way, and is disabled too while no closed tab is kept.
-- **New page:** the page document declares its tab row's menu place, `browser.pageTabRow` in `menus.json`, so the tab row of each group that holds a page shows `browser.newPage` as Noldova Desktop's icon button before the group's own buttons, at their size and with no gap, with the `add` glyph and the tooltip "New page (Ctrl+T)", or "New page (⌘T)" on macOS, from its key.
+- **New tab:** the page document declares its tab row's menu place, `browser.pageTabRow` in `menus.json`, so the tab row of each group that holds a page shows `browser.newPage` as Noldova Desktop's icon button before the group's own buttons, at their size and with no gap, with the `add` glyph and the tooltip "New tab (Ctrl+T)", or "New tab (⌘T)" on macOS, from its key.
   Noldova Desktop gives the row's command the group, and, while the group's active tab is a page, its document and instance; the command opens an empty page on that page's workspace at the end of the group, which a click in its tab row has made the active one, with its address field focused, as Ctrl+T does.
   While the group's active tab is another module's document, or a page with no view, such as one that can't open again, the button shows but is disabled.
 - **Zoom:** the person zooms a page by Noldova Desktop's keys and wheel: Ctrl, or Cmd on macOS, with `=`, `-` or `0`, and the wheel, each page keeping its zoom across its navigations.
@@ -180,9 +179,10 @@ Its look follows the app's design, whose rules this section writes out.
   Back and Forward stay focusable but unavailable without history there, Reload becomes Stop in the same place while the page loads, the page area is marked busy, and the page says politely, once each, that it is loading and that it has loaded, by its title or else its address, or that it stopped when the person pressed Stop; loads that follow each other quickly say only the last.
   The page creates the kit's live region when it first draws, so the first thing it says is spoken into a region a screen reader already follows.
   Its tooltips open below it.
-- **Address field:** a field in the input's colours, 0.25rem from the buttons and More, with a lock before an `https:` page's address and "Not secure" before an `http:` page's, shown only while the field shows the address of the page the pane holds, and never beside typed text, an entered address or an address the pane shows in its place, such as a refused one; where those words would leave the address under 2.5rem, the glyph shows alone, the words staying the field's description and the glyph's tooltip.
-  While the person isn't editing, the field draws the page's host in the strong text colour and the rest of the address muted, without the scheme; a long address is cut with an ellipsis, and is whole in the field's accessible name and its tooltip.
-  Focusing the field, by the keyboard or a click, selects the whole address and draws it whole, with the field's border and ring in the accent.
+- **Address field:** a field with a quiet fill and no line, a little stronger under the pointer, 0.25rem from the buttons and More, with a lock before an `https:` page's address and "Not secure" before an `http:` page's, shown only while the field shows the address of the page the pane holds, and never beside typed text, an entered address or an address the pane shows in its place, such as a refused one; where those words would leave the address under 2.5rem, the glyph shows alone, the words staying the field's description and the glyph's tooltip.
+  While the person isn't editing, the field draws the page's host stronger and at the emphasis weight and the rest of the address grayer, each at least 4.5:1 on both fills, without the scheme; a long address is cut with an ellipsis, and is whole in the field's accessible name and its tooltip.
+  Focusing the field, by the keyboard or a click, selects the whole address and draws it whole, in the input's colours with the field's border and ring in the accent.
+  A refused address keeps the input's fill and its border in the error colour, and under forced colours the field keeps its line in every state.
   The person types an address in it and goes there with Enter, as their own action, once however long Enter is held, as [Typed addresses](#typed-addresses) says; the field keeps the person's edit while the page changes, until Enter or Escape, which puts back the page's address.
   Text without a scheme reads with the scheme of the single site Sites on this computer or network names at its host and port, or else as `https:`, or as `http:` for a host browsers don't upgrade to https: on this computer (`localhost`, a name under `.localhost`, `127.0.0.0/8` or `[::1]`), at a private address, or with a name in `.local`, where local servers answer, so `example.com` and `localhost:3000` are addresses, while Enter searches for words with spaces and for a single word without a dot, as [Searches](#searches) says; Enter and Escape while an input method composes belong to the composition.
   An entered address stays in the field until its own answer: once the page goes there, the field follows the page again, and the page's events while the runtime part answers change nothing; only the latest entered address acts, so an earlier answer that comes later is dropped, and an entered address still waiting for its answer is left, goes nowhere and puts back the page's address, once Escape or Stop ends it, the pane's controller starts another navigation, such as Back, Forward, Reload or the page area's Try again, a load starts in a pane that wasn't loading, such as a link the person clicks, or the runtime part answers that an agent's call started on the page while it waited; a loading page's own news, even a redirect to another address, doesn't leave it.
@@ -194,20 +194,34 @@ Its look follows the app's design, whose rules this section writes out.
   The field is a combobox that names its list and its active row to a screen reader.
   Up and Down move through the rows and around, Enter and a press choose one, the first Escape closes the list and leaves what was typed, and the next puts back the page's address; losing the focus closes it too.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
-- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu with Copy address, which copies the page's URL and says so politely, Open in external browser, or Open in your default browser in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`, Zoom, Find on page, which shows the find key, Bookmarks, which opens the [Bookmarks page](#bookmarks), History, which opens the [History page](#history), Clear browsing data…, and Settings, which opens Settings on the Browser page, each with its glyph.
+- **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu, each row with its glyph, in three groups parted by the kit's menu separator.
+  A group's rows keep one order in every app and at every width; a row that doesn't apply is left out, and no group is ever without rows.
+  1. **This page:** Edit address, only in a narrow pane; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; and Add to bookmarks or Remove from bookmarks, only in a narrow pane.
+  2. **What the person saved:** Bookmarks, which opens the [Bookmarks page](#bookmarks), and History, which opens the [History page](#history).
+  3. **The browser:** Clear browsing data…, and Settings, which opens Settings on the Browser page.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
   Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
-  Clear browsing data… asks first, in the kit's dialog over the live page, with the focus on Cancel; Clear has the runtime part clear the workspace's partition with the request `browser.clearBrowsingData`, so every page of that workspace forgets its sites. The runtime clears saved images for that workspace and sends its profile key in `browser.iconsCleared` so every window removes the icons, including those on unloaded tabs.
-  In a tab of the person's own the dialog also says that the whole [history](#history) goes.
+  Clear browsing data… opens the window [Clear browsing data](#clearing-browsing-data) over the live page.
 - **Find bar:** a 2.5rem row under the toolbar, 0.375rem in from the document's sides, with the kit's text field, 20rem wide with a search glyph, then the count, then Previous match, Next match and Close find, the kit's toolbar buttons 0.125rem apart, each part 0.25rem after the last; it is a search region named Find on page, and it opens with the focus in its field.
   In a narrow pane the count gives way first, ending in an ellipsis, then the field shrinks, while the buttons stay whole inside the bar and nothing scrolls sideways, down to the pane's smallest width, 10rem, and at 200% zoom; the count keeps its whole text, which describes the field and is said.
   Each edit searches the page through the view's `findAsync`, and the count after the field shows the active match and the matches, such as "2 of 5", or "No matches", which describes the field and is said politely, a later count replacing an earlier one; an emptied field ends the search with `endFind`, and only the latest search's answer shows.
   Enter and Next match go to the next match, Shift+Enter and Previous match to the previous one, both unavailable without a match; Escape and Close find end the search, close the bar and move the focus to Reload; on a button whose tooltip shows, the first Escape hides the tooltip, as the kit does.
   A search that takes the engine longer than its limit says "The search took too long", and one a navigation, a crash or a newer search ended says "The search stopped", rather than no matches; a load, even one that commits nothing such as a download, a new address with no load, such as a `#part` or `pushState`, or a crash ends the search with `endFind`, clears the count and keeps the text, and the next Enter searches again.
+- **Link's address:** while the person points at a link, or reached one with the keyboard, a label 1.5rem high shows its address 0.375rem from the page's bottom left corner, on a solid surface of its own with a soft shadow and no line; under forced colours it has a line and the system's colours.
+  The website's name is stronger than the rest, `https://` is left out while every other scheme shows, a user name in the address is left out, and the name is written as the address field writes it, so one with look-alike letters doesn't pass for another.
+  An address too long for the page is cut in the middle, right beside whole characters, so the dots leave no space: the path gives way first, then the address's end from its left, so its last characters, such as a file's ending, stay longest, and the website's name last.
+  The label finds its place and its cut again when the page, the window or the text changes its size.
+  On its right the label leaves 1rem of the page free, so it never lies over the page's scrollbar.
+  The label comes 100 ms after the mouse reaches a link, so moving over many links shows none, goes at once, and changes at once from one link to the next.
+  While the mouse is within 1rem of it, the label stands in the right corner, and where it would still reach the mouse it is no wider than the space beside it.
+  It is a popover, so it shows over the view and over a page in full screen, in the screen's corner then, and nothing in the window moves; it takes no press, no wheel and no pointer's shape, and is hidden from assistive technology, since the page's own link says where it goes.
+  Noldova Desktop's `watchLink` gives the address, also of a link in a frame and never for an agent's mouse or keys; the window part doesn't log it, save it or send it to the runtime part.
 - **States:** a loading or loaded page shows in its view; every other state hides the view and shows, in the middle of the view's place, a large glyph, a heading, what happened and what the person can do, the first action the main one, and announces the heading politely.
   Its sides come in from 2rem to 0.75rem on a narrow page, and its column never grows past its width, so at the pane's 10rem, and at 200% zoom, its text and buttons stay inside it, as does its actions row, which would otherwise take its widest button's width.
-  An empty page says "Search or type an address", unless it shows the [new tab page](#new-tab-page); a failed load says "Can't reach" and the host, why, with Try again and Copy address; a refused navigation names the origin the app's browser doesn't open, or the address when its origin is opaque, such as `about:srcdoc`'s, with Back while the page has history; a crashed page says "This page stopped working", with Reload.
+  An empty page says "Search or type an address", unless it shows the [new tab page](#new-tab-page); a failed load says "Can't reach" and the host, why, with Try again and Copy address (on macOS, for a device on the person's network whose address can't be reached, also that macOS may not let the app open it, and where System Settings allows it); a refused navigation names the origin the app's browser doesn't open, or the address when its origin is opaque, such as `about:srcdoc`'s, with Back while the page has history; a crashed page says "This page stopped working", with Reload.
+  A failed load that sent a form loads again only by sending the form again, which Noldova Desktop asks the person about in a box over the page, and never over a hidden one: a question it couldn't show comes as a `RequestRefused` event with `box`.
+  So Try again and Reload then show the page's view and ask once more, and the form is sent only after **Send again**; after **Cancel**, the page takes the focus back from the box, and "Can't reach" shows again, with the focus on Reload ([#551](https://github.com/noldova-com/browser/issues/551)).
   A frame's refused navigation stays in the page: Noldova Desktop shows its own refused page in that frame, naming the view by the name the pane gives `webViews.openAsync`, "<app>'s browser", or "This browser" for a view opened before the app's name is known; in a browser app it is the app's name alone.
   Noldova Desktop brings a crashed view back only by a navigation and answers its reload with no history, even under a refused navigation that left it crashed, so a reload, from the state's Reload or the toolbar's, that the view answers with no history loads the page's address again ([#104](https://github.com/noldova-com/browser/issues/104)).
   The page's own refused navigation to a public site over http or https, which Noldova Desktop reports as an event, to an address with no username or password and within `AddressLimits.maximumUrlLength`, says the workspace doesn't allow it, that its address isn't among the workspace's sites, and that typing it in the address field opens it, since typing it adds its site.
@@ -280,9 +294,19 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 | Toolbar | `--nol-browser-toolbar-height` | `2.5rem` | The toolbar's row |
 | Toolbar | `--nol-browser-toolbar-gap` | `0.125rem` | The space between the row's controls, and after "Not secure"'s glyph beside More |
 | Toolbar | `--nol-browser-toolbar-button-gap` | `max(var(--nol-browser-toolbar-gap), calc(24.5px - 1.5rem))` | The space between Back, Forward and Reload, which keeps their targets 24px apart |
+| Toolbar | `--nol-browser-address-fill` | `var(--nol-hover)` | The address field's fill while nobody edits it |
+| Toolbar | `--nol-browser-address-fill-hover` | `var(--nol-selected)` | That fill under the pointer |
+| Toolbar | `--nol-browser-address-host` | `light-dark(#111111, #F2F2F2)` | The page's host on both fills |
+| Toolbar | `--nol-browser-address-path` | `light-dark(#676767, #939393)` | The rest of the address, and an empty field's hint, at least 4.5:1 on the fill |
+| Toolbar | `--nol-browser-address-path-hover` | `light-dark(#676767, #A1A1A1)` | The same under the pointer, at least 4.5:1 on the stronger fill |
 | Find bar | `--nol-browser-find-height` | `2.5rem` | The find bar's row |
 | Find bar | `--nol-browser-find-width` | `20rem` | The find field's width, which shrinks in a narrower pane |
 | Find bar | `--nol-browser-find-button-gap` | `max(0.125rem, calc(24.5px - 1.5rem))` | The space between Previous match, Next match and Close find, which keeps their targets 24px apart |
+| Link's address | `--nol-browser-link-label-height` | `1.5rem` | The label |
+| Link's address | `--nol-browser-link-label-edge` | `0.375rem` | The label's distance from the page's left and bottom edges |
+| Link's address | `--nol-browser-link-label-end-edge` | `1rem` | The room the label leaves on the page's right side, where its scrollbar is |
+| Link's address | `--nol-browser-link-label-fill` | `light-dark(#F8F8F8, #2C2C2C)` | The label's solid surface, `Canvas` under forced colours |
+| Link's address | `--nol-browser-link-label-shadow` | `0 0.0625rem 0.375rem rgb(0 0 0 / 28%)` | The label's soft shadow |
 | State | `--nol-browser-state-inset` | `2rem` | The state's inset from the view's place, its sides down to the kit's `--nol-space-3` on a narrow page |
 | State | `--nol-browser-state-glyph-size` | `2.5rem` | The state's large glyph |
 | State | `--nol-browser-state-text-width` | `28rem` | The widest the state's text grows |
@@ -308,7 +332,22 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - **The profile key** is opaque and comes from the app, for example the identity of the folder or the conversation the pane serves.
   The module invents only one, `links`, the person's own browsing, for the pages that links open and those `browser.openPage` opens with no key, as [Links](#links) says.
 - **One partition per key:** Noldova Desktop builds the persistent partition's name from the module's id and the key; the module never names a partition itself.
-- **Clearing:** Noldova Desktop offers a call that clears a key's partition; a page's Clear browsing data… asks the runtime part to make it for the page's workspace.
+- <a id="clearing-browsing-data"></a>**Clearing browsing data:** Clear browsing data… in a page's More menu opens a small window with a check box for each kind of data, and only Clear removes anything; the focus starts on Cancel, and without a choice Clear is unavailable.
+  In a tab of the person's own the kinds are History with a time, which is the last hour, day or week or all of it, Cookies and sign-ins, and Your answers to sites, of which the first two are chosen.
+  A workspace has no history of its own, so its window has only the other two, and its texts say whose data goes.
+  Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
+  Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
+  When the tab or the app's window it was chosen in closes meanwhile, a part that fails is an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later try clears that part at least as far back.
+  The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
+  Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
+  Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
+  The time counts for the history and the closed tabs. The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.
+  The runtime part sends the profile key in `browser.iconsCleared`, so every window removes the icons, including those on unloaded tabs.
+- **Deleting what sites saved:** the button Delete what sites saved… of the setting `browser.siteData`, on the Browser page's Site data group, runs the command `browser.deleteSiteData`, which opens the same window for the person's own tabs with only Cookies and sign-ins chosen.
+  Then the history, the bookmarks, the closed tabs, the ended downloads, the open tabs with their icons and the person's answers stay.
+  An open page stays as it is, and shows the person signed out the next time it loads.
+  The line under the setting says Deleting… until the answer comes, then when it was deleted, or that not everything was and what to do, also when the clearing started from a page's menu.
+  In a start in which the saved sign-ins can't be opened, Noldova Desktop clears both the session that start uses and the saved one, so the next start opens the sites as usual.
 - What the isolation guarantees, and what Noldova Desktop refuses for the page by default, are in [SECURITY-MODEL.md](SECURITY-MODEL.md#isolation) and [its defaults](SECURITY-MODEL.md#denied-by-default).
 
 ### Origins
@@ -380,6 +419,10 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A page never opens such an address: a link the person presses, one they open in a new tab and a pop-up open nothing, and the tab's notice names the address's origin alone and says to type it; the person can close the notice, and it goes when another page loads. Neither does another app's link or the start page.
   A tab that comes back with such an address, after a restart or from the closed ones, loads nothing: it says where the address is and opens it on Reload, or on Enter in the address field.
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.
+  Until its page arrives the address field shows the entered address, also while its site leads on to another one, and says nothing on its security: the lock and "Not secure" speak only of the page that shows.
+  When the load ends without a page, as after Stop or for a download, the field goes back to the page's own address; an address a page leads to doesn't show there before it arrives.
+  Once its load started and its view shows, the page takes the keyboard's focus, unless the person typed on, pressed Escape or moved to another control meanwhile; when the address can't open after all, the address field gets the focus back.
+  A search that stays in its tab, and a tile of the new tab page, do the same; the page of a closed tab the person opens again, from its row or with its key, takes the focus too, unless the person types in the address field by then.
 - The person's own click on a link in the page is their own action too, as in a browser: the view's origin check refuses a link to an origin the workspace doesn't allow, and when Noldova Desktop marks that refusal `fromPress`, which it gives only to a navigation the person's own click on a link started, the window part shows no refusal and goes to the link's address as a typed address, with its redirects and its landing joining as below.
   A navigation a page's script starts, even in the person's click's handler, a redirect, and a click an agent's call makes carry no `fromPress`, so their refusal stands; [New windows](#5-page-documents) says how the person's middle or Ctrl click opens a link's tab.
 - The window part reads the text as an address; with no scheme it takes the scheme of the single site Sites on this computer or network names at its host and port, or else `https:`, or `http:` for a host browsers don't upgrade to https: on this computer, at a private address, or with a name in `.local`; it sends it with the pane's profile key and its page's instance to the runtime part in the request `browser.allowTypedAddress`; once the runtime part answers that it allowed the origin, the tab goes there through the bridge, whose origin check still applies.
@@ -403,6 +446,17 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 
 ### Links
 
+In an app that names this module as its browser, Noldova Desktop reports the HTTP and HTTPS defaults to `defaultBrowserChanged` on startup, on focus and after a choice.
+The Links group in Settings shows the result beside `browser.defaultBrowser`.
+The action `browser.makeDefault` asks the system only on a person's press.
+The answer can differ between the two schemes or be unknown.
+
+Noldova Desktop delivers links from other programs to `openBrowserLink` in the last used window.
+The window part waits for startup to finish, then handles the links in order, each in a new foreground tab.
+Before opening a tab it sends the address and a fresh instance to `browser.prepareBrowserLink` for the [external link checks](SECURITY-MODEL.md#links).
+If the address is refused, a new tab shows the same reason as the address field without loading the address.
+If the check fails, the tab and the log say “Browser couldn’t open the link from another program.” without the address or the error text.
+
 The window part is Noldova Desktop's in-app browser: a web link the person opens anywhere in the app, such as in a chat, a Markdown file or a terminal, reaches it through Noldova Desktop's open-link path.
 
 - **Registration:** when it activates, the window part registers with `registerInAppBrowser`, with `placeFor` and `openAsync`; Noldova Desktop withdraws the registration when the part deactivates, and refuses a second one.
@@ -416,7 +470,7 @@ The window part is Noldova Desktop's in-app browser: a web link the person opens
   Shift and Alt don't change a gesture.
 - **Browser app:** in an app that is a browser itself, which names a `browserModule` in its root `package.json`'s `desktop.product`, the person is in a browser already, so the three settings are hidden with `shownWith`, and `placeFor` answers `InApp` for every gesture, whatever they hold.
   Its person never meets a workspace either, so a refused site that isn't on the tab's list is said not to have opened, with the address field as the way there.
-  The window part reads it as its context's `isBrowserApp`, and Open in external browser then reads "Open in your default browser", in More and on the notices.
+  The window part reads it as its context's `isBrowserApp`, and More and the notices then have no Open in external browser, since the person's pages stay in the browser they chose.
   An empty History page then doesn't speak of teammates.
 - **Open in external browser:** the toolbar's menu item, a refused request's notice action and the notice action of a new window Noldova Desktop didn't open pass `LinkPlace.System` with the address, so Noldova Desktop opens it in the person's browser without asking `placeFor`, whatever the Links settings say; it is the person's own choice of place.
 - **Opening:** `openAsync` treats the link as the person's own action, as a [typed address](#typed-addresses) is: the runtime part allows its origin first, through `browser.allowTypedAddress`, then the link opens in a new tab of the document area, as a page on the workspace `links`.
@@ -447,7 +501,7 @@ A page of the person's own browsing, on the workspace `links`, downloads files; 
   One that breaks off but can go on says "The download was interrupted.", or that the disk is full, with Resume beside it, and never "Paused", which only the person does.
 - **A question** opens the list by itself, once, in the tab whose page asks; its Download button does nothing for its first half second, so a press meant for the page starts nothing.
 - **A tab for a file:** a tab that opened for a link and got a file instead of a page closes again once the file is on its way, unless the person typed in its address field.
-- **What is kept:** nothing after the window closes. Clear browsing data empties the ended rows too.
+- **What is kept:** nothing after the window closes. Clearing the whole history empties the ended rows too, and in a workspace clearing what its sites saved does.
 - **Closing:** a download goes on after its tab closes, and stops with its window.
   The runtime part reports running downloads as work, so quitting the app asks first; closing one window of several doesn't, since Noldova Desktop's close check can't tell a window's close from a tab's.
 - **Screen readers** hear once that a download asks, starts, ends or fails, from whichever tab shows.
@@ -495,7 +549,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   While that opening fails, each later call and each minute's try opens it again, and the log says so once.
   The file itself notes that a removal waits until neither it nor its log holds one, so when the app quits before that, the next start tries too, 10 seconds in.
   A clean-up that deletes entries, as too old or too many, notes a removal too and has the file written anew right then.
-  Clear browsing data in a tab of the person's own clears the history too.
+  [Clear browsing data](#clearing-browsing-data) in a tab of the person's own clears it too, all of it or the last hour, day or week. A page visited twice on one day is one entry with its last time, and goes with that.
   Removing a site or all of it also ends the completing of those hosts in the address field, until the person types an address there or presses a link to it again.
   For that, the file keeps the names of the hosts the field completed until then, and nothing of any other.
 
@@ -536,6 +590,7 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
 - **When the app starts**, `browser.startTabs`: the tabs from last time, by default, those and a new tab in front of them, or one tab alone: a new tab, an empty tab, or the page in `browser.startPage`.
   A new tab that never went anywhere comes back with the tabs from last time, and then it goes to the front instead of another one opening.
   It counts at each window's start alone, so another window the person opens begins with a new tab too, and not when the part activates again.
+  In an app that is a browser itself, a window that starts without a tab opens a new one whatever the settings say, so also when `browser.lastTab` asks for none.
   The settings page shows the field for `browser.startPage` only while that choice is made, with `shownWhile`.
 - **One tab alone:** `WindowStart` opens it and puts the person's own tabs from last time among the [closed tabs](#new-tab-page), first to last, however many there are.
   The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close with the app's start.
@@ -548,8 +603,25 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
   - **A page I choose** opens as a link does and holds nothing up; a site that doesn't answer shows the ordinary error page.
     `StartPage` reads the address as the address field does and checks it before it is saved, and while there is none, or the runtime part refuses it, a new tab opens.
 - **When the last tab closes**, `browser.lastTab`: no tab, by default, or a new tab, however the last one closed, and then also when the window starts without one.
+  An app that is a browser itself also offers, first in the list, to close the window, with the option's `shownWith`; where another app has that value stored, it counts as no tab.
+  - `NoTabComponent` shows in such an app while no document is open in the window, another module's among them: that no tab is open, a button for a new one and its key.
+    The tab row keeps the button for a new tab then, and beside the history or the bookmarks alone.
+  - It is also what closes the window, so it doesn't matter how the last tab closed; a tab that moves and a window that starts never leave the window without one.
+    A window the person keeps open, as when the app asks about a running download, shows it again.
+  - **The app's end:** on Windows and Linux Noldova Browser ends with its last window, since its `settingDefaults` turn the tray icon, `desktop.trayIcon`, off; a person who turns it on keeps the app running behind the icon.
+    While a file downloads, the app asks before it ends, and Cancel keeps the window, then without a tab, and the download.
+  - **The last tab comes back:** before the window closes it names the page whose tab closed last with `browser.keepLastPage`, and `LastTab` keeps it in the database.
+    At the next start, `browser.reopenLastPage` gives it to the first window that starts without a tab, which opens it instead of a new one; with one tab alone at the start it stands among the closed tabs.
+    A window that opens again while the app runs, as with a click on the Dock icon on macOS, gets its own tab back the same way; `LastTab` knows it by its key.
+    Only the last window's counts: `LastTab` drops the tab when its window closed while others stayed open, and once any window has a tab, as a new one from the Dock on macOS.
+    A window whose last tab was the history or the bookmarks keeps none, and gives up a tab it had kept when the person cancelled an earlier close.
+    When the tab can't be taken off the disk, it stays among the closed tabs and the removal fails as a whole, so clearing again removes it.
+    A tab that opens while the window is about to close keeps the window open.
+    A tab that opens while the start still asks for the last one takes the place of the new tab the start would add otherwise; a last tab that comes back opens beside it.
+    Where the person chose a new tab with the tabs from last time, the start adds it in both cases.
+  In an app that is a browser itself, the keys for a new tab and for the tab closed last work in a window without a tab too.
   A page, the history and the bookmarks count as tabs; another module's document doesn't.
-  An app that shows only Browser asks for the new tab through its manifest's `settingDefaults`.
+  Noldova Browser closes the window by default, through its manifest's `settingDefaults`.
 - Both wait until the window has read its layout, so a tab that comes back is counted, and they check one after another, so several tabs that close at once bring one new tab.
 
 ### New tab page
@@ -566,7 +638,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   A press opens one again in the new tab's place.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
-- **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart.
+- **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart, but for the tab the [last window closed with](#tabs-at-the-start).
   The tabs a start [puts away](#tabs-at-the-start) come on top of those.
   The window part sends the tab's title with `browser.forgetPage` only when the person closed the tab, so one that an app closes isn't on the list, nor is a tab without an address.
   Where the window has no title, since the tab's content was already gone or never came back after a restart, the title and icon of the page's record stand in.
@@ -576,7 +648,8 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   The tab goes to its last address; its Back and Forward, scroll position and typed text don't come back yet ([desktop#1226](https://github.com/noldova-com/desktop/issues/1226)).
   A tab that kept to the allowed origins because of an agent still does, as [SECURITY-MODEL.md](SECURITY-MODEL.md#closed-tabs) says.
   When the window can't open it, the window sends it back with `browser.rememberPage` and `browser.forgetPage`, which puts it on the list again.
-- **Clearing:** Clear browsing data in a tab of the person's own and clearing the history empty the list, and removing a page or a site from the history takes its tabs off it.
+- **Clearing:** clearing the history empties the list, clearing its last hour, day or week takes off the tabs closed in that time, and removing a page or a site from the history takes its tabs off it.
+  A tab from the last time that a start puts away counts as closed at that start, so clearing the last hour soon after a start takes it off too.
 
 ### Ad blocking
 
@@ -810,6 +883,7 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
 - <a id="after-an-input"></a>**After an input:** a click, a typed Enter or a pressed key may make the page navigate its main frame in place, as a link or a form does, and the call then reports where that navigation took the page, not the page it left.
   The tool enables the Page domain before the input and listens for the main frame's `Page.frameRequestedNavigation` in the current tab; the page sends it while it handles the input and answers the next call only after, so a second `Page.enable` after the input lets the request arrive first.
   With no request the call ends at once; with one it waits, until 2 seconds before the call's deadline, for the main frame's load of the navigation's document, read as `browser_navigate` reads it, or for what ends that navigation without one: `Page.navigatedWithinDocument` of the main frame, its `Page.frameStoppedLoading` once its `Page.frameStartedNavigating` came, as the old document's stop may come before, or the view's `NavigationRefused`, `Crashed` or `Closed` event.
+  A key's call can end before the page handled the key, as on a busy computer, so the request may come only while the call reads the page it reports: the tool listens until that read ends, and a navigation asked for or started during it is waited for in the same way before the page is read again.
   A navigation still loading at that time is reported with the page's address then and the note that it is still loading.
   Once the engine has started the navigation, every call the page answers, as `Page.enable`, `Page.getFrameTree` or `Accessibility.getFullAXTree`, waits until the next document's server answered, so the request also ends the second `Page.enable`'s wait, and a page still loading is read without asking it, as [While a navigation is pending](#while-a-navigation-is-pending) says; `browser_navigate` reads a page still loading the same way.
   `browser_navigate` ends its own wait for the load at the view's `NavigationRefused` event too, as for a server redirect off the allowed origins, which the base refuses after the load began, and throws that refusal at once; since the navigation was already sent, the module reports it as an uncertain outcome whose message names the refusal and the refused origin.
@@ -904,6 +978,9 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
   When Noldova Desktop then refuses the site, its name wasn't found or leads to this computer or its network, so the call says that, and that the person's Allow can't change it, and the tab says it too, as after an address the person typed.
   Back and forward read the history's next entry for its origin; with none, the call fails as `Refused` with `browser.noHistory` before it asks.
   A reload targets the page's address; on the engine's error page after a failed load, that is the address that failed, the frame's `unreachableUrl`, judged and named on the card as that address, as the person's Reload reloads it.
+  A reload of a page that came from a sent form would send the form again, so Noldova Desktop starts nothing for an agent, and the call fails as `Refused` with `browser.formNotSent` ([#551](https://github.com/noldova-com/browser/issues/551)).
+  A page that crashed just before gets the same answer from Noldova Desktop, so the tool reads the page once more first, and the call then says that the page crashed, or that it changed.
+  Either way the reload started nothing, so the call never ends as `OutcomeUncertain`.
   After the grant every navigation reads the page's frame again, and fails as `Stale` when its document or URL changed, since the card named the page it leaves; back and forward then read the history again, and fail as `Stale` when the entry's index or URL changed.
   Once the move has loaded, it checks where it landed: a reload at the address it targeted, which an error page that failed there again counts as, back or forward at its entry's address, and a URL with the history's entry before it at the address it read.
   A URL whose navigation replaced the entry it left, as the history's first entry or a navigation to the page's own address does, leaves no entry before it to compare, so it counts as landed when it has none or lands at the address it read.
@@ -913,9 +990,10 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
   A move that lands on the engine's error page fails with `browser.loadFailed`, naming the engine's reason from Noldova Desktop's `LoadFailed` event, such as `ERR_CONNECTION_REFUSED`, only when it is the engine's own name for a failure, never a text a page could write.
   Both come past the point of no return, so the call's result is `OutcomeUncertain` with the failure's own message in its message, as for Noldova Desktop's refusal.
   A move whose load doesn't come by the time to read it while the view still shows the page it left says that its target is still loading, under that page's address, so the page it left never reads as the one it opened.
-- **Dialogs:** **Not yet:** the tools don't watch for dialogs; this is their design.
-  A page's alert, confirmation or prompt is reported by the event `Page.javascriptDialogOpening` and dismissed at once with `Page.handleJavaScriptDialog`, and the next tool result reports it with its text.
-  The module only ever dismisses a dialog, since accepting a confirmation or a prompt can be the page's own "yes"; until the tools watch for dialogs, `webViews.json` declares neither, so Noldova Desktop refuses both.
+- **Dialogs:** a page's alert, confirmation or prompt waits in Noldova Desktop's box over that page, and only the person answers it: Noldova Desktop lets no module declare `Page.handleJavaScriptDialog`, so no tool can dismiss or accept one.
+  A page that a teammate controls gets "no" at once, without a box.
+  Noldova Desktop reports a box it didn't show as the refused request `box`, and Browser ignores it: a person who chose to see no more boxes of a page gets no notice in their place.
+  **Not yet:** a tool's result doesn't say that a page asked.
 - **No script:** no tool runs script in the page, so no tool needs `Runtime.evaluate`; `Runtime.callFunctionOn` runs only the pinned functions the module ships, the page changes', the element facts and the wait's text check, in the module's own isolated worlds.
 - **Results:** what a result may carry, how secret values are masked and how page content is marked untrusted are in [SECURITY-MODEL.md](SECURITY-MODEL.md#results-and-logs).
 
@@ -933,7 +1011,7 @@ A tool that fails rejects with Noldova Desktop's `ToolFailureException`, whose `
 | `Stopped` | The person stopped the call before its point of no return and outside the permission wait, with the app's stop or the page's Stop teammate, Take over or, in a shared tab, Stop sharing; a call in a shared tab also ends so when the tab goes to another recipient, or its session loses the share, while the call runs |
 | `Stale` | The page changed after the grant, so nothing ran; a snapshot's page went to another document during each of its two reads; or a screenshot's page went to another document during its capture; take a new snapshot or screenshot |
 | `TimedOut` | The call's time limit passed before its point of no return |
-| `OutcomeUncertain` | A non-resumable tool ended after its point of no return, for any reason, since its input may have reached the page, except an element or page that changed when the only call sent was a focus, and a key refused as one of the app's shortcuts or because it pastes, copies or cuts, which the page never got, and a click refused for the same reason, which may have moved the pointer and scrolled the page but pressed nothing; the message keeps the reason it ended with, and for a navigation Noldova Desktop refused, the refusal and the refused origin |
+| `OutcomeUncertain` | A non-resumable tool ended after its point of no return, for any reason, since its input may have reached the page, except an element or page that changed when the only call sent was a focus, and a key refused as one of the app's shortcuts or because it pastes, copies or cuts, which the page never got, and a click refused for the same reason, which may have moved the pointer and scrolled the page but pressed nothing, and a reload Noldova Desktop answered with `NoHistory`, which started nothing; the message keeps the reason it ended with, and for a navigation Noldova Desktop refused, the refusal and the refused origin |
 | `TooLarge` | The page's answer or the result is over its limit, even cut |
 | `Unavailable` | The pane can't answer, or the module was switched off, with the module code `browser.viewClosed`, `browser.pageClosed`, `browser.pageCrashed` or `browser.profileCleared` when the pane is gone, or a fault in the module, with its module code |
 
@@ -961,6 +1039,7 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.unknownReference` | `Refused` | An element reference no snapshot of the session gave, such as one from another session, before any request; take a snapshot and use a reference from it |
 | `browser.staleCursor` | `Refused` | A console cursor later than any the session was given, such as another session's |
 | `browser.noHistory` | `Refused` | Back or forward with no entry to go to |
+| `browser.formNotSent` | `Refused` | A reload of a page that came from a sent form, also one that failed to load, which would send the form again; only the person can do that, so nothing was sent |
 | `browser.notShared` | `Unavailable` | The `tab` isn't shared with the session, or the person stopped sharing it before the call began, so nothing was done; a share that ends while a call runs in the tab ends that call as `Stopped`, and as `browser.notShared` only when nothing stopped the call; list the session's pages with `browser_tabs` |
 | `browser.siteNotShared` | `Unavailable` | A read's shared tab went to a site the person didn't let the session use while the call ran, so it gave nothing back |
 | `browser.frameNotShared` | `Unavailable` | A screenshot's shared tab holds a frame from another site the person didn't let the session use there, which the image would show, so none was taken |
@@ -1007,7 +1086,7 @@ One place in the runtime part maps a call's progress onto its reason, so the cod
 
 ## 8. Buffers and limits
 
-All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists, the [history](#history) and the [bookmarks](#bookmarks) are the things kept on disk.
+All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists, the [history](#history) and the [bookmarks](#bookmarks) are the things kept on disk, with the pages open and the tab the last window closed with.
 
 | What | Limit |
 |---|---|
@@ -1020,7 +1099,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | An engine's suggestions | At most 64 KB, within 3 seconds, with no redirect followed, and of them at most 4 phrases of at most 120 characters |
 | An entry of the history | An address of at most 2,048 characters and the first 512 of its title; at most 50,000 entries, for 90 days |
 | A bookmark | An address of at most 2,048 characters and a name of at most 512; at most 5,000 bookmarks and folders together, with folders at most 8 deep |
-| The closed tabs | The last 25 the person closed and all that a start puts away, in memory until the runtime part stops |
+| The closed tabs | The last 25 the person closed and all that a start puts away, in memory until the runtime part stops, and on disk only the one the last window closed with |
 | The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |

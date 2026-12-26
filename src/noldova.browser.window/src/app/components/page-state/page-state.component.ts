@@ -44,7 +44,8 @@ export class PageStateComponent {
       return Resources.elsewherePage;
     if (this.isForgotten())
       return Resources.formatForgottenPage(this.browserName());
-    return refusal === null ? Resources.formatPageStateText(this.status(), this.browserName(), this.agentName(), this.isBrowserApp()) : Resources.formatRefusalText(refusal);
+    return refusal === null ? Resources.formatPageStateText(this.status(), this.browserName(), this.agentName(), this.isBrowserApp(), this.appName(), this.platform())
+      : Resources.formatRefusalText(refusal);
   });
   protected readonly actions: Signal<readonly Exclude<PageStateAction,
     typeof PageStateAction.Close | typeof PageStateAction.AllowSite | typeof PageStateAction.NotNow>[]> = computed(() => {
@@ -75,6 +76,9 @@ export class PageStateComponent {
   public readonly agentName = input<string | null>(null);
   // Whether the app is a browser itself, whose person never meets a workspace.
   public readonly isBrowserApp = input<boolean>(false);
+  // The app's own name, or null while it is unknown, and the computer's platform.
+  public readonly appName = input<string | null>(null);
+  public readonly platform = input<string | null>(null);
   public readonly focusLeaving = output<void>();
   public readonly closed = output<void>();
   public readonly refusalAnswered = output<string | null>();

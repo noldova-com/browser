@@ -228,7 +228,7 @@ describe("PageComponent in the design's look", () => {
       loaded(view, "https://docs.example.com/pricing", true);
       await fixture?.whenStable();
       await chooseAsync("More", "Clear browsing data…");
-      await vi.waitFor(() => expect(document.querySelector("nol-browser-clear-data-dialog")).not.toBeNull());
+      await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).not.toBeNull());
     }, Shot.Whole],
     ["agent", async view => {
       loaded(view, "https://docs.example.com/pricing", true);
@@ -261,7 +261,7 @@ describe("PageComponent in the design's look", () => {
     fixture = null;
     context = new WindowContext();
     pages = new Pages(context);
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
   });
 
   afterEach(async () => {

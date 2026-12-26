@@ -1,0 +1,62 @@
+/*
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: var(--nol-space-3);
+}
+
+.check {
+  flex: 1;
+  min-width: 0;
+}
+
+.name {
+  display: block;
+  color: var(--nol-text-strong);
+}
+
+.detail {
+  display: block;
+  color: var(--nol-text-muted);
+  font-size: var(--nol-text-small);
+}
+
+/* As wide as its longest time, so that nothing moves with another time and its list has the same width. */
+.range {
+  display: grid;
+  flex: none;
+}
+
+.range > * {
+  grid-area: 1 / 1;
+}
+
+.field {
+  width: 100%;
+}
+
+/* What the field needs for a time: its text, and beside it the paddings, the gap, the arrow and the edges. */
+.room {
+  visibility: hidden;
+  height: 0;
+  padding-inline: calc(var(--nol-field-padding) + var(--nol-border-width)) calc(var(--nol-field-padding) + var(--nol-border-width) + var(--nol-space-2) + var(--nol-icon));
+  font-size: var(--nol-text-panel);
+  white-space: nowrap;
+}
+
+.kept {
+  margin: 0;
+  color: var(--nol-text-muted);
+}
+
+.problem {
+  margin: var(--nol-space-2) 0 0;
+  color: var(--nol-error);
+}

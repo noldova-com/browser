@@ -14,15 +14,20 @@ import { ClosedTabs } from "../../src/services/closed-tabs.ts";
 
 describe("ClosedTabs", () => {
   let told: number;
+  let failure: Error | null;
   let tabs: ClosedTabs;
 
   beforeEach(() => {
     told = 0;
-    tabs = new ClosedTabs(() => told++);
+    failure = null;
+    tabs = new ClosedTabs(() => {
+      if (!Object.isNull(failure))
+        throw failure;
+    }, () => told++);
   });
 
-  function tabOf(instance: string, url: string = "https://example.com/"): ClosedTab {
-    return new ClosedTab(new ClosedPage(instance, url, instance, null), false, false);
+  function tabOf(instance: string, url: string = "https://example.com/", closedAt: number = 0): ClosedTab {
+    return new ClosedTab(new ClosedPage(instance, url, instance, null), false, false, closedAt);
   }
 
   function instances(): string {
@@ -62,6 +67,16 @@ describe("ClosedTabs", () => {
     expect([tabs.find(null), tabs.find("last"), tabs.listing]).toEqual([first, null, new ClosedPageListing([first.page])]);
   });
 
+  it("clears only the tabs closed since a time", () => {
+    for (const closedAt of [1, 2, 3])
+      tabs.add(tabOf(String(closedAt), "https://example.com/", closedAt));
+    tabs.clear(4);
+    const all: string = instances();
+    tabs.clear(2);
+
+    expect([all, instances(), told]).toEqual(["3 2 1", "1", 4]);
+  });
+
   it("removes a page's tabs, a site's or all of them, and tells only of a change", () => {
     tabs.add(tabOf("a", "https://one.example/a"));
     tabs.add(tabOf("b", "https://two.example/"));
@@ -74,9 +89,20 @@ describe("ClosedTabs", () => {
     tabs.add(tabOf("e", "https://two.example/#part"));
     tabs.removePage("https://two.example/");
     const other: string = instances();
-    tabs.clear();
-    tabs.clear();
+    tabs.clear(null);
+    tabs.clear(null);
 
     expect([left, toldOfSite, other, instances(), told]).toEqual(["b", 4, "d", "", 8]);
+  });
+
+  it("stays as it was, without a word, when what leaves it can't be settled, and removes it the next time", () => {
+    tabs.add(tabOf("a"));
+    failure = new Error("disk I/O error");
+    expect(() => tabs.clear(null)).toThrow(failure);
+    const kept: readonly (number | string)[] = [instances(), told];
+    failure = null;
+    tabs.clear(null);
+
+    expect([kept, instances(), told]).toEqual([["a", 1], "", 2]);
   });
 });

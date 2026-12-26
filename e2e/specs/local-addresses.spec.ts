@@ -10,6 +10,7 @@ import type { Locator } from "playwright/test";
 
 import { expect } from "../fixtures/app-test.ts";
 import { browserAppTest } from "../fixtures/browser-app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 
@@ -19,6 +20,7 @@ const STATE_HEADING = ".nol-browser-page-state-heading";
 const NOTICE_CLOSE = ".nol-browser-request-notice-close";
 const ROUTER = "Router";
 const SHOP = "Shop";
+const INTRANET = "http://intranet.private.test";
 
 function pageOf(title: string, body: string = ""): string {
   return `<!doctype html><title>${title}</title><link rel="icon" href="data:,"><body style="margin:0">${body}`;
@@ -31,7 +33,7 @@ function tabOf(app: TestApp, title: string): Locator {
 async function typeAsync(app: TestApp, address: string): Promise<void> {
   const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
   await field.fill(address);
-  await field.press("Enter");
+  await EntryKey.pressAsync(app.window);
 }
 
 async function pressLinkAsync(app: TestApp, url: string): Promise<void> {
@@ -57,10 +59,11 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       await typeAsync(app, shop.url("/"));
       await expect(tabOf(app, SHOP), "The site didn't open.").toHaveCount(1);
       await pressLinkAsync(app, shop.url("/"));
-      await expect(app.window.getByText(`${router.origin} is on this computer or its network, so a page can't open it. Type its address to open it.`), "The tab doesn't say why the link opened nothing.").toBeVisible();
+      const notice = app.window.locator("nol-browser-request-notice");
+      await expect(notice.getByText(`${router.origin} is on this computer or its network, so a page can't open it. Type its address to open it.`), "The tab doesn't say why the link opened nothing.").toBeVisible();
       await expect(tabOf(app, SHOP), "The page didn't stay.").toHaveCount(1);
       await app.window.locator(NOTICE_CLOSE).filter({ visible: true }).click();
-      await expect(app.window.locator("nol-browser-request-notice").getByText(router.origin), "The line didn't close.").toHaveCount(0);
+      await expect(notice.getByText(router.origin), "The line didn't close.").toHaveCount(0);
       expect(router.requests, "The link reached the address on this computer.").toEqual([]);
     });
 
@@ -70,15 +73,26 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       expect(router.pagePaths).toEqual(["/"]);
     });
 
+    await browserAppTest.step("a tab whose address is refused is named by it, and by its page again once the person goes back", async () => {
+      await typeAsync(app, `${INTRANET}/`);
+      await expect(app.window.locator(STATE_HEADING).filter({ visible: true }), "The tab doesn't say which address it can't open.").toContainText(INTRANET);
+      await expect(app.window.getByRole("tab").filter({ hasText: INTRANET }), "The tab kept the name of the page before.").toHaveCount(1);
+      await app.window.locator("nol-browser-page-state").filter({ visible: true }).getByRole("button", { name: "Back", exact: true }).click();
+      await expect(tabOf(app, SHOP), "The page that came back doesn't show its name.").toHaveCount(1);
+      await typeAsync(app, router.url("/"));
+      await expect(tabOf(app, ROUTER), "The typed address didn't open again.").toHaveCount(1);
+      expect(router.pagePaths).toEqual(["/", "/"]);
+    });
+
     await browserAppTest.step("the tab that comes back asks for nothing until Reload", async () => {
       await app.restartAsync();
       await expectWaitingAsync(app, router);
       await app.restartAsync();
       await expectWaitingAsync(app, router);
-      expect(router.pagePaths, "The tab that came back asked for its address by itself.").toEqual(["/"]);
+      expect(router.pagePaths, "The tab that came back asked for its address by itself.").toEqual(["/", "/"]);
 
       await app.window.locator("nol-browser-page-state").filter({ visible: true }).getByRole("button", { name: "Reload", exact: true }).click();
-      await expect.poll(() => router.pagePaths, { message: "Reload didn't ask for the address." }).toEqual(["/", "/"]);
+      await expect.poll(() => router.pagePaths, { message: "Reload didn't ask for the address." }).toEqual(["/", "/", "/"]);
       await expect(app.window.locator(STATE_HEADING).filter({ visible: true })).toHaveCount(0);
     });
   });

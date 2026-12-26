@@ -118,6 +118,19 @@ class FocusCueCase {
   }
 }
 
+// How an entered address is lost after its page took the focus, and whether the person moved to Back before that.
+class EnteredLoss {
+  public readonly title: string;
+  public readonly isAtBack: boolean;
+  public readonly event: ViewLoadFailureEvent | ViewRefusalEvent;
+
+  public constructor(title: string, isAtBack: boolean, event: ViewLoadFailureEvent | ViewRefusalEvent) {
+    this.title = title;
+    this.isAtBack = isAtBack;
+    this.event = event;
+  }
+}
+
 @Component({
   imports: [PageComponent],
   template: `<button type="button" class="before">Before</button><div class="frame" style="height: 30rem" [style.width.px]="width()">@if (isShown()) {<nol-browser-page [instance]="instance()" />}</div>
@@ -296,8 +309,8 @@ describe("PageComponent", () => {
     return view;
   }
 
-  async function placeAsync(): Promise<FakeWebView> {
-    const view: FakeWebView = await openAsync("https://one.example/");
+  async function placeAsync(width: number = 640): Promise<FakeWebView> {
+    const view: FakeWebView = await openAsync("https://one.example/", width);
     await vi.waitFor(() => expect(view.isShown).toBe(true));
     return view;
   }
@@ -336,7 +349,7 @@ describe("PageComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
-        { provide: WindowPartTokens.context, useValue: context }
+        { provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }
       ]
     });
   });
@@ -359,7 +372,7 @@ describe("PageComponent", () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div", "nol-browser-link-label"]]);
   });
 
   it("keeps what the person chooses in Site details, and reports a choice that failed", async () => {
@@ -402,6 +415,38 @@ describe("PageComponent", () => {
       await vi.waitFor(() => expect(boundsOf(view.element.getBoundingClientRect())).toEqual(boundsOf(area)));
     });
   }
+
+  it("takes the view to the document's sides and bottom, with no rounded corners, in an app that is a browser itself, below a notice", async () => {
+    context.answer("isBrowserApp", true);
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const view: FakeWebView = await placeAsync();
+    const box = find("nol-browser-page").getBoundingClientRect();
+    const place = find(".nol-browser-page-view");
+    const area = place.getBoundingClientRect();
+    await vi.waitFor(() => expect(boundsOf(view.element.getBoundingClientRect())).toEqual(boundsOf(area)));
+    view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example"));
+    await stableAsync();
+    const bar = find(".nol-browser-request-notice-bar").getBoundingClientRect();
+    const below = place.getBoundingClientRect();
+
+    const toolbar = find("nol-browser-toolbar").getBoundingClientRect();
+    expect([area.left - box.left, box.right - area.right, box.bottom - area.bottom]).toEqual([0, 0, 0]);
+    expect(Math.round(area.top - toolbar.bottom)).toBe(0);
+    expect(getComputedStyle(place).borderRadius).toBe("0px");
+    expect([rem(bar.left - box.left), rem(below.top - bar.bottom), box.bottom - below.bottom]).toEqual([0.25, 0.25, 0]);
+  });
+
+  it("draws Back, Forward, Reload and More as high as the address field, 1.5rem, in line with it", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    await placeAsync();
+    const field = find(".nol-browser-toolbar-address").getBoundingClientRect();
+
+    for (const control of [button("Back"), button("Forward"), button("Reload", "Stop"), button("More")]) {
+      const box = control.getBoundingClientRect();
+      expect([rem(box.width), rem(box.height), rem(box.top - field.top), rem(box.bottom - field.bottom)]).toEqual([1.5, 1.5, 0, 0]);
+    }
+    expect(rem(field.height)).toBe(1.5);
+  });
 
   it("mounts a new page's view in the view's place at once, hidden, and its first address loads only once it is mounted", async () => {
     surface().script("https://slow.example/", { kind: "pending" });
@@ -460,7 +505,7 @@ describe("PageComponent", () => {
     expect([inWorkspace, heading()]).toEqual([[[], [], "Search or type an address"], "Search or type an address"]);
   });
 
-  it("goes to a favorite in the tab itself, allowed as typed, with the focus on the toolbar, and opens one behind with Ctrl", async () => {
+  it("goes to a favorite in the tab itself, allowed as typed, with the focus on its page, and opens one behind with Ctrl", async () => {
     const view: FakeWebView = await openNewPageAsync();
     find(".tile").dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
     await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe("https://docs.example.com/"));
@@ -471,7 +516,17 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
     await stableAsync();
 
-    expect([behind, isStaying, tiles(), document.activeElement, requestsOf(BrowserMethods.allowTypedAddress).length]).toEqual([false, true, [], button("Reload", "Stop"), 2]);
+    expect([behind, isStaying, tiles(), document.activeElement, requestsOf(BrowserMethods.allowTypedAddress).length]).toEqual([false, true, [], find("webview"), 2]);
+  });
+
+  it("gives the page of a closed tab the person opens again from its row the focus", async () => {
+    await openNewPageAsync();
+    find(".nol-browser-new-page .row").click();
+    await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe("https://shop.example/pricing"));
+
+    await showAsync(openedInstance());
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
   });
 
   it("opens a closed tab again from its row in place of the new tab, and from its key in the page and in the toolbar", async () => {
@@ -782,19 +837,17 @@ describe("PageComponent", () => {
     expect(errors).toEqual([]);
   });
 
-  it("offers the page to the person's default browser, in More and on a notice, in an app that is a browser itself", async () => {
+  it("offers no other browser, in More or on a notice, in an app that is a browser itself", async () => {
     context.answer("isBrowserApp", true);
     const view: FakeWebView = await placeAsync();
     view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example"));
     await stableAsync();
-    const offered = find("button.nol-browser-request-notice-action").textContent?.trim();
 
     button("More").click();
     await stableAsync();
-    menuItem("Open in your default browser")?.click();
 
-    await vi.waitFor(() => expect(context.links).toEqual(["https://one.example/"]));
-    expect([offered, menuItem("Open in external browser"), context.linkPlaces]).toEqual(["Open in your default browser", undefined, [LinkPlace.System]]);
+    expect([notice(), element.querySelector("button.nol-browser-request-notice-action")]).toEqual([expect.any(String), null]);
+    expect([menuItem("Copy address"), menuItem("Open in external browser")]).toEqual([expect.any(HTMLElement), undefined]);
   });
 
   async function actAsync(state: "Acting" | "Asking" | "Idle" | "Ended", instance: string = openedInstance(), aimed: JsonObject = {}): Promise<void> {
@@ -1126,7 +1179,7 @@ describe("PageComponent", () => {
     menuItem("Clear browsing data…")?.click();
     await stableAsync();
     return vi.waitFor(() => {
-      const dialog: HTMLElement | null = document.querySelector<HTMLElement>("nol-browser-clear-data-dialog");
+      const dialog: HTMLElement | null = document.querySelector<HTMLElement>("nol-browser-browsing-data-dialog");
       expect(dialog).not.toBeNull();
       if (Object.isNull(dialog))
         throw new MissingPartError("open clear browsing data dialog");
@@ -1148,28 +1201,27 @@ describe("PageComponent", () => {
     return found;
   }
 
-  it("asks before it clears the workspace's browsing data, over the live page, with the focus on Cancel, and clears it on Clear", async () => {
+  it("asks what to clear of the workspace's browsing data, over the live page, with the focus on Cancel, and clears it on Clear", async () => {
     const view: FakeWebView = await placeAsync();
 
     const dialog: HTMLElement = await askToClearAsync();
 
     await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton(dialog, "cancel")));
     expectOverView(dialogPart(dialog, "nol-dialog"), view);
-    expect([dialog.querySelector("[nolDialogDescription]")?.textContent?.trim(), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([
-      "Sites opened in this workspace forget it: their cookies, sign-ins and stored data are removed, and you sign in to them again. Your history stays.", []
-    ]);
+    expect([[...dialog.querySelectorAll<HTMLInputElement>("input")].map(t => t.checked), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([[true, false], []]);
     dialogButton(dialog, "clear").click();
     await stableAsync();
 
-    await vi.waitFor(() => expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-1" }]));
-    expect([document.querySelector("nol-browser-clear-data-dialog"), view.isShown, errors]).toEqual([null, true, []]);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.clearBrowsingData)).toEqual([{ profileKey: "workspace-1", part: "SiteData", since: null }]));
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
+    expect([view.isShown, errors]).toEqual([true, []]);
   });
 
-  it("says that Clear browsing data also removes the history in a tab of the person's own, and opens the History page from More", async () => {
+  it("offers the history too in a tab of the person's own, and opens the History page from More", async () => {
     await showAsync(pages.open("links", "https://one.example/"));
 
     const dialog: HTMLElement = await askToClearAsync();
-    const detail: string | undefined = dialog.querySelector("[nolDialogDescription]")?.textContent?.trim();
+    const chosen: readonly boolean[] = [...dialog.querySelectorAll<HTMLInputElement>("input")].map(t => t.checked);
     dialogButton(dialog, "cancel").click();
     await stableAsync();
     button("More").click();
@@ -1177,7 +1229,7 @@ describe("PageComponent", () => {
     menuItem("History")?.click();
     await stableAsync();
 
-    expect(detail).toBe("The sites you opened in your own tabs forget you: their cookies, sign-ins and data are removed, and you sign in again. Your whole history is removed too.");
+    expect(chosen).toEqual([true, true, false]);
     expect(context.opened.at(-1)?.name).toBe("browser.history");
   });
 
@@ -1273,18 +1325,19 @@ describe("PageComponent", () => {
     await userEvent.keyboard("{Escape}");
     await stableAsync();
 
-    await vi.waitFor(() => expect(document.querySelector("nol-browser-clear-data-dialog")).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
     expect([requestsOf(BrowserMethods.clearBrowsingData), view.isShown, errors]).toEqual([[], true, []]);
   });
 
-  it("hands a clear that failed to the error handler", async () => {
+  it("opens nothing for a tab it let go of", async () => {
     await placeAsync();
-    const failure: Error = new Error("The profile is in use.");
-    context.answerRequest = () => Promise.reject(failure);
+    vi.spyOn(pages, "clearingFor").mockReturnValue(null);
+    button("More").click();
+    await stableAsync();
+    menuItem("Clear browsing data…")?.click();
+    await stableAsync();
 
-    dialogButton(await askToClearAsync(), "clear").click();
-
-    await vi.waitFor(() => expectErrors([failure]));
+    expect([document.querySelector("nol-browser-browsing-data-dialog"), errors]).toEqual([null, []]);
   });
 
   it("closes the dialog with the page's document", async () => {
@@ -1294,7 +1347,7 @@ describe("PageComponent", () => {
     fixture?.componentInstance.isShown.set(false);
     await stableAsync();
 
-    await vi.waitFor(() => expect(document.querySelector("nol-browser-clear-data-dialog")).toBeNull());
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-browsing-data-dialog")).toBeNull());
     expect([requestsOf(BrowserMethods.clearBrowsingData), view.isClosed, errors]).toEqual([[], true, []]);
   });
 
@@ -1423,6 +1476,18 @@ describe("PageComponent", () => {
     expect([entered, view.calls.filter(t => t === "reload" || t === "navigate https://three.example/"), field().value]).toEqual(["three.example", ["reload"], "https://two.example/"]);
   });
 
+  it("names macOS' Local Network setting with the app's own name on a Mac when a device on the person's network can't be reached", async () => {
+    const view: FakeWebView = await openAsync();
+    const name: string = WindowContext.appName;
+
+    view.emit(new ViewLoadFailureEvent("http://192.168.1.1/", -109, "ERR_ADDRESS_UNREACHABLE"));
+    await stableAsync();
+
+    expect([heading(), element.querySelector(".nol-browser-page-state-detail")?.textContent]).toEqual(["Can't reach 192.168.1.1", navigator.platform.startsWith("Mac")
+      ? `The device may be off, or macOS doesn't let ${name} open devices on your network. To allow it, open System Settings, then Privacy & Security, then Local Network, and turn on ${name}.`
+      : "The address may be mistyped, or the site is down. The server's address can't be reached from this network."]);
+  });
+
   it("says why it didn't go to typed text that isn't an address, at the top of the page area, and names the notice as the field's description", async () => {
     await openAsync();
 
@@ -1443,6 +1508,35 @@ describe("PageComponent", () => {
     expect([notice(), field().value, field().getAttribute("aria-invalid"), view.calls]).toEqual([
       `${WindowContext.appName}'s browser couldn't open this address. Try again.`, "example.com", "true", ["mount"]
     ]);
+  });
+
+  it("shows a failed page's view for the question whether to send its form again, and puts the failed load's state back once the box gives the page the focus", async () => {
+    const view: FakeWebView = await stateAsync(PaneState.Failed);
+    view.holdsForm = true;
+
+    await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
+
+    await vi.waitFor(() => expect([view.isShown, view.formQuestions, stateActions("Try again").length]).toEqual([true, 1, 0]));
+    window.dispatchEvent(new FocusEvent("blur"));
+    expect(view.isShown).toBe(true);
+    find("webview").focus();
+    window.dispatchEvent(new FocusEvent("blur"));
+    await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Reload");
+    expect(view.formQuestions).toBe(1);
+  });
+
+  it("hands a question for a form that couldn't be asked to the error handler, and puts the failed load's state back, whose Try again asks again", async () => {
+    const view: FakeWebView = await stateAsync(PaneState.Failed);
+    view.emitOther(WebViewEventKind.RequestRefused, { request: "box", origin: "https://gone.example" });
+    const failure: Error = new Error("Gone.");
+    vi.spyOn(view, "reloadAsync").mockRejectedValueOnce(failure);
+
+    await vi.waitFor(() => expectErrors([failure]));
+    await vi.waitFor(() => expect([view.isShown, heading()]).toEqual([false, "Can't reach gone.example"]));
+    view.holdsForm = true;
+    await userEvent.click(stateActions("Try again")[0] ?? expect.fail("Try again is missing."));
+    await vi.waitFor(() => expect([view.isShown, view.formQuestions]).toEqual([true, 1]));
   });
 
   it("keeps a failed load's state for typed text that isn't an address, and puts the refused state of a typed address the runtime part refuses in its place, so the page and its field name one address", async () => {
@@ -1503,6 +1597,72 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect([heading(), said.includes(`${WindowContext.appName}'s browser doesn't open this address`)]).toEqual([`${WindowContext.appName}'s browser doesn't open this address`, true]));
     expect([said.join(" "), find(".nol-browser-page-view").textContent]).toEqual([expect.not.stringMatching(/hunter2|user:|example\.com/u),
       expect.not.stringMatching(/hunter2|user:|example\.com/u)]);
+  });
+
+  for (const width of [640, 200])
+    it(`gives the focus to the page of an address the person entered, in a pane ${width} pixels wide`, async () => {
+      surface().script("https://two.example/", { kind: "pending" });
+      const view: FakeWebView = await placeAsync(width);
+      view.emitOther(WebViewEventKind.Key, { name: "focusAddress" });
+      await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+
+      await userEvent.keyboard("https://two.example/{Enter}");
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
+    });
+
+  for (const step of ["types on", "presses Escape", "moves to Back"])
+    it(`leaves the focus with a person who ${step} before the entered address's page starts`, async () => {
+      const view: FakeWebView = await placeAsync();
+      const allowing: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      const answer: WindowContext["answerRequest"] = context.answerRequest;
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? allowing.promise : answer(method, parameters);
+      await typeAsync("https://two.example/");
+      if (step === "moves to Back")
+        button("Back").focus();
+      else
+        await userEvent.keyboard(step === "types on" ? "more" : "{Escape}");
+      const focused: Element | null = document.activeElement;
+
+      allowing.resolve({ kind: "Allowed", origin: "https://two.example" });
+      await stableAsync();
+      if (step !== "presses Escape")
+        await vi.waitFor(() => expect(view.calls).toContain("navigate https://two.example/"));
+      await stableAsync();
+
+      expect([focused === (step === "moves to Back" ? button("Back") : field()), document.activeElement === focused]).toEqual([true, true]);
+    });
+
+  for (const loss of [
+    new EnteredLoss("gives the focus back to the address field once the entered address can't open", false, new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED")),
+    new EnteredLoss("gives the focus back to the address field once the entered address is refused", false, new ViewRefusalEvent("https://blocked.example/", "https://blocked.example", false)),
+    new EnteredLoss("leaves the focus with a person who moved to Back before the entered address can't open", true, new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED"))
+  ])
+    it(`${loss.title}, after its page took the focus`, async () => {
+      surface().script("https://gone.example/", { kind: "awaited" });
+      const view: FakeWebView = await placeAsync();
+      await typeAsync("https://gone.example/");
+      await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
+      if (loss.isAtBack)
+        button("Back").focus();
+
+      view.emit(loss.event);
+      await vi.waitFor(() => expect(view.isShown).toBe(false));
+      await stableAsync();
+
+      expect(document.activeElement).toBe(loss.isAtBack ? button("Back") : field());
+    });
+
+  it("keeps the focus where it is when a page the person entered loaded, and a later load in that page fails", async () => {
+    const view: FakeWebView = await placeAsync();
+    await typeAsync("https://two.example/");
+    await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
+    await stableAsync();
+
+    view.emit(new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED"));
+    await vi.waitFor(() => expect(heading()).toBe("Can't reach gone.example"));
+
+    expect(document.activeElement).not.toBe(field());
   });
 
   it("puts a refused address's state in place of a failed load's with no history, keeping the focus in the field, and with no Back", async () => {
@@ -1920,6 +2080,35 @@ describe("PageComponent", () => {
     expect(inField.defaultPrevented).toBe(true);
   });
 
+  it("shows the address of the link the person points at over the page's corner, and neither logs it nor sends it to the runtime part", async () => {
+    const view: FakeWebView = await placeAsync();
+    const [requests, logs] = [context.requests.length, context.logs.length];
+
+    view.pointAt("https://two.example/tea", 10, 10);
+    await vi.waitFor(() => expect(find("nol-browser-link-label").matches(":popover-open")).toBe(true));
+    const label: DOMRect = find("nol-browser-link-label").getBoundingClientRect();
+    const area: DOMRect = find(".nol-browser-page-view").getBoundingClientRect();
+    const shown: readonly unknown[] = [find("nol-browser-link-label").textContent, rem(label.left - area.left), rem(area.bottom - label.bottom)];
+    view.pointAt(null);
+    await stableAsync();
+
+    expect(shown).toEqual(["two.example/tea", 0.375, 0.375]);
+    expect(find("nol-browser-link-label").matches(":popover-open")).toBe(false);
+    expect([context.requests.length, context.logs.length]).toEqual([requests, logs]);
+  });
+
+  it("ends the link's address as the page goes under a state", async () => {
+    const view: FakeWebView = await placeAsync();
+    view.pointAt("https://two.example/tea");
+    await vi.waitFor(() => expect(find("nol-browser-link-label").matches(":popover-open")).toBe(true));
+
+    view.crash();
+    await stableAsync();
+    await vi.waitFor(() => expect(view.isShown).toBe(false));
+
+    expect(find("nol-browser-link-label").matches(":popover-open")).toBe(false);
+  });
+
   function findField(): HTMLInputElement {
     return find<HTMLInputElement>("nol-browser-find-bar input");
   }
@@ -2191,7 +2380,7 @@ describe("PageComponent colors", () => {
     context = new WindowContext();
     pages = new Pages(context);
     AppearanceFixture.apply();
-    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }] });
+    TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }] });
   });
 
   afterEach(async () => {
@@ -2227,7 +2416,6 @@ describe("PageComponent colors", () => {
         new ContrastPair("Not secure", ContrastFixture.ofText(find(".nol-browser-toolbar-security")), 4.5),
         new ContrastPair("the address's host", ContrastFixture.ofText(find(".nol-browser-toolbar-host")), 4.5),
         new ContrastPair("the address's path", ContrastFixture.ofText(find(".nol-browser-toolbar-path")), 4.5),
-        new ContrastPair("the address field's border", ContrastFixture.ofEdge(find(".nol-browser-toolbar-address"), "border-top-color"), 3),
         new ContrastPair("the notice's glyph", ContrastFixture.ofText(find(".nol-browser-request-notice-glyph")), 3),
         new ContrastPair("the notice", ContrastFixture.ofText(find(".nol-browser-request-notice-message")), 4.5),
         new ContrastPair("Open in external browser", ContrastFixture.ofText(find(".nol-browser-request-notice-action")), 4.5)

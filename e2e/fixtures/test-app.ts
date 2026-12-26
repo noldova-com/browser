@@ -23,7 +23,7 @@ import { AnswerLimit } from "./answer-limit.ts";
 import type { AppLayout } from "./app-layout.ts";
 import { HangLimits } from "./hang-limits.ts";
 import { HangingStart } from "./hanging-start.ts";
-import { type LaunchSetting, LaunchSettings } from "./launch-settings.ts";
+import { LaunchSetting, LaunchSettings } from "./launch-settings.ts";
 import { TestAppLayout } from "./test-app-layout.ts";
 import { ViewPages } from "./view-pages.ts";
 import { type ViewRequest, ViewRequests } from "./view-requests.ts";
@@ -105,6 +105,15 @@ export class TestApp {
     return TestApp.downloadsFolderOf(this.launchDirectory);
   }
 
+  public async launchAgainAsync(...more: readonly string[]): Promise<void> {
+    const [program = "", ...parameters] = await this.application.evaluate(() => [process.execPath, ...process.argv.slice(1)]);
+    const debuggingSwitches = ["--inspect", "--remote-debugging"];
+    const marker = parameters.indexOf("--open-web-link");
+    const options = marker < 0 ? parameters : parameters.slice(0, marker);
+    const start = spawn(program, [...options.filter(t => !debuggingSwitches.some(u => t.startsWith(u))), ...more], { stdio: "ignore" });
+    await once(start, "exit");
+  }
+
   public get application(): ElectronApplication {
     return this.run.application;
   }
@@ -174,12 +183,24 @@ export class TestApp {
     return new AppRun(application, await application.firstWindow(), viewRequests, viewPages);
   }
 
-  public async restartAsync(): Promise<void> {
+  // What a test changes in the app's files, it changes while the app is closed.
+  public async restartAsync(whileClosedAsync: () => Promise<void> = () => Promise.resolve(), link: string | null = null): Promise<void> {
     await expect.poll(() => this.viewRequests.inFlightAsync(), { message: "A view's request was still in flight before the restart." }).toEqual([]);
     const carried = await this.viewRequests.takeAsync();
     this.viewLog.push(...await this.viewPages.takeLogAsync());
     await this.quitAsync();
-    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, this.settings, carried);
+    await whileClosedAsync();
+    const settings = Object.isNull(link) ? this.settings : [...this.settings, new LaunchSetting(["--open-web-link", "--", link], "Starts the browser with a link from another program.")];
+    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, settings, carried);
+    this.listen(this.run);
+    await this.waitForStartAsync();
+  }
+
+  // Starts the app again once it has quit by itself, as with its last window's close.
+  public async startAgainAsync(): Promise<void> {
+    await this.closedAsync();
+    await this.attachLogsAsync();
+    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, this.settings, []);
     this.listen(this.run);
     await this.waitForStartAsync();
   }
