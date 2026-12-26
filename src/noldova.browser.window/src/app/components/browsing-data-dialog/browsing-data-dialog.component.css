@@ -28,10 +28,27 @@
   font-size: var(--nol-text-small);
 }
 
-/* As wide as the time it shows and with no gap of its own, so that the text beside it keeps its line for each time. */
+/* As wide as its longest time, so that nothing moves with another time and its list has the same width. */
 .range {
+  display: grid;
   flex: none;
-  width: auto;
+}
+
+.range > * {
+  grid-area: 1 / 1;
+}
+
+.field {
+  width: 100%;
+}
+
+/* What the field needs for a time: its text, and beside it the paddings, the gap, the arrow and the edges. */
+.room {
+  visibility: hidden;
+  height: 0;
+  padding-inline: calc(var(--nol-field-padding) + var(--nol-border-width)) calc(var(--nol-field-padding) + var(--nol-border-width) + var(--nol-space-2) + var(--nol-icon));
+  font-size: var(--nol-text-panel);
+  white-space: nowrap;
 }
 
 .kept {

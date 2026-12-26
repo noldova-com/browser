@@ -14,7 +14,12 @@ LICENSE file in the root directory of this source tree.
         <span class="detail">{{ clearing().detailOf(choice) }}</span>
       </nol-checkbox>
       @if (choice === history) {
-        <nol-select class="range" [options]="resources.historyRanges" [value]="range()" [label]="resources.historyRange" [disabled]="isClearing()" (valueChange)="setRange($event)" />
+        <div class="range">
+          <nol-select class="field" [options]="resources.historyRanges" [value]="range()" [label]="resources.historyRange" [disabled]="isClearing()" (valueChange)="setRange($event)" />
+          @for (option of resources.historyRanges; track option.value) {
+            <span class="room" aria-hidden="true">{{ option.title }}</span>
+          }
+        </div>
       }
     </div>
   }

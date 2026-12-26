@@ -91,6 +91,21 @@ describe("BrowsingDataDialogComponent", () => {
     expect([find(".nol-dialog-title").textContent, find(".nol-select-value").textContent?.trim(), find(".kept").textContent]).toEqual(["Clear browsing data", "All time", "Your bookmarks and downloaded files stay."]);
   });
 
+  it("gives the time's field the width of its longest choice, so that it stays with each time and its list lines up with it", async () => {
+    await openAsync();
+    const edges: (readonly number[])[] = [];
+
+    for (const title of ["Last hour", "Last day", "Last week", "All time"]) {
+      await pressAsync(find(".nol-select-button"));
+      for (const part of [find(".nol-select-button"), document.querySelector<HTMLElement>(".nol-select-list")])
+        edges.push([part?.getBoundingClientRect().left ?? 0, part?.getBoundingClientRect().right ?? 0].map(Math.round));
+      await pressAsync([...document.querySelectorAll<HTMLElement>(".nol-select-option")].find(t => t.textContent?.trim() === title));
+      expect([find(".nol-select-value").textContent?.trim(), find(".nol-select-value").scrollWidth <= find(".nol-select-value").clientWidth]).toEqual([title, true]);
+    }
+
+    expect(edges).toEqual(edges.map(() => edges[0]));
+  });
+
   it("shows no history and says that it stays for a workspace, and only what the caller chose", async () => {
     await openAsync("workspace-1", [ClearingChoice.History, ClearingChoice.Answers]);
 
