@@ -5,15 +5,18 @@ It sends Noldova nothing but its requests for updates.
 
 ## What stays on your computer
 
-- **History:** the addresses and titles of the pages you visit, for 90 days, and the zoom you gave a site.
+- **History:** the addresses and titles of the pages you visit, when you visited them and their sites' icons, for 90 days, and the zoom you gave a site.
   Turn off **Save history** in Settings to add no new pages.
   **Clear history** deletes it, and **Clear browsing data** does when you choose it there.
 - **Bookmarks and open tabs:** their addresses, names and icons, so they are there after a restart.
 - **Closed tabs:** the last 25, and after a start with a single tab also the tabs that were open the last time.
   They are in memory only, so the list is gone once the app ends.
+  One tab is the exception: when closing the last tab closes the window, that tab's address, title and icon are kept on the disk, so you can open it again after the next start.
 - **Site data:** the cookies, sign-ins and storage of the sites you visit, and their pictures, scripts and other files, so a site opens faster the next time.
-  These files stay on the disk after the app ends, and they aren't encrypted.
-  **Delete what sites saved** in Settings deletes them and keeps your history.
+  All of it stays on the disk after the app ends.
+  The cookies are encrypted; the rest isn't.
+  **Delete what sites saved** in Settings deletes it and keeps your history.
+- **Your answers to sites:** whether a site may use the camera or the microphone, or read what you copied.
   In **Clear browsing data** you choose what goes: your history, the site data and your answers to sites.
 - **Settings.**
 
@@ -32,7 +35,7 @@ Like every request on the internet, each one shows your internet address.
 Noldova's own update service doesn't store it.
 The requests go through a network provider, and the update's files come from a file host: both see your internet address and handle it under their own privacy policies.
 The network provider keeps a log of these requests for a while, and Noldova can see it there.
-**Check for updates** in Settings decides when the app checks: automatically, only at start, or only when you ask.
+**Check for updates** in Settings decides when the app checks: automatically, which is shortly after the start and then every 10 minutes, only at start, or only when you ask.
 
 There are no crash reports, and nothing else is counted.
 
@@ -41,10 +44,10 @@ There are no crash reports, and nothing else is counted.
 | When | The app connects to |
 |---|---|
 | You open a page | that site, and the sites the page loads from |
-| You search from the address field | the search engine chosen in Settings |
+| You search from the address field, or for text you selected on a page | the search engine chosen in Settings |
 | You type in the address field while **Suggestions from the search engine** is on; it's off until you turn it on | the same search engine, with what you typed so far and no cookies |
-| **Block ads and trackers** is on, as it is by default: at the first start, then once a day | the sites that publish the filter lists |
-| **Run scriptlets on pages** is on, as it is by default: with the first lists, again each hour until they came, and when a new version of the app uses newer ones | the sites that publish the scriptlets |
+| **Block ads and trackers** is on, as it is by default: at the first start, then once a day, again after an hour when a list didn't come, and when you choose **Update now** | the sites that publish the filter lists |
+| **Run scriptlets on pages** and **Block ads and trackers** are on, as they are by default: with the first lists, again each hour until they came, and when a new version of the app uses newer ones | the sites that publish the scriptlets |
 | An update downloads | Noldova's update service, which leads on to the file host |
 
 Every site you open gets the browser's name and version and your kind of system, such as Windows, as it does from other browsers.

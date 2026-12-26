@@ -32,7 +32,9 @@ The base's web views, as its `WEB-VIEWS.md` sets them, guarantee:
 - Each view's WebRTC IP handling policy is `disable_non_proxied_udp`, so a page can neither learn local addresses nor send direct UDP.
 - The teammate's mark the window draws lies in the view's layer, an element of the window's page that the page in the view can't read or reach and that takes no pointer.
 
-Besides the partition, the module writes only its database: each workspace's allowed origins, and each open page's workspace, last address, icon and, for a tab of the person's own, last title, and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document; and the ad blocker's filter lists, in its work folder.
+Besides the partition, the module writes its database, the history's own file and the ad blocker's filter lists, in its work folder.
+The database holds the bookmarks with their icons, the tab the last window closed with, the tabs an agent acted in, each workspace's allowed origins, and each open page's workspace, last address, icon and, for a tab of the person's own, last title, and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document.
+The history's file holds the visits, their sites' icons and the zoom of each site, as [History](#history) says.
 Page content, page text, console messages and screenshots never go to a file.
 
 ## Denied by default
@@ -279,7 +281,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 ### New windows
 
 - A page's request for a new window that isn't a [sign-in pop-up](#sign-in-pop-ups) never opens one: the window part opens its address as a new page document in the same workspace, through the origin check, only for the request that used the person's own press, Noldova Desktop's `fromPress`, one per press, or for a page on a site in Allow pop-ups, `browser.popupSites`.
-- Any other request is blocked: the address bar's Pop-up blocked offers its address, and nothing opens until the person chooses Open the pop-up or Always allow.
+- Any other request is blocked: the address bar's Pop-up blocked offers its address, and nothing opens until the person chooses Open the pop-up or Always allow pop-ups from the site.
   A second request from the same press, such as a page's handler calling `window.open` twice, and input an agent relayed, which never gives `fromPress`, are blocked so.
 - A middle or Ctrl click on a link, or Cmd click on macOS, opens its page each time: Noldova Desktop gives such a request the disposition `background-tab`, and `fromPress` as any press's.
 - Such a tab's site joins the allowed origins, as a typed address's does, only when Noldova Desktop also marks the request `fromLink`, the link's own activation by the person's press: the window part sends its address to `browser.allowTypedAddress` before it opens the page.
@@ -474,9 +476,9 @@ The hosts and ports are examples of each row's relation to an allowed origin, su
 ## Calls on the view
 
 The module drives the page through the base's relay to the DevTools protocol.
-Noldova Desktop's relay refuses a fixed set whatever a module declares: the Target, Browser, Fetch and Security domains, and `Page.navigate`, `Page.navigateToHistoryEntry`, `Page.reload`, `Page.setDocumentContent`, `Page.resetNavigationHistory`, `Page.setInterceptFileChooserDialog`, `Page.disable`, `Page.setDownloadBehavior`, `Page.close`, `Page.crash`, `Network.setRequestInterception` and `Network.continueInterceptedRequest`. It also refuses a request that names a child target's session, and bounds every result.
+Noldova Desktop's relay refuses a fixed set whatever a module declares: the Target, Browser, Fetch, Security and Debugger domains, and `Page.navigate`, `Page.navigateToHistoryEntry`, `Page.reload`, `Page.setDocumentContent`, `Page.resetNavigationHistory`, `Page.setInterceptFileChooserDialog`, `Page.handleJavaScriptDialog`, `Page.disable`, `Page.setDownloadBehavior`, `Page.close`, `Page.crash`, `Network.setRequestInterception`, `Network.continueInterceptedRequest`, `Network.setUserAgentOverride`, `Network.setExtraHTTPHeaders`, `DOM.setFileInputFiles`, `DOM.getFileInfo`, `Input.dispatchDragEvent`, `Input.setInterceptDrags`, `Input.setIgnoreInputEvents`, `Emulation.setUserAgentOverride` and `Emulation.setNavigatorOverrides`. It also refuses a request that names a child target's session, and bounds every result.
 The module declares the calls it sends and the events it takes in `webViews.json`, with bounds on the parameters that need them, and Noldova Desktop's host refuses every other call and forwards no other event, without running the module's code.
-The file declares a call only with the tool or the part that sends it: today the calls of the eight built tools and the events `Page.loadEventFired`, `Page.frameRequestedNavigation`, `Page.frameStartedNavigating`, `Page.frameStoppedLoading`, `Page.frameNavigated`, `Page.navigatedWithinDocument`, `Runtime.consoleAPICalled`, `Runtime.exceptionThrown`, `Runtime.executionContextCreated`, `Runtime.executionContextDestroyed`, `Runtime.executionContextsCleared`, `Runtime.bindingCalled` and `Log.entryAdded`, with bounds such as `DOM.getDocument` only as its root alone, through shadow roots, `DOM.querySelector` only for the focused element, `DOM.describeNode` as one node, with its direct children, or its whole subtree through shadow roots, by its backend id or its object, mouse presses of at most three clicks, key texts of at most two code units, inserted text of at most 10,000, and captures only as PNG or as JPEG at quality 20 to 80, of an area at most 4,096 CSS pixels a side, never scaled up.
+The file declares a call only with the tool or the part that sends it: today the calls of the nine tools and the events `Page.loadEventFired`, `Page.frameRequestedNavigation`, `Page.frameStartedNavigating`, `Page.frameStoppedLoading`, `Page.frameNavigated`, `Page.navigatedWithinDocument`, `Runtime.consoleAPICalled`, `Runtime.exceptionThrown`, `Runtime.executionContextCreated`, `Runtime.executionContextDestroyed`, `Runtime.executionContextsCleared`, `Runtime.bindingCalled` and `Log.entryAdded`, with bounds such as `DOM.getDocument` only as its root alone, through shadow roots, `DOM.querySelector` only for the focused element, `DOM.describeNode` as one node, with its direct children, or its whole subtree through shadow roots, by its backend id or its object, mouse presses of at most three clicks, key texts of at most two code units, inserted text of at most 10,000, and captures only as PNG or as JPEG at quality 20 to 80, of an area at most 4,096 CSS pixels a side, never scaled up.
 The press-key tool's schema can't say that its modifiers are unique, so the tool refuses a repeated one itself, and `webViews.json` bounds the modifier mask a key event sends at 15.
 A tool's calls go only to the view of the page its session is bound to, in that session's workspace, as [ARCHITECTURE.md](ARCHITECTURE.md#registration) says.
 
@@ -568,8 +570,8 @@ The base forwards the app's shortcuts from the view to the window, so the person
 An agent's key events reach the same path, so the base's main process refuses any `Input.dispatchKeyEvent` through the relay whose keys match one of the app's shortcuts, with its typed refusal.
 `Input.insertText` commits text without a key event, so it never reaches the shortcuts.
 Only the person's own keys are forwarded.
-The same holds for the pane's keys that `webViews.json` declares, reload, a new page and the address field: the base judges only the person's presses, so an agent's `Input.dispatchKeyEvent` reaches the page as sent and never reloads it, opens a page or moves the focus to the field.
-Ctrl+T, or Cmd+T on macOS, is also the default key of the module's own command `browser.newPage`, and so one of the app's shortcuts: an agent's press of it is refused as any shortcut is, and never opens a page.
+The same holds for the pane's keys that `webViews.json` declares, such as reload, a new page, the page closed last, the address field, find and the zoom: the base judges only the person's presses, so an agent's `Input.dispatchKeyEvent` reaches the page as sent and never reloads it, opens a page or moves the focus to the field.
+Ctrl+T, or Cmd+T on macOS, is also the default key of the module's own command `browser.newPage`, and Ctrl+Shift+T, or Cmd+Shift+T, that of `browser.reopenClosedTab`, so both are among the app's shortcuts: an agent's press of one is refused as any shortcut is, and never opens a page.
 Turning the forwarding off while an agent's call runs is no substitute, since it races with the person's typing.
 
 ### Cross-origin frames
@@ -633,7 +635,7 @@ Which calls on the view a tool uses to classify an action is in [ARCHITECTURE.md
 | Submit a form that holds a secret field: click its submit control, press Enter or Space on it, or press Enter in any of its controls but a textarea, a button or a reset button, a checkbox, a radio button or a select included, the type tool's submit option included | High | Yes, every time; the options are allow once and deny | Not offered |
 | A key through press_key that types a character, Enter or Space, on a page whose whole accessibility tree is too large for one reply, where the document shows no focused element, which it doesn't while the window has no focus | High | Yes, every time; the options are allow once and deny | Not offered |
 | Any input into a secret field: typing, any key through press_key, Enter and the type tool's submit option included | High | Yes, every time; the options are allow once and deny, and the request's details give only the text's length; typing or any key but Enter that doesn't submit also offers take over, labelled "I'll type it myself", which focuses the field again and runs nothing | Not offered |
-| Wait for text, an element or a load | Low | No; the tool raises no request | Nothing |
+| Wait for text, an element or a load | Low | No; the tool raises no request, but in a shared tab, which asks for its site first, as [Shared tabs](#shared-tabs) says | Nothing |
 | Download, upload, open a new window, use a site permission, answer an authentication prompt or pass a certificate error | Refused in the preview | No | Nothing |
 
 Reading the page is low risk because snapshots, screenshots and console reads change nothing in the page.
@@ -719,7 +721,7 @@ Every failure ends the tool call with an error result whose code is one of the s
 | `Unavailable` | The view is gone, crashed or switched off. |
 
 The module's own failures carry its module code, `browser.<name>`, beside one of these codes.
-What the module refuses even with permission fails as `Refused`, with `browser.originRefused` for an origin, scheme or address the base refuses, `browser.shortcutRefused` for agent input that matches one of the app's shortcuts, `browser.clipboardRefused` for agent input that pastes, copies or cuts, `browser.devicesInUse` for a page the person let use the camera or the microphone, `browser.pagePdf` for a page that is a PDF, `browser.unsavedPdf` for a PDF with changes the person hasn't saved, and `browser.previewRefused` for an action refused in the preview; a fault in the module fails as `Unavailable`, with its code.
+What the module refuses even with permission fails as `Refused`, with `browser.originRefused` for an origin, scheme or address the base refuses, `browser.shortcutRefused` for agent input that matches one of the app's shortcuts, `browser.clipboardRefused` for agent input that pastes, copies or cuts, `browser.devicesInUse` for a page the person let use the camera or the microphone, `browser.pagePdf` for a page that is a PDF, and `browser.unsavedPdf` for a PDF with changes the person hasn't saved; a fault in the module fails as `Unavailable`, with its code.
 The other module codes are in [ARCHITECTURE.md](ARCHITECTURE.md#errors-and-interrupted-actions).
 
 - A permission request that can't be raised, that expires or that is withdrawn is a refusal, and nothing runs.
