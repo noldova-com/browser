@@ -117,7 +117,8 @@ describe("SleepingTabs", () => {
     const next: PaneTab = await showAsync(tab.id);
     viewOf(next).emit(new ViewStateEvent(DOCS, "Docs", false, false, false));
 
-    await vi.waitFor(() => expect(next.controller.zoom).toBe(1.25));
+    // Noldova Desktop gives the page its site's zoom, out of the zooms its view got before its first page.
+    expect(viewOf(next).firstZooms?.zoomOf("docs.example.com")).toBe(1.25);
     expect(viewOf(next).calls).not.toContain("setZoom 1.5");
   });
 
