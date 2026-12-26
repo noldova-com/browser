@@ -339,7 +339,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([11, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([12, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -643,7 +643,7 @@ describe("BrowserWindowPart", () => {
     const view = present(context.views.views.at(-1), "view of the page");
     view.mount(document.createElement("div"));
     await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
-    const command: CommandContribution = commandAt(context, 10);
+    const command: CommandContribution = commandAt(context, 11);
     const tab = { tab: `document/browser.page/${instance}` };
     const other = { tab: "document/browser.history/main" };
 

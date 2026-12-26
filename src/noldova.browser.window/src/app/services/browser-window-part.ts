@@ -119,17 +119,17 @@ export class BrowserWindowPart implements IWindowPart {
       await BrowserWindowPart.askToClearAsync(context);
       return null;
     }));
+    this.browser = context.isBrowserApp ? context : null;
+    context.registerCommand(new CommandContribution(Resources.makeDefaultCommand, Resources.makeDefaultTitle, null, null, async () => {
+      await this.askDefaultAsync?.();
+      return null;
+    }, () => !Object.isNull(this.askDefaultAsync), null, () => context.isBrowserApp));
     context.registerCommand(new CommandContribution(Resources.sleepTabCommand, Resources.sleepTabTitle, Resources.sleepTabGlyph, null, async (commandArguments: JsonValue) => {
       const instance: string | null = PageTabKey.instanceOf(commandArguments);
       if (!Object.isNull(instance))
         await pages.sleeping.sleepAsync(instance);
       return null;
     }, t => pages.sleeping.canSleep(PageTabKey.instanceOf(t) ?? ""), null, t => !Object.isNull(PageTabKey.instanceOf(t)), true));
-    this.browser = context.isBrowserApp ? context : null;
-    context.registerCommand(new CommandContribution(Resources.makeDefaultCommand, Resources.makeDefaultTitle, null, null, async () => {
-      await this.askDefaultAsync?.();
-      return null;
-    }, () => !Object.isNull(this.askDefaultAsync), null, () => context.isBrowserApp));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
