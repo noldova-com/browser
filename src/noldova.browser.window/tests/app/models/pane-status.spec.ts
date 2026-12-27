@@ -98,6 +98,26 @@ describe("PaneStatus", () => {
     expect(PaneStatus.empty.apply(state("about:blank", "Drafts", false)).title).toBe("Drafts");
   });
 
+  it.each(["about:blank", ""])("is empty again once its first load ends without a page, at %j, and stays loaded there with a page to go back to", address => {
+    const blank: ViewStateEvent = state(address, address, false);
+    const stopped: readonly PaneStatus[] = [address, "https://one.example/"].map(t => PaneStatus.empty.apply(state(t, "", true)).apply(blank));
+    const refused: PaneStatus = PaneStatus.empty.apply(state(address, "", true)).apply(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example")).apply(blank);
+    const moved: PaneStatus = loaded.apply(state(address, "", true, true)).apply(state(address, "", false, true));
+
+    expect(stopped.map(t => shown(t))).toEqual([shown(PaneStatus.empty), shown(PaneStatus.empty)]);
+    expect([refused.state, refused.refusedRequest]).toEqual([PaneState.Empty, RefusedRequest.Download]);
+    expect([moved.state, moved.url]).toEqual([PaneState.Loaded, ""]);
+  });
+
+  it("is loaded in place of empty while the pane goes on to where its load led, and empty again once nobody does, unless it has a page", () => {
+    const loading: PaneStatus = PaneStatus.empty.apply(state("", "", true));
+    const between: PaneStatus = PaneStatus.empty.passOn();
+    const moved: PaneStatus = loaded.apply(state("", "", true, true)).apply(state("", "", false, true));
+
+    expect([between.state, shown(between.settle())]).toEqual([PaneState.Loaded, shown(PaneStatus.empty)]);
+    expect([loading.passOn(), loaded.passOn(), loading.settle(), loaded.settle(), moved.settle()]).toEqual([loading, loaded, loading, loaded, moved]);
+  });
+
   it("follows a state that changes only the title or the history, and keeps its own state", () => {
     const titled: PaneStatus = loaded.apply(state("https://one.example/", "One, again", false, true, true));
 

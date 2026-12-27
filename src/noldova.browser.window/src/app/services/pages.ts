@@ -1677,8 +1677,10 @@ export class Pages {
     const isListed: boolean = this.listed.delete(tab.id) || this.listings.isListed(tab.id);
     // The answer comes as the load starts, so the start address stays until the page has one of its own, or the load ends without one, as a
     // stopped one or a file's does. The view's own start at about:blank leaves the pane empty.
+    let isLoading: boolean = false;
     const unsubscribe: () => void = tab.controller.onChange(t => {
-      if (String.isNullOrEmpty(t.url) && (t.state === PaneState.Loading || t.state === PaneState.Empty))
+      isLoading ||= t.state === PaneState.Loading;
+      if (String.isNullOrEmpty(t.url) && (t.state === PaneState.Loading || (t.state === PaneState.Empty && !isLoading)))
         return;
       unsubscribe();
       tab.startAddress.set(null);
@@ -1812,9 +1814,10 @@ export class Pages {
         this.endTyping(tab, place);
       if (status.state === PaneState.Loading)
         this.dismissRefusal(tab.id);
-      if (status.state === PaneState.Loading && Object.isNull(clearWorking))
+      const isWorking: boolean = status.state === PaneState.Loading || tab.controller.isGoingOn;
+      if (isWorking && Object.isNull(clearWorking))
         clearWorking = this.context.markWorking(Resources.pageDocument, tab.id);
-      else if (status.state !== PaneState.Loading && !Object.isNull(clearWorking)) {
+      else if (!isWorking && !Object.isNull(clearWorking)) {
         clearWorking();
         clearWorking = null;
       }

@@ -24,8 +24,9 @@ export class EnteredLoad {
     return this.isLoading && this.last === PaneState.Loaded;
   }
 
+  // Whether it ended with no page to give the focus to.
   public get isFailed(): boolean {
-    return this.isLoading && (this.last === PaneState.Failed || this.last === PaneState.Refused);
+    return this.isLoading && (this.last === PaneState.Failed || this.last === PaneState.Refused || this.last === PaneState.Empty);
   }
 
   public follow(state: PaneState): void {

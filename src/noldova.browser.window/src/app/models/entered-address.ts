@@ -45,7 +45,7 @@ export class EnteredAddress {
       this.isLoading = !this.isEndDue;
       return false;
     }
-    if (this.isEndDue && status.state === PaneState.Loaded) {
+    if (this.isEndDue && (status.state === PaneState.Loaded || status.state === PaneState.Empty)) {
       this.isEndDue = false;
       this.before = status;
       return false;

@@ -55,6 +55,12 @@ export class PaneController {
   private isBroughtBack: boolean = false;
   private readonly entered: WritableSignal<EnteredAddress | null> = signal(null);
   private formQuestion: FormQuestion = FormQuestion.None;
+  // Whether the end of a load that led to another address, where Pages goes on, is still to come. It may come only after the next load began to start.
+  private isPassedEndDue: boolean = false;
+  // Whether that end came and the next load didn't begin yet.
+  private readonly goingOn: WritableSignal<boolean> = signal(false);
+  // The address of the page the pane showed as its navigation started, also one still loading, which stays through the addresses that one leads to.
+  private leftUrl: string = "";
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
     keepsAsking: () => boolean = () => false) {
@@ -110,6 +116,11 @@ export class PaneController {
   // The address the person entered, from the start of its navigation until its page arrives or its load ends. It reads a signal.
   public get loadingAddress(): string | null {
     return this.entered()?.url ?? null;
+  }
+
+  // Whether the pane goes on to where its load led, between the end of that load and the start of the next one. For the person it still loads. It reads a signal.
+  public get isGoingOn(): boolean {
+    return this.goingOn();
   }
 
   public get isPdfHidden(): boolean {
@@ -297,13 +308,22 @@ export class PaneController {
   public async stopAsync(): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.requireView();
     this.entered.set(null);
+    this.leaveRedirect();
     return this.followAnswer(await view.stopAsync(), null);
   }
 
-  // The redirect of the entered address leads nowhere after all, so the pane says its page's own address again.
+  // The redirect of the entered address leads nowhere after all, so the pane says its page's own address again, and is empty without a page.
   public leaveRedirect(): void {
     if (this.entered()?.isPassing === true)
       this.entered.set(null);
+    this.isPassedEndDue = false;
+    const isLeft: boolean = this.goingOn();
+    this.goingOn.set(false);
+    const settled: PaneStatus = this.current.settle();
+    if (!this.isClosed && settled !== this.current)
+      this.update(settled);
+    else if (isLeft)
+      this.notify();
   }
 
   public async zoomInAsync(): Promise<number> {
@@ -482,8 +502,10 @@ export class PaneController {
     if (event !== null)
       event.followIn(this.hearing);
     // Pages goes on to where a refused redirect of an entered address leads, unless the refusal shows.
-    if (event instanceof ViewRefusalEvent && event.isRedirect && this.current.state !== PaneState.Refused)
+    if (event instanceof ViewRefusalEvent && event.isRedirect && this.current.state !== PaneState.Refused) {
       this.entered()?.pass();
+      this.isPassedEndDue = this.current.state === PaneState.Loading;
+    }
   }
 
   // An answer says only when the site's name was the reason, so any other in a tab that keeps to its workspace's sites gives no cause, while an
@@ -499,6 +521,8 @@ export class PaneController {
   private startNavigation(): IWebViewHandle {
     const view: IWebViewHandle = this.requireView();
     this.entered.set(null);
+    if (!this.isPassedEndDue)
+      this.leftUrl = this.current.url;
     this.followNavigation();
     NavigationStarts.tell(this);
     return view;
@@ -510,9 +534,13 @@ export class PaneController {
     return this.view;
   }
 
-  private update(status: PaneStatus): void {
-    if (status === this.current)
+  private update(next: PaneStatus): void {
+    if (next === this.current)
       return;
+    const isEnd: boolean = this.isPassedEndDue && next.state !== PaneState.Loading;
+    const status: PaneStatus = isEnd ? next.passOn() : next;
+    this.isPassedEndDue &&= !isEnd;
+    this.goingOn.set((isEnd || this.goingOn()) && status.state === PaneState.Loaded && status.url === this.leftUrl);
     this.current = status;
     if (this.entered()?.isOver(status, false) === true)
       this.entered.set(null);
