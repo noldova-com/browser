@@ -732,12 +732,11 @@ A tab of the person's own that nobody has looked at for a while gives back its p
   The window claims the page anew first, so the runtime part knows that it comes back, and the history gets no second visit.
 - **When:** `SleepingTabs` looks once a minute at the tabs open in its window.
   The time starts when a tab was last in view, in any group or split, or when its page opened; `PageComponent` tells of it from Noldova Desktop's `WindowPartTokens.shown`.
-  It starts again when the page is heard at one of these looks, so the silence between two songs ends nothing, and when the page refuses to close, so a page isn't asked that again each minute.
+  It starts again when the page is heard at one of these looks, so the silence between two songs ends nothing, when a video of it is in the small picture in picture window, and when the page refuses to close, so a page isn't asked that again each minute.
 - **What keeps a tab awake,** checked right before it would sleep, and once more by Noldova Desktop as it ends the page:
   - Browser knows of: a tab in view, a page of an app's workspace, a page that loads, failed or was refused, a page on this computer or its network, a site on the person's list, text in the address field that wasn't entered, a tab shared with an agent or one an agent acts or acted in, a permission the site was given or asks for, and a download from it that hasn't ended.
-  - Noldova Desktop knows of the rest, with `sleepAsync`: sound, an upload, a sign-in pop-up, a question that waits, developer tools, a PDF with changes, typed text, and a page that asks before it closes, which is asked without a word to the person.
+  - Noldova Desktop knows of the rest, with `sleepAsync`: sound, a video in the small picture in picture window, an upload, a sign-in pop-up, a question that waits, developer tools, a PDF with changes, typed text, and a page that asks before it closes, which is asked without a word to the person.
     What isn't clear counts as a reason to stay awake.
-  - Not known yet: a video without sound, or a paused one, in the small picture in picture window doesn't keep its tab awake (noldova-com/desktop#1587).
 - **While it sleeps** the tab has no view.
   The address field's list still offers it among the open tabs, and choosing it there wakes it.
   `Pages` holds it as a tab that hasn't shown its page yet, so closing it, moving it to another window and quitting the app work as for one, and a site the person removes from the history leaves it too.

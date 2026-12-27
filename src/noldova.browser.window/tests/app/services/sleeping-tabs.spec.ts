@@ -302,6 +302,18 @@ describe("SleepingTabs", () => {
     expect([early, late, before, asleep()]).toEqual([[], [], [], [tab.id]]);
   });
 
+  it("counts a page whose video is in the small window as used, so its time starts again once the video leaves it", async () => {
+    const tab: PaneTab = await openAsync();
+    viewOf(tab).awakeReason = WebViewSleepAnswer.PictureInPicture;
+    await passAsync(3 * HOUR);
+    viewOf(tab).awakeReason = null;
+    await passAsync(HOUR - MINUTE);
+    const before: readonly string[] = asleep();
+    await passAsync(MINUTE);
+
+    expect([before, asleep()]).toEqual([[], [tab.id]]);
+  });
+
   it("asks a page that refuses to close again only once its time is over anew", async () => {
     const tab: PaneTab = await openAsync();
     const countAsks = (): number => viewOf(tab).calls.filter(t => t === "sleep").length;
