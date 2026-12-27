@@ -4,6 +4,47 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.29
+
+**Your tabs**
+
+- "When the app starts" now holds for every window: with two windows open, the second one also starts with a new tab or your chosen page (#686).
+- When you turn away from the new tab right after a start and quit, the next start uses that tab again instead of opening a second empty one (#698).
+- When you close the window with a new tab that never went anywhere, the next start opens a new tab and no longer an older page (#702).
+- A page from "Recently closed" opens in the place of the new tab you pressed it in, not after all other tabs (#683).
+- When you stop a new tab's first page, or its address only starts a download, your favorites and recent tabs show again instead of an empty page (#685).
+- After a sleep or a restart, a page is at the same text again, also when it adds something at its top while it loads (desktop#1592).
+  If the page has that text more than once, it's about where it was.
+
+**The address bar**
+
+- Its list finds the tabs you haven't looked at since the start too, and choosing one brings that tab forward instead of opening the page twice (#689).
+- A search from the address bar gives the keyboard to its results, so Space scrolls them, also when the page starts to load early (#690).
+- In a narrow window, Forward and Back move into the More menu, so no button is cut off anymore (#699).
+
+**Bookmarks, history and downloads**
+
+- When two windows change the same bookmark, one its name and the other its folder, both changes are kept, and a folder that got new bookmarks meanwhile isn't removed before you are asked again (#681).
+- "Show on the new tab page" in the star's box shows your choice from the click on, also after several quick clicks (#694).
+- When saving a bookmark is slow, the star's box stays on the bookmark you opened it for (#709).
+- On a long Bookmarks page, a bookmark you saved or moved comes into view, also below the first 500 (#701).
+- Cancelling a paused download no longer ends another one that runs (desktop#1564).
+- Removing one page from the history no longer also removes another page that a tab has just opened (#682).
+- When "Show in folder" can't show a download because its file was moved or deleted, the download's row says so (#696).
+
+**Videos**
+
+- A video can play on in a small window over your other apps: choose "Picture in picture" in its menu, and "Back to tab" brings you back to it (desktop#1512, desktop#1585).
+- A tab whose silent or paused video is in that small window doesn't go to sleep (desktop#1587).
+
+**For an app that uses the module**
+
+- Browser pins the UI kit, `@noldova/ui.components.angular`, to 0.0.135 (#676, #688).
+- Browser needs Desktop in the range `>=0.0.90 <0.1.0` (#705).
+- A `BookmarkRequest` that removes a folder now names all that lies in it, in `inside`; without it only a page or an empty folder goes (#681).
+- `BookmarkEditRequest` takes the bookmark as the person saw it, in `known`, so another window's change to its other fields stays (#681).
+- A pane is `Empty` again once its first load is stopped or ends without a page, such as a download (#685).
+
 ## 0.0.28
 
 Noldova Browser 0.0.3 has this version.

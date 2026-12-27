@@ -51,7 +51,7 @@ jobs:
   package:
     name: Package unsigned
     needs: versions
-    uses: noldova-com/desktop/.github/workflows/package-app.yml@cb41a9b3d4ee5fff9a5a6271c7044041eadef42f # v0.0.89
+    uses: noldova-com/desktop/.github/workflows/package-app.yml@a090d0f47847bd1e9dfdf272660441490235145a # v0.0.90
     with:
       app-folder: app
       prepare: npm run app:prepare -- --in-place
