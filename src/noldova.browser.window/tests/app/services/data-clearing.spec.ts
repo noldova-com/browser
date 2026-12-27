@@ -78,6 +78,14 @@ describe("DataClearing", () => {
     expect(requests()).toEqual(["SiteData", "SavedFiles"].map(t => [BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: t, since: null }]));
   });
 
+  it.each(["workspace-1", "links"])("counts the saved files as cleared when the answer says that only what the sites saved is left, and asks for no second clearing, in %s", async profileKey => {
+    context.answerRequest = () => Promise.resolve({ part: "SiteData" });
+
+    expect(await new DataClearing(context, profileKey).clearAsync([ClearingChoice.SiteData, ClearingChoice.SavedFiles], HistoryRange.All)).toEqual([ClearingChoice.SiteData]);
+    expect(requests()).toEqual([[BrowserMethods.clearBrowsingData, { profileKey, part: "SiteData", since: null }]]);
+    expect(notes()).toEqual(profileKey === "links" ? [["browser.siteData", "Deleting…"], ["browser.siteData", expect.stringMatching(/^Not everything was deleted/u)]] : []);
+  });
+
   it("has the runtime part say each choice that wasn't cleared, for a window of the choices that is gone", async () => {
     await new DataClearing(context, "links").sayNotClearedAsync([ClearingChoice.History, ClearingChoice.Answers]);
 

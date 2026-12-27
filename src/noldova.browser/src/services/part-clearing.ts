@@ -30,6 +30,11 @@ export class PartClearing {
     this.part = part;
   }
 
+  // Whether the window that asked is gone. A request that took too long has failed in its window, which says so.
+  public static isGone(signal: AbortSignal): boolean {
+    return signal.aborted && signal.reason !== FailureCode.DeadlineExceeded;
+  }
+
   // The signal is the request's, which ends as the window that asked closes. Without a time, everything of the part goes.
   public runAsync(signal: AbortSignal, since: number | null, clearAsync: () => Promise<void>): Promise<void> {
     const next: Promise<void> = this.last.then(() => this.tryAsync(signal, since ?? Number.NEGATIVE_INFINITY, clearAsync));
@@ -61,8 +66,7 @@ export class PartClearing {
     }
     catch (error) {
       this.hasFailed = true;
-      // A request that took too long has failed in its window, which says so.
-      if (signal.aborted && signal.reason !== FailureCode.DeadlineExceeded)
+      if (PartClearing.isGone(signal))
         this.post();
       throw error;
     }

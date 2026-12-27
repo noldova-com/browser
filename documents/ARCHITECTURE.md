@@ -385,12 +385,14 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   In a tab of the person's own the kinds are History with a time, which is the last hour, day or week or all of it, Cookies and sign-ins, Saved pictures and files, and Your answers to sites, of which the first two are chosen.
   A workspace has no history of its own, so its window has only the other three, and its texts say whose data goes.
   Cookies and sign-ins takes the saved pictures and files too, which its text says, so with both chosen one request clears both, and only when it fails a second one clears the files by themselves.
+  When only what goes after them failed, such as a workspace's zoom levels, the answer is a `BrowsingDataLeft`: the files are gone, so the window asks for no second clearing and names only Cookies and sign-ins.
   Otherwise each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
   Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
   When the tab or the app's window it was chosen in closes meanwhile, a part that fails is an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later try clears that part at least as far back.
   For the saved pictures and files a later try of Cookies and sign-ins counts too once it has deleted them, also when what goes after them, such as a workspace's zoom levels, fails.
   Clear history… on the History page says it the same way once its tab or window has closed.
   The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
+  A window says what failed only once all it asked for has ended, so when it closes before that, the runtime part also says what had failed for it until then.
   Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
   The time counts for the history and the closed tabs. What a restart keeps of the tabs' pages has no time, so any of the history's choices removes all of it.

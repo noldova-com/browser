@@ -6,7 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserMethods, BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
+import { BrowserMethods, BrowsingDataLeft, BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
+import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
@@ -14,7 +15,7 @@ import { ClearingChoice } from "../enums/clearing-choice.ts";
 import type { HistoryRange } from "../enums/history-range.ts";
 
 // Clears what the person chose of one profile, each choice by itself, so one that fails keeps none of the others. Only the saved files go with what sites saved when both
-// are chosen, since that takes them too; when it fails, they are cleared by themselves. For the person's own tabs, the line under the setting
+// are chosen, since that takes them too; when it fails and the answer doesn't say that they are gone, they are cleared by themselves. For the person's own tabs, the line under the setting
 // What sites saved says how it went too, and "deleted" only once it's true.
 export class DataClearing {
   private readonly context: IWindowPartContext;
@@ -42,10 +43,11 @@ export class DataClearing {
   // The choices that weren't cleared.
   public async clearAsync(choices: readonly ClearingChoice[], range: HistoryRange): Promise<readonly ClearingChoice[]> {
     const own: readonly ClearingChoice[] = choices.filter(t => t !== ClearingChoice.SavedFiles || !choices.includes(ClearingChoice.SiteData));
-    const outcomes: readonly boolean[] = await Promise.all(own.map(t => this.isClearedAsync(t, range)));
-    const left: readonly ClearingChoice[] = own.filter((_, index) => outcomes[index] !== true);
-    const areFilesLeft: boolean = own.length < choices.length && left.includes(ClearingChoice.SiteData) && !await this.isClearedAsync(ClearingChoice.SavedFiles, range);
-    return choices.filter(t => own.includes(t) ? left.includes(t) : areFilesLeft);
+    const left: readonly ClearingChoice[] = (await Promise.all(own.map(t => this.clearOneAsync(t, range)))).flat();
+    if (own.length === choices.length || !left.includes(ClearingChoice.SavedFiles))
+      return choices.filter(t => left.includes(t));
+    const files: readonly ClearingChoice[] = await this.clearOneAsync(ClearingChoice.SavedFiles, range);
+    return choices.filter(t => (t === ClearingChoice.SavedFiles ? files : left).includes(t));
   }
 
   // Says what wasn't cleared in a notification, for a window of the choices that closed before it could.
@@ -53,28 +55,30 @@ export class DataClearing {
     await Promise.all(choices.map(t => this.context.requestAsync(BrowserMethods.sayNotCleared, new BrowsingDataRequest(this.profileKey, BrowsingDataPart[t]).toJson())));
   }
 
-  private async isClearedAsync(choice: ClearingChoice, range: HistoryRange): Promise<boolean> {
+  // What may be left of the choice and of what it takes along.
+  private async clearOneAsync(choice: ClearingChoice, range: HistoryRange): Promise<readonly ClearingChoice[]> {
     const isNoted: boolean = this.isOwn && choice === ClearingChoice.SiteData;
     if (isNoted)
       this.note(Resources.deletingSiteData);
     try {
-      await this.clearChoiceAsync(choice, range);
+      const left: readonly ClearingChoice[] = await this.requestAsync(choice, range);
       if (isNoted)
-        this.note(Resources.formatSiteDataDeleted(Date.now()));
-      return true;
+        this.note(left.length > 0 ? Resources.siteDataNotDeleted : Resources.formatSiteDataDeleted(Date.now()));
+      return left;
     }
     catch (error) {
       this.context.log(Resources.formatNotCleared(choice, error));
       if (isNoted)
         this.note(Resources.siteDataNotDeleted);
-      return false;
+      return choice === ClearingChoice.SiteData ? [choice, ClearingChoice.SavedFiles] : [choice];
     }
   }
 
-  private async clearChoiceAsync(choice: ClearingChoice, range: HistoryRange): Promise<void> {
+  private async requestAsync(choice: ClearingChoice, range: HistoryRange): Promise<readonly ClearingChoice[]> {
     const milliseconds: number | null = choice === ClearingChoice.History ? Resources.historyRangeMilliseconds[range] : null;
     const request: BrowsingDataRequest = new BrowsingDataRequest(this.profileKey, BrowsingDataPart[choice], Object.isNull(milliseconds) ? null : Date.now() - milliseconds);
-    await this.context.requestAsync(BrowserMethods.clearBrowsingData, request.toJson());
+    const answer: JsonValue = await this.context.requestAsync(BrowserMethods.clearBrowsingData, request.toJson());
+    return Object.isNull(answer) ? [] : [BrowsingDataLeft.fromJson(answer).part];
   }
 
   private note(text: string): void {

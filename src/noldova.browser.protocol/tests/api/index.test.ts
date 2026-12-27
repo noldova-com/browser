@@ -21,6 +21,7 @@ import { AddressLimits } from "../../src/models/address-limits.ts";
 import { BrowserEvents } from "../../src/models/browser-events.ts";
 import { BrowserMethods } from "../../src/models/browser-methods.ts";
 import { BrowserToolNames } from "../../src/models/browser-tool-names.ts";
+import { BrowsingDataLeft } from "../../src/models/browsing-data-left.ts";
 import { BrowsingDataRequest } from "../../src/models/browsing-data-request.ts";
 import { HeldPages } from "../../src/models/held-pages.ts";
 import { ListedPages } from "../../src/models/listed-pages.ts";
@@ -58,7 +59,7 @@ import { TypedAddressAnswerReader } from "../../src/services/typed-address-answe
 describe("@noldova/browser.protocol", () => {
   it("exports exactly its public values", () => {
     expect(Object.keys(api).sort()).toEqual([
-      "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "Bookmark", "BookmarkEditRequest", "BookmarkFolderRequest", "BookmarkListing", "BookmarkMoveRequest", "BookmarkPageRequest", "BookmarkRequest", "BookmarkTree", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataPart", "BrowsingDataRequest", "ClosedPage", "ClosedPageListing", "ClosedPageRequest", "ElementFactsScript", "FilterLists", "HeldPages", "HistoryListing", "HistoryRequest", "HistoryVisit", "ListedPages", "LocalSites", "OpenPagesRequest",
+      "AddressKind", "AddressKinds", "AddressLimits", "BlockedHost", "BlockingState", "Bookmark", "BookmarkEditRequest", "BookmarkFolderRequest", "BookmarkListing", "BookmarkMoveRequest", "BookmarkPageRequest", "BookmarkRequest", "BookmarkTree", "BrowserEvents", "BrowserMethods", "BrowserToolNames", "BrowsingDataLeft", "BrowsingDataPart", "BrowsingDataRequest", "ClosedPage", "ClosedPageListing", "ClosedPageRequest", "ElementFactsScript", "FilterLists", "HeldPages", "HistoryListing", "HistoryRequest", "HistoryVisit", "ListedPages", "LocalSites", "OpenPagesRequest",
       "PageAction", "PageActivity", "PageActivityState", "PageAgent", "PageBlocking", "PageBox", "PageChangeScript", "PageClaim", "PageClosingRequest", "PageOpeningRequest", "PagePoint", "PageRecord", "PageRefusal", "PageRefusalCause", "PageRequest",
       "PageShare", "PageShareRequest", "PageShares", "PageStopRequest", "PutAwayPages", "SearchEngine", "SearchOpening", "SearchRequest", "SiteFit", "SiteIcon", "SiteList", "SiteRequest", "SiteZooms", "SiteZoomsRequest", "SuggestedPhrases", "SuggestibleText", "SuggestionRequest",
       "TrackingSites", "TypedAddressAllowed", "TypedAddressAnswerKind", "TypedAddressAnswerReader",
@@ -68,16 +69,16 @@ describe("@noldova/browser.protocol", () => {
     expect([api.AddressKind, api.PageAction, api.PageActivityState, api.PageRefusalCause, api.TypedAddressAnswerKind, api.TypedAddressRefusal, api.SearchEngine])
       .toEqual([AddressKind, PageAction, PageActivityState, PageRefusalCause, TypedAddressAnswerKind, TypedAddressRefusal, SearchEngine]);
     expect([
-      api.AddressKinds, api.AddressLimits, api.BrowserEvents, api.BrowserMethods, api.BrowserToolNames, api.BrowsingDataRequest, api.ElementFactsScript, api.HeldPages, api.ListedPages, api.LocalSites, api.OpenPagesRequest,
+      api.AddressKinds, api.AddressLimits, api.BrowserEvents, api.BrowserMethods, api.BrowserToolNames, api.BrowsingDataLeft, api.BrowsingDataRequest, api.ElementFactsScript, api.HeldPages, api.ListedPages, api.LocalSites, api.OpenPagesRequest,
       api.PageActivity, api.PageAgent, api.PageBox, api.PageChangeScript, api.PageClaim, api.PagePoint, api.PageRecord, api.PageRefusal, api.PageRequest, api.PageStopRequest,
       api.PageShare, api.PageShareRequest, api.PageShares, api.TypedAddressAllowed, api.TypedAddressRefused, api.TypedAddressRequest, api.TypedRedirectRequest,
       api.TypedAddressAnswerReader, api.TypedAddressLeft, api.PageOpeningRequest, api.PutAwayPages, api.SearchOpening, api.SearchRequest, api.SuggestedPhrases, api.SuggestibleText, api.SuggestionRequest, api.TypedSites
     ].map((t, index) => t === [
-      AddressKinds, AddressLimits, BrowserEvents, BrowserMethods, BrowserToolNames, BrowsingDataRequest, ElementFactsScript, HeldPages, ListedPages, LocalSites, OpenPagesRequest, PageActivity, PageAgent, PageBox,
+      AddressKinds, AddressLimits, BrowserEvents, BrowserMethods, BrowserToolNames, BrowsingDataLeft, BrowsingDataRequest, ElementFactsScript, HeldPages, ListedPages, LocalSites, OpenPagesRequest, PageActivity, PageAgent, PageBox,
       PageChangeScript, PageClaim, PagePoint, PageRecord, PageRefusal, PageRequest, PageStopRequest, PageShare, PageShareRequest, PageShares,
       TypedAddressAllowed, TypedAddressRefused, TypedAddressRequest, TypedRedirectRequest, TypedAddressAnswerReader, TypedAddressLeft, PageOpeningRequest,
       PutAwayPages, SearchOpening, SearchRequest, SuggestedPhrases, SuggestibleText, SuggestionRequest, TypedSites
-    ][index])).toEqual(Array.from({ length: 38 }, () => true));
+    ][index])).toEqual(Array.from({ length: 39 }, () => true));
   });
 
   it("spells each enum's wire values as its members' names", () => {
