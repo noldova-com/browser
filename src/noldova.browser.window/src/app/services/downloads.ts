@@ -103,7 +103,9 @@ export class Downloads {
   }
 
   public async showInFolderAsync(id: string): Promise<void> {
-    if (!await this.isDoneAsync(this.context.webViews.showDownloadAsync(id)))
+    const isShown: boolean = await this.isDoneAsync(this.context.webViews.showDownloadAsync(id));
+    this.current.update(t => t.map(u => u.id === id ? u.noteShown(isShown) : u));
+    if (!isShown)
       this.say(Resources.downloadNotShown);
   }
 

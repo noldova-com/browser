@@ -1029,6 +1029,8 @@ export class Resources {
   }
 
   public static formatDownloadDetail(row: DownloadRow): string {
+    if (row.isNotShown)
+      return Resources.downloadNotShown;
     const { received } = row.download;
     switch (row.state) {
       case WebViewDownloadState.Waiting:

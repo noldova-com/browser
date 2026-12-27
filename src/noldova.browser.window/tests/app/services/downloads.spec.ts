@@ -134,6 +134,18 @@ describe("Downloads", () => {
       ["This file can't be opened from here. Show it in its folder instead.", "The file couldn't be shown. It may have been moved or deleted."]]);
   });
 
+  it("notes on the row that its file couldn't be shown, until it is", async () => {
+    raise(DownloadValues.of(WebViewDownloadState.Completed, "a"), DownloadValues.of(WebViewDownloadState.Completed, "b"));
+    const noted: unknown[] = [];
+    for (const show of [() => Promise.resolve(false), () => Promise.reject(new TypeError("No.")), () => Promise.resolve(true)]) {
+      context.webViews.answer("showDownloadAsync", show);
+      await downloads.showInFolderAsync("a");
+      noted.push(downloads.rows().map(t => [t.id, t.isNotShown, t.canShowInFolder]));
+    }
+
+    expect(noted).toEqual([[["b", false, true], ["a", true, true]], [["b", false, true], ["a", true, true]], [["b", false, true], ["a", false, true]]]);
+  });
+
   it("clears the ended ones alone, and keeps one Noldova Desktop keeps", async () => {
     context.webViews.answer("removeDownloadAsync", id => Promise.resolve(id !== "kept"));
     raise(DownloadValues.of(WebViewDownloadState.Completed, "a"), DownloadValues.of(WebViewDownloadState.Cancelled, "kept"), DownloadValues.of(WebViewDownloadState.Progressing, "b"),

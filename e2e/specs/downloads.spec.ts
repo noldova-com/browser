@@ -7,7 +7,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -96,6 +96,21 @@ test.describe("downloads in the person's own tab", () => {
     await expect(app.window.locator(`${ROW} .name`)).toHaveText(["linked.txt", "attachment.txt"]);
     await expect(app.window.locator(`${ROW} .detail`)).toHaveText([`6 bytes, files.open.test:${site.server.port}`, `10 bytes, files.open.test:${site.server.port}`]);
     expect(await site.namesAsync(), "Something else stayed in the downloads folder.").toEqual(["attachment.txt", "linked.txt"]);
+  });
+
+  test("Show in folder says on the row that a file deleted meanwhile couldn't be shown", async ({ app, servers }) => {
+    const site = await FilesSite.openAsync(app, servers);
+    await pressAsync(app, 50);
+    await expect.poll(() => site.readAsync("attachment.txt"), { message: "The attachment wasn't saved." }).toBe("Attachment");
+    await app.window.getByRole("button", { name: "Downloads", exact: true }).click();
+    const detail = app.window.locator(`${ROW} .detail`);
+    await expect(detail).toHaveText(`10 bytes, files.open.test:${site.server.port}`);
+
+    await rm(path.join(site.folder, "attachment.txt"));
+    await app.window.getByRole("button", { name: "Show in folder: attachment.txt" }).click();
+
+    await expect(detail, "The row doesn't say that the file is gone.").toHaveText("The file couldn't be shown. It may have been moved or deleted.");
+    await expect(app.window.getByRole("button", { name: "Show in folder: attachment.txt" })).toBeVisible();
   });
 
   test("a file the page starts by itself opens the list, and writes nothing under its name until the person chooses Download", async ({ app, servers }) => {
