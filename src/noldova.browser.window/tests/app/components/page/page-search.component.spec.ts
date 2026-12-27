@@ -70,6 +70,19 @@ describe("PageComponent for a search", () => {
     await vi.waitFor(() => expect(field.value).toBe(RESULTS));
   });
 
+  it("gives the focus to the results' page for a search from a loaded page, also when its load is heard before Noldova Desktop's answer", async () => {
+    context.views.script(RESULTS, { kind: "pending" });
+    const fixture: ComponentFixture<HostComponent> = await showAsync(pages.open("links", "https://one.example/"));
+    const field: HTMLInputElement = find(fixture, "input.nol-browser-toolbar-field");
+    await vi.waitFor(() => expect(field.value).toBe("https://one.example/"));
+
+    await userEvent.click(field);
+    await userEvent.keyboard("nova{Enter}");
+
+    await vi.waitFor(() => expect(document.activeElement).toBe(find(fixture, "webview")));
+    expect(context.opened.length).toBe(1);
+  });
+
   it("searches from an app's page in a new tab whose page takes the focus, and its own field goes back to its page", async () => {
     opensTab = true;
     const fixture: ComponentFixture<HostComponent> = await showAsync(pages.open("workspace-1", "https://one.example/"));

@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
 import { EntryRowKind } from "../../../src/app/enums/entry-row-kind.ts";
+import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { PagesInactiveException } from "../../../src/app/exceptions/pages-inactive.exception.ts";
 import { SearchTooLongException } from "../../../src/app/exceptions/search-too-long.exception.ts";
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
@@ -20,6 +21,7 @@ import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { ViewFaviconEvent } from "../../../src/app/models/view-favicon-event.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
+import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
 import type { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
 import { type FakeWebView, WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
@@ -175,6 +177,39 @@ describe("Pages for a search", () => {
     const answer: EntryAnswer = await pages.searchAsync(tab, "rust");
 
     expect([answer, await later, viewOf(tab).calls, context.opened.length]).toEqual([EntryAnswer.Stayed, EntryAnswer.Gone, ["navigate https://example.com/"], 1]);
+  });
+
+  for (const script of [{ kind: "pending" }, { kind: "unheard" }] as const)
+    it(`says that the page went to the search, whether its load is heard before Noldova Desktop's answer or not (${script.kind})`, async () => {
+      const tab: PaneTab = await openAsync("https://one.example/");
+      await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loaded));
+      context.views.script(RESULTS, script);
+
+      expect([await pages.searchAsync(tab, "rust"), context.opened.length]).toEqual([EntryAnswer.Gone, 1]);
+    });
+
+  it("says that the page went to the search when the page before refreshes itself first, while Noldova Desktop still checks the search", async () => {
+    const tab: PaneTab = await openAsync("https://one.example/");
+    await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loaded));
+    vi.spyOn(tab.controller, "navigateAsync").mockImplementationOnce(() => {
+      for (const isLoading of [true, false])
+        viewOf(tab).emit(new ViewStateEvent("https://one.example/", "", isLoading, true, false));
+      viewOf(tab).emit(new ViewStateEvent(RESULTS, "", true, true, false));
+      return Promise.resolve(WebViewValues.started);
+    });
+
+    expect([await pages.searchAsync(tab, "rust"), context.opened.length]).toEqual([EntryAnswer.Gone, 1]);
+  });
+
+  it("opens no tab for a search Noldova Desktop refuses once another page loads in the tab", async () => {
+    const tab: PaneTab = await openAsync("https://one.example/");
+    await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loaded));
+    vi.spyOn(tab.controller, "navigateAsync").mockImplementationOnce(() => {
+      viewOf(tab).emit(new ViewStateEvent("https://two.example/", "", true, true, false));
+      return Promise.resolve(WebViewValues.refused("https://duckduckgo.com"));
+    });
+
+    expect([await pages.searchAsync(tab, "rust"), context.opened.length]).toEqual([EntryAnswer.Left, 1]);
   });
 
   it("searches for a command in a new tab of the person's own, which takes the focus", async () => {
