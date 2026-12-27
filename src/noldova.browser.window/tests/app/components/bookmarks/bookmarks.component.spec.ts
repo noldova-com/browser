@@ -121,6 +121,34 @@ describe("BookmarksComponent", () => {
     await fixture.whenStable();
   }
 
+  // One bookmark more than the page shows at first.
+  async function openManyAsync(): Promise<void> {
+    runtime.bookmarks = Array.from({ length: 501 }, (_, index) => new Bookmark(index + 1001, null, "Page", `https://many.example/${index}`, false));
+    await pages.bookmarks.readAsync();
+    await openAsync();
+    // The rows scroll inside the page, as in the app. In a page taller than its window, a dialog that closes would leave an empty style on the body.
+    host().style.height = "40rem";
+  }
+
+  async function saveNameAsync(name: string): Promise<void> {
+    await fixture.whenStable();
+    const field: HTMLInputElement = find<HTMLInputElement>(".nol-browser-bookmark-name", document);
+    field.value = name;
+    field.dispatchEvent(new Event("input"));
+    await fixture.whenStable();
+    find(".nol-browser-bookmark-save", document).click();
+  }
+
+  async function addFolderAsync(name: string): Promise<void> {
+    find(".add").click();
+    await saveNameAsync(name);
+  }
+
+  async function renameAsync(id: number, name: string): Promise<void> {
+    await pressAsync(id, "F2");
+    await saveNameAsync(name);
+  }
+
   beforeEach(() => {
     context = new WindowContext();
     errors = [];
@@ -471,14 +499,64 @@ describe("BookmarksComponent", () => {
   });
 
   it("shows 500 rows, and more on request", async () => {
-    runtime.bookmarks = Array.from({ length: 501 }, (_, index) => new Bookmark(index + 1, null, "Page", `https://many.example/${index}`, false));
-    await pages.bookmarks.readAsync();
-    await openAsync();
+    await openManyAsync();
     const first: number = shown().length;
     find(".further").click();
     await fixture.whenStable();
 
     expect([first, shown().length, host().querySelector(".further")]).toEqual([500, 501, null]);
+  });
+
+  it("shows more rows for a bookmark that moves below the last one shown, and goes to it", async () => {
+    await openManyAsync();
+    await pressAsync(1500, "ArrowDown", { altKey: true });
+    await vi.waitFor(() => expect([focused(), shown().length]).toEqual(["1500", 501]));
+
+    expect([shown().length, row(1500).previousElementSibling?.getAttribute("data-bookmark"), runtime.changes()]).toEqual([501, "1501", [{ id: 1500, folder: null, place: 500 }]]);
+  });
+
+  it("keeps a moved bookmark in view when its row holds the focus all along", async () => {
+    await openManyAsync();
+    host().style.height = "20rem";
+    const area: HTMLElement = find(".content");
+    row(1500).focus();
+    row(1500).scrollIntoView({ block: "end" });
+    const isAtEnd: boolean = Math.abs(row(1500).getBoundingClientRect().bottom - area.getBoundingClientRect().bottom) < 1;
+    await pressAsync(1500, "ArrowDown", { altKey: true });
+    await vi.waitFor(() => expect([focused(), shown().length]).toEqual(["1500", 501]));
+
+    const [box, view] = [row(1500).getBoundingClientRect(), area.getBoundingClientRect()] as const;
+    expect([isAtEnd, box.top >= view.top, box.bottom <= view.bottom + 1]).toEqual([true, true, true]);
+  });
+
+  it("shows more rows for a new folder below the last one shown, and goes to it", async () => {
+    await openManyAsync();
+    await addFolderAsync("Added");
+    await vi.waitFor(() => expect(focused()).toBe("100"));
+
+    expect([shown().length, shown().at(-1)]).toEqual([502, "Added"]);
+  });
+
+  it("leaves a search for a folder added meanwhile, and goes to it", async () => {
+    await openAsync();
+    await searchAsync("home");
+    await addFolderAsync("Added");
+    await vi.waitFor(() => expect(focused()).toBe("100"));
+
+    expect([find<HTMLInputElement>("input").value, shown()]).toEqual(["", ["Home", "News", "other.example/a", "Added"]]);
+  });
+
+  it("stays in a search that still shows the edited page, and leaves it for one it no longer shows", async () => {
+    await openAsync();
+    await searchAsync("news");
+    await renameAsync(5, "News of today");
+    await vi.waitFor(() => expect([focused(), shown()]).toEqual(["5", ["News of today"]]));
+    const kept: string = find<HTMLInputElement>("input").value;
+    await searchAsync("today");
+    await renameAsync(5, "Paper");
+    await vi.waitFor(() => expect([focused(), shown()]).toEqual(["5", ["Home", "Paper", "other.example/a"]]));
+
+    expect([kept, find<HTMLInputElement>("input").value]).toEqual(["news", ""]);
   });
 
   it("says when the bookmarks can't be read, and hands on a failed change", async () => {

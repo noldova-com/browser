@@ -12,8 +12,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { MissingPartError } from "../../fixtures/missing-part.error.ts";
 import { PagePartsFixture } from "../../fixtures/page-parts.fixture.ts";
 
-// The test harness sets its own attributes on the root element.
-const HARNESS_ATTRIBUTES: unknown = expect.any(Array);
+// The test harness sets its own attributes on the root element, and a test file before this one can leave some on the body, which all files share.
+const SHARED_ATTRIBUTES: unknown = expect.any(Array);
 
 describe("ElementFactsScript", () => {
   let read: (element: Node) => unknown;
@@ -41,7 +41,7 @@ describe("ElementFactsScript", () => {
     root.innerHTML = "<form id=\"checkout\" class=\"Wide\"><button type=\"submit\">Pay</button></form>";
     const button: Element = PagePartsFixture.find(root, "button");
 
-    expect(read(button)).toMatchObject({ path: [["#document", []], ["HTML", HARNESS_ATTRIBUTES], ["BODY", []], ["DIV", []], ["FORM", ["id", "checkout", "class", "Wide"]], ["BUTTON", ["type", "submit"]]] });
+    expect(read(button)).toMatchObject({ path: [["#document", []], ["HTML", SHARED_ATTRIBUTES], ["BODY", SHARED_ATTRIBUTES], ["DIV", []], ["FORM", ["id", "checkout", "class", "Wide"]], ["BUTTON", ["type", "submit"]]] });
   });
 
   it("goes up through open and closed shadow roots to their hosts", () => {
@@ -54,7 +54,7 @@ describe("ElementFactsScript", () => {
     closed.innerHTML = "<a href=\"/plans\">Plans</a>";
     const link: Element = PagePartsFixture.find(closed, "a");
 
-    expect(read(link)).toMatchObject({ path: [["#document", []], ["HTML", HARNESS_ATTRIBUTES], ["BODY", []], ["DIV", []], ["SECTION", []], ["#document-fragment", []], ["SPAN", []], ["#document-fragment", []],
+    expect(read(link)).toMatchObject({ path: [["#document", []], ["HTML", SHARED_ATTRIBUTES], ["BODY", SHARED_ATTRIBUTES], ["DIV", []], ["SECTION", []], ["#document-fragment", []], ["SPAN", []], ["#document-fragment", []],
       ["A", ["href", "/plans"]]] });
   });
 
@@ -112,7 +112,7 @@ describe("ElementFactsScript", () => {
       + "<input id=\"go\" type=\"submit\" hidden></form><label id=\"named\" for=\"go\" role=\"button\">Go</label>"
       + "<label id=\"terms\"><a href=\"/terms\">Terms</a><button>Read</button><input type=\"checkbox\"></label><label id=\"loose\">Note</label>";
     const form: Element = PagePartsFixture.find(root, "form");
-    const above: readonly unknown[] = [["#document", []], ["HTML", HARNESS_ATTRIBUTES], ["BODY", []], ["DIV", []]];
+    const above: readonly unknown[] = [["#document", []], ["HTML", SHARED_ATTRIBUTES], ["BODY", SHARED_ATTRIBUTES], ["DIV", []]];
     const inForm: readonly unknown[] = [...above, ["FORM", ["aria-label", "Sign in"]]];
     const readAt: (selector: string) => unknown = (selector: string): unknown => read(PagePartsFixture.find(root, selector));
 
@@ -132,7 +132,7 @@ describe("ElementFactsScript", () => {
   it("gives a label inside interactive content, such as a form's submit button, its own facts, since the engine may activate that content instead", () => {
     root.innerHTML = "<form aria-label=\"Sign in\"><input type=\"password\"><input id=\"remember\" type=\"checkbox\">"
       + "<button type=\"submit\"><label for=\"remember\"><span>Sign in</span></label></button></form>";
-    const inButton: readonly unknown[] = [["#document", []], ["HTML", HARNESS_ATTRIBUTES], ["BODY", []], ["DIV", []], ["FORM", ["aria-label", "Sign in"]],
+    const inButton: readonly unknown[] = [["#document", []], ["HTML", SHARED_ATTRIBUTES], ["BODY", SHARED_ATTRIBUTES], ["DIV", []], ["FORM", ["aria-label", "Sign in"]],
       ["BUTTON", ["type", "submit"]], ["LABEL", ["for", "remember"]]];
 
     expect([read(PagePartsFixture.find(root, "label")), read(PagePartsFixture.find(root, "label span"))]).toMatchObject([
