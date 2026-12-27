@@ -271,7 +271,7 @@ describe("Pages for a search", () => {
 
   it("suggests a tab from last time nobody looked at yet, by its title and with its icon until the icons are cleared, and brings it forward", async () => {
     const restored: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
-    const icon: string = "data:image/png;base64,AAAA";
+    const icon: string = "data:image/png;base64,iVBORw0KGgo=";
     const answered: WindowContext["answerRequest"] = context.answerRequest;
     context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
       ? Promise.resolve({ instance: restored, profileKey: "links", url: "https://garden.example/", title: "Rust and moss", image: icon }) : answered(method, parameters);
@@ -307,7 +307,9 @@ describe("Pages for a search", () => {
     suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
     const waiting: readonly string[] = suggester.rows().filter(t => t.kind === EntryRowKind.Tab).map(t => t.value);
     pages.showTab(behind);
-    await pages.showAsync(behind);
+    const opened: PaneTab | null = await pages.showAsync(behind);
+    context.views.views.at(-1)?.mount(document.createElement("div"));
+    await vi.waitFor(() => expect(opened?.controller.status.url).toBe("https://garden.example/moss"));
     suggester.type(new FieldEdit("garden", "insertText", "garden", false, true));
 
     expect(waiting.toSorted()).toEqual([behind, left.id].toSorted());
