@@ -104,7 +104,7 @@ test("a link that downloads a file from another site leaves the page its count, 
   await expectStateAsync(app, site, BLOCKED, "The page's ad wasn't blocked before the download.");
   await expect(app.window.getByRole("button", { name: "1 request blocked on this page", exact: true })).toBeVisible();
 
-  await app.viewPages.runAtAsync(site.news.url("/"), `location.href = ${JSON.stringify(files.url("/report.bin"))}; null`);
+  await app.viewPages.moveAtAsync(site.news.url("/"), `location.href = ${JSON.stringify(files.url("/report.bin"))}; null`);
   await expect.poll(() => files.pagePaths).toEqual(["/report.bin"]);
   const late = "new Promise(resolve => { const ad = document.createElement('script'); ad.onload = () => resolve('loaded'); ad.onerror = () => resolve('blocked'); "
     + `ad.src = ${JSON.stringify(site.ads.url("/late.js"))}; document.head.append(ad); })`;

@@ -141,7 +141,7 @@ test.describe("isolation", () => {
     await app.window.locator(".nol-browser-clear-data-clear").click();
 
     await expect.poll(() => app.viewPages.viewCookiesAsync(allowed.url("/"), allowed.origin), { message: "Clearing the profile key never removed its cookie." }).toEqual([]);
-    await app.viewPages.runAsync(`location.href = "/cleared"; "started"`);
+    await app.viewPages.moveAsync(`location.href = "/cleared"; "started"`);
     await expect.poll(() => app.viewPages.listAsync(), { message: "The view never showed the page after clearing." }).toEqual([new ViewPage(allowed.url("/cleared"), PAGE_TITLE)]);
     await expect.poll(() => app.viewPages.runAsync("window.readAsync()"), { message: "Clearing the profile key left its storage." }).toBe(EMPTY);
   });

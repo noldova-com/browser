@@ -91,7 +91,7 @@ async function socketAsync(app: TestApp, origins: Origins): Promise<readonly str
 async function expectPageRefusedAsync(app: TestApp, origins: Origins, how: string): Promise<void> {
   const host = `${origins.public.name}:${origins.public.port}`;
   await expect(app.window.locator(PAGE_STATE_HEADING), `The pane didn't show the agent's denied navigation ${how}.`).toHaveText(`A teammate can't open ${host}`);
-  await app.viewPages.runAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
+  await app.viewPages.moveAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
   await expect(app.window.locator(PAGE_STATE_HEADING), `The pane didn't show the refusal of the page's own navigation ${how}.`)
     .toHaveText(`This workspace doesn't allow ${origins.public.origin}`);
   const barrier = `After the page's navigation ${how}`;
@@ -113,10 +113,10 @@ test.describe("permissions", () => {
       expect(result, `The agent's load of the allowed public origin failed: ${JSON.stringify(result).slice(0, 1_000)}`).toEqual(expect.objectContaining({ isFailure: false }));
       expect(await questionsAsync(app), "The navigation didn't ask to open the public origin, once.").toEqual([expect.objectContaining(leaving(origins, "AllowedAlways"))]);
       await expect.poll(() => app.viewPages.listAsync(), { message: "The agent's load didn't show the public page." }).toEqual([new ViewPage(origins.public.url("/"), PUBLIC_TITLE)]);
-      await app.viewPages.runAsync(`location.href = ${JSON.stringify(origins.start.url("/"))};`);
+      await app.viewPages.moveAsync(`location.href = ${JSON.stringify(origins.start.url("/"))};`);
       await expect.poll(() => app.viewPages.listAsync(), { message: "The page's navigation back to the start page didn't load." }).toEqual([new ViewPage(origins.start.url("/"), START_TITLE)]);
       expect(await socketAsync(app, origins), "The start page's WebSocket didn't reach the allowed public origin.").toEqual(["/ws"]);
-      await app.viewPages.runAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
+      await app.viewPages.moveAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
       await expect.poll(() => app.viewPages.listAsync(), { message: "The page's own navigation to the allowed public origin didn't load." })
         .toEqual([new ViewPage(origins.public.url("/"), PUBLIC_TITLE)]);
 
@@ -142,13 +142,13 @@ test.describe("permissions", () => {
     await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The tab doesn't name the site it didn't open.").toContainText(origins.public.origin);
     await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The tab doesn't say why the site can't open.")
       .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");
-    await app.viewPages.runAsync("location.reload();");
+    await app.viewPages.moveAsync("location.reload();");
     await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The start page didn't take the place of the tab's reason.").toHaveCount(0);
-    await app.viewPages.runAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
+    await app.viewPages.moveAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
     await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The tab doesn't name the site the page's own link couldn't open.").toContainText(origins.public.origin);
     await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The tab doesn't say why the page's own link to the allowed site can't open.")
       .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");
-    await app.viewPages.runAsync("location.reload();");
+    await app.viewPages.moveAsync("location.reload();");
     await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The start page didn't take the place of the link's reason.").toHaveCount(0);
     origins.start.redirect("/go", origins.public.url("/"));
     const redirected = await navigateAsync(app, origins, "allowOnce", origins.start.url("/go"));

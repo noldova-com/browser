@@ -116,7 +116,7 @@ test.describe("downloads in the person's own tab", () => {
   test("a file the page starts by itself opens the list, and writes nothing under its name until the person chooses Download", async ({ app, servers }) => {
     const site = await FilesSite.openAsync(app, servers);
 
-    await app.viewPages.runAsync("location.href = \"/attachment\"; \"started\"");
+    await app.viewPages.moveAsync("location.href = \"/attachment\"; \"started\"");
     await expect(app.window.locator(`${ROW} .detail`)).toHaveText(`files.open.test:${site.server.port} wants to download this`);
     const early = await site.namesAsync();
     await expect(async () => {
@@ -134,7 +134,7 @@ test.describe("downloads in the person's own tab", () => {
     const question = app.window.getByRole("button", { name: "Cancel: attachment.txt" });
 
     for (const time of ["first", "second"]) {
-      await app.viewPages.runAsync("location.href = \"/attachment\"; \"started\"");
+      await app.viewPages.moveAsync("location.href = \"/attachment\"; \"started\"");
       await expect(question, `The list didn't open for the ${time} file.`).toBeVisible();
       await question.click();
       await expect(question).toHaveCount(0);
@@ -210,7 +210,7 @@ test.describe("downloads in the person's own tab", () => {
     await pressAsync(app, 50);
     await expect(detail, "The file didn't wait in the page the agent left.").toHaveText(`files.localhost:${site.server.port} wants to download this`);
     await app.window.getByRole("button", { name: "Cancel: attachment.txt" }).click();
-    await app.viewPages.runAsync("window.old = true; location.reload(); \"reloading\"");
+    await app.viewPages.moveAsync("window.old = true; location.reload(); \"reloading\"");
     await expect.poll(() => app.viewPages.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)"), { message: "The page didn't load again." }).toBe("true");
     await pressAsync(app, 50);
 

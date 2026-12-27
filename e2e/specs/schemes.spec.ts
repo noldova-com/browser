@@ -70,7 +70,7 @@ function testRefusedScheme(scheme: IRefusedScheme): void {
       await expectPageAsync(app, last, barrier, `The view didn't stay at ${last}, done loading, after ${scheme.name} from ${start.name}.`);
       expect(await app.viewPages.takeCommitsAsync(), `The view committed a navigation for ${scheme.name} from ${start.name}.`).toEqual([]);
 
-      await app.viewPages.runAsync(`location.href = ${JSON.stringify(allowed.url("/again"))};`);
+      await app.viewPages.moveAsync(`location.href = ${JSON.stringify(allowed.url("/again"))};`);
       await expectPageAsync(app, allowed.url("/again"), ALLOWED_TITLE, "The view never loaded the allowed page again.");
     }
   });
