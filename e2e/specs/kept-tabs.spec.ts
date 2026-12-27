@@ -150,17 +150,18 @@ test.describe("what is kept of the person's own tabs for the next start", () => 
   test("a duplicated tab comes back with its own Back, and closing it leaves the first tab's", async ({ app, servers }) => {
     const { garden } = await NotedSites.startAsync(servers);
     const kept = new KeptTabFiles(app);
-    const notes = app.window.getByRole("tab", { name: "Notes" });
+    // The app has another window after the restart.
+    const notes = (): Locator => app.window.getByRole("tab", { name: "Notes" });
     await openAsync(app, garden.url("/"), garden.url("/notes"));
-    await notes.click({ button: "right" });
+    await notes().click({ button: "right" });
     await app.window.getByRole("menuitem", { name: "Duplicate tab", exact: true }).click();
-    await expect(notes, "No copy opened.").toHaveCount(2);
+    await expect(notes(), "No copy opened.").toHaveCount(2);
     await expect.poll(async () => (await kept.addressesAsync()).toSorted(), { message: "The copy's pages aren't kept beside the first tab's." })
       .toEqual([garden.url("/"), garden.url("/"), garden.url("/notes"), garden.url("/notes")]);
 
     await app.restartAsync();
-    await expect(notes, "The two tabs didn't come back.").toHaveCount(2);
-    await expect(notes.nth(1), "The copy didn't come back as the chosen tab.").toHaveAttribute("aria-selected", "true");
+    await expect(notes(), "The two tabs didn't come back.").toHaveCount(2);
+    await expect(notes().nth(1), "The copy didn't come back as the chosen tab.").toHaveAttribute("aria-selected", "true");
     await showsAsync(app, garden.url("/notes"));
     await goAsync(app, "Back", garden.url("/"));
     await app.window.getByRole("tab", { name: "Garden" }).click({ button: "middle" });
