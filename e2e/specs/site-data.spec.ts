@@ -27,6 +27,7 @@ const SIGNED_OUT = "signed out";
 const GARDEN = "Garden";
 const CHAT = "Chat";
 const COOKIES_FILE = "Cookies";
+const TAB_ICON = { x: 16, y: 16 };
 const SIGN_IN = "document.cookie = 'session=1; Max-Age=3600; path=/'; localStorage.setItem('session', '1'); location.reload(); 'started'";
 
 // The page's title says at its load whether the cookie and the stored value of a sign-in are both there, both gone, or only one of them.
@@ -85,8 +86,9 @@ async function deleteAsync(app: TestApp): Promise<void> {
   await expect(row, "The row never said that the data was deleted.").toContainText(/Deleted .+ An open page may look signed in until you reload it\./u);
 }
 
+// The tab is as wide as its title, which its page changes as it loads, so the button that closes it can come to lie in its middle. Its icon stays where it is.
 async function backToTabAsync(app: TestApp): Promise<void> {
-  await app.window.getByRole("tab").filter({ hasText: GARDEN }).click();
+  await app.window.getByRole("tab").filter({ hasText: GARDEN }).click({ position: TAB_ICON });
 }
 
 // The site is open in a tab of the person's own.
