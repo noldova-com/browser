@@ -290,6 +290,16 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or a new page has loaded after the person took the choice back in Site details.
   When Browser can't tell, the mark stays: a page that keeps itself from loading again after Block keeps it, and so does one whose request the system refused.
 
+### Security keys
+
+- A page can ask for the person's security key. `webViews.json` says `"securityKeys": true`, and Noldova Desktop holds the rules, as its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#security-keys-and-passkeys) says.
+- On Windows the system shows its own window for it, and Browser shows nothing.
+- On macOS and Linux a row above the page names the site that waits, and the frame's own site when a frame of another site asks. It offers Cancel, which the page hears at once.
+- When the key holds several accounts for the site, the row lists them, and the site signs in with the one the person presses.
+  The names are the site's own text, shown as text only.
+- As in a question, no press counts until the row has been in view for half a second, and that starts again once the accounts come.
+- Browser never sees the key's secret, and no agent answers: while an agent acts in a tab, its page gets no security key.
+
 ### New windows
 
 - A page's request for a new window that isn't a [sign-in pop-up](#sign-in-pop-ups) never opens one: the window part opens its address as a new page document in the same workspace, through the origin check, only for the request that used the person's own press, Noldova Desktop's `fromPress`, one per press, or for a page on a site in Allow pop-ups, `browser.popupSites`.

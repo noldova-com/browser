@@ -78,6 +78,7 @@ export class Resources {
   public static readonly historyInstance: string = "history";
   public static readonly historyTitle: string = "History";
   public static readonly historyGlyph: IconName = "history";
+  public static readonly securityKeyGlyph: IconName = "security_key";
   public static readonly historyNote: string = "History";
   public static readonly historyListing: string = "The runtime part's history entries aren't in the expected form.";
   public static readonly showHistoryCommand: string = "browser.showHistory";
@@ -1205,6 +1206,17 @@ export class Resources {
   public static formatPermissionQuestion(origin: string, permissions: readonly WebViewPermission[]): string {
     const host: string = new URL(origin).host;
     return permissions.includes(WebViewPermission.ClipboardRead) ? `${host} wants to read what you copied.` : `${host} wants to use your ${Resources.formatDevices(permissions)}.`;
+  }
+
+  // Names the page's site, and the one that asks when it is another one, never more than their hosts.
+  public static formatSecurityKeyRequest(origin: string, frameOrigin: string | null, hasAccounts: boolean): string {
+    const host: string = new URL(origin).host;
+    const asking: string = Object.isNull(frameOrigin) ? host : `${new URL(frameOrigin).host}, on ${host},`;
+    return hasAccounts ? `${asking} asks which account on your security key to use.` : `${asking} asks for your security key. Plug it in and touch it.`;
+  }
+
+  public static formatKeyAccount(name: string, index: number): string {
+    return String.isNullOrWhitespace(name) ? `Account ${index + 1}, without a name` : name;
   }
 
   public static formatDevicesMarker(devices: readonly WebViewPermission[]): string {

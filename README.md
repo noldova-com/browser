@@ -69,6 +69,7 @@ These end-to-end tests need the operating system's foreground focus, so they run
 - `e2e/specs/keys.spec.ts`
 - `e2e/specs/agent-input-focus.spec.ts`
 - `e2e/specs/new-page.spec.ts`
+- `e2e/specs/security-key.spec.ts`
 - `e2e/specs/site-permissions.spec.ts`
 - the camera and microphone tests of `e2e/specs/denials.spec.ts`
 - `e2e/specs/link-label.spec.ts`

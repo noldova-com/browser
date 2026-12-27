@@ -1380,7 +1380,8 @@ export class Pages {
   private isInUse(tab: PaneTab): boolean {
     const { state, url }: PaneStatus = tab.controller.status;
     return !this.isOwn(tab) || state !== PaneState.Loaded || this.waitsForPerson(Resources.linkProfile, url) || this.isAgents(tab.id) || tab.hasDraft()
-      || tab.permissions.used().length > 0 || !Object.isNull(tab.permissions.question()) || this.downloads.rows().some(t => !t.isEnded && t.download.view === tab.view?.id);
+      || tab.permissions.used().length > 0 || !Object.isNull(tab.permissions.question()) || !Object.isNull(tab.securityKeys.request())
+      || this.downloads.rows().some(t => !t.isEnded && t.download.view === tab.view?.id);
   }
 
   // Whether an agent controls the tab, acted in it since the person last took it over, or may use it because it is shared.

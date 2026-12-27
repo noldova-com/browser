@@ -6,20 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, type EffectRef, ElementRef, EnvironmentInjector, type Signal, type WritableSignal, computed, effect, inject, input, output, signal, viewChild } from "@angular/core";
+import { Component, ElementRef, type Signal, computed, effect, inject, input, output, viewChild } from "@angular/core";
 import { WebViewPermissionAnswer } from "@noldova/desktop.protocol";
-import { WindowPartTokens } from "@noldova/desktop.window";
 import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, ToolbarButtonComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import { SettledPressDirective } from "../../directives/settled-press.directive.ts";
 import type { PermissionQuestion } from "../../models/permission-question.ts";
 import type { PagePermissions } from "../../services/page-permissions.ts";
 
-// What a page asks the person for, above the page. The row comes in under the pointer, so no button takes a press until it has been in view for a moment. That moment
-// starts again each time the row comes into view, also with its tab, or with the app's window as it comes to the front.
+// What a page asks the person for, above the page.
 @Component({
   selector: "nol-browser-permission-question",
-  imports: [ButtonComponent, ToolbarButtonComponent],
+  imports: [ButtonComponent, SettledPressDirective, ToolbarButtonComponent],
   templateUrl: "./permission-question.component.html",
   styleUrl: "./permission-question.component.css",
   host: { "class": "nol-browser-permission-question" }
@@ -27,13 +26,7 @@ import type { PagePermissions } from "../../services/page-permissions.ts";
 export class PermissionQuestionComponent {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly announcer: Announcer = inject(Announcer);
-  private readonly row: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("row");
-  private readonly isTabShown: Signal<boolean> = inject(WindowPartTokens.shown);
-  private readonly isWindowInFront: Signal<boolean> = inject(WindowPartTokens.windowInFront);
-  private readonly isRowInView: WritableSignal<boolean> = signal(false);
-  // The browser counts a row behind another tab as in view, since it only looks at where the row is.
-  private readonly isInView: Signal<boolean> = computed(() => this.isRowInView() && this.isTabShown() && this.isWindowInFront());
-  private shownAt: number | null = null;
+  private readonly row: Signal<SettledPressDirective | undefined> = viewChild(SettledPressDirective);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -49,21 +42,6 @@ export class PermissionQuestionComponent {
   public readonly failed = output<unknown>();
 
   public constructor() {
-    // The tab's change detection rests while the tab is hidden, and the component's own effects with it, so this one belongs to the window.
-    // It runs before the component has its inputs, so it reads none.
-    const settling: EffectRef = effect(() => { this.shownAt = this.isInView() ? performance.now() : null; },
-      { injector: inject(EnvironmentInjector), manualCleanup: true });
-    inject(DestroyRef).onDestroy(() => settling.destroy());
-    effect(onCleanup => {
-      const question: PermissionQuestion | null = this.question();
-      const row: HTMLElement | undefined = this.row()?.nativeElement;
-      this.isRowInView.set(false);
-      if (Object.isNull(question) || Object.isUndefined(row))
-        return;
-      const watch: IntersectionObserver = new IntersectionObserver(entries => this.isRowInView.set(entries.at(-1)?.isIntersecting === true));
-      watch.observe(row);
-      onCleanup(() => watch.disconnect());
-    });
     effect(() => {
       const message: string = this.message();
       if (!String.isNullOrEmpty(message))
@@ -74,7 +52,7 @@ export class PermissionQuestionComponent {
   }
 
   protected answer(question: PermissionQuestion, answer: WebViewPermissionAnswer): void {
-    if (!this.isInView() || Object.isNull(this.shownAt) || performance.now() - this.shownAt < Resources.questionSettleMilliseconds)
+    if (this.row()?.isSettled !== true)
       return;
     this.permissions().answerAsync(question, answer).catch((error: unknown) => this.failed.emit(error));
   }

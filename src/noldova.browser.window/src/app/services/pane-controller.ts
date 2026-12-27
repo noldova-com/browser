@@ -28,6 +28,7 @@ import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { ViewStateEvent } from "../models/view-state-event.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { PagePermissions } from "./page-permissions.ts";
+import { PageSecurityKeys } from "./page-security-keys.ts";
 import { PaneHearing } from "./pane-hearing.ts";
 import { WebViewEventReader } from "./web-view-event-reader.ts";
 
@@ -49,6 +50,7 @@ export class PaneController {
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
   private readonly permissions: PagePermissions;
+  private readonly securityKeys: PageSecurityKeys;
   // The address the tab had before the app closed, until its view shows a page. The first navigation goes to it and brings back the tab's earlier pages with it.
   private kept: string | null = null;
   // Whether Back and Forward may still lead to pages from before the app closed, which are no step of the person's out of an agent's list.
@@ -66,6 +68,7 @@ export class PaneController {
     keepsAsking: () => boolean = () => false) {
     this.view = view;
     this.permissions = PagePermissions.of(this, view);
+    this.securityKeys = PageSecurityKeys.of(this, view);
     this.keepsToList = keepsToList;
     this.resume = resume;
     this.keepsAsking = keepsAsking;
@@ -81,6 +84,7 @@ export class PaneController {
     });
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
       this.permissions.hear(t);
+      this.securityKeys.hear(t);
       this.follow(WebViewEventReader.read(t));
       this.hearBox(t);
     });

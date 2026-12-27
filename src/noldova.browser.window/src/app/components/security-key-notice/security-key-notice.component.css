@@ -1,0 +1,60 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-browser-security-key-account: 1.5rem;
+  --nol-browser-security-key-account-gap: 0.125rem;
+
+  display: block;
+  flex: none;
+}
+
+.nol-browser-security-key-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nol-space-2);
+  box-sizing: border-box;
+  margin: 0 var(--nol-space-1) var(--nol-space-1);
+  padding: var(--nol-field-padding) var(--nol-space-2) var(--nol-field-padding) var(--nol-space-3);
+  border-radius: var(--nol-radius-small);
+  background: var(--nol-raised);
+}
+
+.nol-browser-security-key-glyph {
+  color: var(--nol-text-muted);
+}
+
+.nol-browser-security-key-message {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A key can hold many accounts, so eight show and the rest scroll. Their names start where the message does, so the list reaches further left by a button's padding. */
+.nol-browser-security-key-accounts {
+  display: grid;
+  grid-column: 2 / -1;
+  gap: var(--nol-browser-security-key-account-gap);
+  box-sizing: border-box;
+  min-width: 0;
+  max-height: calc(8 * (var(--nol-browser-security-key-account) + var(--nol-browser-security-key-account-gap)));
+  margin: 0 0 0 calc(-1 * var(--nol-button-padding));
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.nol-browser-security-key-accounts li {
+  min-width: 0;
+}
+
+.nol-browser-security-key-account {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--nol-browser-security-key-account);
+}

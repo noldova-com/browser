@@ -10,7 +10,7 @@ import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonObject } from "@noldova/context.json";
-import { WebViewDownloadState } from "@noldova/desktop.protocol";
+import { WebViewDownloadState, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IWebViewFound, WindowPartTokens } from "@noldova/desktop.window";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -176,6 +176,20 @@ describe("PageComponent in the design's look", () => {
     ["notice", view => {
       loaded(view, "http://printer.local/settings", true);
       view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "http://printer.local"));
+    }, Shot.Frame],
+    ["security-key", view => {
+      loaded(view, "https://shop.example.com/sign-in", true);
+      view.emitOther(WebViewEventKind.SecurityKeyRequested, { id: "key-1", origin: "https://shop.example.com", frameOrigin: null, accounts: [] });
+    }, Shot.Frame],
+    ["security-key-frame", view => {
+      frame().style.width = "24rem";
+      loaded(view, "https://shop.example.com/sign-in", true);
+      view.emitOther(WebViewEventKind.SecurityKeyRequested, { id: "key-1", origin: "https://shop.example.com", frameOrigin: "https://bank.example.org", accounts: [] });
+    }, Shot.Frame],
+    ["security-key-accounts", view => {
+      loaded(view, "https://shop.example.com/sign-in", true);
+      view.emitOther(WebViewEventKind.SecurityKeyRequested, { id: "key-1", origin: "https://shop.example.com", frameOrigin: null,
+        accounts: [{ id: "account-1", name: "ada@example.com" }, { id: "account-2", name: "orders@example.com" }, { id: "account-3", name: "" }] });
     }, Shot.Frame],
     ["popup", view => {
       loaded(view, "https://docs.example.com/pricing", true);

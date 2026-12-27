@@ -382,11 +382,11 @@ describe("PageComponent", () => {
     expect(errors.slice(checkedErrors)).toEqual([]);
   });
 
-  it("puts the toolbar above the page area, and the page's question and the notice above the view's place in it", async () => {
+  it("puts the toolbar above the page area, and the page's question, its wait for a security key and the notice above the view's place in it", async () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-request-notice", "div", "nol-browser-link-label"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-security-key-notice", "nol-browser-request-notice", "div", "nol-browser-link-label"]]);
   });
 
   it("keeps what the person chooses in Site details, and reports a choice that failed", async () => {
