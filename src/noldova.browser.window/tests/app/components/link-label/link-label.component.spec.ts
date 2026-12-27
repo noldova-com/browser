@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, type WritableSignal, signal } from "@angular/core";
+import { ChangeDetectorRef, Component, type WritableSignal, inject, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -26,6 +26,7 @@ const LONG: string = `https://shops.example/tea/${"leaves/".repeat(40)}by-post?s
     <nol-browser-link-label [view]="view()" [page]="page" anchor="--page" />`
 })
 class HostComponent {
+  public readonly changes: ChangeDetectorRef = inject(ChangeDetectorRef);
   public readonly view: WritableSignal<FakeWebView | null> = signal(null);
   public readonly width: WritableSignal<number> = signal(600);
 }
@@ -144,6 +145,20 @@ describe("LinkLabelComponent", () => {
 
     expect(seen).toEqual([false, false, false]);
     expect([isShown(), label.textContent]).toEqual([true, "shops.example/coffee"]);
+  });
+
+  it("waits for its parts while its page isn't drawn, and shows the address once it is", async () => {
+    view.pointAt(TEA);
+    await fixture.whenStable();
+    fixture.componentInstance.changes.detach();
+    vi.advanceTimersByTime(100);
+    await fixture.whenStable();
+    const undrawn = [isShown(), label.textContent];
+    fixture.componentInstance.changes.reattach();
+    await fixture.whenStable();
+
+    expect(undrawn).toEqual([false, ""]);
+    expect([isShown(), label.textContent, box()[0]]).toEqual([true, "shops.example/tea", 40 + 0.375 * rem()]);
   });
 
   it("counts the moment from when the mouse came to the link, not from its last move over it", async () => {
