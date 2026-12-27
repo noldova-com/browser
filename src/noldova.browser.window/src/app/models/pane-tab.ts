@@ -12,6 +12,7 @@ import type { IWebViewHandle } from "@noldova/desktop.window";
 import { Resources } from "../../resources.ts";
 import { PaneState } from "../enums/pane-state.ts";
 import { PagePermissions } from "../services/page-permissions.ts";
+import { PageSecurityKeys } from "../services/page-security-keys.ts";
 import { PaneController } from "../services/pane-controller.ts";
 
 export class PaneTab {
@@ -22,6 +23,7 @@ export class PaneTab {
   public readonly view: IWebViewHandle | null;
   public readonly controller: PaneController;
   public readonly permissions: PagePermissions;
+  public readonly securityKeys: PageSecurityKeys;
   // The address the tab opens with, until its page has an address of its own or the first load ends without one.
   public readonly startAddress: WritableSignal<string | null> = signal(null);
   // Whether the page's menu asked for the find bar, until the page opens it.
@@ -35,6 +37,7 @@ export class PaneTab {
     this.view = view;
     this.controller = new PaneController(view, keepsToList, resume, keepsAsking);
     this.permissions = PagePermissions.of(this.controller);
+    this.securityKeys = PageSecurityKeys.of(this.controller);
   }
 
   public get title(): string {

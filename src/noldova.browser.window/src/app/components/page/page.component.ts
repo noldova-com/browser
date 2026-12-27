@@ -42,10 +42,12 @@ import { PageStateComponent } from "../page-state/page-state.component.ts";
 import { PaneToolbarComponent } from "../pane-toolbar/pane-toolbar.component.ts";
 import { PermissionQuestionComponent } from "../permission-question/permission-question.component.ts";
 import { RequestNoticeComponent } from "../request-notice/request-notice.component.ts";
+import { SecurityKeyNoticeComponent } from "../security-key-notice/security-key-notice.component.ts";
 
 @Component({
   selector: "nol-browser-page",
-  imports: [AgentBarComponent, FindBarComponent, LinkLabelComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent],
+  imports: [AgentBarComponent, FindBarComponent, LinkLabelComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent,
+    SecurityKeyNoticeComponent],
   templateUrl: "./page.component.html",
   styleUrl: "./page.component.css",
   host: {

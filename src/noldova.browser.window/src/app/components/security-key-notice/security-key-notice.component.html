@@ -1,0 +1,22 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@if (request(); as request) {
+  <div [nolBrowserSettledPress]="request" class="nol-browser-security-key-row" role="group" [attr.aria-label]="message()">
+    <span class="nol-browser-security-key-glyph material-symbols-rounded" aria-hidden="true">{{ resources.securityKeyGlyph }}</span>
+    <p class="nol-browser-security-key-message">{{ message() }}</p>
+    <button nol-button type="button" [variant]="secondary" (click)="answer(request, null)">{{ resources.cancel }}</button>
+    @if (request.accounts.length > 0) {
+      <ul class="nol-browser-security-key-accounts" role="list">
+        @for (account of request.accounts; track account.id) {
+          <li><button nol-button type="button" class="nol-browser-security-key-account" [variant]="text" (click)="answer(request, account.id)">{{ resources.formatKeyAccount(account.name, $index) }}</button></li>
+        }
+      </ul>
+    }
+  </div>
+}

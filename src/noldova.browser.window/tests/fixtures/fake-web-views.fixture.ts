@@ -106,6 +106,8 @@ export class FakeWebView implements IWebViewHandle {
   // Those it had as it was first sent to an address.
   public firstZooms: WebViewZooms | null = null;
   public answersPermission: () => Promise<boolean> = () => Promise.resolve(true);
+  public readonly keyAnswers: string[] = [];
+  public answersSecurityKey: () => Promise<boolean> = () => Promise.resolve(true);
   public readonly downloadChoices: WebViewDownloads[] = [];
   public downloadChoiceFailure: Error | null = null;
   public readonly element: HTMLElement = FakeWebView.createElement();
@@ -322,6 +324,11 @@ export class FakeWebView implements IWebViewHandle {
     return this.answersPermission();
   }
 
+  public answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean> {
+    this.keyAnswers.push(`${request} ${account ?? "cancelled"}`);
+    return this.answersSecurityKey();
+  }
+
   public async setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
     this.downloadChoices.push(choice);
     if (this.downloadChoiceFailure !== null)
@@ -443,10 +450,6 @@ export class FakeWebView implements IWebViewHandle {
   public async findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null> {
     this.record("findAwakeReason");
     return this.awakeReason === WebViewSleepAnswer.RefusesToClose ? null : this.awakeReason;
-  }
-
-  public answerSecurityKeyAsync(_request: string, _account: string | null): Promise<boolean> {
-    return Promise.reject(new Error("The fixture has no security keys."));
   }
 
   public closeFromHost(): void {

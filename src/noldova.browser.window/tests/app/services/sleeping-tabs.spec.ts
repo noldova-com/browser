@@ -183,6 +183,8 @@ describe("SleepingTabs", () => {
     ["its site may use the camera", tab => viewOf(tab).emitOther(WebViewEventKind.PermissionUsed, { origin: "https://docs.example.com", permissions: ["Camera"] })],
     ["a question waits for the person", tab =>
       viewOf(tab).emitOther(WebViewEventKind.PermissionRequested, { id: "question-1", origin: "https://docs.example.com", permissions: ["Camera"], fromPress: true, canRemember: true })],
+    ["it waits for the person's security key", tab =>
+      viewOf(tab).emitOther(WebViewEventKind.SecurityKeyRequested, { id: "key-1", origin: "https://docs.example.com", frameOrigin: null, accounts: [] })],
     ["a file downloads from it", tab => context.webViews.raiseDownload(DownloadValues.of(WebViewDownloadState.Progressing, "download-1", "report.pdf", viewOf(tab).id))],
     ["it is shared with a teammate", tab => context.emit(BrowserEvents.pageShares, { shares: [{ instance: tab.id, session: "session-1", agentName: "Scout", sites: [] }] })],
     ["an agent acts in it", tab => context.emit(BrowserEvents.pageActivity, { instance: tab.id, activity: "5b1c2a7e-3d4f-4e8a-9b0c-1d2e3f4a5b6c", agentName: "Scout", action: "Clicking",
