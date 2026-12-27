@@ -11,6 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { HistoryListing } from "@noldova/browser.protocol";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
+import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
@@ -126,6 +127,24 @@ test.describe("what is kept of the person's own tabs for the next start", () => 
     expect(await kept.addressesAsync(), "Something else than the person's tab is kept.").toEqual([garden.url("/"), garden.url("/notes"), garden.url("/last")]);
     await app.window.getByRole("tab", { name: "Garden", exact: true }).click({ button: "middle" });
     await expect.poll(() => kept.countAsync(), { message: "The closed tab's pages are still kept." }).toBe(0);
+  });
+
+  test("a tab keeps its Back when the person chooses another tab as the app starts", async ({ app, servers }) => {
+    const { garden, shop } = await NotedSites.startAsync(servers);
+    const kept = new KeptTabFiles(app);
+    const tabOf = (title: string): Locator => app.window.getByRole("tab", { name: new RegExp(`^${title}(?:,|$)`, "u") });
+    await openAsync(app, shop.url("/"));
+    await openAsync(app, garden.url("/"), garden.url("/notes"));
+    await expect(tabOf("Notes")).toHaveAttribute("aria-selected", "true");
+    await expect.poll(async () => (await kept.addressesAsync()).toSorted()).toEqual([garden.url("/"), garden.url("/notes"), shop.url("/")].toSorted());
+
+    await app.restartAsync();
+    await tabOf("Shop").click();
+    await showsAsync(app, shop.url("/"));
+    await tabOf("Shop").click({ button: "middle" });
+    await expect(tabOf("Notes")).toHaveAttribute("aria-selected", "true");
+    await showsAsync(app, garden.url("/notes"));
+    await goAsync(app, "Back", garden.url("/"));
   });
 
   test("a removed site and a removed page go from Back too with what was typed there, and neither the open tab nor a restart brings them back", async ({ app, servers }) => {

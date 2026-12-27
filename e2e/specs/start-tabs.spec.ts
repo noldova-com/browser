@@ -143,6 +143,7 @@ test.describe("the tabs at the start and the pages' zoom", () => {
     await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
     await expect(tabOf(app, "Garden"), "The tab never showed Garden.").toHaveCount(1);
     const openBehindAsync = async (url: string, left: number): Promise<void> => {
+      await expect.poll(() => app.viewPages.listAsync(), { message: "The tab's page didn't load." }).toContainEqual(new ViewPage(server.url("/"), "Garden"));
       await expect.poll(() => app.viewPages.runAtAsync(server.url("/"), "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: "The page never painted." }).toBe("true");
       await app.window.locator(".nol-browser-page-view").filter({ visible: true }).click({ button: "middle", position: { x: left, y: 20 } });
       await expect(unseen(url), "The link opened no tab behind.").toHaveAttribute("aria-selected", "false");
