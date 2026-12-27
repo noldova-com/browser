@@ -171,7 +171,7 @@ test.describe("Delete what sites saved…", () => {
     // The list is a whole number of pixels wide and its field isn't, so their edges differ by half a pixel at most.
     const isOnLineAsync = async (part: Locator, line: readonly number[]): Promise<boolean> => (await edgesOf(part)).every((t, index) => Math.abs(t - (line[index] ?? Number.NaN)) <= 0.5);
     await field.waitFor();
-    await dialog.evaluate(t => Promise.all(t.getAnimations({ subtree: true }).map(u => u.finished)).then(() => undefined));
+    await dialog.evaluate(t => Promise.allSettled(t.getAnimations({ subtree: true }).map(u => u.finished)).then(() => undefined));
     const edges = await edgesOf(field);
     for (const time of ["Last hour", "Last day", "Last week", "All time"]) {
       await field.click();
