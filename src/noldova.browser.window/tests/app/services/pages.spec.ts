@@ -2022,11 +2022,12 @@ describe("Pages", () => {
     expect(requestsOf(BrowserMethods.openFromPage)).toEqual([{ instance: context.opened[1]?.instance, opener: tab.id }]);
   });
 
-  it("says a page opened from a tab a teammate acts in was refused for the workspace's sites, one from another tab for its name, and neither for an address the browser never opens", async () => {
+  it("says a page opened from a tab a teammate acts in was refused for the workspace's sites, one from another tab or to an allowed site for its name, and neither for an address the browser never opens", async () => {
     const tab = await openAsync("https://docs.example.com/", "links");
     const texts: (string | null)[] = [];
-    for (const [isHeld, url] of [[true, "https://login.example.com/"], [false, "https://login.example.com/"], [true, "https://user@login.example.com/"]] as const) {
-      surface().script(url, { kind: "refuse" });
+    for (const [isHeld, url, isUnreachable] of [[true, "https://login.example.com/", false], [false, "https://login.example.com/", false], [true, "https://login.example.com/", true],
+      [true, "https://user@login.example/", false]] as const) {
+      surface().script(url, { kind: "refuse", isUnreachable });
       context.answerRequest = (method, parameters) => method === BrowserMethods.openFromPage ? Promise.resolve(isHeld) : declared(method, parameters);
       const before: number = context.opened.length;
       viewOf(tab).emit(new ViewNewWindowEvent(url, true, null, false, true));
@@ -2037,7 +2038,7 @@ describe("Pages", () => {
       texts.push(`${String(opened.controller.status.refusedOrigin)} ${opened.controller.status.refusalCause}`);
     }
 
-    expect(texts).toEqual(["https://login.example.com Sites", "https://login.example.com Name", "https://login.example.com Address"]);
+    expect(texts).toEqual(["https://login.example.com Sites", "https://login.example.com Name", "https://login.example.com Name", "https://login.example Address"]);
   });
 
   it("says a restored tab an agent acted in was refused for the workspace's sites, and one no agent acted in for its name", async () => {

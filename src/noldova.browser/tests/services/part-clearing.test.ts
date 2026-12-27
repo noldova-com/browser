@@ -57,7 +57,8 @@ describe("PartClearing", () => {
     expect(shown).toEqual([]);
   });
 
-  it.each([[BrowsingDataPart.History, "Not cleared: History."], [BrowsingDataPart.Answers, "Not cleared: Your answers to sites."]])("names the part %s", async (part, title) => {
+  it.each([[BrowsingDataPart.History, "Not cleared: History."], [BrowsingDataPart.SavedFiles, "Not cleared: Saved pictures and files."],
+    [BrowsingDataPart.Answers, "Not cleared: Your answers to sites."]])("names the part %s", async (part, title) => {
     await failAsync(gone, new PartClearing(context, "links", part));
 
     expect(shown.map(t => [t.key, t.title])).toEqual([[`${part} links`, title]]);
@@ -104,6 +105,15 @@ describe("PartClearing", () => {
     for (const from of failed)
       await failAsync(gone, clearing, from);
     await clearing.runAsync(standing, since, () => Promise.resolve());
+
+    expect(shown.length).toBe(left);
+  });
+
+  it.each([[true, 0], [false, 1]])("counts a clearing that takes this part too as a try of it, which worked: %s, and leaves %s notifications", async (hasWorked, left) => {
+    const files: PartClearing = new PartClearing(context, "links", BrowsingDataPart.SavedFiles);
+    await failAsync(gone, files);
+    files.coverBy(hasWorked ? Promise.resolve() : Promise.reject(failure));
+    await files.sayNotClearedAsync();
 
     expect(shown.length).toBe(left);
   });

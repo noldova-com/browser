@@ -19,19 +19,21 @@ export class ViewRefusalEvent extends ViewEvent {
   public readonly origin: string;
   public readonly isRedirect: boolean;
   public readonly isFromPress: boolean;
+  public readonly isUnreachable: boolean;
 
-  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress: boolean = false) {
+  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress: boolean = false, isUnreachable: boolean = false) {
     super();
     this.kind = ViewEventKind.NavigationRefused;
     this.address = address;
     this.origin = origin;
     this.isRedirect = isRedirect;
     this.isFromPress = isFromPress;
+    this.isUnreachable = isUnreachable;
   }
 
   public applyTo(status: PaneStatus, keepsToList: boolean = true): PaneStatus {
     const isBeforeItsLoad: boolean = status.state !== PaneState.Loading;
-    return status.refuse(this.origin, isBeforeItsLoad, this.address, Resources.refusalCauseOf(this.address, keepsToList));
+    return status.refuse(this.origin, isBeforeItsLoad, this.address, Resources.refusalCauseOf(this.address, keepsToList && !this.isUnreachable));
   }
 
   public followIn(hearing: PaneHearing): void {

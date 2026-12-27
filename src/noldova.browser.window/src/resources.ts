@@ -158,6 +158,9 @@ export class Resources {
   public static readonly reopenCommand: string = "browser.reopenClosedTab";
   public static readonly reopenTitle: string = "Reopen closed tab";
   public static readonly reopenGlyph: IconName = "undo";
+  public static readonly duplicateCommand: string = "browser.duplicateTab";
+  public static readonly duplicateTitle: string = "Duplicate tab";
+  public static readonly duplicateGlyph: IconName = "tab_duplicate";
   public static readonly shownFavorites: number = 12;
   public static readonly shownClosedPages: number = 8;
   public static readonly malformedClosedPages: string = "The runtime part's closed tabs aren't in the expected form.";
@@ -212,6 +215,8 @@ export class Resources {
   public static readonly showMoreHistory: string = "Show more";
   public static readonly documentArgument: string = "document";
   public static readonly instanceArgument: string = "instance";
+  public static readonly tabArgument: string = "tab";
+  public static readonly pageTabPrefix: string = "document/browser.page/";
   public static readonly whitespacePattern: RegExp = /\s+/gu;
   public static readonly linkClickSetting: string = "browser.linkClick";
   public static readonly linkMiddleClickSetting: string = "browser.linkMiddleClick";
@@ -363,7 +368,8 @@ export class Resources {
   public static readonly clearBrowsingData: string = "Clear browsing data…";
   public static readonly clearDataTitle: string = "Clear browsing data";
   public static readonly clearingNames: Readonly<Record<ClearingChoice, string>> = {
-    [ClearingChoice.History]: "History", [ClearingChoice.SiteData]: "Cookies and sign-ins", [ClearingChoice.Answers]: "Your answers to sites"
+    [ClearingChoice.History]: "History", [ClearingChoice.SiteData]: "Cookies and sign-ins", [ClearingChoice.SavedFiles]: "Saved pictures and files",
+    [ClearingChoice.Answers]: "Your answers to sites"
   };
   public static readonly clearingSites: string = "Sites";
   public static readonly clearingOwnSites: string = "The sites in your own tabs";
@@ -1314,7 +1320,9 @@ export class Resources {
       case ClearingChoice.History:
         return "The pages you visited and the tabs you closed.";
       case ClearingChoice.SiteData:
-        return `${sites} forget you, and you sign in again.`;
+        return `${sites} forget you, and you sign in again. Their saved pictures and files go too.`;
+      case ClearingChoice.SavedFiles:
+        return `${sites} open a little slower the next time.`;
       case ClearingChoice.Answers:
         return `${sites} ask again for the camera, the microphone and copied text.`;
     }

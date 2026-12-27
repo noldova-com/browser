@@ -28,7 +28,7 @@ The base's web views, as its `WEB-VIEWS.md` sets them, guarantee:
   A message from the view never counts as one from the app's window.
 - Each workspace has its own persistent partition, which all its pages share, named by the base, never the default session and never another workspace's or module's partition.
   A workspace is the profile key the app gives `browser.openPage`, or the person's own `links` when it gives none; nothing from a page or an agent names one.
-- Clearing a workspace's partition removes its cookies, storage and cache, and ends every pending request.
+- Clearing a workspace's partition removes its cookies, storage and cache, and ends every pending request; clearing only its [saved files](#saved-files) ends none.
 - Each view's WebRTC IP handling policy is `disable_non_proxied_udp`, so a page can neither learn local addresses nor send direct UDP.
 - The teammate's mark the window draws lies in the view's layer, an element of the window's page that the page in the view can't read or reach and that takes no pointer.
 
@@ -114,19 +114,29 @@ Since an origin joins the allowed origins when the person approves an agent's re
 
 The bridge's navigate, back, forward and reload resolve their host before they load, and are refused when it resolves to a link-local or unspecified address, or to a loopback or private one whose origin isn't a local entry of the allowed origins; a host that resolves to nothing loads, so the engine shows its own error.
 Every response, a redirect's included, is judged by the same rule once its headers arrive, by the address the engine connected to, and is refused before the page reads it; a name whose answer changes after the first check reaches its new address with that one request, whose answer the page never sees.
-The engine gives no address only for a response that no connection carried, which in the pane, with no service worker and only `http:` and `https:`, is a redirect the engine makes itself, such as an HSTS upgrade to `https:`; that redirect passes, and the request it starts is judged in turn.
+The engine gives no address only for a response that no connection carried, which in the pane, with no service worker and only `http:` and `https:`, is one of the [saved files](#saved-files), whose answer passed this check when it was stored, or a redirect the engine makes itself, such as an HSTS upgrade to `https:`; that redirect passes, and the request it starts is judged in turn.
 A response through a proxy the system sets is judged by its name alone, since the address the engine connected to is the proxy's.
 
 A local entry is an allowed origin whose host is an IP address, `localhost` or a name that ends in `.localhost`, which the engine always resolves to loopback and never through DNS, and which the person names in the app's settings.
 Only the app's settings mark an entry as local; a permission request's answer, "always" included, never does.
 The app's settings' origins are the exact origins the person names in Sites on this computer or network, `browser.localSites`, which the module only reads: no tool's arguments, page or agent output changes them, and an entry there is never a wildcard. An agent's navigation to a loopback or private origin they don't name fails as `Refused` with `browser.originRefused`, before it asks anything, with a message that names the setting, so the agent can ask the person to name it; a permission request never allows one. An entry whose host is a name other than `localhost` or one that ends in `.localhost` would get no local mark, so it is still refused when its name resolves to this computer or its network; Settings refuses such an entry, and a public, link-local or unspecified one, and the runtime part leaves each out.
 
-The pane's partition keeps an HTTP cache, which the base fills only with answers that passed the check of the address the engine connected to.
-An answer of a local address, or one that came through a proxy, is never stored.
-A stored answer is judged by the address it came from; the base refuses one that the rule no longer allows, and empties the cache.
-Each partition has a cache of its own, each site its own part of it, and clearing the partition empties it.
-The cache of a workspace stays on the disk over a restart, and its files aren't encrypted.
 A service worker answers the page's requests itself, so pages have none: `navigator.serviceWorker` isn't defined, and the base also refuses a service worker's script, whose request carries the `Service-Worker` header.
+
+### Saved files
+
+The base keeps the pictures, styles, scripts and other files of public sites on the disk, as each site allows, so a site the person comes back to opens faster.
+
+- Each workspace has its own files, and within a workspace each site has its own, so a page can't tell from a file's speed which other sites the person opened.
+- Noldova Browser sets a size of 250 MB for each workspace.
+  On Windows the files can pass it for about the first five and a half minutes after a start, since the engine starts to keep the size only then, and it empties files that are more than 80 MB over it at the next start.
+- Only an answer that passed the address check is stored. The answers of this computer and its network, and those that came through a proxy, aren't, so each of them comes from the network.
+- A stored answer is judged by the address it came from; the base refuses one that the rule no longer allows, and empties the workspace's files.
+- Saved pictures and files in Clear browsing data deletes the workspace's files; Cookies and sign-ins deletes them too, with the rest of what its sites saved.
+  Where the base deletes what one site saved, that site's files go with it.
+- They start empty after the app ended without a quit, such as after a crash.
+- They lie unencrypted in the app's device folder, as the sites' storage does.
+- The picture or file that the person saves or copies from a page is one the page names itself, so its address is judged like any other request of that page.
 
 ### Where the checks run
 
@@ -152,6 +162,7 @@ The allowed origins protect the person from an agent, not from their own browsin
 - The tab keeps to the list between the agent's calls too, since a click or a key may set off a navigation after its call ended, and after the acting session ended or another member's call came, while the tab is still shared. It opens again only through something the person does: Take over, Stop teammate, Stop sharing or a share with another recipient, and a call still running then keeps the list to its own end. When the share ends without them, as with its session or its recipient, the tab stays on the list until the person's own next step in it: an address they type, a link they press, Back, Forward or Reload, for which the window part asks `browser.resumePage` first. So a page that forwards later can't leave the list after the agent is gone.
   For a link they press to a site already on the list, the runtime part takes the step itself on Noldova Desktop's `LinkPressed`, which never reports an agent's click. A navigation that began under the list stays under it to its end.
 - A page opened from such a tab, or from one of its pages, keeps to the list as long as that tab does, or, once that tab is no longer shared or is closed, until the person's own next step in the page itself. The window part names both pages in `browser.openFromPage` and waits for the answer before it opens one, and opens nothing when the runtime part doesn't take it, so no agent's click reaches an unlisted site through a new window.
+- A copy the person makes of a tab with Duplicate tab counts as a page opened from it, so the copy of a tab an agent acts in keeps to the list too, and the person is [asked again](#camera-microphone-and-what-you-copied) there. The runtime part takes both names once before the copy opens and once more when its view has the history, since an agent may begin to act in between; when it doesn't take them, the copy shows no page. The copy's page loads through the same checks as any other, nothing typed is copied from a page that holds a typed password, one-time code or card details, and no tool of an agent copies a tab.
 - A restart of the runtime part, after a crash or with the app, opens none of these tabs. The runtime part marks a tab by its instance in the module's database before the agent acts there, and a page opened from it before it opens, and reads the marks as it starts, before any view gets its origins. When the mark can't be kept, the call fails or the page doesn't open.
   After a restart each marked tab, also a page opened from another one, stays on the list until the person's own next step in it. A restored tab whose site isn't on the list says so, and that typing its address opens it.
 - Every tab starts on its list, and returns to it when the runtime disconnects, until the runtime part opens it again.
@@ -378,6 +389,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 
 - Clear browsing data… opens a window in which the person chooses what goes, and nothing is removed before they press Clear.
 - Cookies and sign-ins clears the profile key's partition through the base, which removes its cookies, storage and cache and what a restart keeps of its tabs' pages, and ends every pending request. It keeps what the person answered the sites, which Your answers to sites removes, also an answer for once, so each site asks again.
+- Saved pictures and files clears only the profile key's [saved files](#saved-files), so the person stays signed in and no request ends.
 - The runtime removes the saved tab icons from the database, in the person's own tabs with the whole history and in a workspace with what its sites saved. Each window drops those icons, including ones on tabs that have yet to load.
   The kept titles of open tabs stay, as their addresses do.
 - In a tab of the person's own, History removes the [history](#history) and the [closed tabs](#closed-tabs), all of them or those since the time the person chose.
@@ -734,7 +746,7 @@ The other module codes are in [ARCHITECTURE.md](ARCHITECTURE.md#errors-and-inter
 A change to any of these is risky in review:
 
 - the calls allowed on the view, or the events forwarded;
-- the URL schemes, the origin matching, the address checks and the request types they cover, the bridge's resolved-address check, which answers the partition's HTTP cache keeps, which entries are local, the service-worker refusal, the WebSocket rule, or the hosts that are never allowed;
+- the URL schemes, the origin matching, the address checks and the request types they cover, the bridge's resolved-address check, which answers the partition stores and what deletes them, which entries are local, the service-worker refusal, the WebSocket rule, or the hosts that are never allowed;
 - the view's settings, its partition or the session's default denials;
 - the shortcuts forwarded from the view, or the refusal of agent input that matches them;
 - the risk table, how a tool classifies an action, or which actions ask the person and what "always" remembers;

@@ -33,7 +33,7 @@ export type NavigationScript =
   | { readonly kind: "awaited" }
   // The navigation is answered before the view tells of its load, which the test does.
   | { readonly kind: "unheard" }
-  | { readonly kind: "refuse" }
+  | { readonly kind: "refuse"; readonly isUnreachable?: boolean }
   | { readonly kind: "fail"; readonly code: number; readonly description: string };
 
 type WebViewDetails = ConstructorParameters<typeof WebViewEvent>[3];
@@ -43,8 +43,8 @@ export class WebViewValues {
   public static readonly noHistory: WebViewNavigation = new WebViewNavigation(WebViewNavigationKind.NoHistory);
   public static readonly page: WebViewPane = WebViewValues.pane("browser.page");
 
-  public static refused(origin: string): WebViewNavigation {
-    return new WebViewNavigation(WebViewNavigationKind.Refused, origin);
+  public static refused(origin: string, isUnreachable: boolean = false): WebViewNavigation {
+    return new WebViewNavigation(WebViewNavigationKind.Refused, origin, isUnreachable);
   }
 
   public static pane(name: string, instance: string | null = null): WebViewPane {
@@ -99,6 +99,8 @@ export class FakeWebView implements IWebViewHandle {
   public readonly openedLocal: string[] = [];
   // The addresses after which an earlier answer to what a page may use still doesn't count.
   public readonly keptAsking: string[] = [];
+  // The addresses it went to as its opening, which loads the page of a copied history.
+  public readonly openings: string[] = [];
   public readonly answers: string[] = [];
   // The zooms the module gave, which are no call of a test's own list, since every view gets them as it opens.
   public readonly zooms: WebViewZooms[] = [];
@@ -237,7 +239,7 @@ export class FakeWebView implements IWebViewHandle {
     if (event instanceof ViewFilesEvent)
       return { origin: FakeWebView.GIVEN_ORIGIN };
     if (event instanceof ViewRefusalEvent)
-      return { address: event.address, origin: event.origin, isRedirect: event.isRedirect, fromPress: event.isFromPress };
+      return { address: event.address, origin: event.origin, isRedirect: event.isRedirect, fromPress: event.isFromPress, ...event.isUnreachable ? { isUnreachable: true } : {} };
     if (event instanceof ViewStateEvent)
       return { address: event.address, title: event.title, isLoading: event.isLoading, canGoBack: event.canGoBack, canGoForward: event.canGoForward,
         ...event.isPdfHidden ? { isPdfHidden: true } : {} };
@@ -332,6 +334,8 @@ export class FakeWebView implements IWebViewHandle {
       this.openedLocal.push(url);
     if (options?.keepsAsking === true)
       this.keptAsking.push(url);
+    if (options?.isOpening === true)
+      this.openings.push(url);
     if (this.host === null)
       await new Promise<void>(resolve => this.unmountedNavigations.push(resolve));
     if (this.isClosed)
@@ -340,7 +344,7 @@ export class FakeWebView implements IWebViewHandle {
     this.isCrashed &&= script.kind === "refuse";
     switch (script.kind) {
       case "refuse":
-        return WebViewValues.refused(new URL(url).origin);
+        return WebViewValues.refused(new URL(url).origin, script.isUnreachable);
       case "fail":
         this.change({ address: url, isLoading: true });
         this.emit(new ViewLoadFailureEvent(url, script.code, script.description));

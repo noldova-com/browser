@@ -1256,7 +1256,7 @@ describe("PageComponent", () => {
 
     await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton(dialog, "cancel")));
     expectOverView(dialogPart(dialog, "nol-dialog"), view);
-    expect([[...dialog.querySelectorAll<HTMLInputElement>("input")].map(t => t.checked), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([[true, false], []]);
+    expect([[...dialog.querySelectorAll<HTMLInputElement>("input")].map(t => t.checked), requestsOf(BrowserMethods.clearBrowsingData)]).toEqual([[true, false, false], []]);
     dialogButton(dialog, "clear").click();
     await stableAsync();
 
@@ -1277,7 +1277,7 @@ describe("PageComponent", () => {
     menuItem("History")?.click();
     await stableAsync();
 
-    expect(chosen).toEqual([true, true, false]);
+    expect(chosen).toEqual([true, true, false, false]);
     expect(context.opened.at(-1)?.name).toBe("browser.history");
   });
 
