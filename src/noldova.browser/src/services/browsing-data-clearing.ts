@@ -6,19 +6,27 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import type { BrowsingDataRequest } from "@noldova/browser.protocol";
+import { BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.ts";
 import { PartClearing } from "./part-clearing.ts";
 
-// The clearing of each part of each profile, which waits for no other.
+// The clearing of each part of each profile, which waits for no other, except that what sites saved takes their saved files with it: a later clearing of those files comes after it.
 export class BrowsingDataClearing {
   private readonly context: IRuntimePartContext;
   private readonly parts: Map<string, PartClearing> = new Map<string, PartClearing>();
 
   public constructor(context: IRuntimePartContext) {
     this.context = context;
+  }
+
+  // The signal is the request's, which ends as the window that asked closes.
+  public runAsync(request: BrowsingDataRequest, signal: AbortSignal, clearAsync: () => Promise<void>): Promise<void> {
+    const cleared: Promise<void> = this.of(request).runAsync(signal, request.since, clearAsync);
+    if (request.part === BrowsingDataPart.SiteData)
+      this.of(new BrowsingDataRequest(request.profileKey, BrowsingDataPart.SavedFiles)).coverBy(cleared);
+    return cleared;
   }
 
   public of({ profileKey, part }: BrowsingDataRequest): PartClearing {

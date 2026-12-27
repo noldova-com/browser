@@ -1315,7 +1315,7 @@ export class Resources {
       case ClearingChoice.History:
         return "The pages you visited and the tabs you closed.";
       case ClearingChoice.SiteData:
-        return `${sites} forget you, and you sign in again.`;
+        return `${sites} forget you, and you sign in again. Their saved pictures and files go too.`;
       case ClearingChoice.SavedFiles:
         return `${sites} open a little slower the next time.`;
       case ClearingChoice.Answers:

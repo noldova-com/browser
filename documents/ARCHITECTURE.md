@@ -355,9 +355,11 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - <a id="clearing-browsing-data"></a>**Clearing browsing data:** Clear browsing data… in a page's More menu opens a small window with a check box for each kind of data, and only Clear removes anything; the focus starts on Cancel, and without a choice Clear is unavailable.
   In a tab of the person's own the kinds are History with a time, which is the last hour, day or week or all of it, Cookies and sign-ins, Saved pictures and files, and Your answers to sites, of which the first two are chosen.
   A workspace has no history of its own, so its window has only the other three, and its texts say whose data goes.
-  Each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
+  Cookies and sign-ins takes the saved pictures and files too, which its text says, so with both chosen one request clears both.
+  Otherwise each kind is cleared by itself, so one that fails keeps none of the others; the window closes once all are gone, and otherwise stays, says which weren't cleared and leaves only those chosen.
   Each kind sends the runtime part a request `browser.clearBrowsingData` with the profile key, the part and, for the history, the time from which it goes.
   When the tab or the app's window it was chosen in closes meanwhile, a part that fails is an error notification of the kind `browser.siteDataNotDeleted`, which stays until the person closes it or a later try clears that part at least as far back.
+  For the saved pictures and files a later try of Cookies and sign-ins that works counts too.
   Clear history… on the History page says it the same way once its tab or window has closed.
   The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
   Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.

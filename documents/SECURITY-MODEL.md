@@ -127,7 +127,9 @@ A service worker answers the page's requests itself, so pages have none: `naviga
 
 The base keeps the pictures, styles, scripts and other files of public sites on the disk, as each site allows, so a site the person comes back to opens faster.
 
-- Each workspace has its own files, at most 250 MB in Noldova Browser, and within a workspace each site has its own, so a page can't tell from a file's speed which other sites the person opened.
+- Each workspace has its own files, and within a workspace each site has its own, so a page can't tell from a file's speed which other sites the person opened.
+- Noldova Browser sets a size of 250 MB for each workspace.
+  On Windows the files can pass it for about the first five and a half minutes after a start, since the engine starts to keep the size only then, and it empties files that are more than 80 MB over it at the next start.
 - Only an answer that passed the address check is stored. The answers of this computer and its network, and those that came through a proxy, aren't, so each of them comes from the network.
 - A stored answer is judged by the address it came from; the base refuses one that the rule no longer allows, and empties the workspace's files.
 - Saved pictures and files in Clear browsing data deletes the workspace's files; Cookies and sign-ins deletes them too, with the rest of what its sites saved.

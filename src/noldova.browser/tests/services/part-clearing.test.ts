@@ -109,6 +109,15 @@ describe("PartClearing", () => {
     expect(shown.length).toBe(left);
   });
 
+  it.each([[true, 0], [false, 1]])("counts a clearing that takes this part too as a try of it, which worked: %s, and leaves %s notifications", async (hasWorked, left) => {
+    const files: PartClearing = new PartClearing(context, "links", BrowsingDataPart.SavedFiles);
+    await failAsync(gone, files);
+    files.coverBy(hasWorked ? Promise.resolve() : Promise.reject(failure));
+    await files.sayNotClearedAsync();
+
+    expect(shown.length).toBe(left);
+  });
+
   it("logs a notification that isn't posted, and still fails with why the part wasn't cleared", async () => {
     context.answer("postNotification", () => {
       throw new RangeError("Too many.");

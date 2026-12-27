@@ -86,7 +86,7 @@ describe("BrowsingDataDialogComponent", () => {
   it("shows each kind with what clearing it means and the usual ones chosen, all of the time, and what stays", async () => {
     await openAsync();
 
-    expect(rows()).toEqual([["History", "The pages you visited and the tabs you closed.", true], ["Cookies and sign-ins", "Sites forget you, and you sign in again.", true],
+    expect(rows()).toEqual([["History", "The pages you visited and the tabs you closed.", true], ["Cookies and sign-ins", "Sites forget you, and you sign in again. Their saved pictures and files go too.", true],
       ["Saved pictures and files", "Sites open a little slower the next time.", false], ["Your answers to sites", "Sites ask again for the camera, the microphone and copied text.", false]]);
     expect([find(".nol-dialog-title").textContent, find(".nol-select-value").textContent?.trim(), find(".kept").textContent]).toEqual(["Clear browsing data", "All time", "Your bookmarks and downloaded files stay."]);
   });

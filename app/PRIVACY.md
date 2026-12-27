@@ -16,7 +16,8 @@ It sends Noldova nothing but its requests for updates.
   They are in memory only, so the list is gone once the app ends.
   One tab is the exception: when closing the last tab closes the last window, that tab's address, title and icon are kept on the disk, so you can open it again after the next start.
   They go once a tab opens again or that tab leaves the list of closed tabs, such as when you clear the history.
-- **Site data:** the cookies, sign-ins and storage of the sites you visit, and up to 250 MB of their pictures, scripts and other files, so a site opens faster the next time.
+- **Site data:** the cookies, sign-ins and storage of the sites you visit, and about 250 MB of their pictures, scripts and other files for each workspace, so a site opens faster the next time.
+  On Windows these files can take more for the first minutes after the app starts, and if they take much more, they are deleted at the next start.
   All of it stays on the disk after the app ends.
   The cookies are encrypted; the rest isn't.
   **Delete what sites saved** in Settings deletes it and keeps your history.
