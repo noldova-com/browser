@@ -184,13 +184,13 @@ export class TestApp {
   }
 
   // What a test changes in the app's files, it changes while the app is closed.
-  public async restartAsync(whileClosedAsync: () => Promise<void> = () => Promise.resolve(), link: string | null = null): Promise<void> {
+  public async restartAsync(whileClosedAsync: () => Promise<void> = () => Promise.resolve(), ...links: string[]): Promise<void> {
     await expect.poll(() => this.viewRequests.inFlightAsync(), { message: "A view's request was still in flight before the restart." }).toEqual([]);
     const carried = await this.viewRequests.takeAsync();
     this.viewLog.push(...await this.viewPages.takeLogAsync());
     await this.quitAsync();
     await whileClosedAsync();
-    const settings = Object.isNull(link) ? this.settings : [...this.settings, new LaunchSetting(["--open-web-link", "--", link], "Starts the browser with a link from another program.")];
+    const settings = links.length === 0 ? this.settings : [...this.settings, new LaunchSetting(["--open-web-link", "--", ...links], "Starts the browser with links from another program.")];
     this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, settings, carried);
     this.listen(this.run);
     await this.waitForStartAsync();

@@ -93,6 +93,26 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
     await expect(notice.getByText("never opens this address.")).toBeVisible();
   });
 
+  browserAppTest("two launch links replace only the new tab and a later start restores both pages behind its link", async ({ app, servers }) => {
+    const server = await servers.startAsync("docs.open.test", {
+      "/first": "<!doctype html><title>First link</title>",
+      "/second": "<!doctype html><title>Second link</title>",
+      "/third": "<!doctype html><title>Third link</title>"
+    });
+    await app.setSettingAsync("browser.startTabs", "NewTab");
+    await app.restartAsync(undefined, server.url("/first"), server.url("/second"));
+    await expect(app.window.getByRole("tab", { name: "Second link", selected: true })).toHaveCount(1);
+    await expect(tabsOf(app.window)).toHaveCount(2);
+    await app.window.getByRole("tab", { selected: false }).click();
+    await expect(app.window.getByRole("tab", { name: "First link", selected: true })).toHaveCount(1);
+    await app.setSettingAsync("browser.startTabs", "LastTabs");
+    await app.restartAsync(undefined, server.url("/third"));
+    await expect(app.window.getByRole("tab", { name: "Third link", selected: true })).toHaveCount(1);
+    await expect(tabsOf(app.window)).toHaveCount(3);
+    for (const name of ["First link", "Second link"])
+      await expect(app.window.getByRole("tab", { name, selected: false })).toHaveCount(1);
+  });
+
   browserAppTest("a cold link opens once in front and later links open in the last used window", async ({ app, servers }) => {
     const server = await servers.startAsync("docs.open.test", {
       "/first": "<!doctype html><title>First link</title>",
@@ -101,6 +121,7 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
     });
     await app.restartAsync(undefined, server.url("/first"));
     await expect(app.window.getByRole("tab", { name: "First link", selected: true })).toHaveCount(1);
+    await expect(tabsOf(app.window)).toHaveCount(1);
     const other = await openWindowAsync(app, "with the key", () => app.window.keyboard.press(NEW_WINDOW_KEY));
     await expectNewTabAsync(other, "with the key");
     await other.bringToFront();

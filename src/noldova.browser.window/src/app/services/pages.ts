@@ -22,6 +22,7 @@ import { EntryKind } from "../enums/entry-kind.ts";
 import { PaneState } from "../enums/pane-state.ts";
 import { RefusalCause } from "../enums/refusal-cause.ts";
 import { RefusedRequest } from "../enums/refused-request.ts";
+import { StartChoice } from "../enums/start-choice.ts";
 import { LinkRefusedException } from "../exceptions/link-refused.exception.ts";
 import { PageActivityEventMalformedException } from "../exceptions/page-activity-event-malformed.exception.ts";
 import { PageInAnotherWindowException } from "../exceptions/page-in-another-window.exception.ts";
@@ -96,6 +97,7 @@ export class Pages {
   private readonly focusing: Set<string> = new Set<string>();
   // The empty tabs a start opened, which show no favorites.
   private readonly blank: Set<string> = new Set<string>();
+  private startupTab: string | null = null;
   private readonly external: Map<string, AddressRefusal | null> = new Map<string, AddressRefusal | null>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
@@ -160,7 +162,7 @@ export class Pages {
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
     this.completableSites = new CompletableSites(context);
-    this.startTabs = new StartTabs(context, () => this.open(Resources.linkProfile, null), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
+    this.startTabs = new StartTabs(context, () => this.openInitialTab(), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
       () => this.settleArrivalsAsync());
     this.start = new WindowStart(context, this);
     Pages.registry.set(context, this);
@@ -271,6 +273,8 @@ export class Pages {
     }
     if (Object.isNull(open) || open.length === 0)
       return true;
+    if (!this.start.isOver() && open.length === 1 && this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabs)
+      this.startupTab = open[0] ?? null;
     for (const instance of open)
       this.context.updateDocument(Resources.pageDocument, instance, { imageGlyph: Resources.pageImageGlyph });
     let held: HeldPages;
@@ -298,11 +302,11 @@ export class Pages {
     return this.arriveAsync(this.openCheckedLinkAsync(url, isBehind, isChosen));
   }
 
-  public openBrowserLinkAsync(address: string): Promise<void> {
-    return this.arriveAsync(this.openExternalAsync(address));
+  public openBrowserLinkAsync(address: string, isStartup: boolean = false): Promise<void> {
+    return this.arriveAsync(this.openExternalAsync(address, isStartup));
   }
 
-  private async openExternalAsync(address: string): Promise<void> {
+  private async openExternalAsync(address: string, isStartup: boolean): Promise<void> {
     const instance: string = crypto.randomUUID();
     const request = new TypedAddressRequest(Resources.linkProfile, address, instance);
     if (!this.context.isBrowserApp)
@@ -321,6 +325,19 @@ export class Pages {
       return;
     this.external.set(instance, refusal);
     this.open(Resources.linkProfile, Object.isNull(refusal) ? address : null, instance);
+    if (isStartup && !Object.isNull(this.startupTab))
+      await this.closeUnusedAsync(this.startupTab);
+  }
+
+  private async closeUnusedAsync(instance: string): Promise<void> {
+    const place = this.heldPlace(instance) ?? await this.readAsync(instance);
+    if (this.isClosed || this.startupTab !== instance || place?.profileKey !== Resources.linkProfile || !String.isNullOrEmpty(place.url)
+      || this.heldElsewhere().has(instance) || this.current().has(instance) || this.shares().has(instance))
+      return;
+    const shown = this.shownPage(instance);
+    if (!Object.isUndefined(shown) && (shown.tab.controller.status.state !== PaneState.Empty || this.isHeldByAgent(shown.tab)))
+      return;
+    this.closeLast(instance);
   }
 
   private async openCheckedLinkAsync(url: string, isBehind: boolean, isChosen: boolean): Promise<void> {
@@ -392,9 +409,16 @@ export class Pages {
     return instance;
   }
 
+  public openInitialTab(): string {
+    const instance = this.open(Resources.linkProfile, null);
+    if (!this.start.isOver())
+      this.startupTab = instance;
+    return instance;
+  }
+
   // A new tab of the person's own that stays empty, without the favorites and the closed tabs.
   public openBlank(): void {
-    this.blank.add(this.open(Resources.linkProfile, null));
+    this.blank.add(this.openInitialTab());
   }
 
   public isBlank(instance: string): boolean {
@@ -481,11 +505,15 @@ export class Pages {
     if (Object.isUndefined(unused) || Object.isNull(unused) || this.isClosed)
       return false;
     this.context.openDocument(Resources.pageDocument, unused.instance, Resources.newTab, Pages.pageOptions);
+    if (!this.start.isOver())
+      this.startupTab = unused.instance;
     return true;
   }
 
   // The person typed in the tab's address field, so the tab stays whatever its link leads to, and the focus stays with them.
   public keepFileTab(instance: string): void {
+    if (this.startupTab === instance)
+      this.startupTab = null;
     this.focusing.delete(instance);
     this.fileTabs.delete(instance);
   }
@@ -1188,6 +1216,8 @@ export class Pages {
   }
 
   private forget(instance: string, isPersons: boolean = false): void {
+    if (this.startupTab === instance)
+      this.startupTab = null;
     const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title ?? "";
     this.markElsewhere(instance, false);
     this.pending.delete(instance);

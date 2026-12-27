@@ -166,6 +166,23 @@ describe("BrowserWindowPart", () => {
     expect(context.logs.join()).not.toContain(address);
   });
 
+  it.each(["NewTab", "EmptyTab", "LastTabs", "LastTabsAndNewTab"])("opens the launch link in front of a pending link and drops only the unused tab with %s", async choice => {
+    const context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    context.settings.set("browser.startTabs", choice);
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    const earlier = "https://example.com/earlier";
+    const launch = "https://example.com/launch";
+    part.openBrowserLink(earlier, false);
+    part.openBrowserLink(launch, true);
+    await vi.waitFor(() => expect(context.closed).toContain(context.opened[0]?.instance));
+    expect(context.opened.map(t => t.title)).toEqual(["New tab", earlier, launch]);
+    expect(context.opened[2]?.activate).not.toBe(false);
+    expect(context.closed).not.toContain(context.opened[1]?.instance);
+    expect(context.closed).not.toContain(context.opened[2]?.instance);
+  });
+
   it("opens the link after the startup tab and continues after a delivery fails", async () => {
     const context = new WindowContext();
     context.answer("isBrowserApp", true);
