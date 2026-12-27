@@ -103,7 +103,7 @@ describe("NewPageComponent", () => {
     expect(new Set(edges.map(t => Math.round(t * 10))).size, edges.join(" ")).toBe(1);
   });
 
-  it("shows the favorites as rows like the closed tabs where two tiles don't fit side by side, and as tiles without their host else", async () => {
+  it("shows the favorites as rows like the closed tabs where two tiles don't fit side by side, and as tiles else, and the closed tabs' hosts only beside tiles", async () => {
     await showAsync(3, 1);
     const kinds: string[] = [];
     const strays: string[] = [];
@@ -112,13 +112,37 @@ describe("NewPageComponent", () => {
       const [first, second]: readonly HTMLButtonElement[] = buttons(".tile");
       const isRow: boolean = first?.offsetHeight === button(".row", 0).offsetHeight;
       const isBeside: boolean = first?.offsetTop === second?.offsetTop;
-      const hasHost: boolean = first?.querySelector<HTMLElement>(".host")?.checkVisibility() ?? false;
+      const hasHost: boolean = button(".row", 0).querySelector<HTMLElement>(".host")?.checkVisibility() ?? false;
       kinds.push(isRow ? "rows" : "tiles");
-      if (isRow === isBeside || isRow !== hasHost)
+      if (isRow === isBeside || isRow === hasHost)
         strays.push(`${width}rem: row ${isRow}, beside ${isBeside}, host ${hasHost}`);
     }
 
     expect([strays, kinds.at(0), kinds.at(-1), kinds.filter((t, index) => index > 0 && t !== kinds[index - 1])]).toEqual([[], "rows", "tiles", ["tiles"]]);
+  });
+
+  it("gives a long name the full width of its row in a narrow tab, in both lists", async () => {
+    host().style.width = `${AppearanceFixture.toPixels(12)}px`;
+    const long: string = "A long name that goes on until it no longer fits".repeat(3);
+    fixture.componentRef.setInput("favorites", NewPageEntry.favorites(new BookmarkTree([new Bookmark(1, null, long, "https://f.example/", true)]), new Map<string, string>()));
+    fixture.componentRef.setInput("closed", NewPageEntry.closed([new ClosedPage("closed", "https://c.example/", long, null)], new Map<string, string>()));
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    const gaps: readonly number[] = [button(".tile", 0), button(".row", 0)].map(t => {
+      const end: number = t.getBoundingClientRect().right - Number.parseFloat(getComputedStyle(t).paddingInlineEnd);
+      return Math.round(end - (t.querySelector(".name")?.getBoundingClientRect().right ?? Number.NaN));
+    });
+
+    expect(gaps).toEqual([0, 0]);
+  });
+
+  it("shows no second address beside a closed tab without a name", async () => {
+    fixture.componentRef.setInput("favorites", []);
+    fixture.componentRef.setInput("closed", NewPageEntry.closed([new ClosedPage("closed", "https://c.example/a", "", null)], new Map<string, string>()));
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+
+    expect([button(".row", 0).querySelector(".name")?.textContent, button(".row", 0).querySelector(".host")]).toEqual(["c.example/a", null]);
   });
 
   it("moves through the favorites row by row in a narrow tab", async () => {

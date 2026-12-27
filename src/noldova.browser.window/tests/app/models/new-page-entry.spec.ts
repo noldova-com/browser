@@ -40,9 +40,11 @@ describe("NewPageEntry", () => {
     expect(NewPageEntry.closed(closed, IMAGES).map(t => t.image)).toEqual([own, ICON, ICON]);
   });
 
-  it("shows the address in place of a blank name, whole when it isn't one", () => {
-    const closed: readonly ClosedPage[] = [new ClosedPage("a", "https://docs.example.com:8443/a", " ", null), new ClosedPage("b", "not an address", "", null)];
+  it("shows the address in place of a blank name, whole when it isn't one, and no host that would only say the name again", () => {
+    const closed: readonly ClosedPage[] = [new ClosedPage("a", "https://docs.example.com:8443/a", " ", null), new ClosedPage("b", "not an address", "", null),
+      new ClosedPage("c", "https://docs.example.com:8443/a", " docs.example.com:8443 ", null), new ClosedPage("d", "https://docs.example.com:8443/a", "Docs", null)];
 
-    expect(NewPageEntry.closed(closed, IMAGES).map(t => [t.name, t.host])).toEqual([["docs.example.com:8443/a", "docs.example.com:8443"], ["not an address", ""]]);
+    expect(NewPageEntry.closed(closed, IMAGES).map(t => [t.name, t.host, t.image]))
+      .toEqual([["docs.example.com:8443/a", "", ICON], ["not an address", "", null], [" docs.example.com:8443 ", "", ICON], ["Docs", "docs.example.com:8443", ICON]]);
   });
 });

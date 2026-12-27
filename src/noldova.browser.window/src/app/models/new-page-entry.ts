@@ -15,17 +15,20 @@ export class NewPageEntry {
   public readonly key: string;
   public readonly url: string;
   public readonly name: string;
+  // Empty where it would only say the name again.
   public readonly host: string;
   public readonly image: string | null;
   public readonly tooltip: string;
 
   private constructor(key: string, address: string, name: string, image: string | null, images: ReadonlyMap<string, string>) {
     const url: URL | null = URL.parse(address);
+    const host: string = url?.host ?? "";
+    const isNameless: boolean = String.isNullOrWhitespace(name);
     this.key = key;
     this.url = address;
-    this.host = url?.host ?? "";
-    this.name = String.isNullOrWhitespace(name) ? Object.isNull(url) ? address : Resources.formatSite(url, "") : name;
-    this.image = !Object.isNull(image) && Resources.pageImagePattern.test(image) ? image : images.get(this.host) ?? null;
+    this.host = isNameless || name.trim() === host ? "" : host;
+    this.name = isNameless ? Object.isNull(url) ? address : Resources.formatSite(url, "") : name;
+    this.image = !Object.isNull(image) && Resources.pageImagePattern.test(image) ? image : images.get(host) ?? null;
     this.tooltip = `${this.name}\n${Resources.formatTooltipAddress(address)}`;
   }
 

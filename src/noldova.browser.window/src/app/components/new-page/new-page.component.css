@@ -110,13 +110,14 @@ button:focus-visible {
 }
 
 .host {
+  display: none;
   flex: none;
   max-width: 40%;
   color: var(--nol-text-muted);
   font-size: var(--nol-text-small);
 }
 
-/* Two tiles side by side need this much with their gap and the page's edges. In a narrower tab the favorites stand as rows, like the closed tabs. */
+/* Two tiles side by side need this much with their gap and the page's edges. In a narrower tab the favorites stand as rows, like the closed tabs, and both show only the name over the full width. */
 @container (width >= 14.125rem) {
   .tiles {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--nol-browser-new-page-tile)), 1fr));
@@ -135,7 +136,7 @@ button:focus-visible {
     max-width: 100%;
   }
 
-  .tile .host {
-    display: none;
+  .host {
+    display: block;
   }
 }
