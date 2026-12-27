@@ -166,8 +166,11 @@ Its look follows the app's design, whose rules this section writes out.
 - **Duplicate tab:** `browser.duplicateTab`, first in the menu of a page's tab and in the command list, opens a copy of the tab right beside it and chooses it.
   The copy has the first tab's Back and Forward pages, its place among them, its scroll position and the text typed in its forms.
   Nothing typed goes along from a page that holds a typed password, one-time code or card details.
+  Text typed in the last second or so may be missing, since the engine notes it that much later.
+  The copy has at most 50 pages around the current one, and only the current one when they are over 1 MiB, as Noldova Desktop's [A copy of another view's history](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#a-copy-of-another-views-history) says.
   It loads the page itself, and the first tab stays as it is.
   Its view opens with the history of the first tab's view, as `historyOf`, so each view opens with `keepsFormText`; a tab that the window hasn't shown since it started has no view yet, so its copy opens the kept address without a history.
+  The command is unavailable for an empty tab, also one from last time that hasn't shown yet, and for a new tab that opened behind until it has shown its page.
   A page that came from a sent form is loaded by its address alone, so the form isn't sent again.
   A copy of a tab whose address on this computer or its network still waits for the person's Reload waits too.
   A copy of a tab an agent acts in, or acted in, counts as one an agent acted in, as [SECURITY-MODEL.md](SECURITY-MODEL.md#the-persons-own-tabs) says.

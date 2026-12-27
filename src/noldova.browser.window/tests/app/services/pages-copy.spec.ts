@@ -190,7 +190,27 @@ describe("Pages' copies of tabs", () => {
     expect(context.views.views).toHaveLength(1);
   });
 
-  it("can copy a tab with a page, here or not shown yet, and none that is empty, has no view, shows in another window or isn't a page", async () => {
+  it.each([[URL_SHOWN, true], ["", false]])("can copy a tab from last time that hasn't shown yet only when it has a page: %s", async (url, canCopy) => {
+    answerRecord(url);
+    context.openDocuments = [RESTORED];
+    const before: boolean = pages.canDuplicate(argumentsOf(RESTORED));
+    await pages.reportOpenAsync();
+    const reported: boolean = pages.canDuplicate(argumentsOf(RESTORED));
+    const kept: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+      ? Promise.resolve({ agentName: null, isClaimed: true, isHere: true, record: { instance: RESTORED, profileKey: "links", url } }) : kept(method, parameters);
+    const tab: PaneTab = shownOf(await pages.showAsync(RESTORED));
+    if (canCopy)
+      viewOf(tab).emit(new ViewStateEvent(url, "Docs", false, false, false));
+    const shown: boolean = pages.canDuplicate(argumentsOf(RESTORED));
+    pages.release(tab);
+    const released: boolean = pages.canDuplicate(argumentsOf(RESTORED));
+    context.closeByPerson(RESTORED);
+
+    expect([before, reported, shown, released, pages.canDuplicate(argumentsOf(RESTORED))]).toEqual([false, canCopy, canCopy, canCopy, false]);
+  });
+
+  it("can copy a tab with a page, and none that is empty, has no view, shows in another window, isn't known or isn't a page", async () => {
     const shown: PaneTab = await openAsync(URL_SHOWN);
     const empty: PaneTab = shownOf(await pages.showAsync(pages.open("links", null)));
     context.views.refuseNextOpen(new Error("No views here."));
@@ -202,7 +222,7 @@ describe("Pages' copies of tabs", () => {
       ? Promise.resolve({ agentName: null, isClaimed: false, isHere: false, record: null }) : kept(method, parameters);
     await pages.showAsync(elsewhere);
 
-    expect([shown.id, RESTORED, empty.id, viewless.id, elsewhere].map(t => pages.canDuplicate(argumentsOf(t)))).toEqual([true, true, false, false, false]);
+    expect([shown.id, RESTORED, empty.id, viewless.id, elsewhere].map(t => pages.canDuplicate(argumentsOf(t)))).toEqual([true, false, false, false, false]);
     expect([null, { tab: "document/browser.history" }].map(t => pages.canDuplicate(t))).toEqual([false, false]);
     await pages.duplicateAsync(null);
     expect(context.opened).toHaveLength(3);

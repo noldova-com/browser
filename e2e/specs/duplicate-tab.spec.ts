@@ -130,6 +130,8 @@ test.describe("a duplicated tab", () => {
     await loadedAsync(app, ["Garden", "Shop"]);
 
     await app.window.getByRole("button", { name: /^Search commands and settings/u }).click();
+    // The commands show a moment before their field takes the focus, and until then a key goes to whatever had it.
+    await expect(app.window.locator(".nol-search-pane").getByRole("combobox"), "The commands didn't open.").toBeFocused();
     await app.window.keyboard.type("Duplicate tab");
     await app.window.locator("[role=option][data-item=\"desktop.commands/browser.duplicateTab\"]").click();
 

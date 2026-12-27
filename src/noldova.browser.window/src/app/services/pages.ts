@@ -107,6 +107,8 @@ export class Pages {
   private readonly fileTabs: Map<string, string> = new Map<string, string>();
   // The tabs that open as copies of others, until their first load.
   private readonly copies: Map<string, PageCopy> = new Map<string, PageCopy>();
+  // The tabs that show nothing now and have a page to come back to: restored ones, and those whose view closed while the tab stayed.
+  private readonly unshown: Set<string> = new Set<string>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
@@ -822,13 +824,13 @@ export class Pages {
     this.forget(empty.id);
   }
 
-  // Whether the tab shows a page. One this window hasn't shown since it started has the page its record keeps.
+  // Whether the tab shows a page, or has one to come back to.
   public canDuplicate(commandArguments: JsonValue): boolean {
     const instance: string | null = Pages.copiedOf(commandArguments);
     if (Object.isNull(instance) || this.heldElsewhere().has(instance))
       return false;
     const shown: ShownPage | undefined = this.shownPage(instance);
-    return Object.isUndefined(shown) || (!Object.isNull(shown.tab.view) && !String.isNullOrEmpty(shown.tab.controller.status.url));
+    return Object.isUndefined(shown) ? this.unshown.has(instance) : !Object.isNull(shown.tab.view) && !String.isNullOrEmpty(shown.tab.controller.status.url);
   }
 
   // Opens a copy of the tab right beside it, with its history, scroll position and form text. The new tab loads the page itself, and the first one stays as it is.
@@ -1168,9 +1170,11 @@ export class Pages {
   // The tab to copy: the command list has the focus itself, so from there it's the page that shows, when only one does.
   private static copiedOf(commandArguments: JsonValue): string | null {
     const instance: string | null = Pages.besideOf(commandArguments);
-    const shown: readonly Element[] = Object.isNull(commandArguments) && Object.isNull(instance)
-      ? [...document.querySelectorAll(Resources.pageSelector)].filter(t => t.checkVisibility({ visibilityProperty: true })) : [];
-    return shown.length === 1 ? shown[0]?.getAttribute(Resources.pageInstanceAttribute) ?? null : instance;
+    if (!Object.isNull(commandArguments) || !Object.isNull(instance))
+      return instance;
+    const [shown = null, ...others]: readonly (string | null)[] = [...document.querySelectorAll(Resources.pageSelector)]
+      .filter(t => t.checkVisibility({ visibilityProperty: true })).map(t => t.getAttribute(Resources.pageInstanceAttribute));
+    return others.length === 0 ? shown : null;
   }
 
   private static focusedInstance(): string | null {
@@ -1223,6 +1227,7 @@ export class Pages {
 
   private yieldPage(instance: string): void {
     this.images.delete(instance);
+    this.unshown.delete(instance);
     this.pending.delete(instance);
     this.agentPages.leaveTab(instance);
     this.opening.get(instance)?.take();
@@ -1247,6 +1252,14 @@ export class Pages {
     this.lastAsked.delete(tab.id);
     held.stop();
     this.stopFirstLoad(tab);
+    this.noteUnshown(tab.id, tab.controller.status.url);
+  }
+
+  private noteUnshown(instance: string, url: string): void {
+    if (String.isNullOrEmpty(url))
+      this.unshown.delete(instance);
+    else
+      this.unshown.add(instance);
   }
 
   private forget(instance: string, isPersons: boolean = false): void {
@@ -1259,6 +1272,7 @@ export class Pages {
     for (const tab of [...this.shown.keys()])
       if (tab.id === instance)
         this.letGo(tab);
+    this.unshown.delete(instance);
     for (const showing of this.showing)
       if (showing.instance === instance)
         showing.close();
@@ -1577,7 +1591,10 @@ export class Pages {
     this.showing.add(showing);
     try {
       const record: PageRecord | null = await this.readAsync(instance);
-      if (record?.instance !== instance || showing.clearedProfiles.has(record.profileKey) || showing.isClosedMeanwhile || this.isClosed || this.holds(instance))
+      if (record?.instance !== instance || showing.isClosedMeanwhile || this.isClosed || this.holds(instance))
+        return;
+      this.noteUnshown(instance, record.url);
+      if (showing.clearedProfiles.has(record.profileKey))
         return;
       if (!Object.isUndefined(record.image)) {
         this.trackImage(instance, new PagePlace(record.profileKey, record.url, record.image));
