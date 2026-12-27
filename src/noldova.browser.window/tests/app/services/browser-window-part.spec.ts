@@ -472,7 +472,7 @@ describe("BrowserWindowPart", () => {
 
     expect([command.name, command.title, command.icon, command.defaultKey, command.isEnabled(null)]).toEqual(["browser.deleteSiteData", "Delete what sites saved…", "delete_sweep", null, true]);
     expect(await command.runAsync(null)).toBeNull();
-    await vi.waitFor(() => expect(checked()).toEqual([false, true, false]));
+    await vi.waitFor(() => expect(checked()).toEqual([false, true, false, false]));
     await vi.waitFor(() => expect(document.activeElement?.classList.contains("nol-browser-clear-data-cancel")).toBe(true));
     document.querySelector<HTMLElement>(".nol-browser-clear-data-cancel")?.click();
     await vi.waitFor(() => expect(checked()).toEqual([]));

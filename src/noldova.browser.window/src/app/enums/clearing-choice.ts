@@ -10,6 +10,7 @@
 export const ClearingChoice = {
   History: "History",
   SiteData: "SiteData",
+  SavedFiles: "SavedFiles",
   Answers: "Answers"
 } as const;
 

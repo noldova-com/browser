@@ -37,6 +37,15 @@ export class PartClearing {
     return next;
   }
 
+  // For a clearing that takes this part too: once it works, it counts as a try of this part that worked, in the order they were asked for. One that failed says nothing about this part.
+  public coverBy(wider: Promise<void>): void {
+    const outcome: Promise<boolean> = wider.then(() => true, () => false);
+    this.last = this.last.then(async () => {
+      if (await outcome)
+        this.settle(Number.NEGATIVE_INFINITY);
+    });
+  }
+
   // For a tab that closed while its window stays: says that the last try failed, once it has ended.
   public async sayNotClearedAsync(): Promise<void> {
     await this.last;
@@ -48,12 +57,7 @@ export class PartClearing {
     this.from = from;
     try {
       await clearAsync();
-      this.hasFailed = false;
-      if (from <= this.saidFrom) {
-        this.notice?.dismiss();
-        this.notice = null;
-        this.saidFrom = Number.POSITIVE_INFINITY;
-      }
+      this.settle(from);
     }
     catch (error) {
       this.hasFailed = true;
@@ -61,6 +65,15 @@ export class PartClearing {
       if (signal.aborted && signal.reason !== FailureCode.DeadlineExceeded)
         this.post();
       throw error;
+    }
+  }
+
+  private settle(from: number): void {
+    this.hasFailed = false;
+    if (from <= this.saidFrom) {
+      this.notice?.dismiss();
+      this.notice = null;
+      this.saidFrom = Number.POSITIVE_INFINITY;
     }
   }
 

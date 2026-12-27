@@ -16,7 +16,7 @@ import { DataClearing } from "../../../src/app/services/data-clearing.ts";
 import { WindowContext } from "../../fixtures/window-context.fixture.ts";
 
 const NOW: number = new Date(2026, 11, 25, 12).getTime();
-const EVERYTHING: readonly ClearingChoice[] = [ClearingChoice.History, ClearingChoice.SiteData, ClearingChoice.Answers];
+const EVERYTHING: readonly ClearingChoice[] = [ClearingChoice.History, ClearingChoice.SiteData, ClearingChoice.SavedFiles, ClearingChoice.Answers];
 
 describe("DataClearing", () => {
   let context: WindowContext;
@@ -46,7 +46,8 @@ describe("DataClearing", () => {
 
     expect(await clearing).toEqual([]);
     expect(requests()).toEqual([[BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null }],
-      [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null }], [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "Answers", since: null }]]);
+      [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null }],
+      [BrowserMethods.clearBrowsingData, { profileKey: "links", part: "Answers", since: null }]]);
     expect(meanwhile).toEqual([["browser.siteData", "Deleting…"]]);
     expect(notes().slice(1)).toEqual([["browser.siteData", expect.stringMatching(/^Deleted .*\d.*\. An open page may look signed in until you reload it\.$/u)]]);
   });
@@ -60,9 +61,21 @@ describe("DataClearing", () => {
   it("names every choice that wasn't cleared, clears the others, and logs none of the data", async () => {
     context.answerRequest = (_method, parameters) => JSON.stringify(parameters).includes("History") ? Promise.resolve(null) : Promise.reject(new RangeError("https://example.com/"));
 
-    expect(await new DataClearing(context, "links").clearAsync(EVERYTHING, HistoryRange.Hour)).toEqual([ClearingChoice.SiteData, ClearingChoice.Answers]);
+    expect(await new DataClearing(context, "links").clearAsync(EVERYTHING, HistoryRange.Hour)).toEqual([ClearingChoice.SiteData, ClearingChoice.SavedFiles, ClearingChoice.Answers]);
     expect(context.logs).toEqual(expect.arrayContaining(["Clearing the browsing data left SiteData: RangeError.", "Clearing the browsing data left Answers: RangeError."]));
     expect(notes().at(-1)).toEqual(["browser.siteData", "Not everything was deleted, so you may still be signed in to some sites. Try again. If that doesn't help, restart the app and try once more."]);
+  });
+
+  it.each([[[ClearingChoice.SavedFiles], ["SavedFiles"]], [[ClearingChoice.SiteData, ClearingChoice.SavedFiles], ["SiteData"]]])("clears the saved files of %j with the requests %j, and counts them as cleared", async (choices, parts) => {
+    expect(await new DataClearing(context, "links").clearAsync(choices, HistoryRange.All)).toEqual([]);
+    expect(requests()).toEqual(parts.map(t => [BrowserMethods.clearBrowsingData, { profileKey: "links", part: t, since: null }]));
+  });
+
+  it.each([[true, [ClearingChoice.SiteData]], [false, [ClearingChoice.SiteData, ClearingChoice.SavedFiles]]])("clears the saved files by themselves when what the sites saved isn't cleared, which works: %s", async (areFilesCleared, left) => {
+    context.answerRequest = (_method, parameters) => areFilesCleared && JSON.stringify(parameters).includes("SavedFiles") ? Promise.resolve(null) : Promise.reject(new RangeError("The disk is full."));
+
+    expect(await new DataClearing(context, "workspace-1").clearAsync([ClearingChoice.SiteData, ClearingChoice.SavedFiles], HistoryRange.All)).toEqual(left);
+    expect(requests()).toEqual(["SiteData", "SavedFiles"].map(t => [BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: t, since: null }]));
   });
 
   it("has the runtime part say each choice that wasn't cleared, for a window of the choices that is gone", async () => {
@@ -75,7 +88,7 @@ describe("DataClearing", () => {
     const clearing: DataClearing = new DataClearing(context, "workspace-1");
     await clearing.clearAsync(clearing.choices, HistoryRange.All);
 
-    expect([clearing.isOwn, clearing.choices, notes()]).toEqual([false, [ClearingChoice.SiteData, ClearingChoice.Answers], []]);
+    expect([clearing.isOwn, clearing.choices, notes()]).toEqual([false, [ClearingChoice.SiteData, ClearingChoice.SavedFiles, ClearingChoice.Answers], []]);
     expect(requests()).toEqual(["SiteData", "Answers"].map(t => [BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: t, since: null }]));
   });
 
@@ -83,7 +96,7 @@ describe("DataClearing", () => {
     context.answer("isBrowserApp", isBrowserApp);
     const clearing: DataClearing = new DataClearing(context, profileKey);
 
-    expect(EVERYTHING.map(t => clearing.detailOf(t))).toEqual(["The pages you visited and the tabs you closed.", `${sites} forget you, and you sign in again.`,
-      `${sites} ask again for the camera, the microphone and copied text.`]);
+    expect(EVERYTHING.map(t => clearing.detailOf(t))).toEqual(["The pages you visited and the tabs you closed.", `${sites} forget you, and you sign in again. Their saved pictures and files go too.`,
+      `${sites} open a little slower the next time.`, `${sites} ask again for the camera, the microphone and copied text.`]);
   });
 });

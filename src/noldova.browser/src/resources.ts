@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 
 import type { RequestType } from "@ghostery/adblocker";
 import { BrowsingDataPart, SearchEngine, TypedAddressRefusal } from "@noldova/browser.protocol";
-import { WebViewResourceType } from "@noldova/desktop.protocol";
+import { WebViewDataKind, WebViewResourceType } from "@noldova/desktop.protocol";
 
 import { ConsoleLevel } from "./enums/console-level.ts";
 import { MouseButton } from "./enums/mouse-button.ts";
@@ -274,7 +274,13 @@ export class Resources {
   public static readonly notClearedTitles: Readonly<Record<BrowsingDataPart, string>> = {
     [BrowsingDataPart.History]: "Not cleared: History.",
     [BrowsingDataPart.SiteData]: "Not everything was deleted, so you may still be signed in to some sites.",
+    [BrowsingDataPart.SavedFiles]: "Not cleared: Saved pictures and files.",
     [BrowsingDataPart.Answers]: "Not cleared: Your answers to sites."
+  };
+  public static readonly clearedKinds: Readonly<Record<Exclude<BrowsingDataPart, typeof BrowsingDataPart.History>, WebViewDataKind>> = {
+    [BrowsingDataPart.SiteData]: WebViewDataKind.SiteData,
+    [BrowsingDataPart.SavedFiles]: WebViewDataKind.SavedFiles,
+    [BrowsingDataPart.Answers]: WebViewDataKind.Permissions
   };
   public static readonly notClearedAdvice: string = "Try again. If that doesn't help, restart the app and try once more.";
   public static readonly runningField: string = "running";

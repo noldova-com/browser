@@ -1744,9 +1744,14 @@ export declare const BrowsingDataPart: {
   readonly History: "History";
 
   /**
-   * What the sites saved: cookies, sign-ins and stored data. What the person answered the sites stays.
+   * What the sites saved: cookies, sign-ins, stored data and files. What the person answered the sites stays.
    */
   readonly SiteData: "SiteData";
+
+  /**
+   * Only the sites' pictures, scripts and other files that a page loads from the disk the next time. The cookies, sign-ins and stored data stay.
+   */
+  readonly SavedFiles: "SavedFiles";
 
   /**
    * What the person answered the sites, such as an allowed camera, also when the answer was for once. The questions that are open end without an answer.

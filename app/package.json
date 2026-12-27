@@ -29,6 +29,7 @@
         "app": "browser"
       },
       "browserModule": "browser",
+      "webCacheSize": 250,
       "releaseRepository": "noldova-com/downloads",
       "updateFeed": "https://updates.browser.noldova.com/",
       "windowsSigning": {

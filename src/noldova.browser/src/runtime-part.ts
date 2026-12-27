@@ -12,7 +12,7 @@ import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, ty
   BrowserMethods, BrowsingDataPart, BrowsingDataRequest, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
-import { Failure, FailureCode, ShellClients, WebViewDataKind, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
+import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
 
@@ -453,9 +453,8 @@ export class RuntimePart implements IRuntimePart {
       const clearing: BrowsingDataClearing = new BrowsingDataClearing(context);
       const clearDataAsync = (request: BrowsingDataRequest, signal: AbortSignal): Promise<void> => {
         const { profileKey, part, since }: BrowsingDataRequest = request;
-        return clearing.of(request).runAsync(signal, since, async () => {
-          await (part === BrowsingDataPart.History ? clearHistoryAsync(since)
-            : context.webViews.clearProfileAsync(profileKey, [part === BrowsingDataPart.SiteData ? WebViewDataKind.SiteData : WebViewDataKind.Permissions]));
+        const clearPartAsync = (): Promise<void> => part === BrowsingDataPart.History ? clearHistoryAsync(since) : context.webViews.clearProfileAsync(profileKey, [Resources.clearedKinds[part]]);
+        return clearing.runAsync(request, signal, clearPartAsync, async () => {
           if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
             clearIcons(profileKey);
           if (part === BrowsingDataPart.History)
