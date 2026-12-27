@@ -123,9 +123,9 @@ class FocusCueCase {
 class EnteredLoss {
   public readonly title: string;
   public readonly isAtBack: boolean;
-  public readonly event: ViewLoadFailureEvent | ViewRefusalEvent;
+  public readonly event: ViewLoadFailureEvent | ViewRefusalEvent | ViewStateEvent;
 
-  public constructor(title: string, isAtBack: boolean, event: ViewLoadFailureEvent | ViewRefusalEvent) {
+  public constructor(title: string, isAtBack: boolean, event: ViewLoadFailureEvent | ViewRefusalEvent | ViewStateEvent) {
     this.title = title;
     this.isAtBack = isAtBack;
     this.event = event;
