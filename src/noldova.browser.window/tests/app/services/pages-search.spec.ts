@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
+import { EntryRowKind } from "../../../src/app/enums/entry-row-kind.ts";
 import { PagesInactiveException } from "../../../src/app/exceptions/pages-inactive.exception.ts";
 import { SearchTooLongException } from "../../../src/app/exceptions/search-too-long.exception.ts";
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
@@ -266,6 +267,51 @@ describe("Pages for a search", () => {
 
     expect(suggester.rows().map(t => t.value)).toEqual(["rust", other.id]);
     expect([context.opened.length, context.opened.at(-1)?.instance]).toEqual([3, other.id]);
+  });
+
+  it("suggests a tab from last time nobody looked at yet, by its title and with its icon until the icons are cleared, and brings it forward", async () => {
+    const restored: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const icon: string = "data:image/png;base64,AAAA";
+    const answered: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+      ? Promise.resolve({ instance: restored, profileKey: "links", url: "https://garden.example/", title: "Rust and moss", image: icon }) : answered(method, parameters);
+    const tab: PaneTab = await openAsync(null);
+    context.openDocuments = [tab.id, restored];
+    await pages.reportOpenAsync();
+    const suggester: EntrySuggester = pages.suggesterFor(tab);
+    const offered = (): readonly unknown[] => {
+      suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
+      return suggester.rows().filter(t => t.value === restored).map(t => [t.kind, t.choice.image]);
+    };
+
+    const before: readonly unknown[] = offered();
+    context.emit(BrowserEvents.iconsCleared, "workspace-1");
+    const other: readonly unknown[] = offered();
+    context.emit(BrowserEvents.iconsCleared, "links");
+    const cleared: readonly unknown[] = offered();
+    pages.showTab(restored);
+
+    expect([before, other, cleared]).toEqual([[[EntryRowKind.Tab, icon]], [[EntryRowKind.Tab, icon]], [[EntryRowKind.Tab, null]]]);
+    expect([context.opened.at(-1)?.instance, context.opened.at(-1)?.title]).toEqual([restored, "Rust and moss"]);
+    context.closeByPerson(restored);
+    expect(offered()).toEqual([]);
+  });
+
+  it("suggests a tab opened behind by its address, and one whose view closed while the tab stayed by its page, each once", async () => {
+    const tab: PaneTab = await openAsync(null);
+    const left: PaneTab = await openAsync("https://moss.example/");
+    const behind: string = pages.open("links", "https://garden.example/moss", null, tab, true);
+    pages.release(left);
+    const suggester: EntrySuggester = pages.suggesterFor(tab);
+
+    suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
+    const waiting: readonly string[] = suggester.rows().filter(t => t.kind === EntryRowKind.Tab).map(t => t.value);
+    pages.showTab(behind);
+    await pages.showAsync(behind);
+    suggester.type(new FieldEdit("garden", "insertText", "garden", false, true));
+
+    expect(waiting.toSorted()).toEqual([behind, left.id].toSorted());
+    expect([context.opened.at(-1)?.instance, suggester.rows().filter(t => t.kind === EntryRowKind.Tab).map(t => t.value)]).toEqual([behind, [behind]]);
   });
 
   it("knows a page opened with an address from one the person opens to type one", async () => {
