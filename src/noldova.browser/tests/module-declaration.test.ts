@@ -130,7 +130,7 @@ describe("module.json's window contributions", () => {
 
 describe("webViews.json", () => {
   it("lets a page ask the person for the camera, the microphone and what they copied, and get the files they give it", async () => {
-    expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ permissions: ["Camera", "Microphone", "ClipboardRead"], fileUploads: true });
+    expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ permissions: ["Camera", "Microphone", "ClipboardRead"], fileUploads: true, videoButton: true });
   });
 
   it("declares the pane's keys the window part takes from its views: reload on Ctrl+R and F5, and Cmd+R on macOS, a new page on Ctrl+T, the tab closed last on Ctrl+Shift+T, the address field on Ctrl+L, find on Ctrl+F, and the zoom's reset on Ctrl+0", async () => {

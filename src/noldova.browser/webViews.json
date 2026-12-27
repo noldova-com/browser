@@ -87,6 +87,7 @@
     { "name": "stop", "keys": ["Escape"] }
   ],
   "history": true,
+  "videoButton": true,
   "fileUploads": true,
   "filter": { "requests": true, "inject": true },
   "privacy": { "settings": true, "partitionConnections": true },

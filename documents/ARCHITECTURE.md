@@ -1299,7 +1299,31 @@ Browser adds its rows to that menu's place, `desktop.page`, with four groups tha
 - "Open picture in a new tab" opens the tab behind the page too, but the picture's site doesn't join those an agent may open, since the page chose the address and the person doesn't see it.
 - Only a web address, `http:` or `https:`, gets a row.
 - Each group stands next to Noldova Desktop's rows for the same thing, so no line separates them.
+- On a video, Noldova Desktop's own row "Picture in picture" moves it into the [small window](#picture-in-picture).
 - The search's row shows the first 32 characters of a longer text, and there is none while an agent uses the tab, also between two of its calls, in a password field or for a text over 500 characters.
+
+### Picture in picture
+
+A video can play on in a small window that stays above other programs while the person does something else.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/picture-in-picture-dark.png">
+  <img src="images/picture-in-picture-light.png" width="880" alt="A playing video on a page, with the button Picture in picture at its top middle, its icon beside its words.">
+</picture>
+
+- **How it opens:** by a small button on the video, by the row "Picture in picture" in the video's [right-click menu](#the-right-click-menu), or by the site's own button.
+  `webViews.json` declares `"videoButton": true` for the button; Noldova Desktop draws it and the row.
+- **The button** comes while the person points at a video that plays and is at least 300 by 170 pixels large.
+  It stands at the top middle and shows an icon, with the words "Picture in picture" beside it once the person points at the button, and goes 3 seconds after the pointer rests.
+- **The small window** is the browser engine's own: it can be moved and resized, and has Play and Pause, Close and "Back to tab", which brings Browser's window forward with that tab.
+  There is one at a time.
+- **It plays on** while the person looks at another tab, hides Browser's window or works in another program, and closes with its tab.
+- **Closing it** pauses the video.
+  Closing the small window of a paused video brings Browser forward, as "Back to tab" does, since the engine doesn't tell the two apart.
+  Where the system's small window has a minimize button, that button closes it too, brings Browser forward, and the video plays on in its tab.
+- **On a Mac** the small window doesn't stay above another program in full screen.
+- **Where there is none:** a video whose site forbids it gets no button and no row, and neither does one that is in the small window already.
+  While an agent uses the tab no button comes, and an agent never opens the small window.
 
 ### Hosting
 
