@@ -122,6 +122,7 @@ describe("BrowserWindowPart", () => {
     const duplicate = vi.spyOn(pages, "duplicateAsync").mockResolvedValue();
     const command: CommandContribution = commandAt(context, 11);
     const tab: JsonValue = { tab: "document/browser.page/page-1" };
+    vi.spyOn(pages, "canDuplicate").mockImplementation(t => t === tab);
 
     expect([command.name, command.title, [null, tab, { tab: "document/browser.history" }].map(t => command.isApplicable(t)), [null, tab].map(t => command.isEnabled(t))])
       .toEqual(["browser.duplicateTab", "Duplicate tab", [true, true, false], [false, true]]);
