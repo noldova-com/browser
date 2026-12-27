@@ -59,22 +59,25 @@ export class BookmarkStore {
     });
   }
 
-  // The address is null for a folder, which can't be a favorite. In another folder than its own it comes last.
-  public edit(id: number, name: string, address: string | null, folder: number | null, isFavorite: boolean): boolean {
-    const url: URL | null = Object.isNull(address) ? null : BookmarkStore.urlOf(address);
+  // The address is null for a folder, which can't be a favorite. In another folder than its own it comes last. What is the same as in the
+  // bookmark the window knew was left alone, and keeps what another window gave it meanwhile. When it isn't told, every value counts.
+  public edit(id: number, name: string, address: string | null, folder: number | null, isFavorite: boolean, known: Bookmark | null): boolean {
+    const typed: URL | null = Object.isNull(address) ? null : BookmarkStore.urlOf(address);
     return this.database.transaction(() => {
       const tree: BookmarkTree = this.read();
       const bookmark: Bookmark | null = tree.find(id);
-      if (Object.isNull(bookmark) || bookmark.isFolder !== Object.isNull(address) || Object.isNull(url) !== Object.isNull(address) || (isFavorite && bookmark.isFolder))
+      if (Object.isNull(bookmark) || bookmark.isFolder !== Object.isNull(address) || Object.isNull(typed) !== Object.isNull(address) || (isFavorite && bookmark.isFolder))
         return false;
-      if (!Object.isNull(url) && (tree.findPage(url.href) ?? bookmark).id !== id)
+      const wanted: Bookmark = new Bookmark(id, folder, Visit.titleOf(name), typed?.href ?? null, isFavorite);
+      const edited: Bookmark = Object.isNull(known) ? wanted : BookmarkStore.merge(bookmark, known, wanted);
+      if (!Object.isNull(edited.url) && (tree.findPage(edited.url) ?? bookmark).id !== id)
         return false;
-      if (folder !== bookmark.folder) {
-        if (!tree.canHold(folder, bookmark, bookmark.isFolder))
+      if (edited.folder !== bookmark.folder) {
+        if (!tree.canHold(edited.folder, bookmark, bookmark.isFolder))
           return false;
-        this.place(tree, bookmark, folder, tree.childrenOf(folder).length);
+        this.place(tree, bookmark, edited.folder, tree.childrenOf(edited.folder).length);
       }
-      this.database.run(Resources.editBookmarkStatement, Visit.titleOf(name), url?.href ?? null, url?.host ?? null, Number(isFavorite), id);
+      this.database.run(Resources.editBookmarkStatement, edited.name, edited.url, Object.isNull(edited.url) ? null : new URL(edited.url).host, Number(edited.isFavorite), id);
       this.database.run(Resources.removeUnusedBookmarkIconsStatement);
       return true;
     });
@@ -92,12 +95,12 @@ export class BookmarkStore {
     });
   }
 
-  // A folder goes with all that lies in it.
-  public remove(id: number): boolean {
+  // A folder goes with all that lies in it, but only when that is what the person saw there.
+  public remove(id: number, inside: readonly number[]): boolean {
     return this.database.transaction(() => {
       const tree: BookmarkTree = this.read();
       const bookmark: Bookmark | null = tree.find(id);
-      if (Object.isNull(bookmark))
+      if (Object.isNull(bookmark) || !tree.holdsOnly(bookmark, inside))
         return false;
       for (const { id: removed } of tree.branchOf(bookmark))
         this.database.run(Resources.removeBookmarkStatement, removed);
@@ -128,6 +131,15 @@ export class BookmarkStore {
     const title: string = Visit.titleOf(name);
     const { lastInsertRowid } = this.database.run(Resources.addBookmarkStatement, folder, folder, title, url?.href ?? null, url?.host ?? null);
     return new Bookmark(Number(lastInsertRowid), folder, title, url?.href ?? null, false);
+  }
+
+  // A stored name can end in the space it was cut at, so both names are compared as they would be stored now.
+  private static merge(kept: Bookmark, known: Bookmark, wanted: Bookmark): Bookmark {
+    return new Bookmark(kept.id,
+      wanted.folder === known.folder ? kept.folder : wanted.folder,
+      wanted.name === Visit.titleOf(known.name) ? kept.name : wanted.name,
+      wanted.url === known.url ? kept.url : wanted.url,
+      wanted.isFavorite === known.isFavorite ? kept.isFavorite : wanted.isFavorite);
   }
 
   // The person keeps the page as they see it, the part after `#` too, but never a user name or a password.

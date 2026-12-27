@@ -70,6 +70,8 @@ export class Resources {
   public static readonly iconsField: string = "icons";
   public static readonly idField: string = "id";
   public static readonly folderField: string = "folder";
+  public static readonly insideField: string = "inside";
+  public static readonly knownField: string = "known";
   public static readonly nameField: string = "name";
   public static readonly isFavoriteField: string = "isFavorite";
   public static readonly pagesField: string = "pages";

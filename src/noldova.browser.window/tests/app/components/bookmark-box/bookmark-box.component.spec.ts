@@ -78,7 +78,7 @@ describe("BookmarkBoxComponent", () => {
     fixture.destroy();
     await vi.waitFor(() => expect(runtime.names).toContain("My page"));
 
-    expect([composing, closed, runtime.changes()]).toEqual([0, 2, [{ id: 3, name: "My page", url: "https://example.com/a", folder: null, isFavorite: false }]]);
+    expect([composing, closed, runtime.changes()]).toEqual([0, 2, [{ id: 3, name: "My page", url: "https://example.com/a", folder: null, isFavorite: false, known: { id: 3, folder: null, name: "Page", url: "https://example.com/a", isFavorite: false } }]]);
   });
 
   it("keeps the folder chosen just before it closes with a changed name", async () => {
@@ -89,7 +89,7 @@ describe("BookmarkBoxComponent", () => {
     fixture.destroy();
     await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "News/My page"]));
 
-    expect(runtime.changes()).toEqual([{ id: 3, folder: 1, place: 1 }, { id: 3, name: "My page", url: "https://example.com/a", folder: 1, isFavorite: false }]);
+    expect(runtime.changes()).toEqual([{ id: 3, folder: 1, place: 1 }, { id: 3, name: "My page", url: "https://example.com/a", folder: 1, isFavorite: false, known: { id: 3, folder: 1, name: "Page", url: "https://example.com/a", isFavorite: false } }]);
   });
 
   it("puts the bookmark on the new tab page and takes it off at once, and keeps the mark with a changed name and folder", async () => {
@@ -103,8 +103,8 @@ describe("BookmarkBoxComponent", () => {
     fixture.destroy();
     await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local", "News/My page"]));
 
-    expect([label, runtime.changes()]).toEqual(["Show on the new tab page", [{ id: 3, name: "Page", url: "https://example.com/a", folder: null, isFavorite: true }, { id: 3, folder: 1, place: 1 },
-      { id: 3, name: "My page", url: "https://example.com/a", folder: 1, isFavorite: true }]]);
+    expect([label, runtime.changes()]).toEqual(["Show on the new tab page", [{ id: 3, name: "Page", url: "https://example.com/a", folder: null, isFavorite: true, known: { id: 3, folder: null, name: "Page", url: "https://example.com/a", isFavorite: false } }, { id: 3, folder: 1, place: 1 },
+      { id: 3, name: "My page", url: "https://example.com/a", folder: 1, isFavorite: true, known: { id: 3, folder: 1, name: "Page", url: "https://example.com/a", isFavorite: true } }]]);
   });
 
   it("shows whether the bookmark is on the new tab page, and marks none that another window removed", async () => {
@@ -162,7 +162,7 @@ describe("BookmarkBoxComponent", () => {
     fixture.destroy();
     await vi.waitFor(() => expect(runtime.names).toEqual(["News", "News/Local"]));
 
-    expect(runtime.changes()).toEqual([{ id: 3 }]);
+    expect(runtime.changes()).toEqual([{ id: 3, inside: [] }]);
   });
 
   it("hands on a failure", async () => {

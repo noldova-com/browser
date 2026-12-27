@@ -9,6 +9,7 @@
 import { Bookmark, BookmarkEditRequest, BookmarkFolderRequest, BookmarkListing, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BookmarkTree, BrowserMethods, type SiteIcon } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
+import { MissingPartError } from "./missing-part.error.ts";
 import type { WindowContext } from "./window-context.fixture.ts";
 
 // Answers a window's requests about bookmarks as the runtime part does, from the ones it holds.
@@ -58,7 +59,7 @@ export class BookmarkAnswers {
     else if (method === BrowserMethods.moveBookmark)
       this.move(BookmarkMoveRequest.fromJson(parameters));
     else
-      this.remove(BookmarkRequest.fromJson(parameters).id);
+      return this.remove(BookmarkRequest.fromJson(parameters));
     return true;
   }
 
@@ -75,8 +76,13 @@ export class BookmarkAnswers {
     return bookmark.toJson();
   }
 
-  private edit({ id, name, url, folder, isFavorite }: BookmarkEditRequest): void {
-    const edited: Bookmark = new Bookmark(id, folder, name, url, isFavorite);
+  // What the person left alone keeps the value it has by now, so the window always tells how it knew the bookmark.
+  private edit({ id, name, url, folder: wanted, isFavorite, known }: BookmarkEditRequest): void {
+    if (Object.isNull(known))
+      throw new MissingPartError("known bookmark");
+    const kept: Bookmark = new BookmarkTree(this.bookmarks).find(id) ?? known;
+    const folder: number | null = wanted === known.folder ? kept.folder : wanted;
+    const edited: Bookmark = new Bookmark(id, folder, name === known.name ? kept.name : name, url === known.url ? kept.url : url, isFavorite === known.isFavorite ? kept.isFavorite : isFavorite);
     const isStaying: boolean = this.bookmarks.some(t => t.id === id && t.folder === folder);
     this.bookmarks = isStaying ? this.bookmarks.map(t => t.id === id ? edited : t) : [...this.bookmarks.filter(t => t.id !== id), edited];
   }
@@ -87,9 +93,13 @@ export class BookmarkAnswers {
     this.bookmarks = [...others.filter(t => t.folder !== folder), ...others.filter(t => t.folder === folder).toSpliced(place, 0, ...moved)];
   }
 
-  private remove(id: number): void {
+  private remove({ id, inside }: BookmarkRequest): boolean {
     const tree: BookmarkTree = new BookmarkTree(this.bookmarks);
-    const gone: readonly Bookmark[] = this.bookmarks.filter(t => t.id === id).flatMap(t => tree.branchOf(t));
+    const bookmark: Bookmark | null = tree.find(id);
+    if (Object.isNull(bookmark) || !tree.holdsOnly(bookmark, inside))
+      return false;
+    const gone: readonly Bookmark[] = tree.branchOf(bookmark);
     this.bookmarks = this.bookmarks.filter(t => !gone.includes(t));
+    return true;
   }
 }

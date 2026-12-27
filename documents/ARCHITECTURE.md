@@ -655,9 +655,11 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
   The rows are one Tab stop with a tree's keys; F2 edits, Delete removes, and Alt with the up or down arrow moves a bookmark within its folder.
   A drag puts a bookmark before, after or into another row, and a search has no drag, since it doesn't show the order.
   Removing a folder that isn't empty asks first and says how much goes with it.
+  When another window changed what lies in it before the answer, nothing goes, and the question comes again with what lies in it now.
 - **Where they are:** in the module's own database, which `BookmarkStore` reads and writes, with the icons of the kept pages' sites in a table of their own.
   Every change reads the tree in its own transaction, so one that no longer fits, as when another window removed the bookmark, changes nothing, and the window says so.
   Edit saves the name, the address and the folder in one such step.
+  It carries the bookmark as the window knew it when the person began, and a value they left alone keeps what another window gave it meanwhile.
   The runtime part says in `browser.bookmarksChanged`, which carries nothing, that they changed, and each window reads them again.
 - **The daily backup** of Noldova Desktop is on for the module's database, since bookmarks can't be found again.
   The history has its own file and is in no backup.

@@ -812,7 +812,7 @@ export declare class BrowserMethods {
   public static readonly addBookmarkFolder: string;
 
   /**
-   * Gives a bookmark another name, address or folder. It carries a {@link BookmarkEditRequest} and is answered with whether it could, which it can't when the bookmark or the folder is gone, another one has the address or it isn't one of the web. Then nothing changes.
+   * Gives a bookmark another name, address or folder. It carries a {@link BookmarkEditRequest} and is answered with whether it could, which it can't when the bookmark or the folder is gone, another one has the address or it isn't one of the web. Then nothing changes. What the person left alone keeps what another window gave it meanwhile.
    *
    * @example
    * ```ts
@@ -836,7 +836,7 @@ export declare class BrowserMethods {
   public static readonly moveBookmark: string;
 
   /**
-   * Removes a bookmark, a folder with all that lies in it. It carries a {@link BookmarkRequest} and is answered with whether it was there.
+   * Removes a bookmark, a folder with all that lies in it. It carries a {@link BookmarkRequest} and is answered with whether it could, which it can't when the bookmark is gone or something else lies in the folder than the request names. Then nothing changes.
    *
    * @example
    * ```ts
@@ -4290,7 +4290,7 @@ export declare class PageClosingRequest {
 }
 
 /**
- * Names a bookmark.
+ * Names a bookmark to remove, with what lies in it as the person saw it.
  */
 export declare class BookmarkRequest {
   /**
@@ -4299,21 +4299,27 @@ export declare class BookmarkRequest {
   public readonly id: number;
 
   /**
+   * The numbers of all that lay in the folder, in its folders too, as the person saw it, in any order; none for a page or when the request doesn't tell. A folder that holds others by then stays.
+   */
+  public readonly inside: readonly number[];
+
+  /**
    * Creates the message.
    *
    * @param id The bookmark's number.
+   * @param inside The numbers of all that lay in the folder, in its folders too, as the person saw it; none by default, which removes a page or an empty folder.
    *
    * @example
    * ```ts
    * import { BookmarkRequest } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkRequest = new BookmarkRequest(7);
+   * const message: BookmarkRequest = new BookmarkRequest(7, []);
    * ```
    */
-  public constructor(id: number);
+  public constructor(id: number, inside?: readonly number[]);
 
   /**
-   * Reads the message from its wire form, `{ id }`.
+   * Reads the message from its wire form, `{ id, inside }`, where `inside` can be missing.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -4324,7 +4330,7 @@ export declare class BookmarkRequest {
    * ```ts
    * import { BookmarkRequest } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkRequest = BookmarkRequest.fromJson({ id: 7 });
+   * const message: BookmarkRequest = BookmarkRequest.fromJson({ id: 7, inside: [] });
    * ```
    */
   public static fromJson(value: unknown, path?: string): BookmarkRequest;
@@ -4339,7 +4345,7 @@ export declare class BookmarkRequest {
    * import type { JsonObject } from "@noldova/context.json";
    * import { BookmarkRequest } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new BookmarkRequest(7).toJson();
+   * const json: JsonObject = new BookmarkRequest(7, []).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -4476,7 +4482,7 @@ export declare class BookmarkFolderRequest {
 }
 
 /**
- * Gives a bookmark another name, address or folder, all of it or nothing.
+ * Gives a bookmark another name, address or folder, all of it or nothing. A value that is the same as in the known bookmark was left alone, and keeps what the bookmark has by then.
  */
 export declare class BookmarkEditRequest {
   /**
@@ -4505,6 +4511,11 @@ export declare class BookmarkEditRequest {
   public readonly isFavorite: boolean;
 
   /**
+   * The bookmark as the person saw it when they began, or null when the request doesn't tell. Then the bookmark gets every value, also over another window's change.
+   */
+  public readonly known: Bookmark | null;
+
+  /**
    * Creates the message.
    *
    * @param id The bookmark's number.
@@ -4512,18 +4523,20 @@ export declare class BookmarkEditRequest {
    * @param url The page's address, or null for a folder.
    * @param folder The folder it lies in from then on, or null for the top.
    * @param isFavorite Whether the new tab page shows it from then on; never for a folder.
+   * @param known The bookmark as the person saw it when they began; null by default.
    *
    * @example
    * ```ts
-   * import { BookmarkEditRequest } from "@noldova/browser.protocol";
+   * import { Bookmark, BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkEditRequest = new BookmarkEditRequest(7, "Example", "https://example.com/a", null, false);
+   * const known: Bookmark = new Bookmark(7, null, "Garden", "https://example.com/a", false);
+   * const message: BookmarkEditRequest = new BookmarkEditRequest(7, "Example", "https://example.com/a", null, false, known);
    * ```
    */
-  public constructor(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean);
+  public constructor(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean, known?: Bookmark | null);
 
   /**
-   * Reads the message from its wire form, `{ id, name, url, folder, isFavorite }`.
+   * Reads the message from its wire form, `{ id, name, url, folder, isFavorite, known }`, where `known` can be missing.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -4534,7 +4547,10 @@ export declare class BookmarkEditRequest {
    * ```ts
    * import { BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const message: BookmarkEditRequest = BookmarkEditRequest.fromJson({ id: 7, name: "Example", url: "https://example.com/a", folder: null, isFavorite: false });
+   * const message: BookmarkEditRequest = BookmarkEditRequest.fromJson({
+   *   id: 7, name: "Example", url: "https://example.com/a", folder: null, isFavorite: false,
+   *   known: { id: 7, folder: null, name: "Garden", url: "https://example.com/a", isFavorite: false }
+   * });
    * ```
    */
   public static fromJson(value: unknown, path?: string): BookmarkEditRequest;
@@ -4547,9 +4563,10 @@ export declare class BookmarkEditRequest {
    * @example
    * ```ts
    * import type { JsonObject } from "@noldova/context.json";
-   * import { BookmarkEditRequest } from "@noldova/browser.protocol";
+   * import { Bookmark, BookmarkEditRequest } from "@noldova/browser.protocol";
    *
-   * const json: JsonObject = new BookmarkEditRequest(7, "Example", "https://example.com/a", null, false).toJson();
+   * const known: Bookmark = new Bookmark(7, null, "Garden", "https://example.com/a", false);
+   * const json: JsonObject = new BookmarkEditRequest(7, "Example", "https://example.com/a", null, false, known).toJson();
    * ```
    */
   public toJson(): JsonObject;
@@ -4776,6 +4793,23 @@ export declare class BookmarkTree {
    * ```
    */
   public branchOf(bookmark: Bookmark): readonly Bookmark[];
+
+  /**
+   * Tells whether these and no others lie in a bookmark, in its folders too.
+   *
+   * @param bookmark The bookmark.
+   * @param inside The numbers of the ones that should lie in it, in any order, without its own; none for a page.
+   * @returns Whether they do.
+   *
+   * @example
+   * ```ts
+   * import { Bookmark, BookmarkTree } from "@noldova/browser.protocol";
+   *
+   * const news: Bookmark = new Bookmark(7, null, "News", null, false);
+   * const isSame: boolean = new BookmarkTree([news, new Bookmark(8, 7, "Example", "https://example.com/a", false)]).holdsOnly(news, [8]);
+   * ```
+   */
+  public holdsOnly(bookmark: Bookmark, inside: readonly number[]): boolean;
 
   /**
    * Lists a folder and those it lies in, the outermost first.

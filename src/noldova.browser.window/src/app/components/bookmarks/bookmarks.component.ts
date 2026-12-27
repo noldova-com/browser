@@ -151,7 +151,7 @@ export class BookmarksComponent {
 
   protected mark(row: BookmarkRow): void {
     const { id, name, url, folder, isFavorite }: Bookmark = row.bookmark;
-    this.run(this.bookmarks.editAsync(id, name, url, folder, !isFavorite).then(() => this.keepFocus(id)));
+    this.run(this.bookmarks.editAsync(row.bookmark, name, url, folder, !isFavorite).then(() => this.keepFocus(id)));
   }
 
   protected addFolder(folder: number | null): void {
@@ -159,13 +159,8 @@ export class BookmarksComponent {
   }
 
   // A folder that isn't empty asks first.
-  protected remove(row: BookmarkRow): void {
-    const inside: readonly Bookmark[] = this.bookmarks.tree().branchOf(row.bookmark).slice(1);
-    const folders: number = inside.filter(t => t.isFolder).length;
-    if (inside.length > 0)
-      this.ask(Resources.removeFolderTitle, Resources.formatRemoveFolderDetail(row.name, inside.length - folders, folders), Resources.remove, true, () => this.removeRow(row));
-    else
-      this.removeRow(row);
+  protected remove({ bookmark }: BookmarkRow): void {
+    this.removeAsked(bookmark, this.bookmarks.tree().branchOf(bookmark).slice(1));
   }
 
   protected startDrag(row: BookmarkRow, press: PointerEvent): void {
@@ -232,12 +227,29 @@ export class BookmarksComponent {
     this.run(Promise.all(urls.map(t => this.pages.openLinkAsync(t, true, true))));
   }
 
-  private removeRow(row: BookmarkRow): void {
+  private removeAsked(bookmark: Bookmark, inside: readonly Bookmark[]): void {
+    const folders: number = inside.filter(t => t.isFolder).length;
+    if (inside.length > 0)
+      this.ask(Resources.removeFolderTitle, Resources.formatRemoveFolderDetail(bookmark.name, inside.length - folders, folders), Resources.remove, true, () => this.removeRow(bookmark, inside));
+    else
+      this.removeRow(bookmark, inside);
+  }
+
+  private removeRow(bookmark: Bookmark, inside: readonly Bookmark[]): void {
     const rows: readonly BookmarkRow[] = this.rows();
-    const gone: ReadonlySet<number> = new Set<number>(this.bookmarks.tree().branchOf(row.bookmark).map(t => t.id));
-    const index: number = rows.indexOf(row);
+    const gone: ReadonlySet<number> = new Set<number>([bookmark, ...inside].map(t => t.id));
+    const index: number = rows.findIndex(t => t.bookmark.id === bookmark.id);
     const next: BookmarkRow | undefined = rows.slice(index).find(t => !gone.has(t.bookmark.id)) ?? rows[index - 1];
-    this.run(this.bookmarks.removeAsync(row.bookmark.id).then(() => this.keepFocus(next?.bookmark.id)));
+    const confirmed: readonly number[] = inside.map(t => t.id);
+    this.run(this.bookmarks.removeAsync(bookmark.id, confirmed).then(isRemoved => {
+      const tree: BookmarkTree = this.bookmarks.tree();
+      const kept: Bookmark | null = isRemoved || this.destroyRef.destroyed ? null : tree.find(bookmark.id);
+      // Another window changed what lies in the folder after the person agreed, so they are asked about what lies in it now.
+      if (!Object.isNull(kept) && !tree.holdsOnly(kept, confirmed))
+        this.removeAsked(kept, tree.branchOf(kept).slice(1));
+      else
+        this.keepFocus(next?.bookmark.id);
+    }));
   }
 
   private move(bookmark: Bookmark, folder: number | null, place: number): void {

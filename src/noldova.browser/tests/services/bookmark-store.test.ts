@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type Bookmark, type BookmarkListing, SiteIcon } from "@noldova/browser.protocol";
+import { Bookmark, type BookmarkListing, type BookmarkTree, SiteIcon } from "@noldova/browser.protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { BookmarkStore } from "../../src/services/bookmark-store.ts";
@@ -41,6 +41,16 @@ describe("BookmarkStore", () => {
     return idOf(store.addFolder(folder, name));
   }
 
+  // Changes a bookmark, and removes one, as a window does that knows how they stand.
+  function edit(id: number, name: string, address: string | null, folder: number | null, isFavorite: boolean): boolean {
+    return store.edit(id, name, address, folder, isFavorite, store.read().find(id) ?? new Bookmark(id, null, "Gone", null, false));
+  }
+
+  function remove(id: number): boolean {
+    const tree: BookmarkTree = store.read();
+    return store.remove(id, tree.bookmarks.filter(t => t.id === id).flatMap(t => tree.branchOf(t).slice(1)).map(t => t.id));
+  }
+
   function namesIn(folder: number | null = null): string {
     return store.read().childrenOf(folder).map(t => t.name).join(" ");
   }
@@ -68,8 +78,8 @@ describe("BookmarkStore", () => {
 
   it("adds at the end, also after earlier ones were removed", () => {
     const [a, b]: readonly number[] = ["a", "b", "c", "d"].map(t => addPage(t));
-    store.remove(Number(a));
-    store.remove(Number(b));
+    remove(Number(a));
+    remove(Number(b));
     addPage("e");
 
     expect(namesIn()).toBe("c d e");
@@ -104,10 +114,10 @@ describe("BookmarkStore", () => {
     addPage("b");
     const folder: number = addFolder("folder");
 
-    expect(store.edit(page, "A", "https://example.com/a", null, false)).toBe(true);
-    expect([store.edit(page, "A", "https://example.com/b", null, false), store.edit(page, "A", "no address", null, false), store.edit(page, "A", null, null, false), store.edit(folder, "F", "https://example.com/f", null, false),
-      store.edit(99, "G", null, null, false)]).toEqual([false, false, false, false, false]);
-    expect([store.edit(page, "C", "https://example.com/c", null, false), store.edit(folder, "F", null, null, false)]).toEqual([true, true]);
+    expect(edit(page, "A", "https://example.com/a", null, false)).toBe(true);
+    expect([edit(page, "A", "https://example.com/b", null, false), edit(page, "A", "no address", null, false), edit(page, "A", null, null, false), edit(folder, "F", "https://example.com/f", null, false),
+      edit(99, "G", null, null, false)]).toEqual([false, false, false, false, false]);
+    expect([edit(page, "C", "https://example.com/c", null, false), edit(folder, "F", null, null, false)]).toEqual([true, true]);
     expect(store.read().bookmarks.map(t => [t.name, t.url])).toEqual([["C", "https://example.com/c"], ["b", "https://example.com/b"], ["F", null]]);
   });
 
@@ -116,22 +126,22 @@ describe("BookmarkStore", () => {
     const folder: number = addFolder("folder");
     addPage("c");
     store.move(addPage("b"), folder, 0);
-    const refused: readonly boolean[] = [store.edit(page, "A", "https://example.com/new", 99, false), store.edit(folder, "F", null, folder, false)];
+    const refused: readonly boolean[] = [edit(page, "A", "https://example.com/new", 99, false), edit(folder, "F", null, folder, false)];
     const names: readonly string[] = [namesIn(), namesIn(folder)];
 
     expect([refused, names]).toEqual([[false, false], ["a folder c", "b"]]);
-    expect([store.edit(page, "A", "https://example.com/new", folder, false), namesIn(), namesIn(folder)]).toEqual([true, "folder c", "b A"]);
+    expect([edit(page, "A", "https://example.com/new", folder, false), namesIn(), namesIn(folder)]).toEqual([true, "folder c", "b A"]);
   });
 
   it("marks a page as a favorite, keeps the mark as it moves, and marks no folder", () => {
     const folder: number = addFolder("folder");
     const page: number = addPage("a");
-    const marked: boolean = store.edit(page, "a", "https://example.com/a", null, true);
+    const marked: boolean = edit(page, "a", "https://example.com/a", null, true);
     store.move(page, folder, 0);
-    const refused: boolean = store.edit(folder, "folder", null, null, true);
+    const refused: boolean = edit(folder, "folder", null, null, true);
 
     expect([marked, refused, store.read().bookmarks.filter(t => t.isFavorite).map(t => t.id)]).toEqual([true, false, [page]]);
-    expect([store.edit(page, "a", "https://example.com/a", folder, false), store.read().bookmarks.some(t => t.isFavorite)]).toEqual([true, false]);
+    expect([edit(page, "a", "https://example.com/a", folder, false), store.read().bookmarks.some(t => t.isFavorite)]).toEqual([true, false]);
   });
 
   it("removes a folder with all that lies in it, and gives its number to no other", () => {
@@ -140,8 +150,55 @@ describe("BookmarkStore", () => {
     store.move(addPage("a"), inner, 0);
     addPage("b");
 
-    expect([store.remove(outer), store.remove(outer), namesIn(), store.read().bookmarks.length]).toEqual([true, false, "b", 1]);
+    expect([remove(outer), remove(outer), namesIn(), store.read().bookmarks.length]).toEqual([true, false, "b", 1]);
     expect(addPage("a")).toBeGreaterThan(inner + 1);
+  });
+
+  it("keeps what another window gave a bookmark where an edit left its value alone, and writes what the person changed", () => {
+    const folder: number = addFolder("folder");
+    const page: number = addPage("a");
+    const known: Bookmark = new Bookmark(page, null, "a", "https://example.com/a", false);
+    edit(page, "theirs", "https://example.com/theirs", folder, true);
+    const renamed: boolean = store.edit(page, "mine", "https://example.com/a", null, false, known);
+    const afterName: Bookmark | null = store.read().find(page);
+    edit(page, "mine", "https://example.com/theirs", folder, false);
+    const changed: boolean = store.edit(page, "a", "https://example.com/mine", null, true, known);
+
+    expect([renamed, afterName]).toEqual([true, new Bookmark(page, folder, "mine", "https://example.com/theirs", true)]);
+    expect([changed, store.read().find(page)]).toEqual([true, new Bookmark(page, folder, "mine", "https://example.com/mine", true)]);
+  });
+
+  it("keeps the name another window gave a page or a folder whose name was cut at a space and left alone", () => {
+    const cut: string = `${"n".repeat(511)} `;
+    const page: number = addPage("a");
+    const folder: number = addFolder(`${cut}and more`);
+    edit(page, `${cut}and more`, "https://example.com/a", null, false);
+    const known: readonly Bookmark[] = store.read().bookmarks;
+    const names: readonly string[] = known.map(t => t.name);
+    edit(page, "theirs", "https://example.com/a", null, false);
+    edit(folder, "their folder", null, null, false);
+    const saved: readonly boolean[] = known.map(t => store.edit(t.id, t.name.trim(), t.url, t.folder, !t.isFolder, t));
+
+    expect([names, saved]).toEqual([[cut, cut], [true, true]]);
+    expect(store.read().bookmarks.map(t => [t.name, t.isFavorite])).toEqual([["theirs", true], ["their folder", false]]);
+  });
+
+  it("gives a bookmark every value when the request doesn't tell how the window knew it", () => {
+    const folder: number = addFolder("folder");
+    const page: number = addPage("a");
+    edit(page, "theirs", "https://example.com/theirs", folder, true);
+
+    expect([store.edit(page, "mine", "https://example.com/a", null, false, null), store.read().find(page)]).toEqual([true, new Bookmark(page, null, "mine", "https://example.com/a", false)]);
+  });
+
+  it("removes no folder in which something else lies than the window knew, also one that was empty", () => {
+    const outer: number = addFolder("outer");
+    const page: number = addPage("a");
+    store.move(page, outer, 0);
+    const refused: readonly boolean[] = [store.remove(outer, []), store.remove(outer, [page, 99])];
+
+    expect([refused, namesIn(), namesIn(outer)]).toEqual([[false, false], "outer", "a"]);
+    expect([store.remove(outer, [page]), store.read().bookmarks]).toEqual([true, []]);
   });
 
   it("keeps one icon for each site with a page, the last one written, until its last page goes or moves to another site", () => {
@@ -149,11 +206,11 @@ describe("BookmarkStore", () => {
     const written: readonly boolean[] = [store.writeIcon("one.example", ICON), store.writeIcon("one.example", ICON), store.writeIcon("one.example", OTHER_ICON), store.writeIcon("none.example", ICON)];
     store.addPage("https://two.example/", "again", ICON);
     const both: readonly SiteIcon[] = store.readListing().icons;
-    store.remove(Number(pages[0]));
+    remove(Number(pages[0]));
     const afterFirst: readonly string[] = store.readListing().icons.map(t => t.host);
-    store.remove(Number(pages[1]));
+    remove(Number(pages[1]));
     const afterLast: readonly string[] = store.readListing().icons.map(t => t.host);
-    store.edit(Number(pages[2]), "a", "https://three.example/", null, false);
+    edit(Number(pages[2]), "a", "https://three.example/", null, false);
 
     expect(written).toEqual([true, false, true, false]);
     expect(both).toEqual([new SiteIcon("one.example", OTHER_ICON), new SiteIcon("two.example", ICON)]);
@@ -195,7 +252,7 @@ describe("BookmarkStore", () => {
     store.move(addPage("a"), folder, 0);
     database.failNext("run", new Error("disk full"));
 
-    expect(() => store.remove(folder)).toThrow("disk full");
+    expect(() => remove(folder)).toThrow("disk full");
     expect([namesIn(), namesIn(folder)]).toEqual(["folder", "a"]);
   });
 });

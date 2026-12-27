@@ -90,7 +90,7 @@ export class BookmarkBoxComponent {
       this.run(this.saveNameAsync(this.bookmarks(), id, typed));
   }
 
-  // An edit carries the bookmark's other values too, so each change waits for the one before it.
+  // An edit carries the bookmark as this window knows it, so each change waits for the one before it.
   private change(action: () => Promise<unknown>): void {
     this.moving = this.moving.then(action).catch((error: unknown) => this.errors.handleError(error));
   }
@@ -104,7 +104,7 @@ export class BookmarkBoxComponent {
   private async editAsync(bookmarks: Bookmarks, id: number, nameOf: (kept: Bookmark) => string, isFavorite: (kept: Bookmark) => boolean): Promise<void> {
     const kept: Bookmark | null = bookmarks.tree().find(id);
     if (!Object.isNull(kept))
-      await bookmarks.editAsync(id, nameOf(kept), kept.url, kept.folder, isFavorite(kept));
+      await bookmarks.editAsync(kept, nameOf(kept), kept.url, kept.folder, isFavorite(kept));
   }
 
   private run(action: Promise<unknown>): void {

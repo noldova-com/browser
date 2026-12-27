@@ -63,11 +63,11 @@ describe("RuntimePart's bookmarks", () => {
     const page: Bookmark = Bookmark.fromJson(await requestAsync(BrowserMethods.addBookmark, { url: "https://example.com/a", name: "Garden", image: ICON }));
     const folder: Bookmark = Bookmark.fromJson(await requestAsync(BrowserMethods.addBookmarkFolder, { folder: null, name: "News" }));
     const changes: readonly JsonValue[] = [
-      await requestAsync(BrowserMethods.editBookmark, { id: page.id, name: "Beds", url: "https://example.com/b", folder: null, isFavorite: false }),
+      await requestAsync(BrowserMethods.editBookmark, { id: page.id, name: "Beds", url: "https://example.com/b", folder: null, isFavorite: false, known: page.toJson() }),
       await requestAsync(BrowserMethods.moveBookmark, { id: page.id, folder: folder.id, place: 0 })
     ];
     const listed: BookmarkListing = await listAsync();
-    const removed: JsonValue = await requestAsync(BrowserMethods.removeBookmark, { id: folder.id });
+    const removed: JsonValue = await requestAsync(BrowserMethods.removeBookmark, { id: folder.id, inside: [page.id] });
 
     const moved: Bookmark = new Bookmark(page.id, folder.id, "Beds", "https://example.com/b", false);
     expect([changes, removed]).toEqual([[true, true], true]);
@@ -83,9 +83,9 @@ describe("RuntimePart's bookmarks", () => {
     expect([
       await requestAsync(BrowserMethods.addBookmark, { url: "about:blank", name: "a", image: null }),
       await requestAsync(BrowserMethods.addBookmarkFolder, { folder: 9, name: "a" }),
-      await requestAsync(BrowserMethods.editBookmark, { id: 9, name: "a", url: null, folder: null, isFavorite: false }),
+      await requestAsync(BrowserMethods.editBookmark, { id: 9, name: "a", url: null, folder: null, isFavorite: false, known: new Bookmark(9, null, "b", null, false).toJson() }),
       await requestAsync(BrowserMethods.moveBookmark, { id: 9, folder: null, place: 0 }),
-      await requestAsync(BrowserMethods.removeBookmark, { id: 9 })
+      await requestAsync(BrowserMethods.removeBookmark, { id: 9, inside: [] })
     ]).toEqual([null, null, false, false, false]);
     expect(context.events.get(BrowserEvents.bookmarksChanged)).toEqual([]);
   });
@@ -104,8 +104,8 @@ describe("RuntimePart's bookmarks", () => {
     await part.activateAsync(context);
     for (const [method, payload] of [
       [BrowserMethods.readBookmarks, null], [BrowserMethods.addBookmark, { url: "https://example.com/", name: "a", image: null }],
-      [BrowserMethods.addBookmarkFolder, { folder: null, name: "a" }], [BrowserMethods.editBookmark, { id: 1, name: "a", url: null, folder: null, isFavorite: false }], [BrowserMethods.moveBookmark, { id: 1, folder: null, place: 0 }],
-      [BrowserMethods.removeBookmark, { id: 1 }]
+      [BrowserMethods.addBookmarkFolder, { folder: null, name: "a" }], [BrowserMethods.editBookmark, { id: 1, name: "a", url: null, folder: null, isFavorite: false, known: new Bookmark(1, null, "b", null, false).toJson() }], [BrowserMethods.moveBookmark, { id: 1, folder: null, place: 0 }],
+      [BrowserMethods.removeBookmark, { id: 1, inside: [] }]
     ] as const) {
       await expect(requestAsync(method, payload, "command-line"), method).rejects.toThrow("Only the app's main process");
       if (!Object.isNull(payload))

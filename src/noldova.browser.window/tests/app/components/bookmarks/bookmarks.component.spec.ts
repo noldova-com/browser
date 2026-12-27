@@ -249,7 +249,49 @@ describe("BookmarksComponent", () => {
     find(".nol-browser-clear-data-clear", document).click();
     await vi.waitFor(() => expect(shown()).toEqual(["News", "other.example/a"]));
 
-    expect([text, kept, runtime.changes()]).toEqual([["Remove folder?", "“Home” and the 2 bookmarks and the folder in it are removed.", "Remove"], 0, [{ id: 1 }]]);
+    expect([text, kept, runtime.changes()]).toEqual([["Remove folder?", "“Home” and the 2 bookmarks and the folder in it are removed.", "Remove"], 0, [{ id: 1, inside: [2, 3, 4] }]]);
+  });
+
+  it("asks again with what lies in the folder now when another window changed it before the answer, and removes nothing until then", async () => {
+    await openAsync();
+    await chooseAsync(1, "Remove");
+    runtime.bookmarks = [...runtime.bookmarks, new Bookmark(9, 1, "New", "https://new.example/", false)];
+    find(".nol-browser-clear-data-clear", document).click();
+    await vi.waitFor(() => expect(find("nol-browser-clear-data-dialog p", document).textContent?.trim()).toBe("“Home” and the 3 bookmarks and the folder in it are removed."));
+    const kept: number = runtime.bookmarks.length;
+    find(".nol-browser-clear-data-clear", document).click();
+    await vi.waitFor(() => expect(shown()).toEqual(["News", "other.example/a"]));
+
+    expect([kept, runtime.bookmarks.length]).toEqual([7, 2]);
+  });
+
+  it("asks about a folder it showed as empty when another window put something into it", async () => {
+    runtime.bookmarks = [new Bookmark(7, null, "Many", null, false)];
+    await pages.bookmarks.readAsync();
+    await openAsync();
+    runtime.bookmarks = [...runtime.bookmarks, new Bookmark(8, 7, "Roses", "https://roses.example/", false)];
+    await pressAsync(7, "Delete");
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-clear-data-dialog p")?.textContent?.trim()).toBe("“Many” and the bookmark in it are removed."));
+    find(".nol-browser-clear-data-cancel", document).click();
+    await fixture.whenStable();
+
+    expect(runtime.bookmarks.length).toBe(2);
+  });
+
+  it("asks nothing more about a folder that another window removed or that can't be removed", async () => {
+    await openAsync();
+    await chooseAsync(1, "Remove");
+    runtime.isRefusing = true;
+    find(".nol-browser-clear-data-clear", document).click();
+    await vi.waitFor(() => expect(focused()).toBe("5"));
+    const refused: Element | null = document.querySelector("nol-browser-clear-data-dialog");
+    runtime.isRefusing = false;
+    await chooseAsync(1, "Remove");
+    runtime.bookmarks = runtime.bookmarks.filter(t => t.id === 5);
+    find(".nol-browser-clear-data-clear", document).click();
+    await vi.waitFor(() => expect(shown()).toEqual(["News"]));
+
+    expect([refused, document.querySelector("nol-browser-clear-data-dialog")]).toEqual([null, null]);
   });
 
   it.each([
@@ -295,7 +337,7 @@ describe("BookmarksComponent", () => {
     }
 
     const edit: JsonObject = { id: 5, name: "News", url: "https://news.example/", folder: null };
-    expect([checked, runtime.changes()]).toEqual([["false", "true"], [{ ...edit, isFavorite: true }, { ...edit, isFavorite: false }]]);
+    expect([checked, runtime.changes()]).toEqual([["false", "true"], [{ ...edit, isFavorite: true, known: { ...edit, isFavorite: false } }, { ...edit, isFavorite: false, known: { ...edit, isFavorite: true } }]]);
   });
 
   it("copies a page's address and says so, also when it couldn't", async () => {
@@ -460,7 +502,7 @@ describe("BookmarksComponent", () => {
     const removed: Promise<unknown> = pressAsync(6, "Delete");
     fixture.destroy();
     await removed;
-    await vi.waitFor(() => expect(runtime.changes()).toEqual([{ id: 6 }]));
+    await vi.waitFor(() => expect(runtime.changes()).toEqual([{ id: 6, inside: [] }]));
 
     expect(document.querySelector("nol-browser-bookmark-dialog")).toBeNull();
   });
