@@ -2176,6 +2176,36 @@ describe("PageComponent", () => {
     expect(inField.defaultPrevented).toBe(true);
   });
 
+  it("opens the page's developer tools from their key in the page, and closes them from it in the toolbar: F12 or Ctrl+Shift+I, Cmd+Option+I on macOS", async () => {
+    const isMac: boolean = navigator.platform.startsWith("Mac");
+    const view: FakeWebView = await placeAsync();
+    view.emitOther(WebViewEventKind.Key, { name: "developerTools" });
+    await vi.waitFor(() => expect(view.calls).toContain("openDeveloperTools"));
+
+    const inField: KeyboardEvent = press(field(), isMac ? { key: "ˆ", code: "KeyI", metaKey: true, altKey: true } : { key: "F12", code: "F12" });
+    await vi.waitFor(() => expect(view.calls).toContain("closeDeveloperTools"));
+
+    expect(inField.defaultPrevented).toBe(true);
+  });
+
+  it("opens no developer tools from their key in the toolbar of a new tab without a page, and opens them once it has one", async () => {
+    const view: FakeWebView = await openNewPageAsync();
+    const isMac: boolean = navigator.platform.startsWith("Mac");
+    const key: KeyboardEventInit = isMac ? { key: "ˆ", code: "KeyI", metaKey: true, altKey: true } : { key: "F12", code: "F12" };
+    const toolCalls = (): readonly string[] => view.calls.filter(t => t.endsWith("DeveloperTools"));
+
+    const pressed: KeyboardEvent = press(field(), key);
+    await stableAsync();
+    const without: readonly string[] = toolCalls();
+    find(".tile").click();
+    await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
+    await stableAsync();
+    press(field(), key);
+    await vi.waitFor(() => expect(toolCalls()).toEqual(["openDeveloperTools"]));
+
+    expect([pressed.defaultPrevented, without]).toEqual([true, []]);
+  });
+
   it("shows the address of the link the person points at over the page's corner, and neither logs it nor sends it to the runtime part", async () => {
     const view: FakeWebView = await placeAsync();
     const [requests, logs] = [context.requests.length, context.logs.length];
@@ -2582,7 +2612,7 @@ describe("PageComponent colors", () => {
       await actAsync("Ended");
       button("More").click();
       await fixture?.whenStable();
-      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(8));
+      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(9));
       pairs.push(new ContrastPair("Copy address in the menu", ContrastFixture.ofText(find(".nol-browser-toolbar-menu button[nol-menu-item] .nol-menu-item-label")), 4.5));
       pairs.push(new ContrastPair("Zoom's percent in the menu", ContrastFixture.ofText(within(menuItem("Zoom"), ".nol-menu-item-value")), 4.5));
       await userEvent.keyboard("{Escape}");

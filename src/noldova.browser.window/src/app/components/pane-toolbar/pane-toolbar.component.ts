@@ -115,6 +115,7 @@ export class PaneToolbarComponent {
   protected readonly zoomPercent: Signal<string> = computed(() => Resources.formatZoom(this.zoom()));
   protected readonly zoomKeys: Readonly<Record<ZoomStep, string>> = PageKeys.zoomKeysOf(PageKeys.platformOf(navigator.platform));
   protected readonly findKey: string = PageKeys.findKeyOf(PageKeys.platformOf(navigator.platform));
+  protected readonly developerToolsKey: string = PageKeys.developerToolsKeyOf(PageKeys.platformOf(navigator.platform));
   protected readonly popup: Signal<PopupOffer | null> = computed(() => this.status().popup);
   protected readonly popupSite: Signal<string | null> = computed(() => SiteList.siteOf(this.status().url));
   protected readonly status: Signal<PaneStatus> = this.current.asReadonly();
@@ -329,6 +330,11 @@ export class PaneToolbarComponent {
 
   public resetZoom(): void {
     this.run(this.controller().resetZoomAsync().then(t => this.announceZoom(t)));
+  }
+
+  public toggleDeveloperTools(): void {
+    if (this.hasPage())
+      this.run(this.controller().toggleDeveloperToolsAsync());
   }
 
   public focusReload(): void {

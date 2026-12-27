@@ -301,6 +301,14 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - As in a question, no press counts until the row has been in view for half a second, and that starts again once the accounts come.
 - Browser never sees the key's secret, and no agent answers: while an agent acts in a tab, its page gets no security key.
 
+### Developer tools
+
+- Each page's view opens with `developerTools: true`, so the person can open the engine's developer tools on the page, with Inspect in the page's menu, Developer tools under More, or F12 and Ctrl+Shift+I, Cmd+Option+I on macOS.
+  They open in a window of their own, stay while the page reloads and close with their tab; Noldova Desktop holds the rules, as its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#developer-tools) says.
+- No agent opens them: no tool calls for them, and an agent's press of their key reaches the page as sent.
+- In them the person sees and changes everything in the page, past the rules for an agent's calls.
+  An agent on the tab goes on reading and clicking while they are open, and its input fails as `browser.pagePaused` while the person has paused the page.
+
 ### New windows
 
 - A page's request for a new window that isn't a [sign-in pop-up](#sign-in-pop-ups) never opens one: the window part opens its address as a new page document in the same workspace, through the origin check, only for the request that used the person's own press, Noldova Desktop's `fromPress`, one per press, or for a page on a site in Allow pop-ups, `browser.popupSites`.
@@ -614,7 +622,7 @@ The base forwards the app's shortcuts from the view to the window, so the person
 An agent's key events reach the same path, so the base's main process refuses any `Input.dispatchKeyEvent` through the relay whose keys match one of the app's shortcuts, with its typed refusal.
 `Input.insertText` commits text without a key event, so it never reaches the shortcuts.
 Only the person's own keys are forwarded.
-The same holds for the pane's keys that `webViews.json` declares, such as reload, a new page, the page closed last, the address field, find and the zoom: the base judges only the person's presses, so an agent's `Input.dispatchKeyEvent` reaches the page as sent and never reloads it, opens a page or moves the focus to the field.
+The same holds for the pane's keys that `webViews.json` declares, such as reload, a new page, the page closed last, the address field, find, the zoom and the developer tools: the base judges only the person's presses, so an agent's `Input.dispatchKeyEvent` reaches the page as sent and never reloads it, opens a page or the developer tools, or moves the focus to the field.
 Ctrl+T, or Cmd+T on macOS, is also the default key of the module's own command `browser.newPage`, and Ctrl+Shift+T, or Cmd+Shift+T, that of `browser.reopenClosedTab`, so both are among the app's shortcuts: an agent's press of one is refused as any shortcut is, and never opens a page.
 Turning the forwarding off while an agent's call runs is no substitute, since it races with the person's typing.
 

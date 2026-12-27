@@ -802,6 +802,19 @@ describe("PaneController", () => {
     expect(statuses).toEqual([]);
   });
 
+  it("opens the view's developer tools, closes them while they are open, also when the person opened them from the page's menu, and changes no status", async () => {
+    const { controller, view } = open();
+    const statuses: PaneStatus[] = [];
+    controller.onChange(t => statuses.push(t));
+
+    await controller.toggleDeveloperToolsAsync();
+    await controller.toggleDeveloperToolsAsync();
+    view.hasDeveloperTools = true;
+    await controller.toggleDeveloperToolsAsync();
+
+    expect([view.calls, statuses]).toEqual([["openDeveloperTools", "closeDeveloperTools", "closeDeveloperTools"], []]);
+  });
+
   it("starts at 100% and steps the view's zoom in, out and back, telling each zoom listener once of each change, without a change of status", async () => {
     const { controller, view } = open();
     const statuses: PaneStatus[] = [];
@@ -1006,6 +1019,7 @@ describe("PaneController", () => {
     await expect(controller.zoomInAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.zoomOutAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.resetZoomAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
+    await expect(controller.toggleDeveloperToolsAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findAsync("plan")).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findNextAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findPreviousAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
@@ -1026,6 +1040,7 @@ describe("PaneController", () => {
     await expect(controller.zoomInAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.zoomOutAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.resetZoomAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
+    await expect(controller.toggleDeveloperToolsAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findAsync("plan")).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findNextAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findPreviousAsync()).rejects.toBeInstanceOf(PaneUnavailableException);

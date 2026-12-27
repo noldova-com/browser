@@ -600,7 +600,7 @@ describe("PaneToolbarComponent", () => {
     expect([tip.textContent?.trim(), tip.getBoundingClientRect().top >= button("More").getBoundingClientRect().bottom - 0.5, button("More").textContent?.trim()]).toEqual(["More", true, "more_horiz"]);
   });
 
-  it("opens Copy address, Open in external browser, Find on page, Zoom, Bookmarks, History, Clear browsing data and Settings under More, each with its glyph", async () => {
+  it("opens Copy address, Open in external browser, Find on page, Zoom, Developer tools, Bookmarks, History, Clear browsing data and Settings under More, each with its glyph", async () => {
     fixture.componentInstance.openLink.set(() => Promise.resolve());
     await loadAsync("https://one.example/");
 
@@ -611,6 +611,7 @@ describe("PaneToolbarComponent", () => {
       ["open_in_new", "Open in external browser", null],
       ["find_in_page", "Find on page", null],
       ["zoom_in", "Zoom", null],
+      ["code", "Developer tools", null],
       ["bookmarks", "Bookmarks", null],
       ["history", "History", null],
       ["delete_sweep", "Clear browsing data…", null],
@@ -642,10 +643,10 @@ describe("PaneToolbarComponent", () => {
     const saved: string[] = ["Bookmarks", "History"];
     const browser: string[] = ["Clear browsing data…", "Settings"];
     expect(seen).toEqual([
-      [["Copy address", "Open in external browser", "Find on page", "Zoom"], saved, browser],
-      [["Edit address", "Copy address", "Open in external browser", "Find on page", "Zoom", "Add to bookmarks"], saved, browser],
-      [["Copy address", "Find on page", "Zoom"], saved, browser],
-      [["Edit address", "Copy address", "Find on page", "Zoom", "Add to bookmarks"], saved, browser]
+      [["Copy address", "Open in external browser", "Find on page", "Zoom", "Developer tools"], saved, browser],
+      [["Edit address", "Copy address", "Open in external browser", "Find on page", "Zoom", "Add to bookmarks", "Developer tools"], saved, browser],
+      [["Copy address", "Find on page", "Zoom", "Developer tools"], saved, browser],
+      [["Edit address", "Copy address", "Find on page", "Zoom", "Add to bookmarks", "Developer tools"], saved, browser]
     ]);
   });
 
@@ -657,7 +658,7 @@ describe("PaneToolbarComponent", () => {
       await userEvent.keyboard(key);
       await fixture.whenStable();
 
-      await vi.waitFor(() => expect([key, items().length, document.activeElement]).toEqual([key, 8, items()[0]]));
+      await vi.waitFor(() => expect([key, items().length, document.activeElement]).toEqual([key, 9, items()[0]]));
       await userEvent.keyboard("{Escape}");
       await fixture.whenStable();
       expect([key, items(), document.activeElement]).toEqual([key, [], button("More")]);
@@ -672,7 +673,7 @@ describe("PaneToolbarComponent", () => {
 
     await userEvent.keyboard("{ArrowDown}");
 
-    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", "true", null, null, null, null, null]]);
+    expect([document.activeElement === items()[1], items().map(t => t.getAttribute("aria-disabled"))]).toEqual([true, ["true", "true", "true", null, "true", null, null, null, null]]);
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard("{ArrowUp}{Enter}");
     await fixture.whenStable();
@@ -727,9 +728,9 @@ describe("PaneToolbarComponent", () => {
     await loadAsync("https://one.example/");
     button("More").focus();
     await userEvent.keyboard("{ArrowUp}");
-    await vi.waitFor(() => expect(document.activeElement).toBe(items()[7]));
+    await vi.waitFor(() => expect(document.activeElement).toBe(items()[8]));
     await userEvent.keyboard("{ArrowUp}");
-    expect(document.activeElement).toBe(items()[6]);
+    expect(document.activeElement).toBe(items()[7]);
 
     await userEvent.keyboard("{Enter}");
     await fixture.whenStable();
@@ -738,7 +739,7 @@ describe("PaneToolbarComponent", () => {
   });
 
   it("asks for the Bookmarks page, also without a page", async () => {
-    (await openMenuAsync())[4]?.click();
+    (await openMenuAsync())[5]?.click();
     await fixture.whenStable();
 
     expect([fixture.componentInstance.shownBookmarks, items(), errors]).toEqual([1, [], []]);
@@ -883,7 +884,7 @@ describe("PaneToolbarComponent", () => {
   });
 
   it("asks for the History page, also without a page", async () => {
-    (await openMenuAsync())[5]?.click();
+    (await openMenuAsync())[6]?.click();
     await fixture.whenStable();
 
     expect([fixture.componentInstance.histories, items(), errors]).toEqual([1, [], []]);
@@ -903,7 +904,25 @@ describe("PaneToolbarComponent", () => {
     expect([shown, fixture.componentInstance.findings, items(), document.activeElement]).toEqual([0, 1, [], button("More")]);
   });
 
-  it("makes Copy address and Find on page unavailable without a page, Open in external browser for an address that isn't a web page's or without a link call, Zoom and Clear browsing data without a view, and Bookmarks, History and Settings never", async () => {
+  it("opens the page's developer tools from Developer tools, which shows their key, closes them from it while they are open, and does nothing for it without a page", async () => {
+    const toolCalls = (): readonly string[] => view.calls.filter(t => t.endsWith("DeveloperTools"));
+    (await openMenuAsync())[4]?.click();
+    await closeMenusAsync();
+    const without: readonly string[] = toolCalls();
+    await loadAsync("https://one.example/");
+    const row = (await openMenuAsync())[4];
+
+    expect(trail(row)).toBe(navigator.platform.startsWith("Mac") ? "⌥⌘I" : "F12");
+    row?.click();
+    await vi.waitFor(() => expect(toolCalls()).toEqual(["openDeveloperTools"]));
+    await closeMenusAsync();
+    (await openMenuAsync())[4]?.click();
+    await vi.waitFor(() => expect(toolCalls()).toEqual(["openDeveloperTools", "closeDeveloperTools"]));
+
+    expect([without, errors]).toEqual([[], []]);
+  });
+
+  it("makes Copy address, Find on page and Developer tools unavailable without a page, Open in external browser for an address that isn't a web page's or without a link call, Zoom and Clear browsing data without a view, and Bookmarks, History and Settings never", async () => {
     const states: (string | null)[][] = [];
     const readAsync = async (): Promise<void> => {
       states.push((await openMenuAsync()).map(t => t.getAttribute("aria-disabled")));
@@ -922,8 +941,8 @@ describe("PaneToolbarComponent", () => {
     await fixture.whenStable();
     await readAsync();
 
-    expect(states).toEqual([["true", "true", "true", null, null, null, null, null], [null, "true", null, null, null, null, null, null], [null, "true", null, null, null, null, null, null],
-      [null, null, null, null, null, null, null, null], ["true", "true", "true", "true", null, null, "true", null]]);
+    expect(states).toEqual([["true", "true", "true", null, "true", null, null, null, null], [null, "true", null, null, null, null, null, null, null],
+      [null, "true", null, null, null, null, null, null, null], [null, null, null, null, null, null, null, null, null], ["true", "true", "true", "true", "true", null, null, "true", null]]);
   });
 
   it("shows the page's zoom at More's Zoom, which opens Zoom in, Zoom out and Reset to 100%, each with its glyph and Noldova Desktop's key", async () => {

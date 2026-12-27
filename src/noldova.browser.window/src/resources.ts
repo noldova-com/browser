@@ -431,6 +431,9 @@ export class Resources {
   public static readonly findGlyph: IconName = "find_in_page";
   public static readonly findFieldGlyph: IconName = "search";
   public static readonly findKeys: KeyShortcut = new KeyShortcut("Ctrl+F", "⌘F");
+  public static readonly developerTools: string = "Developer tools";
+  public static readonly developerToolsGlyph: IconName = "code";
+  public static readonly developerToolsKeys: KeyShortcut = new KeyShortcut("F12", "⌥⌘I");
   public static readonly findBarLabel: string = "Find on page";
   public static readonly findField: string = "Find";
   public static readonly previousMatch: string = "Previous match";
@@ -499,6 +502,10 @@ export class Resources {
   public static readonly reopenKey: string = "reopen";
   public static readonly resetZoomKey: string = "resetZoom";
   public static readonly resetZoomChord: string = "Mod+0";
+  public static readonly developerToolsKey: string = "developerTools";
+  public static readonly developerToolsFunctionKey: string = "F12";
+  public static readonly developerToolsChord: string = "Mod+Shift+I";
+  public static readonly developerToolsMacChord: string = "Mod+Alt+I";
   public static readonly reopenChord: string = "Mod+Shift+T";
   public static readonly focusAddressChord: string = "Mod+L";
   public static readonly findChord: string = "Mod+F";
