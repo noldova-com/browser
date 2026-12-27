@@ -1688,6 +1688,7 @@ describe("PageComponent", () => {
   for (const loss of [
     new EnteredLoss("gives the focus back to the address field once the entered address can't open", false, new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED")),
     new EnteredLoss("gives the focus back to the address field once the entered address is refused", false, new ViewRefusalEvent("https://blocked.example/", "https://blocked.example", false)),
+    new EnteredLoss("gives the focus back to the address field once a new tab's first load ends without a page", false, new ViewStateEvent("about:blank", "about:blank", false, false, false)),
     new EnteredLoss("leaves the focus with a person who moved to Back before the entered address can't open", true, new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED"))
   ])
     it(`${loss.title}, after its page took the focus`, async () => {

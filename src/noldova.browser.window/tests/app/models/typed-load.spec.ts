@@ -58,6 +58,17 @@ describe("TypedLoad", () => {
     expect([loading, loaded, loaded, loading, loaded].map(t => load.isOver(t))).toEqual([false, false, false, false, true]);
   });
 
+  it("lets the end of a new tab's first load, which leaves the tab empty, pass once too", () => {
+    const first: PaneStatus = PaneStatus.empty.show(stateOf("about:blank", true));
+    const load: TypedLoad = new TypedLoad({});
+    load.answer(true);
+    load.follow();
+    load.start("https://two.example/", first);
+    load.answer(true);
+
+    expect([first, PaneStatus.empty, PaneStatus.empty, first, PaneStatus.empty].map(t => load.isOver(t))).toEqual([false, false, false, false, true]);
+  });
+
   it("is over once the pane shows another address or a failure, also where the followed load's end never came", () => {
     const isOverAt = (status: PaneStatus): boolean => {
       const load: TypedLoad = new TypedLoad({});

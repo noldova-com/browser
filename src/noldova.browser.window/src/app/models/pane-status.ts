@@ -86,6 +86,9 @@ export class PaneStatus {
     if (state.isLoading)
       return new PaneStatus(PaneState.Loading, address, title, state.canGoBack, state.canGoForward, null, null, this.loadRequest(), this.loadTarget(), this.loadAddress(),
         this.loadPopup());
+    // The first load ended without a page, as a stopped one, a download's or an answer without content does, so the tab is as empty as before it.
+    if (this.state === PaneState.Loading && isBlank && !state.canGoBack)
+      return new PaneStatus(PaneState.Empty, "", "", false, state.canGoForward, null, null, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup);
     return new PaneStatus(this.state === PaneState.Loading ? PaneState.Loaded : this.state, address, title, state.canGoBack, state.canGoForward, this.failureReason,
       this.refusedOrigin, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup, this.replaced, false, this.refusalCause);
   }

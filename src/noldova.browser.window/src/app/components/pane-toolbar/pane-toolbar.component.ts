@@ -634,8 +634,8 @@ export class PaneToolbarComponent {
     if (status.state === PaneState.Loading && was.state !== PaneState.Loading) {
       this.standingStop = null;
       this.announcer.announce(Resources.loadStarted, AnnouncementPoliteness.Polite, { group: this.loadGroup });
-    } else if (status.state === PaneState.Loaded && was.state === PaneState.Loading) {
-      const message: string = !Object.isNull(this.standingStop) ? Resources.loadStopped : Resources.formatLoaded(String.isNullOrEmpty(status.title) ? status.url : status.title);
+    } else if ((status.state === PaneState.Loaded || status.state === PaneState.Empty) && was.state === PaneState.Loading) {
+      const message: string = !Object.isNull(this.standingStop) || status.state === PaneState.Empty ? Resources.loadStopped : Resources.formatLoaded(String.isNullOrEmpty(status.title) ? status.url : status.title);
       this.standingStop = null;
       this.announcer.announce(message, AnnouncementPoliteness.Polite, { group: this.loadGroup });
     }

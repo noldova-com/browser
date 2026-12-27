@@ -355,6 +355,13 @@ describe("PaneToolbarComponent", () => {
     expect([view.calls, said.map(t => t[0])]).toEqual([["stop"], ["Loading the page.", "Stopped loading the page.", "Loading the page.", "Page loaded."]]);
   });
 
+  it("says the load stopped when a new tab's first load ends without a page", async () => {
+    await showAsync(new ViewStateEvent("about:blank", "", true, false, false));
+    await showAsync(new ViewStateEvent("about:blank", "", false, false, false));
+
+    expect(said.map(t => t[0])).toEqual(["Loading the page.", "Stopped loading the page."]);
+  });
+
   it("says the page loaded when a Stop the person pressed failed, and hands the failure to the error handler", async () => {
     const failure = new Error("The bridge is gone.");
     await showAsync(state("https://one.example/", true));
