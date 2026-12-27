@@ -14,6 +14,7 @@
 
   display: block;
   box-sizing: border-box;
+  container-type: inline-size;
   width: 100%;
   height: 100%;
   overflow: auto;
@@ -43,10 +44,6 @@ ul {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.tiles {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--nol-browser-new-page-tile)), 1fr));
 }
 
 li {
@@ -81,15 +78,7 @@ button:focus-visible {
   outline-offset: calc(var(--nol-border-width) * -1);
 }
 
-.tile {
-  --nol-browser-new-page-image: 1.5rem;
-
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--nol-space-2);
-  padding: var(--nol-space-3) var(--nol-space-2) var(--nol-space-2);
-}
-
+.tile,
 .row {
   --nol-browser-new-page-image: 1rem;
 
@@ -115,18 +104,39 @@ button:focus-visible {
   white-space: nowrap;
 }
 
-.tile .name {
-  max-width: 100%;
-}
-
-.row .name {
+.name {
   flex: 0 1 auto;
   min-width: 0;
 }
 
 .host {
+  display: none;
   flex: none;
   max-width: 40%;
   color: var(--nol-text-muted);
   font-size: var(--nol-text-small);
+}
+
+/* Two tiles side by side need this much with their gap and the page's edges. In a narrower tab the favorites stand as rows, like the closed tabs, and both show only the name over the full width. */
+@container (width >= 14.125rem) {
+  .tiles {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--nol-browser-new-page-tile)), 1fr));
+  }
+
+  .tile {
+    --nol-browser-new-page-image: 1.5rem;
+
+    flex-direction: column;
+    align-items: flex-start;
+    height: auto;
+    padding: var(--nol-space-3) var(--nol-space-2) var(--nol-space-2);
+  }
+
+  .tile .name {
+    max-width: 100%;
+  }
+
+  .host {
+    display: block;
+  }
 }

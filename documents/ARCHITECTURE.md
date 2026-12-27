@@ -763,8 +763,10 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
 - **When it shows:** in the person's own browsing only, while there is a favorite or a closed tab to show and the setting Show favorites on a new tab, `browser.newTabPage` on the Browser page's New tab group, is on, as it is by default.
   Else the tab says "Search or type an address", as an empty page of a chat's workspace always does.
 - **Favorites:** the first 12 marked bookmarks in the order of the Bookmarks page, each with its site's icon and its name.
+  They stand as tiles, and in a tab too narrow for two tiles side by side as rows, like the closed tabs.
   A press opens one in the same tab as a typed address, and a middle, Ctrl or Cmd click opens it behind.
 - **Recently closed:** the last 8 tabs the person closed, each with its icon, title and host.
+  The host is left out where the title is missing or the same, and in a tab so narrow that the favorites stand as rows; the tooltip always has the address.
   A press opens one again in the new tab's place, also between two other tabs.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
