@@ -18,6 +18,7 @@ import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { DatabasePageStore } from "../src/services/database-page-store.ts";
 import { History } from "../src/services/history.ts";
+import { HistoryDatabase } from "../src/services/history-database.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
 import { CodedError } from "./fixtures/coded-error.fixture.ts";
 import { BrowserContext, writtenTo } from "./fixtures/desktop-fakes.fixture.ts";
@@ -220,6 +221,7 @@ describe("RuntimePart's history", () => {
   it.each([
     ["another page", BrowserMethods.removeVisit, "https://one.example/", ["https://two.example/step", "https://two.example/"]],
     ["another site", BrowserMethods.removeSiteVisits, "one.example", ["https://two.example/step", "https://two.example/"]],
+    ["another page of its site", BrowserMethods.removeVisit, "https://two.example/", ["https://two.example/step", "https://one.example/"]],
     ["the same page", BrowserMethods.removeVisit, "https://two.example/step", ["https://two.example/", "https://one.example/"]],
     ["its site", BrowserMethods.removeSiteVisits, "two.example", ["https://one.example/"]]
   ] as const)("adds the page a tab just went to within itself unless the person removes it meanwhile, when they remove %s", async (_, method, removed, left) => {
@@ -237,6 +239,45 @@ describe("RuntimePart's history", () => {
       expect([...await urlsAsync()].sort()).toEqual([...left].sort());
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["not the visit that waited as they removed the page's entry of an earlier day", false, ["https://two.example/"]],
+    ["a later visit to that page", true, ["https://two.example/", "https://two.example/step"]]
+  ] as const)("keeps %s, when the history is busy until the visit's time is over", async (_, isAgain, left) => {
+    const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const openAsync = HistoryDatabase.openAsync.bind(HistoryDatabase);
+    const databases: HistoryDatabase[] = [];
+    const open = vi.spyOn(HistoryDatabase, "openAsync").mockImplementation(async (...args) => {
+      const database: HistoryDatabase = await openAsync(...args);
+      databases.push(database);
+      return database;
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date(2026, 0, 2, 12) });
+    try {
+      for (const url of ["https://two.example/step", "https://two.example/"])
+        load(url);
+      const { visits }: HistoryListing = await listAsync();
+      vi.setSystemTime(new Date(2026, 0, 3, 12));
+      const moveTo = (url: string): void => surface.emitProtocolEvent("view-2", "Page.navigatedWithinDocument", { frameId: "main", url, navigationType: "historyApi" });
+      moveTo("https://two.example/step");
+      for (const database of databases)
+        vi.spyOn(database.backgroundSaves, "readyAsync").mockImplementationOnce(() => held.promise);
+      const removing: Promise<JsonValue> = requestAsync(BrowserMethods.removeVisit, { id: visits.find(t => t.url === "https://two.example/step")?.id ?? 0 });
+      vi.advanceTimersByTime(2_000);
+      if (isAgain) {
+        moveTo("https://two.example/other");
+        moveTo("https://two.example/step");
+      }
+      held.resolve();
+      await removing;
+      vi.advanceTimersByTime(2_000);
+
+      expect([databases.length, [...await urlsAsync()].sort()]).toEqual([1, left]);
+    } finally {
+      vi.useRealTimers();
+      open.mockRestore();
     }
   });
 

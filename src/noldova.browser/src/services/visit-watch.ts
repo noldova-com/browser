@@ -13,6 +13,7 @@ import type { FrameFacts } from "../models/frame-facts.ts";
 import { Visit } from "../models/visit.ts";
 import { VisitQuota } from "../models/visit-quota.ts";
 import { VisitStart } from "../models/visit-start.ts";
+import type { WaitingMove } from "../models/waiting-move.ts";
 import { WatchedTab } from "../models/watched-tab.ts";
 import { Resources } from "../resources.ts";
 import type { JsonValue } from "../types/json-value.ts";
@@ -143,11 +144,15 @@ export class VisitWatch implements Disposable {
       this.history.writeIcon(host, image);
   }
 
-  // The person removed entries or turned the history off, so no move that still waits adds one that went with them. A move to another page goes on.
-  public dropMoves(isRemoved: (visit: Visit) => boolean = () => true): void {
-    for (const tab of this.tabs.values())
-      if (!Object.isNull(tab.waitingVisit) && isRemoved(tab.waitingVisit))
-        tab.stopWaiting();
+  // The moves within a page that wait now. A removal by the person drops the ones that go with it, and the others go on.
+  public waitingMoves(): readonly WaitingMove[] {
+    return [...this.tabs.values()].flatMap(t => Object.isNull(t.waitingMove) ? [] : [t.waitingMove]);
+  }
+
+  // The person cleared the history or turned it off, so no move that still waits adds an entry.
+  public dropMoves(): void {
+    for (const move of this.waitingMoves())
+      move.drop();
   }
 
   public [Symbol.dispose](): void {
@@ -251,22 +256,22 @@ export class VisitWatch implements Disposable {
       this.nameEntry(tab);
       return;
     }
-    tab.waitFor(visit, Resources.moveSettleMilliseconds, () => {
+    tab.waitFor(visit, Resources.moveSettleMilliseconds, move => {
       const settled: Visit | null = Visit.read(url, Date.now());
       if (Object.isNull(settled) || this.openHoldCountOf(tab) !== holdCount)
         return;
       tab.entry = settled;
-      this.save(settled, true, entry);
+      this.save(settled, true, entry, () => move.isDropped);
       this.nameEntry(tab);
     });
   }
 
   // An entry the page adds by itself beyond its share takes the place of the tab's last one, unless that is the person's own.
-  private save(visit: Visit, isByPage: boolean, before: Visit | null): void {
+  private save(visit: Visit, isByPage: boolean, before: Visit | null, isDropped: () => boolean = () => false): void {
     if (!isByPage || this.quota.take(visit.host, visit.visitedAt))
-      this.history.add(visit, isByPage);
+      this.history.add(visit, isByPage, isDropped);
     else if (!Object.isNull(before))
-      this.history.move(before, visit);
+      this.history.move(before, visit, isDropped);
   }
 
   private nameEntry(tab: WatchedTab): void {
