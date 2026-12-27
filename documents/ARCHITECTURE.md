@@ -1312,8 +1312,8 @@ A video can play on in a small window that stays above other programs while the 
 
 - **How it opens:** by a small button on the video, by the row "Picture in picture" in the video's [right-click menu](#the-right-click-menu), or by the site's own button.
   `webViews.json` declares `"videoButton": true` for the button; Noldova Desktop draws it and the row.
-- **The button** comes while the person points at a video that plays and is at least 300 by 170 pixels large.
-  It stands at the top middle and shows an icon, with the words "Picture in picture" beside it once the person points at the button, and goes 3 seconds after the pointer rests.
+- **The button** comes while the person points at a video that plays, as long as at least 300 by 170 CSS pixels of it are in view.
+  It stands at the top middle of the part in view and shows an icon, with the words "Picture in picture" beside it once the person points at the button, and goes 3 seconds after the pointer rests.
 - **The small window** is the browser engine's own: it can be moved and resized, and has Play and Pause, Close and "Back to tab", which brings Browser's window forward with that tab.
   There is one at a time.
 - **It plays on** while the person looks at another tab, hides Browser's window or works in another program, and closes with its tab.

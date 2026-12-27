@@ -16,8 +16,10 @@ const ROW = "Picture in picture";
 const FILM = "<!doctype html><title>Film</title><body style=\"margin:0\"><script>"
   + "const canvas = document.createElement(\"canvas\"); const paint = canvas.getContext(\"2d\"); setInterval(() => paint.fillRect(0, 0, 300, 150), 50);"
   + "const video = document.createElement(\"video\"); video.muted = true; video.srcObject = canvas.captureStream();"
+  + "let isDrawn = false; video.requestVideoFrameCallback(() => { isDrawn = true; });"
   + "video.style = \"position:absolute;left:0;top:0;width:400px;height:240px\"; document.body.append(video); video.play();"
   + "</script></body>";
+const IS_PLAYING = "isDrawn && !video.paused";
 const IS_OUT = "document.pictureInPictureElement !== null && !video.paused";
 
 class ViewBox {
@@ -54,10 +56,11 @@ async function moveOutByButtonAsync(app: TestApp, url: string): Promise<void> {
   }).toPass();
 }
 
+// The video's own menu, and not the page's, is the one with Pause.
 async function openVideoMenuAsync(app: TestApp): Promise<void> {
   const box = await viewBoxAsync(app);
   await app.window.mouse.click(box.x + 60, box.y + 150, { button: "right" });
-  await expect(app.window.locator(MENU)).toBeVisible();
+  await expect(app.window.locator(MENU).getByRole("menuitem", { name: "Pause", exact: true })).toBeVisible();
 }
 
 test("a press on a playing video's button moves it into the small window, where it plays on behind another tab, and its menu offers the same until then", async ({ app, servers }) => {
@@ -65,7 +68,7 @@ test("a press on a playing video's button moves it into the small window, where 
   await app.allowLocalSitesAsync([films.origin]);
   await app.openPageAsync(films.url("/"));
   await expect.poll(async () => (await app.viewPages.listAsync()).some(t => t.title === "Film")).toBe(true);
-  await expect.poll(() => app.viewPages.runAtAsync(films.url("/"), "!video.paused")).toBe("true");
+  await expect.poll(() => app.viewPages.runAtAsync(films.url("/"), IS_PLAYING)).toBe("true");
 
   await openVideoMenuAsync(app);
   await expect(app.window.getByRole("menuitem", { name: ROW, exact: true })).toHaveCount(1);
