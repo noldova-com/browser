@@ -122,6 +122,9 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
     await app.restartAsync(undefined, server.url("/first"));
     await expect(app.window.getByRole("tab", { name: "First link", selected: true })).toHaveCount(1);
     await expect(tabsOf(app.window)).toHaveCount(1);
+    const field = app.window.locator(ADDRESS_FIELD);
+    await field.click();
+    await expect(field).toBeFocused();
     const other = await openWindowAsync(app, "with the key", () => app.window.keyboard.press(NEW_WINDOW_KEY));
     await expectNewTabAsync(other, "with the key");
     await other.bringToFront();
