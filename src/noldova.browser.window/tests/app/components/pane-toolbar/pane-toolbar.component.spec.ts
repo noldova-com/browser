@@ -1888,7 +1888,7 @@ describe("PaneToolbarComponent", () => {
     await sizeAsync(10);
     const mark: HTMLElement = find(".nol-browser-toolbar-popup-mark");
     const [box, more] = [mark.getBoundingClientRect(), button("More").getBoundingClientRect()];
-    const others = [button("Back"), button("Forward"), button("Reload", "Stop"), button("More")].map(t => t.getBoundingClientRect());
+    const others = [button("Back"), button("Reload", "Stop"), find(".nol-browser-toolbar-blocking-mark"), button("More")].map(t => t.getBoundingClientRect());
 
     expect([mark.getAttribute("aria-label"), element.querySelector(".nol-browser-toolbar-popup") === null, rem(more.left - box.right), others.some(t => overlaps(t, box))])
       .toEqual(["Pop-up blocked", true, 0.125, false]);

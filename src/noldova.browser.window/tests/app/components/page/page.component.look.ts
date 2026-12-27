@@ -141,6 +141,7 @@ describe("PageComponent in the design's look", () => {
     frame().style.width = "10rem";
     loaded(view, "http://docs.example.com/pricing", true);
     context.webViews.raiseDownload(DownloadValues.of(WebViewDownloadState.Completed));
+    context.emit(BrowserEvents.pageBlocking, { instance: fixture?.componentInstance.instance() ?? "", state: "On", count: 3, hosts: [], tracking: "On", isTrackingPending: false });
     view.emit(new ViewNewWindowEvent("https://ads.example.com/", false, null));
     await vi.waitFor(() => expect(document.querySelector(".nol-browser-toolbar-popup-mark")).not.toBeNull());
     await fixture?.whenStable();

@@ -8,6 +8,7 @@
 
 import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
+import { BlockingState, PageBlocking } from "@noldova/browser.protocol";
 import { WebViewDownloadState } from "@noldova/desktop.protocol";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -18,6 +19,7 @@ import { PaneToolbarComponent } from "../../../../src/app/components/pane-toolba
 import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
 import { Downloads } from "../../../../src/app/services/downloads.ts";
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
+import { Resources } from "../../../../src/resources.ts";
 import { DownloadValues } from "../../../fixtures/download-values.fixture.ts";
 import { type FakeWebView, FakeWebViews } from "../../../fixtures/fake-web-views.fixture.ts";
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
@@ -25,17 +27,18 @@ import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
 @Component({
   imports: [PaneToolbarComponent],
-  template: `<div [style.width.px]="width()"><nol-browser-toolbar [controller]="controller" [downloads]="downloads()" /></div>`
+  template: `<div [style.width.px]="width()"><nol-browser-toolbar [controller]="controller" [downloads]="downloads()" [blocking]="blocking" /></div>`
 })
 class HostComponent {
   public readonly width: WritableSignal<number> = signal(640);
   public readonly downloads: WritableSignal<Downloads | null> = signal(null);
+  public readonly blocking: PageBlocking = new PageBlocking("page", BlockingState.On, 0, [], BlockingState.On, false);
   public readonly view: FakeWebView = new FakeWebViews().open("workspace-1");
   public readonly controller: PaneController = new PaneController(this.view);
 }
 
 describe("PaneToolbarComponent in a very narrow pane", () => {
-  const SHIELD: string = "Site details";
+  const SHIELD: string = Resources.formatShield(new PageBlocking("page", BlockingState.On, 0, [], BlockingState.On, false));
   let context: WindowContext;
   let fixture: ComponentFixture<HostComponent>;
   let element: HTMLElement;
@@ -71,6 +74,7 @@ describe("PaneToolbarComponent in a very narrow pane", () => {
   }
 
   async function loadAsync(url: string, canGoBack: boolean = true, canGoForward: boolean = true): Promise<void> {
+    fixture.componentInstance.view.emit(new ViewStateEvent(url, "Page", true, canGoBack, canGoForward));
     fixture.componentInstance.view.emit(new ViewStateEvent(url, "Page", false, canGoBack, canGoForward));
     await fixture.whenStable();
   }
@@ -161,6 +165,8 @@ describe("PaneToolbarComponent in a very narrow pane", () => {
     await pressRowAsync("Forward");
     const calls: readonly string[] = [...fixture.componentInstance.view.calls];
     await loadAsync("https://docs.example.com/", false, false);
+    // The load took the page's blocked pop-up away.
+    await offerPopupAsync();
     await pressRowAsync("");
 
     expect([calls, rows().slice(0, 4).map(t => [nameOf(t), t.getAttribute("aria-disabled")])])
