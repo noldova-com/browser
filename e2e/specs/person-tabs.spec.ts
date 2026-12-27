@@ -22,6 +22,7 @@ const VIEW = ".nol-browser-page-view";
 const ADDRESS_FIELD = ".nol-browser-toolbar-field";
 const STATE_HEADING = ".nol-browser-page-state-heading";
 const STATE_DETAIL = ".nol-browser-page-state-detail";
+const NOTICE_MESSAGE = ".nol-browser-request-notice-message";
 const TAB_LINE = /^- tab ([0-9a-f-]{36}): the person's tab, shared with this session/mu;
 const LINK_BOX = "display:inline-block;width:100px;height:40px";
 // Where a page is whose navigation was cancelled.
@@ -245,6 +246,8 @@ test.describe("the person's own tabs", () => {
 
     await expect.poll(() => popUps.listAsync(), { message: "The pop-up that went to the refused site is still open." }).toEqual([]);
     expect(bank.requests, "The refused site's server received a request.").toEqual([]);
+    // The line that says why the pop-up closed stands over the page and moves it down, so the press by place waits for it.
+    await expect(app.window.locator(NOTICE_MESSAGE).filter({ visible: true })).toContainText(`A pop-up was closed because it went to ${bank.origin}.`);
 
     await pressSignInAsync(app);
 
