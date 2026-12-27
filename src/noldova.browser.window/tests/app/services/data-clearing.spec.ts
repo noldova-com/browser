@@ -71,6 +71,13 @@ describe("DataClearing", () => {
     expect(requests()).toEqual(parts.map(t => [BrowserMethods.clearBrowsingData, { profileKey: "links", part: t, since: null }]));
   });
 
+  it.each([[true, [ClearingChoice.SiteData]], [false, [ClearingChoice.SiteData, ClearingChoice.SavedFiles]]])("clears the saved files by themselves when what the sites saved isn't cleared, which works: %s", async (areFilesCleared, left) => {
+    context.answerRequest = (_method, parameters) => areFilesCleared && JSON.stringify(parameters).includes("SavedFiles") ? Promise.resolve(null) : Promise.reject(new RangeError("The disk is full."));
+
+    expect(await new DataClearing(context, "workspace-1").clearAsync([ClearingChoice.SiteData, ClearingChoice.SavedFiles], HistoryRange.All)).toEqual(left);
+    expect(requests()).toEqual(["SiteData", "SavedFiles"].map(t => [BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: t, since: null }]));
+  });
+
   it("has the runtime part say each choice that wasn't cleared, for a window of the choices that is gone", async () => {
     await new DataClearing(context, "links").sayNotClearedAsync([ClearingChoice.History, ClearingChoice.Answers]);
 

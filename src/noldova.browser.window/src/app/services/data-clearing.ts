@@ -14,7 +14,7 @@ import { ClearingChoice } from "../enums/clearing-choice.ts";
 import type { HistoryRange } from "../enums/history-range.ts";
 
 // Clears what the person chose of one profile, each choice by itself, so one that fails keeps none of the others. Only the saved files go with what sites saved when both
-// are chosen, since that takes them too, so they count as cleared once it is. For the person's own tabs, the line under the setting
+// are chosen, since that takes them too; when it fails, they are cleared by themselves. For the person's own tabs, the line under the setting
 // What sites saved says how it went too, and "deleted" only once it's true.
 export class DataClearing {
   private readonly context: IWindowPartContext;
@@ -44,7 +44,8 @@ export class DataClearing {
     const own: readonly ClearingChoice[] = choices.filter(t => t !== ClearingChoice.SavedFiles || !choices.includes(ClearingChoice.SiteData));
     const outcomes: readonly boolean[] = await Promise.all(own.map(t => this.isClearedAsync(t, range)));
     const left: readonly ClearingChoice[] = own.filter((_, index) => outcomes[index] !== true);
-    return choices.filter(t => left.includes(own.includes(t) ? t : ClearingChoice.SiteData));
+    const areFilesLeft: boolean = own.length < choices.length && left.includes(ClearingChoice.SiteData) && !await this.isClearedAsync(ClearingChoice.SavedFiles, range);
+    return choices.filter(t => own.includes(t) ? left.includes(t) : areFilesLeft);
   }
 
   // Says what wasn't cleared in a notification, for a window of the choices that closed before it could.

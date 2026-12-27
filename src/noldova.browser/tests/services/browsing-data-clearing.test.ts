@@ -34,7 +34,7 @@ describe("BrowsingDataClearing", () => {
   });
 
   function failAsync(profileKey: string, part: BrowsingDataPart): Promise<void> {
-    return expect(clearing.runAsync(new BrowsingDataRequest(profileKey, part), gone, () => Promise.reject(failure))).rejects.toBe(failure);
+    return expect(clearing.runAsync(new BrowsingDataRequest(profileKey, part), gone, () => Promise.reject(failure), () => Promise.resolve())).rejects.toBe(failure);
   }
 
   it("keeps one clearing for each part of each profile, whatever the time", () => {
@@ -49,7 +49,7 @@ describe("BrowsingDataClearing", () => {
     await failAsync("links", BrowsingDataPart.SavedFiles);
     await failAsync("links", BrowsingDataPart.Answers);
     await failAsync("workspace-1", BrowsingDataPart.SavedFiles);
-    await clearing.runAsync(new BrowsingDataRequest("links", BrowsingDataPart.SiteData), gone, () => Promise.resolve());
+    await clearing.runAsync(new BrowsingDataRequest("links", BrowsingDataPart.SiteData), gone, () => Promise.resolve(), () => Promise.resolve());
     await clearing.of(new BrowsingDataRequest("links", BrowsingDataPart.SavedFiles)).sayNotClearedAsync();
 
     expect([...shown]).toEqual(["Answers links", "SavedFiles workspace-1"]);
@@ -63,9 +63,19 @@ describe("BrowsingDataClearing", () => {
     expect([...shown]).toEqual(["SavedFiles links", "SiteData links"]);
   });
 
+  it("takes back that the saved files weren't cleared when only what goes after what the sites saved failed, and says that failure", async () => {
+    await failAsync("workspace-1", BrowsingDataPart.SavedFiles);
+    await expect(clearing.runAsync(new BrowsingDataRequest("workspace-1", BrowsingDataPart.SiteData), gone, () => Promise.resolve(), () => Promise.reject(failure))).rejects.toBe(failure);
+    await clearing.of(new BrowsingDataRequest("workspace-1", BrowsingDataPart.SavedFiles)).sayNotClearedAsync();
+    const afterCleanup: readonly (string | null)[] = [...shown];
+    await failAsync("workspace-1", BrowsingDataPart.SavedFiles);
+
+    expect([afterCleanup, [...shown]]).toEqual([["SiteData workspace-1"], ["SiteData workspace-1", "SavedFiles workspace-1"]]);
+  });
+
   it("keeps a later failure to clear the saved files, also one asked for while what the sites saved is still being cleared", async () => {
     const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
-    const cleared: Promise<void> = clearing.runAsync(new BrowsingDataRequest("links", BrowsingDataPart.SiteData), gone, () => held.promise);
+    const cleared: Promise<void> = clearing.runAsync(new BrowsingDataRequest("links", BrowsingDataPart.SiteData), gone, () => held.promise, () => Promise.resolve());
     const failed: Promise<void> = failAsync("links", BrowsingDataPart.SavedFiles);
     held.resolve();
     await cleared;

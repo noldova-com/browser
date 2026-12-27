@@ -21,11 +21,19 @@ export class BrowsingDataClearing {
     this.context = context;
   }
 
-  // The signal is the request's, which ends as the window that asked closes.
-  public runAsync(request: BrowsingDataRequest, signal: AbortSignal, clearAsync: () => Promise<void>): Promise<void> {
-    const cleared: Promise<void> = this.of(request).runAsync(signal, request.since, clearAsync);
-    if (request.part === BrowsingDataPart.SiteData)
-      this.of(new BrowsingDataRequest(request.profileKey, BrowsingDataPart.SavedFiles)).coverBy(cleared);
+  // The signal is the request's, which ends as the window that asked closes. What goes with the part only after it, such as a workspace's zoom levels, comes last: when that
+  // fails, the part wasn't all cleared, but the saved files are gone.
+  public runAsync(request: BrowsingDataRequest, signal: AbortSignal, clearAsync: () => Promise<void>, finishAsync: () => Promise<void>): Promise<void> {
+    const taken: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const cleared: Promise<void> = this.of(request).runAsync(signal, request.since, async () => {
+      await clearAsync();
+      taken.resolve();
+      await finishAsync();
+    });
+    if (request.part === BrowsingDataPart.SiteData) {
+      this.of(new BrowsingDataRequest(request.profileKey, BrowsingDataPart.SavedFiles)).coverBy(taken.promise);
+      cleared.catch(taken.reject);
+    }
     return cleared;
   }
 
