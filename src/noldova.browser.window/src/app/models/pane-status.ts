@@ -93,6 +93,16 @@ export class PaneStatus {
       this.refusedOrigin, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup, this.replaced, false, this.refusalCause);
   }
 
+  // The end of a load that led to another address isn't the end for the person while Pages goes on there, so the tab isn't empty meanwhile.
+  public passOn(): PaneStatus {
+    return this.state === PaneState.Empty ? this.withState(PaneState.Loaded) : this;
+  }
+
+  // Once nobody goes on there, a tab that still has no page is empty after all.
+  public settle(): PaneStatus {
+    return this.state === PaneState.Loaded && String.isNullOrEmpty(this.url) && !this.canGoBack ? this.withState(PaneState.Empty) : this;
+  }
+
   public fail(failure: ViewLoadFailureEvent): PaneStatus {
     return new PaneStatus(PaneState.Failed, failure.address, this.title, this.canGoBack, this.canGoForward, failure.description, null, this.loadRequest(), this.loadTarget(),
       this.loadAddress(), this.loadPopup());
@@ -182,6 +192,10 @@ export class PaneStatus {
 
   public offerPopup(popup: PopupOffer): PaneStatus {
     return this.withPopup(popup);
+  }
+
+  private withState(state: PaneState): PaneStatus {
+    return new PaneStatus(state, this.url, this.title, this.canGoBack, this.canGoForward, null, null, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup);
   }
 
   private withPopup(popup: PopupOffer | null): PaneStatus {

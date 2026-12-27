@@ -2578,6 +2578,19 @@ describe("Pages", () => {
       expect([tab.controller.status.state, tab.controller.status.title, tab.controller.status.refusedOrigin, tab.controller.status.failureReason]).toEqual([PaneState.Loaded, "Consent", null, null]);
     });
 
+    it("doesn't leave a new tab empty while it follows its first address's redirect", async () => {
+      surface().script("https://example.com/", { kind: "redirect", to: "https://www.example.com/", title: "", isRefused: true });
+      const tab = await openAsync();
+      const states: PaneState[] = [];
+      tab.controller.onChange(t => states.push(t.state));
+
+      await pages.goToAsync(tab, "example.com");
+      await vi.waitFor(() => expect(tab.controller.status.url).toBe("https://www.example.com/"));
+
+      expect(states).not.toContain(PaneState.Empty);
+      expect(states.filter(t => t === PaneState.Loading).length).toBeGreaterThan(0);
+    });
+
     it.each([["before", false], ["after", true]])("follows the typed address's redirect where each navigation is answered before the view tells of its load, and the first load ends %s the next one starts", async (_when, isLate) => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const first: string = "https://example.com/";

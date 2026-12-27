@@ -55,6 +55,8 @@ export class PaneController {
   private isBroughtBack: boolean = false;
   private readonly entered: WritableSignal<EnteredAddress | null> = signal(null);
   private formQuestion: FormQuestion = FormQuestion.None;
+  // Whether the end of a load that led to another address, where Pages goes on, is still to come. It may come only after the next load began to start.
+  private isPassedEndDue: boolean = false;
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
     keepsAsking: () => boolean = () => false) {
@@ -297,13 +299,17 @@ export class PaneController {
   public async stopAsync(): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.requireView();
     this.entered.set(null);
+    this.leaveRedirect();
     return this.followAnswer(await view.stopAsync(), null);
   }
 
-  // The redirect of the entered address leads nowhere after all, so the pane says its page's own address again.
+  // The redirect of the entered address leads nowhere after all, so the pane says its page's own address again, and is empty without a page.
   public leaveRedirect(): void {
     if (this.entered()?.isPassing === true)
       this.entered.set(null);
+    this.isPassedEndDue = false;
+    if (!this.isClosed)
+      this.update(this.current.settle());
   }
 
   public async zoomInAsync(): Promise<number> {
@@ -482,8 +488,10 @@ export class PaneController {
     if (event !== null)
       event.followIn(this.hearing);
     // Pages goes on to where a refused redirect of an entered address leads, unless the refusal shows.
-    if (event instanceof ViewRefusalEvent && event.isRedirect && this.current.state !== PaneState.Refused)
+    if (event instanceof ViewRefusalEvent && event.isRedirect && this.current.state !== PaneState.Refused) {
       this.entered()?.pass();
+      this.isPassedEndDue = this.current.state === PaneState.Loading;
+    }
   }
 
   // An answer says only when the site's name was the reason, so any other in a tab that keeps to its workspace's sites gives no cause, while an
@@ -510,9 +518,11 @@ export class PaneController {
     return this.view;
   }
 
-  private update(status: PaneStatus): void {
-    if (status === this.current)
+  private update(next: PaneStatus): void {
+    if (next === this.current)
       return;
+    const status: PaneStatus = this.isPassedEndDue ? next.passOn() : next;
+    this.isPassedEndDue &&= status.state === PaneState.Loading;
     this.current = status;
     if (this.entered()?.isOver(status, false) === true)
       this.entered.set(null);

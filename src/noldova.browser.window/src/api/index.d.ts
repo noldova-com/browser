@@ -1444,6 +1444,32 @@ export declare class PaneStatus {
   public show(state: ViewStateEvent): PaneStatus;
 
   /**
+   * Gives the status at the end of a load that led to another address, while the pane goes on there: `Loaded` in place of `Empty`, so the pane isn't empty in between.
+   *
+   * @returns The new status; this same status when it isn't `Empty`.
+   * @example
+   * ```ts
+   * import { PaneStatus } from "@noldova/browser.window";
+   *
+   * const between: PaneStatus = PaneStatus.empty.passOn();
+   * ```
+   */
+  public passOn(): PaneStatus;
+
+  /**
+   * Gives the status once nobody goes on to the address a load led to: `Empty` in place of `Loaded` where there is no address and no page to go back to.
+   *
+   * @returns The new status; this same status when it has a page, or another state.
+   * @example
+   * ```ts
+   * import { PaneStatus } from "@noldova/browser.window";
+   *
+   * const left: PaneStatus = PaneStatus.empty.passOn().settle();
+   * ```
+   */
+  public settle(): PaneStatus;
+
+  /**
    * Gives the status after a load failed: `Failed`, with the failed address and the failure's description, and no refusal or pop-up, except a refused
    * request, a refused address or a pop-up that came while that load was `Loading`.
    *
@@ -2171,7 +2197,7 @@ export declare class PaneController {
 
   /**
    * Ends the wait for the page of an entered address whose site led to another one, once nobody goes on there, so {@link PaneController.loadingAddress}
-   * is null again. Without such a wait nothing changes.
+   * is null again, and a pane that has no page is `Empty` again. Without such a wait nothing changes.
    *
    * @example
    * ```ts

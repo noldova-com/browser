@@ -109,6 +109,15 @@ describe("PaneStatus", () => {
     expect([moved.state, moved.url]).toEqual([PaneState.Loaded, ""]);
   });
 
+  it("is loaded in place of empty while the pane goes on to where its load led, and empty again once nobody does, unless it has a page", () => {
+    const loading: PaneStatus = PaneStatus.empty.apply(state("", "", true));
+    const between: PaneStatus = PaneStatus.empty.passOn();
+    const moved: PaneStatus = loaded.apply(state("", "", true, true)).apply(state("", "", false, true));
+
+    expect([between.state, shown(between.settle())]).toEqual([PaneState.Loaded, shown(PaneStatus.empty)]);
+    expect([loading.passOn(), loaded.passOn(), loading.settle(), loaded.settle(), moved.settle()]).toEqual([loading, loaded, loading, loaded, moved]);
+  });
+
   it("follows a state that changes only the title or the history, and keeps its own state", () => {
     const titled: PaneStatus = loaded.apply(state("https://one.example/", "One, again", false, true, true));
 
