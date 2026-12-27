@@ -1360,6 +1360,10 @@ export class Resources {
     return `${part} ${profileKey}`;
   }
 
+  public static formatLeftAfterClearing(part: BrowsingDataPart, error: string): string {
+    return `Clearing the browsing data left something that goes after ${part}: ${error}`;
+  }
+
   public static formatNotClearedUnposted(error: string): string {
     return `The notification that not everything was deleted wasn't posted: ${error}`;
   }

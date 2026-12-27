@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
+import { BrowsingDataLeft, BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
 import { FailureCode } from "@noldova/desktop.protocol";
 import { NotificationHandle } from "@noldova/desktop.runtime";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -49,7 +49,7 @@ describe("BrowsingDataClearing", () => {
     await failAsync("links", BrowsingDataPart.SavedFiles);
     await failAsync("links", BrowsingDataPart.Answers);
     await failAsync("workspace-1", BrowsingDataPart.SavedFiles);
-    await clearing.runAsync(new BrowsingDataRequest("links", BrowsingDataPart.SiteData), gone, () => Promise.resolve(), () => Promise.resolve());
+    expect(await clearing.runAsync(new BrowsingDataRequest("links", BrowsingDataPart.SiteData), gone, () => Promise.resolve(), () => Promise.resolve())).toBeNull();
     await clearing.of(new BrowsingDataRequest("links", BrowsingDataPart.SavedFiles)).sayNotClearedAsync();
 
     expect([...shown]).toEqual(["Answers links", "SavedFiles workspace-1"]);
@@ -63,19 +63,20 @@ describe("BrowsingDataClearing", () => {
     expect([...shown]).toEqual(["SavedFiles links", "SiteData links"]);
   });
 
-  it("takes back that the saved files weren't cleared when only what goes after what the sites saved failed, and says that failure", async () => {
+  it("takes back that the saved files weren't cleared when only what goes after what the sites saved failed, and says and answers that failure", async () => {
     await failAsync("workspace-1", BrowsingDataPart.SavedFiles);
-    await expect(clearing.runAsync(new BrowsingDataRequest("workspace-1", BrowsingDataPart.SiteData), gone, () => Promise.resolve(), () => Promise.reject(failure))).rejects.toBe(failure);
+    const left: BrowsingDataLeft | null = await clearing.runAsync(new BrowsingDataRequest("workspace-1", BrowsingDataPart.SiteData), gone, () => Promise.resolve(), () => Promise.reject(failure));
     await clearing.of(new BrowsingDataRequest("workspace-1", BrowsingDataPart.SavedFiles)).sayNotClearedAsync();
     const afterCleanup: readonly (string | null)[] = [...shown];
     await failAsync("workspace-1", BrowsingDataPart.SavedFiles);
 
+    expect(left).toEqual(new BrowsingDataLeft(BrowsingDataPart.SiteData));
     expect([afterCleanup, [...shown]]).toEqual([["SiteData workspace-1"], ["SiteData workspace-1", "SavedFiles workspace-1"]]);
   });
 
   it("keeps a later failure to clear the saved files, also one asked for while what the sites saved is still being cleared", async () => {
     const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
-    const cleared: Promise<void> = clearing.runAsync(new BrowsingDataRequest("links", BrowsingDataPart.SiteData), gone, () => held.promise, () => Promise.resolve());
+    const cleared: Promise<BrowsingDataLeft | null> = clearing.runAsync(new BrowsingDataRequest("links", BrowsingDataPart.SiteData), gone, () => held.promise, () => Promise.resolve());
     const failed: Promise<void> = failAsync("links", BrowsingDataPart.SavedFiles);
     held.resolve();
     await cleared;

@@ -393,7 +393,9 @@ export declare class BrowserMethods {
 
   /**
    * The request that clears one part of a profile's browsing data, as {@link BrowsingDataPart} says.
-   * It carries a {@link BrowsingDataRequest} and is answered with null once that part is cleared; it fails when any of it wasn't.
+   * It carries a {@link BrowsingDataRequest} and is answered with null once that part is cleared.
+   * When only something that goes after it wasn't, such as a workspace's zoom levels after what its sites saved, the answer is a {@link BrowsingDataLeft}: what
+   * the part takes along, the saved files here, is gone. It fails when anything else of the part wasn't cleared.
    *
    * @example
    * ```ts
@@ -1761,6 +1763,63 @@ export declare const BrowsingDataPart: {
 
 /** One of the values of {@link BrowsingDataPart}. */
 export type BrowsingDataPart = (typeof BrowsingDataPart)[keyof typeof BrowsingDataPart];
+
+/**
+ * The answer to a clearing that left something of the part itself, while everything the part takes along is gone, as the saved files are with what the sites saved.
+ */
+export declare class BrowsingDataLeft {
+  /**
+   * The part something is left of.
+   */
+  public readonly part: BrowsingDataPart;
+
+  /**
+   * Creates the answer.
+   *
+   * @param part The part something is left of.
+   *
+   * @example
+   * ```ts
+   * import { BrowsingDataLeft, BrowsingDataPart } from "@noldova/browser.protocol";
+   *
+   * const left: BrowsingDataLeft = new BrowsingDataLeft(BrowsingDataPart.SiteData);
+   * ```
+   */
+  public constructor(part: BrowsingDataPart);
+
+  /**
+   * Reads the answer from its wire form, `{ part }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The answer.
+   * @throws JsonException synchronously when the value isn't an object, `part` is missing or isn't a {@link BrowsingDataPart}, or it holds another field, with the
+   * path of the field.
+   *
+   * @example
+   * ```ts
+   * import { BrowsingDataLeft } from "@noldova/browser.protocol";
+   *
+   * const left: BrowsingDataLeft = BrowsingDataLeft.fromJson({ part: "SiteData" });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): BrowsingDataLeft;
+
+  /**
+   * Writes the answer in its wire form.
+   *
+   * @returns A new JSON object with `part`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { BrowsingDataLeft, BrowsingDataPart } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new BrowsingDataLeft(BrowsingDataPart.SiteData).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
 
 /**
  * Names the part of a profile's browsing data that the person clears.

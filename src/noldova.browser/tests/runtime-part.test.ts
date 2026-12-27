@@ -520,7 +520,7 @@ describe("RuntimePart", () => {
     expect([before, posted]).toEqual([[], ["Not cleared: Your answers to sites."]]);
   });
 
-  it("says that a workspace's site data wasn't cleared when only its tabs' icons stayed", async () => {
+  it("answers that something of a workspace's site data is left when only what goes after it failed, logs why, and says it when asked", async () => {
     const context: BrowserContext = new BrowserContext(viewsOf(["view-1"]));
     const posted: (string | null)[] = [];
     context.answer("postNotification", post => {
@@ -531,7 +531,8 @@ describe("RuntimePart", () => {
     const payload = { profileKey: "workspace-1", part: "SiteData", since: null };
     context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
 
-    await expect(requestAsync(context, BrowserMethods.clearBrowsingData, payload)).rejects.toThrow("The disk is full.");
+    expect(await requestAsync(context, BrowserMethods.clearBrowsingData, payload)).toEqual({ part: "SiteData" });
+    expect(writtenTo(context.log)).toContainEqual(expect.stringMatching(/^Clearing the browsing data left something that goes after SiteData: .*The disk is full\.$/u));
     await requestAsync(context, BrowserMethods.sayNotCleared, payload);
 
     expect(posted).toEqual(["SiteData workspace-1"]);

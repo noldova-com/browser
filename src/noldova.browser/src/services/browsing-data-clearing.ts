@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
+import { BrowsingDataLeft, BrowsingDataPart, BrowsingDataRequest } from "@noldova/browser.protocol";
 import type { IRuntimePartContext } from "@noldova/desktop.runtime";
 
 import { Resources } from "../resources.ts";
@@ -22,19 +22,29 @@ export class BrowsingDataClearing {
   }
 
   // The signal is the request's, which ends as the window that asked closes. What goes with the part only after it, such as a workspace's zoom levels, comes last: when that
-  // fails, the part wasn't all cleared, but the saved files are gone.
-  public runAsync(request: BrowsingDataRequest, signal: AbortSignal, clearAsync: () => Promise<void>, finishAsync: () => Promise<void>): Promise<void> {
+  // fails, the part wasn't all cleared, but the saved files are gone, which the answer says. It's null once all is cleared.
+  public async runAsync(request: BrowsingDataRequest, signal: AbortSignal, clearAsync: () => Promise<void>, finishAsync: () => Promise<void>): Promise<BrowsingDataLeft | null> {
     const taken: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     const cleared: Promise<void> = this.of(request).runAsync(signal, request.since, async () => {
       await clearAsync();
       taken.resolve();
       await finishAsync();
     });
-    if (request.part === BrowsingDataPart.SiteData) {
-      this.of(new BrowsingDataRequest(request.profileKey, BrowsingDataPart.SavedFiles)).coverBy(taken.promise);
-      cleared.catch(taken.reject);
+    if (request.part !== BrowsingDataPart.SiteData) {
+      await cleared;
+      return null;
     }
-    return cleared;
+    this.of(new BrowsingDataRequest(request.profileKey, BrowsingDataPart.SavedFiles)).coverBy(taken.promise);
+    try {
+      await cleared;
+      return null;
+    }
+    catch (error) {
+      taken.reject(error);
+      await taken.promise;
+      this.context.log.write(Resources.formatLeftAfterClearing(request.part, String(error)));
+      return new BrowsingDataLeft(request.part);
+    }
   }
 
   public of({ profileKey, part }: BrowsingDataRequest): PartClearing {

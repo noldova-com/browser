@@ -29,6 +29,7 @@ export { BookmarkTree } from "../models/bookmark-tree.ts";
 export { BrowserEvents } from "../models/browser-events.ts";
 export { BrowserMethods } from "../models/browser-methods.ts";
 export { BrowserToolNames } from "../models/browser-tool-names.ts";
+export { BrowsingDataLeft } from "../models/browsing-data-left.ts";
 export { BrowsingDataRequest } from "../models/browsing-data-request.ts";
 export { ClosedPage } from "../models/closed-page.ts";
 export { ClosedPageListing } from "../models/closed-page-listing.ts";
