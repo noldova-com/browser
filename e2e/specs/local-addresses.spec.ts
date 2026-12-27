@@ -16,15 +16,14 @@ import { KeptTabFiles } from "../fixtures/kept-tab-files.ts";
 import { SecretStorage } from "../fixtures/secret-storage.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { TestProjects } from "../fixtures/test-projects.ts";
-import { ViewPlace } from "../fixtures/view-place.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const VIEW = ".nol-browser-page-view";
 const STATE_HEADING = ".nol-browser-page-state-heading";
-const NOTICE_CLOSE = ".nol-browser-request-notice-close";
 const ROUTER = "Router";
 const SHOP = "Shop";
 const AGAIN = "Again";
+const SIGNED_IN = "Signed in";
 const INTRANET = "http://intranet.private.test";
 
 function pageOf(title: string, body: string = ""): string {
@@ -41,12 +40,12 @@ async function typeAsync(app: TestApp, address: string): Promise<void> {
   await EntryKey.pressAsync(app.window);
 }
 
-async function pressLinkAsync(app: TestApp, url: string): Promise<void> {
+async function pressLinkAsync(app: TestApp, url: string, row: number): Promise<void> {
   await expect.poll(() => app.viewPages.runAtAsync(url, "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: "The page never painted." }).toBe("true");
   const box = await app.window.locator(VIEW).filter({ visible: true }).boundingBox();
   if (Object.isNull(box))
     throw new Error("The page's view has no box.");
-  await app.window.mouse.click(box.x + 50, box.y + 20);
+  await app.window.mouse.click(box.x + 50, box.y + 20 + row * 40);
 }
 
 async function expectWaitingAsync(app: TestApp, router: FixtureServer): Promise<void> {
@@ -58,21 +57,36 @@ browserAppTest.describe("an address on this computer in an app that is a browser
   browserAppTest.use({ secretStorage: SecretStorage.PRESENT });
 
   // One test, so only one part of a run builds the app.
-  browserAppTest("opens when the person types it or reloads the tab that came back, and never from a page's link", async ({ app, servers }) => {
+  browserAppTest("opens when the person types it or reloads the tab that came back, and when a page leads there", async ({ app, servers }) => {
     const router = await servers.startAsync("127.0.0.1", { "/": pageOf(ROUTER, ROUTER) });
-    const shop = await servers.startAsync("shop.open.test", { "/": pageOf(SHOP, `<a href="${router.url("/")}" style="display:inline-block;width:100px;height:40px">Router</a>`), "/again": pageOf(AGAIN) });
+    const tool = await servers.startAsync("localhost", { "/signed-in?code=1": pageOf(SIGNED_IN, SIGNED_IN) });
+    const back = tool.url("/signed-in?code=1");
+    const row = "style=\"display:block;width:100px;height:40px\"";
+    const shop = await servers.startAsync("shop.open.test", {
+      "/": pageOf(SHOP, `<a href="${back}" ${row}>Here</a><a href="${back}" target="_blank" ${row}>New tab</a>
+        <form method="post" target="_blank" action="${back}" style="margin:0"><button ${row}>Send</button></form>`),
+      "/again": pageOf(AGAIN)
+    });
 
-    await browserAppTest.step("a page's link opens nothing", async () => {
+    await browserAppTest.step("a page's link leads its own tab there", async () => {
       await typeAsync(app, shop.url("/"));
       await expect(tabOf(app, SHOP), "The site didn't open.").toHaveCount(1);
-      await pressLinkAsync(app, shop.url("/"));
-      const notice = app.window.locator("nol-browser-request-notice");
-      await expect(notice.getByText(`${router.origin} is on this computer or its network, so a page can't open it. Type its address to open it.`), "The tab doesn't say why the link opened nothing.").toBeVisible();
-      await expect(tabOf(app, SHOP), "The page didn't stay.").toHaveCount(1);
-      await ViewPlace.settleAsync(app, shop.url("/"));
-      await app.window.locator(NOTICE_CLOSE).filter({ visible: true }).click();
-      await expect(notice.getByText(router.origin), "The line didn't close.").toHaveCount(0);
-      expect(router.requests, "The link reached the address on this computer.").toEqual([]);
+      await pressLinkAsync(app, shop.url("/"), 0);
+      await expect(tabOf(app, SIGNED_IN), "The link didn't open the address on this computer.").toHaveCount(1);
+      await typeAsync(app, shop.url("/"));
+      await expect(tabOf(app, SHOP), "The site didn't open again.").toHaveCount(1);
+    });
+
+    await browserAppTest.step("a page's link and its form open a new tab there", async () => {
+      const opened = tabOf(app, `${SIGNED_IN}, Opened from ${SHOP}`);
+      for (const place of [1, 2]) {
+        await pressLinkAsync(app, shop.url("/"), place);
+        await expect(opened, "No new tab opened the address on this computer.").toHaveCount(1);
+        await opened.click({ button: "middle" });
+        await expect(opened, "The new tab didn't close.").toHaveCount(0);
+        await expect(app.window.locator(VIEW).filter({ visible: true }), "The site's tab doesn't show again.").toHaveCount(1);
+      }
+      expect(tool.methodLog.filter(t => t.endsWith("/signed-in?code=1"))).toEqual(["GET /signed-in?code=1", "GET /signed-in?code=1", "POST /signed-in?code=1"]);
     });
 
     await browserAppTest.step("the typed address opens", async () => {

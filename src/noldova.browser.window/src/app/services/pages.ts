@@ -40,6 +40,7 @@ import { OpenTab } from "../models/open-tab.ts";
 import { OpenedPage } from "../models/opened-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
 import { PageCopy } from "../models/page-copy.ts";
+import { PageLead } from "../models/page-lead.ts";
 import { PagePlace } from "../models/page-place.ts";
 import { PageShowing } from "../models/page-showing.ts";
 import type { PaneStatus } from "../models/pane-status.ts";
@@ -106,6 +107,8 @@ export class Pages {
   private readonly asked: Set<string> = new Set<string>();
   // The new tabs whose address on this computer or its network the person chose themself, until they go there.
   private readonly chosen: Set<string> = new Set<string>();
+  // What led each new tab a page opened to its address, until the tab first loads.
+  private readonly leads: Map<string, PageLead> = new Map<string, PageLead>();
   // The tabs that opened for the person's press on a link and haven't shown a page yet, by the page the press was on: one whose link is a file
   // closes again, unless the person typed in its address field.
   private readonly fileTabs: Map<string, string> = new Map<string, string>();
@@ -716,20 +719,21 @@ export class Pages {
   public openPressed(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (!Object.isUndefined(place))
-      this.openLinkTab(tab, place, url, true);
+      this.openLinkTab(tab, place, url, true, Pages.leadOf(tab));
   }
 
   // The page chose a picture's address and the person doesn't see it, so its site joins nothing.
   public openPicture(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (!Object.isUndefined(place))
-      this.openWindow(tab, place, url, true);
+      this.openWindow(tab, place, url, Pages.leadOf(tab), true);
   }
 
   public openPopup(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    const { popup } = tab.controller.status;
     if (!Object.isUndefined(place))
-      this.openWindow(tab, place, url);
+      this.openWindow(tab, place, url, popup?.address === url ? new PageLead(popup.origin, popup.form) : Pages.leadOf(tab));
     tab.controller.dismissPopup();
   }
 
@@ -1362,6 +1366,7 @@ export class Pages {
     this.focusing.delete(instance);
     this.blank.delete(instance);
     this.asked.delete(instance);
+    this.leads.delete(instance);
     this.chosen.delete(instance);
     this.copies.delete(instance);
     this.external.delete(instance);
@@ -1734,9 +1739,10 @@ export class Pages {
       if (this.copies.delete(tab.id) && !Object.isUndefined(copy))
         return tab.controller.openCopyAsync(url, this.chosen.delete(tab.id), copy.keepsAsking || this.listings.keepsAsking(tab.id, place.profileKey));
       return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id),
-        this.listings.keepsAsking(tab.id, place.profileKey));
+        this.listings.keepsAsking(tab.id, place.profileKey), null, this.leads.get(tab.id) ?? null);
     }
     finally {
+      this.leads.delete(tab.id);
       this.startingFirst = null;
     }
   }
@@ -1890,11 +1896,11 @@ export class Pages {
     });
     const stopWindows: () => void = tab.controller.onNewWindow((event: ViewNewWindowEvent) => {
       if (event.isFromLink)
-        this.openLinkTab(tab, place, event.address, event.isBackgroundTab);
+        this.openLinkTab(tab, place, event.address, event.isBackgroundTab, new PageLead(event.origin));
       else if (event.isFromPress || this.popupSites.allows(tab.controller.status.url))
-        this.openWindow(tab, place, event.address, event.isBackgroundTab);
+        this.openWindow(tab, place, event.address, new PageLead(event.origin, event.form), event.isBackgroundTab);
       else
-        tab.controller.offerPopup(event.address, event.origin);
+        tab.controller.offerPopup(event.address, event.origin, event.form);
     });
     const stopRedirects: () => void = tab.controller.onRefusedRedirect(event => this.followRedirect(tab, place, event));
     const stopDevices: () => void = tab.permissions.onUsedChanged(() => this.showMarker(tab));
@@ -1927,7 +1933,7 @@ export class Pages {
     };
   }
 
-  // A page never opens an address on this computer or its network, neither by a link the person presses nor in a tab of its own.
+  // A page can lead its tab to an address on this computer or its network, so one that Noldova Desktop refused is never opened as the person's own.
   private refuseLocal(tab: PaneTab, place: PagePlace, url: string): boolean {
     if (!this.waitsForPerson(place.profileKey, url))
       return false;
@@ -1935,15 +1941,19 @@ export class Pages {
     return true;
   }
 
-  private openWindow(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean = false, isAsked: boolean = false): void {
-    if (this.refuseLocal(tab, place, url))
-      return;
+  // The page that is shown, for an address the person opens from its menu.
+  private static leadOf(tab: PaneTab): PageLead {
+    return new PageLead(URL.parse(tab.controller.status.url)?.origin ?? null);
+  }
+
+  // Noldova Desktop hears which page chose the address, so one on this computer or its network opens as other browsers open it for a page.
+  private openWindow(tab: PaneTab, place: PagePlace, url: string, lead: PageLead, isBehind: boolean = false, isAsked: boolean = false): void {
     const refuse = (error: unknown): void => {
       this.context.log(Resources.formatNewWindowNotOpened(error));
       tab.controller.refuseRequest(RefusedRequest.NewWindow, url);
     };
     if (place.profileKey === Resources.linkProfile) {
-      this.openFromAsync(tab, place, url, isBehind, isAsked).catch(refuse);
+      this.openFromAsync(tab, place, url, lead, isBehind, isAsked).catch(refuse);
       return;
     }
     try {
@@ -1961,24 +1971,25 @@ export class Pages {
 
   // The runtime part hears which of the person's tabs a new one comes from before it opens, since a tab an agent acts on opens only tabs that
   // keep to the workspace's sites too. When it doesn't take that, nothing opens.
-  private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, isAsked: boolean): Promise<void> {
+  private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, lead: PageLead, isBehind: boolean, isAsked: boolean): Promise<void> {
     const instance: string = crypto.randomUUID();
     await this.noteOpeningAsync(instance, tab.id, !isAsked);
     if (isAsked) {
       this.asked.add(instance);
       this.fileTabs.set(instance, tab.controller.status.url);
     }
+    this.leads.set(instance, lead);
     this.open(place.profileKey, url, instance, tab, isBehind);
   }
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order
   // of the presses, and the press is their own next step in the tab.
-  private openLinkTab(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean): void {
+  private openLinkTab(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, lead: PageLead): void {
     this.linkTabs = this.linkTabs
       .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, url, null, true).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
       .then(() => this.listings.resume(tab.id))
-      .then(() => this.openWindow(tab, place, url, isBehind, true));
+      .then(() => this.openWindow(tab, place, url, lead, isBehind, true));
   }
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.

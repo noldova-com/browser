@@ -18,6 +18,7 @@ import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
 import { PaneUnavailableException } from "../exceptions/pane-unavailable.exception.ts";
 import { EnteredAddress } from "../models/entered-address.ts";
+import type { PageLead } from "../models/page-lead.ts";
 import { PaneStatus } from "../models/pane-status.ts";
 import { PopupOffer } from "../models/popup-offer.ts";
 import type { ViewEvent } from "../models/view-event.ts";
@@ -46,6 +47,8 @@ export class PaneController {
   private isZoomed: boolean = false;
   // The origin on this computer or its network the person last opened here, whose page they may bring back after it crashed.
   private openedLocal: string | null = null;
+  // What led the tab to its last address when a page chose it, which holds when that address is brought back after a crash.
+  private lead: PageLead | null = null;
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
@@ -201,11 +204,12 @@ export class PaneController {
   // Noldova Desktop opens an address on this computer or its network for this load alone, when the person asked for it themself.
   // The address the person entered shows while the one it leads to loads. One that a page led to doesn't, since that page is still the one shown.
   public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false, keepsAsking: boolean = false,
-    enteredAddress: string | null = null): Promise<WebViewNavigation> {
+    enteredAddress: string | null = null, lead: PageLead | null = null): Promise<WebViewNavigation> {
     if (isAsked)
       this.isBroughtBack = false;
-    if (opensLocal)
+    if (opensLocal || lead !== null)
       this.openedLocal = new URL(url).origin;
+    this.lead = lead;
     const isPassing: boolean = this.entered()?.isPassing === true;
     const view: IWebViewHandle = this.startNavigation();
     const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
@@ -216,7 +220,8 @@ export class PaneController {
       if (!isOpening)
         this.openKept(view);
       const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
-        ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {} });
+        ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {},
+        ...lead === null ? {} : { pageOrigin: lead.origin }, ...lead === null || lead.form === null ? {} : { form: lead.form } });
       if (given.kind === WebViewNavigationKind.Started)
         this.kept = null;
       const answer: WebViewNavigation = this.followAnswer(given, url);
@@ -286,7 +291,7 @@ export class PaneController {
       return this.navigateAsync(address, false, true, this.keepsAsking());
     const isOpened: boolean = this.current.state === PaneState.Crashed && this.openedLocal !== null && URL.parse(address)?.origin === this.openedLocal;
     const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
-    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isOpened, this.keepsAsking()) : answer;
+    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isOpened && this.lead === null, this.keepsAsking(), null, isOpened ? this.lead : null) : answer;
   }
 
   // Asks once the view shows, and once for each question that couldn't.
@@ -400,9 +405,9 @@ export class PaneController {
       this.update(this.current.refuseAddress(reason, origin));
   }
 
-  public offerPopup(address: string, origin: string | null): void {
+  public offerPopup(address: string, origin: string | null, form: string | null = null): void {
     if (!this.isClosed && this.current !== PaneStatus.unavailable)
-      this.update(this.current.offerPopup(new PopupOffer(address, origin)));
+      this.update(this.current.offerPopup(new PopupOffer(address, origin, form)));
   }
 
   public refuseRequest(request: RefusedRequest, target: string | null = null): void {

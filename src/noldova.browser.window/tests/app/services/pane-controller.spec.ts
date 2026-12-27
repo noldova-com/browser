@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import { PaneUnavailableException } from "../../../src/app/exceptions/pane-unavailable.exception.ts";
+import { PageLead } from "../../../src/app/models/page-lead.ts";
 import { PaneStatus } from "../../../src/app/models/pane-status.ts";
 import { PopupOffer } from "../../../src/app/models/popup-offer.ts";
 import { ViewCloseEvent } from "../../../src/app/models/view-close-event.ts";
@@ -255,6 +256,15 @@ describe("PaneController", () => {
     await redirected.controller.reloadAsync();
 
     expect([asked.view.openedLocal, unasked.view.openedLocal, redirected.view.openedLocal]).toEqual([["http://192.168.1.20/", "http://192.168.1.20/"], [], ["http://192.168.1.20/"]]);
+  });
+
+  it("brings back a crashed page a page led the tab to as that page's choice again, never as the person's", async () => {
+    const { view, controller } = open();
+    await controller.navigateAsync("http://127.0.0.1:1455/", false, false, false, null, new PageLead("https://one.example", "form-1"));
+    view.crash();
+    await controller.reloadAsync();
+
+    expect([view.led, view.openedLocal]).toEqual([new Array(2).fill(["http://127.0.0.1:1455/", "https://one.example", "form-1"]), []]);
   });
 
   it("gives a refused address on this computer or its network no way in by a reload", async () => {
