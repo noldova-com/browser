@@ -281,11 +281,18 @@ describe("Pages", () => {
     const used: PaneTab = await openAsync("https://docs.example.com/", "links");
     await vi.waitFor(() => expect(used.controller.status.state).not.toBe(PaneState.Empty));
     await pages.reopenAsync(null, used);
-    const besideUsed: string | null | undefined = context.opened.at(-1)?.after;
+    const besideUsed: readonly unknown[] = [context.opened.at(-1)?.instance, context.opened.at(-1)?.after];
+    const again: ClosedPage = new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", REOPENED.url, REOPENED.title, null);
+    const answer: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const answering: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage ? answer.promise : answering(method, parameters);
+    const reopening: Promise<void> = pages.reopenAsync(null, empty);
     pages.release(empty);
-    await pages.reopenAsync(null, empty);
+    answer.resolve(again.toJson());
+    await reopening;
 
-    expect([whileGone, context.closed, besideUsed, context.opened.at(-1)?.after]).toEqual([1, [], null, null]);
+    expect([whileGone, context.closed]).toEqual([1, []]);
+    expect([besideUsed, [context.opened.at(-1)?.instance, context.opened.at(-1)?.after]]).toEqual([[REOPENED.instance, null], [again.instance, null]]);
   });
 
   it("reads the closed tabs again when the one asked for is gone, so the window shows it no more", async () => {

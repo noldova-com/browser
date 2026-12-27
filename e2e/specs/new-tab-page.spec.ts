@@ -163,5 +163,6 @@ test.describe("the person's new tab page", () => {
     await row.click();
 
     await expect(tabs, "The closed tab didn't come back in the new tab's place.").toContainText(["Garden", "Shop", "Bank"]);
+    await expect(tabs, "The new tab stayed open.").toHaveCount(3);
   });
 });
