@@ -243,7 +243,7 @@ describe("RuntimePart's history", () => {
   });
 
   it.each([
-    ["not the visit that waited as they removed the page's entry of an earlier day", false, ["https://two.example/"]],
+    ["no visit that waited as they removed the page's entry of an earlier day", false, ["https://two.example/"]],
     ["a later visit to that page", true, ["https://two.example/", "https://two.example/step"]]
   ] as const)("keeps %s, when the history is busy until the visit's time is over", async (_, isAgain, left) => {
     const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
