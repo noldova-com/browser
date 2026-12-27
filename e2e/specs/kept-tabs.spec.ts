@@ -159,6 +159,7 @@ test.describe("what is kept of the person's own tabs for the next start", () => 
       .toEqual([garden.url("/"), garden.url("/"), garden.url("/notes"), garden.url("/notes")]);
 
     await app.restartAsync();
+    await expect(notes, "The two tabs didn't come back.").toHaveCount(2);
     await expect(notes.nth(1), "The copy didn't come back as the chosen tab.").toHaveAttribute("aria-selected", "true");
     await showsAsync(app, garden.url("/notes"));
     await goAsync(app, "Back", garden.url("/"));
