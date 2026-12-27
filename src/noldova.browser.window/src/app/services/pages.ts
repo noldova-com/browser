@@ -1333,6 +1333,8 @@ export class Pages {
       return;
     const asleep: PagePlace = new PagePlace(place.profileKey, url, place.image, place.title, true, tab.controller.ownZoom);
     this.release(tab);
+    // The view ended before the tab let go of it, so the tab no longer says that it has a page.
+    this.noteUnshown(tab.id, url);
     this.pending.set(tab.id, asleep);
     this.trackImage(tab.id, asleep);
     this.context.updateDocument(Resources.pageDocument, tab.id, { dimmed: Resources.asleep });
