@@ -65,6 +65,12 @@ describe("PageSecurityKeys", () => {
     expect(view.keyAnswers).toEqual(["1 cancelled"]);
   });
 
+  it("shows a request that names no accounts as one without any", () => {
+    view.send(malformed({ id: "1", origin: SITE }));
+
+    expect(shown()).toEqual(["1", SITE, null, []]);
+  });
+
   it("shows the accounts in the request's own place once the key holds several, and signs in with the chosen one", async () => {
     ask("1");
     ask("2");

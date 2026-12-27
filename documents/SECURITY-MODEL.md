@@ -295,6 +295,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - A page can ask for the person's security key. `webViews.json` says `"securityKeys": true`, and Noldova Desktop holds the rules, as its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#security-keys-and-passkeys) says.
 - On Windows the system shows its own window for it, and Browser shows nothing.
 - On macOS and Linux a row above the page names the site that waits, and the frame's own site when a frame of another site asks. It offers Cancel, which the page hears at once.
+  A pop-up's request shows there too, above the page that opened it, and the pop-up itself says nothing.
 - When the key holds several accounts for the site, the row lists them, and the site signs in with the one the person presses.
   The names are the site's own text, shown as text only.
 - As in a question, no press counts until the row has been in view for half a second, and that starts again once the accounts come.
