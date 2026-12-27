@@ -391,6 +391,30 @@ describe("PaneToolbarComponent", () => {
       expect([said.map(t => t[0]), view.calls.at(-1), button("Reload", "Stop").getAttribute("aria-label")]).toEqual([["Loading the page.", "Stopped loading the page."], "stop", "Reload"]);
     });
 
+  it("keeps Stop and says nothing between a load and the one it led to while the page before still loaded as the first one started, over two such steps", async () => {
+    for (const url of ["https://two.example/", "https://three.example/", "https://four.example/"])
+      views.script(url, { kind: "unheard" });
+    controller.onRefusedRedirect(() => true);
+    await showAsync(state("https://one.example/", true));
+    const waits: (string | null)[] = [];
+
+    await controller.navigateAsync("https://two.example/");
+    view.emit(new ViewRefusalEvent("https://three.example/", "https://three.example", true));
+    await showAsync(state("https://one.example/"));
+    waits.push(button("Reload", "Stop").getAttribute("aria-label"));
+    await controller.navigateAsync("https://three.example/");
+    await showAsync(state("https://one.example/", true));
+    view.emit(new ViewRefusalEvent("https://four.example/", "https://four.example", true));
+    await controller.navigateAsync("https://four.example/");
+    await showAsync(state("https://one.example/"));
+    waits.push(button("Reload", "Stop").getAttribute("aria-label"));
+    const between: readonly string[] = said.map(t => t[0]);
+    await showAsync(state("https://four.example/", true));
+    await showAsync(state("https://four.example/"));
+
+    expect([waits, between, said.map(t => t[0])]).toEqual([["Stop", "Stop"], ["Loading the page."], ["Loading the page.", "Page loaded."]]);
+  });
+
   it("says the page loaded when a Stop the person pressed failed, and hands the failure to the error handler", async () => {
     const failure = new Error("The bridge is gone.");
     await showAsync(state("https://one.example/", true));

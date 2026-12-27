@@ -2578,6 +2578,23 @@ describe("Pages", () => {
       expect([tab.controller.status.state, tab.controller.status.title, tab.controller.status.refusedOrigin, tab.controller.status.failureReason]).toEqual([PaneState.Loaded, "Consent", null, null]);
     });
 
+    it("keeps the tab's working mark while the runtime part judges a redirect, also where the page before still loaded, and takes it once the person stops", async () => {
+      const judged = Promise.withResolvers<JsonValue>();
+      context.answerRequest = (method, parameters) => method === BrowserMethods.passTypedRedirect ? judged.promise : method === BrowserMethods.allowTypedAddress ? Promise.resolve(answer) : declared(method, parameters);
+      surface().script("https://example.com/", { kind: "unheard" });
+      const tab = await openAsync();
+      const tell = (isLoading: boolean): void => viewOf(tab).emit(new ViewStateEvent("https://docs.example.com/", "", isLoading, false, false));
+      tell(true);
+
+      await pages.goToAsync(tab, "example.com");
+      viewOf(tab).emit(new ViewRefusalEvent("https://www.example.com/", "https://www.example.com", true));
+      tell(false);
+      const waiting: readonly unknown[] = [context.working, tab.controller.isGoingOn];
+      await tab.controller.stopAsync();
+
+      expect([waiting, context.working, tab.controller.isGoingOn]).toEqual([[[tab.id], true], [], false]);
+    });
+
     it("doesn't leave a new tab empty while it follows its first address's redirect", async () => {
       surface().script("https://example.com/", { kind: "redirect", to: "https://www.example.com/", title: "", isRefused: true });
       const tab = await openAsync();

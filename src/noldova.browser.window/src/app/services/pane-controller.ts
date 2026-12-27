@@ -59,7 +59,7 @@ export class PaneController {
   private isPassedEndDue: boolean = false;
   // Whether that end came and the next load didn't begin yet.
   private readonly goingOn: WritableSignal<boolean> = signal(false);
-  // The address of the page the pane showed as its navigation started.
+  // The address of the page the pane showed as its navigation started, also one still loading, which stays through the addresses that one leads to.
   private leftUrl: string = "";
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
@@ -521,7 +521,7 @@ export class PaneController {
   private startNavigation(): IWebViewHandle {
     const view: IWebViewHandle = this.requireView();
     this.entered.set(null);
-    if (this.current.state !== PaneState.Loading)
+    if (!this.isPassedEndDue)
       this.leftUrl = this.current.url;
     this.followNavigation();
     NavigationStarts.tell(this);
