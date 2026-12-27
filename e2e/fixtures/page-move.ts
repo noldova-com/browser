@@ -8,7 +8,7 @@
 
 // A script a test runs in a page to move the view to another page.
 export class PageMove {
-  private static readonly PAGE_GONE = "Render frame was disposed";
+  private static readonly PAGE_GONE = "Render frame was disposed before the request completed";
 
   // Waits until the script ran. The page can be gone before the script's answer comes back, and Electron then gives an error for the lost
   // page (#720). It is gone because the script did what it is for, so that error counts as the script's end; every other one stays one.

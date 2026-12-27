@@ -116,7 +116,7 @@ test.describe("downloads in the person's own tab", () => {
   test("a file the page starts by itself opens the list, and writes nothing under its name until the person chooses Download", async ({ app, servers }) => {
     const site = await FilesSite.openAsync(app, servers);
 
-    await app.viewPages.moveAsync("location.href = \"/attachment\"; \"started\"");
+    await app.viewPages.runAsync("location.href = \"/attachment\"; \"started\"");
     await expect(app.window.locator(`${ROW} .detail`)).toHaveText(`files.open.test:${site.server.port} wants to download this`);
     const early = await site.namesAsync();
     await expect(async () => {
@@ -134,7 +134,7 @@ test.describe("downloads in the person's own tab", () => {
     const question = app.window.getByRole("button", { name: "Cancel: attachment.txt" });
 
     for (const time of ["first", "second"]) {
-      await app.viewPages.moveAsync("location.href = \"/attachment\"; \"started\"");
+      await app.viewPages.runAsync("location.href = \"/attachment\"; \"started\"");
       await expect(question, `The list didn't open for the ${time} file.`).toBeVisible();
       await question.click();
       await expect(question).toHaveCount(0);

@@ -21,7 +21,8 @@ describe("PageMove", () => {
     await expect(PageMove.untilRunAsync(Promise.reject(lost))).resolves.toBeUndefined();
   });
 
-  it("fails with every other error", async () => {
-    await expect(PageMove.untilRunAsync(Promise.reject(new Error("The app has 0 views, not one.")))).rejects.toThrow("The app has 0 views, not one.");
-  });
+  for (const message of ["The app has 0 views, not one.", "Render frame was disposed before WebFrameMain could be accessed"])
+    it(`fails with every other error: ${message}`, async () => {
+      await expect(PageMove.untilRunAsync(Promise.reject(new Error(message)))).rejects.toThrow(message);
+    });
 });

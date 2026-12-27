@@ -161,7 +161,7 @@ test.describe("the person's own tabs", () => {
     const leadsInside = "The site's name wasn't found, or it leads to this computer or its network.";
     for (const [url, origin, detail] of [[intranet.url("/"), intranet.origin, leadsInside], ["http://10.0.0.1/", "http://10.0.0.1", "Its address isn't one"],
       [shop.url("/redirect-inside"), intranet.origin, leadsInside]] as const) {
-      await app.viewPages.moveAsync(`location.href = ${JSON.stringify(url)}`);
+      await app.viewPages.runAsync(`location.href = ${JSON.stringify(url)}`);
       await expect(heading, `${url} wasn't refused.`).toContainText(origin);
       await expect(app.window.locator(STATE_DETAIL).filter({ visible: true })).toContainText(detail);
       if (url === intranet.url("/"))

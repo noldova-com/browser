@@ -115,7 +115,7 @@ const LINK: INavigationStart = {
   isTopLevel: true,
   startAsync: async (app, allowed, target) => {
     const url = await goAsync(app, allowed, "/link");
-    await app.viewPages.moveAsync(`{ const link = document.createElement("a"); link.href = ${JSON.stringify(target)}; document.body.append(link); link.click(); }`);
+    await app.viewPages.runAsync(`{ const link = document.createElement("a"); link.href = ${JSON.stringify(target)}; document.body.append(link); link.click(); }`);
     return url;
   }
 };
@@ -125,7 +125,7 @@ const FORM: INavigationStart = {
   isTopLevel: true,
   startAsync: async (app, allowed, target) => {
     const url = await goAsync(app, allowed, "/form");
-    await app.viewPages.moveAsync(`{ const form = document.createElement("form"); form.method = "post"; form.action = ${JSON.stringify(target)}; document.body.append(form); form.submit(); }`);
+    await app.viewPages.runAsync(`{ const form = document.createElement("form"); form.method = "post"; form.action = ${JSON.stringify(target)}; document.body.append(form); form.submit(); }`);
     return url;
   }
 };
@@ -135,7 +135,7 @@ const LOCATION: INavigationStart = {
   isTopLevel: true,
   startAsync: async (app, allowed, target) => {
     const url = await goAsync(app, allowed, "/location");
-    await app.viewPages.moveAsync(`location.href = ${JSON.stringify(target)};`);
+    await app.viewPages.runAsync(`location.href = ${JSON.stringify(target)};`);
     return url;
   }
 };
@@ -156,7 +156,7 @@ const REDIRECT: INavigationStart = {
   startAsync: async (app, allowed, target) => {
     const url = await goAsync(app, allowed, "/before-redirect");
     allowed.redirect("/go", target);
-    await app.viewPages.moveAsync(`location.href = ${JSON.stringify(allowed.url("/go"))};`);
+    await app.viewPages.runAsync(`location.href = ${JSON.stringify(allowed.url("/go"))};`);
     return url;
   }
 };

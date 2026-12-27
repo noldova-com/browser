@@ -235,7 +235,7 @@ test.describe("tabs from the person's link clicks", () => {
 
       await expect(tabs, `The handler's window on the ${press.name} didn't open a tab.`).toHaveCount(2);
       await expect(tabs.nth(1), "The tab isn't the handler's window's.").toHaveAccessibleName(`${other.url("/")}, Opened from ${TITLE}`);
-      await app.viewPages.moveAtAsync(docs.url("/public-handlers"), `location.href = ${JSON.stringify(other.url("/"))};`);
+      await app.viewPages.runAtAsync(docs.url("/public-handlers"), `location.href = ${JSON.stringify(other.url("/"))};`);
       await expect(app.window.locator(PAGE_STATE_HEADING), "The page's own navigation to the handler's site wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
       expect(other.requests, "The handler's site's server received a request.").toEqual([]);
     });
@@ -260,7 +260,7 @@ test.describe("tabs from the person's link clicks", () => {
       await expect(app.window.locator(POPUP_SIGN), "The agent's middle click's new window wasn't blocked.").toHaveAccessibleName("Pop-up blocked");
     }
     await expect(tabs, "The agent's middle click opened a tab.").toHaveCount(1);
-    await app.viewPages.moveAtAsync(docs.url("/public"), `location.href = ${JSON.stringify(other.url("/"))};`);
+    await app.viewPages.runAtAsync(docs.url("/public"), `location.href = ${JSON.stringify(other.url("/"))};`);
     await expect(app.window.locator(PAGE_STATE_HEADING), "The page's own navigation to the public site wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
     expect(other.requests, "The public site's server received a request.").toEqual([]);
   });
@@ -328,7 +328,7 @@ test.describe("the person's own clicks on a link to a site the workspace doesn't
     await expect.poll(() => app.viewPages.listAsync(), { message: "The page didn't load the allowed page after the key." }).toEqual([new ViewPage(docs.url("/a"), "A")]);
     const started = (await app.viewPages.readLogAsync()).slice(logged).map(t => / starts (\S+)$/u.exec(t)?.[1]).filter(t => !Object.isUndefined(t));
     expect(started, "The page's own navigation on the person's key didn't start before the typed address.").toEqual([other.url("/"), docs.url("/a")]);
-    await app.viewPages.moveAtAsync(docs.url("/a"), `location.href = ${JSON.stringify(other.url("/"))}`);
+    await app.viewPages.runAtAsync(docs.url("/a"), `location.href = ${JSON.stringify(other.url("/"))}`);
     await expect(app.window.locator(PAGE_STATE_HEADING), "The site joined the workspace, so the page's own navigation there with no press wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
     expect(other.requests, "The public site's server received a request.").toEqual([]);
   });

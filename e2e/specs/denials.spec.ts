@@ -211,7 +211,7 @@ test.describe("denied by default", () => {
     allowed.serve("/linked", "Linked", { "content-type": "text/plain" });
     const before = await beforeAsync(app);
 
-    await app.viewPages.moveAsync(`location.href = "/attachment"; "started"`);
+    await app.viewPages.runAsync(`location.href = "/attachment"; "started"`);
     await expect.poll(() => allowed.pagePaths, { message: "The view never asked for the attachment." }).toContain("/attachment");
     await expect(app.window.locator(NOTICE_MESSAGE), "The pane never said it refused the attachment.").toHaveText(DOWNLOAD_NOTICE);
     const refused = Date.now();

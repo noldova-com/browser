@@ -91,7 +91,7 @@ async function socketAsync(app: TestApp, origins: Origins): Promise<readonly str
 async function expectPageRefusedAsync(app: TestApp, origins: Origins, how: string): Promise<void> {
   const host = `${origins.public.name}:${origins.public.port}`;
   await expect(app.window.locator(PAGE_STATE_HEADING), `The pane didn't show the agent's denied navigation ${how}.`).toHaveText(`A teammate can't open ${host}`);
-  await app.viewPages.moveAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
+  await app.viewPages.runAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
   await expect(app.window.locator(PAGE_STATE_HEADING), `The pane didn't show the refusal of the page's own navigation ${how}.`)
     .toHaveText(`This workspace doesn't allow ${origins.public.origin}`);
   const barrier = `After the page's navigation ${how}`;
@@ -144,7 +144,7 @@ test.describe("permissions", () => {
       .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");
     await app.viewPages.moveAsync("location.reload();");
     await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The start page didn't take the place of the tab's reason.").toHaveCount(0);
-    await app.viewPages.moveAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
+    await app.viewPages.runAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
     await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The tab doesn't name the site the page's own link couldn't open.").toContainText(origins.public.origin);
     await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The tab doesn't say why the page's own link to the allowed site can't open.")
       .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");

@@ -300,7 +300,7 @@ test.describe("the pane", () => {
     await app.allowLocalSitesAsync([docs.origin]);
     await openAsync(app, docs, "/", "One");
 
-    await app.viewPages.moveAtAsync(docs.url("/"), `location.href = ${JSON.stringify(other.url("/"))}; true`);
+    await app.viewPages.runAtAsync(docs.url("/"), `location.href = ${JSON.stringify(other.url("/"))}; true`);
 
     await expect(app.window.locator(STATE_HEADING)).toHaveText(AppBrowser.saying(`doesn't open ${other.origin}`));
     expect([await shownViewsAsync(app.window), other.requests], "The refused page's view is shown, or its site got a request.").toEqual([[], []]);

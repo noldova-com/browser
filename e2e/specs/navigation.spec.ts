@@ -10,6 +10,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
+import { PageMove } from "../fixtures/page-move.ts";
 import { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
@@ -17,7 +18,7 @@ const TITLE = "Allowed";
 const PAGE = `<!doctype html><title>${TITLE}</title><p>Allowed fixture page</p>`;
 const SLOW_PAGE = `<!doctype html><title>${TITLE}</title><p>Allowed fixture page</p><img src="/slow.png" alt="">`;
 // Keeps the page from giving its script's answer for a while, so the page is gone before it.
-const BUSY = "{ const end = performance.now() + 3000; while (performance.now() < end); }";
+const BUSY = "{ const end = performance.now() + 10000; while (performance.now() < end); }";
 const REFUSED = { isFailure: true, code: "Refused", moduleCode: "browser.originRefused" };
 
 // One call of the bridge's navigate, the page it lands on, and whether its server must see it: going back or forward may
@@ -304,19 +305,23 @@ test.describe("navigation", () => {
     await expectRefusedAsync(app, result, allowed, allowed, before);
   });
 
-  for (const script of ["history.back();", "location.href = \"/next\";"])
-    test(`a test's script moves the page when its answer is lost: ${script}`, async ({ app, servers }) => {
+  for (const way of ["history.back()", "a new location"])
+    test(`a test's script moves the page when its answer is lost: ${way}`, async ({ app, servers }) => {
       const first = await servers.startAsync("first.localhost", { "/": PAGE });
-      const second = await servers.startAsync("second.localhost", { "/": PAGE, "/next": PAGE });
-      await app.allowLocalSitesAsync([first.origin, second.origin]);
+      const second = await servers.startAsync("second.localhost", { "/": PAGE });
+      const third = await servers.startAsync("third.localhost", { "/": PAGE });
+      await app.allowLocalSitesAsync([first.origin, second.origin, third.origin]);
       await app.openPageAsync(first.url("/"));
       await expectAtAsync(app, first, "The view never showed the first page.");
       await app.viewPages.moveAsync(`location.href = ${JSON.stringify(second.url("/"))};`);
       await expectAtAsync(app, second, "The view never showed the second page.");
 
-      await app.viewPages.moveAsync(`${script} ${BUSY}`);
+      const target = way === "history.back()" ? first : third;
+      const script = way === "history.back()" ? "history.back();" : `location.href = ${JSON.stringify(third.url("/"))};`;
+      const running = app.viewPages.runAsync(`${script} ${BUSY}`);
+      const [answer] = await Promise.all([running.catch(String), PageMove.untilRunAsync(running)]);
 
-      const target = script.startsWith("history") ? first.url("/") : second.url("/next");
-      await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.url), { message: "The page didn't move." }).toEqual([target]);
+      expect(answer, "The page answered before it was gone, so the test shows nothing.").toContain("Render frame was disposed before the request completed");
+      await expectAtAsync(app, target, "The page didn't move.");
     });
 });
