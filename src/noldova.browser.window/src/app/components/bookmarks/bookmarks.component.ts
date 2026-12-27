@@ -332,7 +332,10 @@ export class BookmarksComponent {
 
   private focusRow(id: number): void {
     this.reached.set(id);
-    this.host.querySelector<HTMLElement>(Resources.formatBookmarkRowSelector(id))?.focus();
+    const row: HTMLElement | null = this.host.querySelector<HTMLElement>(Resources.formatBookmarkRowSelector(id));
+    row?.focus();
+    // A row that moved with the focus on it gets no new focus, which would scroll to it.
+    row?.scrollIntoView({ block: "nearest" });
   }
 
   // A row that was moved, or removed, has lost the focus, which then goes to the row, or the closed folder it lies in, or the one beside it, or the search field.

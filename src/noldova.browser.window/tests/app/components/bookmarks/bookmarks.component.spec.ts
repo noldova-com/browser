@@ -508,9 +508,23 @@ describe("BookmarksComponent", () => {
   it("shows more rows for a bookmark that moves below the last one shown, and goes to it", async () => {
     await openManyAsync();
     await pressAsync(1500, "ArrowDown", { altKey: true });
-    await vi.waitFor(() => expect(focused()).toBe("1500"));
+    await vi.waitFor(() => expect([focused(), shown().length]).toEqual(["1500", 501]));
 
     expect([shown().length, row(1500).previousElementSibling?.getAttribute("data-bookmark"), runtime.changes()]).toEqual([501, "1501", [{ id: 1500, folder: null, place: 500 }]]);
+  });
+
+  it("keeps a moved bookmark in view when its row holds the focus all along", async () => {
+    await openManyAsync();
+    host().style.height = "20rem";
+    const area: HTMLElement = find(".content");
+    row(1500).focus();
+    row(1500).scrollIntoView({ block: "end" });
+    const isAtEnd: boolean = Math.abs(row(1500).getBoundingClientRect().bottom - area.getBoundingClientRect().bottom) < 1;
+    await pressAsync(1500, "ArrowDown", { altKey: true });
+    await vi.waitFor(() => expect([focused(), shown().length]).toEqual(["1500", 501]));
+
+    const [box, view] = [row(1500).getBoundingClientRect(), area.getBoundingClientRect()] as const;
+    expect([isAtEnd, box.top >= view.top, box.bottom <= view.bottom + 1]).toEqual([true, true, true]);
   });
 
   it("shows more rows for a new folder below the last one shown, and goes to it", async () => {
