@@ -37,6 +37,7 @@ import { WindowTargets } from "./window-targets.ts";
 import type { AddressReading } from "../models/address-reading.ts";
 import { OpenedPage } from "../models/opened-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
+import { PageCopy } from "../models/page-copy.ts";
 import { PagePlace } from "../models/page-place.ts";
 import { PageShowing } from "../models/page-showing.ts";
 import type { PaneStatus } from "../models/pane-status.ts";
@@ -104,6 +105,10 @@ export class Pages {
   // The tabs that opened for the person's press on a link and haven't shown a page yet, by the page the press was on: one whose link is a file
   // closes again, unless the person typed in its address field.
   private readonly fileTabs: Map<string, string> = new Map<string, string>();
+  // The tabs that open as copies of others, until their first load.
+  private readonly copies: Map<string, PageCopy> = new Map<string, PageCopy>();
+  // The tabs that show nothing now and have a page to come back to: restored ones, and those whose view closed while the tab stayed.
+  private readonly unshown: Set<string> = new Set<string>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
@@ -362,7 +367,7 @@ export class Pages {
     return this.openAt(new PagePlace(profileKey, url ?? ""), picked, opener, isBehind);
   }
 
-  private openAt(next: PagePlace, picked: string | null, opener: PaneTab | null, isBehind: boolean): string {
+  private openAt(next: PagePlace, picked: string | null, opener: PaneTab | null, isBehind: boolean, beside: string | null = null): string {
     const { profileKey, url } = next;
     const instance: string = picked ?? crypto.randomUUID();
     const shown: ShownPage | undefined = this.shownPage(instance);
@@ -376,7 +381,8 @@ export class Pages {
     this.pending.set(instance, next);
     this.closed.delete(instance);
     try {
-      this.context.openDocument(Resources.pageDocument, instance, String.isNullOrEmpty(url) ? Resources.newTab : url, this.documentOptions(opener, isBehind));
+      this.context.openDocument(Resources.pageDocument, instance, String.isNullOrEmpty(url) ? Resources.newTab : url,
+        Object.isNull(beside) ? this.documentOptions(opener, isBehind) : { ...Pages.pageOptions, after: beside });
     }
     catch (error) {
       this.pending.delete(instance);
@@ -765,6 +771,11 @@ export class Pages {
     }
   }
 
+  // Whether a command's arguments name a tab with a page, or none, for the one with the focus.
+  public static isPageTab(commandArguments: JsonValue): boolean {
+    return Object.isNull(commandArguments) || !Object.isNull(Pages.instanceOf(commandArguments));
+  }
+
   public canOpenBeside(commandArguments: JsonValue): boolean {
     const instance: string | null = Pages.besideOf(commandArguments);
     return Object.isNull(instance) ? this.context.isBrowserApp : this.shownInstances().has(instance);
@@ -811,6 +822,47 @@ export class Pages {
       return;
     this.context.closeDocument(Resources.pageDocument, empty.id);
     this.forget(empty.id);
+  }
+
+  // Whether the tab shows a page, or has one to come back to.
+  public canDuplicate(commandArguments: JsonValue): boolean {
+    const instance: string | null = Pages.copiedOf(commandArguments);
+    if (Object.isNull(instance) || this.heldElsewhere().has(instance))
+      return false;
+    const shown: ShownPage | undefined = this.shownPage(instance);
+    return Object.isUndefined(shown) ? this.unshown.has(instance) : !Object.isNull(shown.tab.view) && !String.isNullOrEmpty(shown.tab.controller.status.url);
+  }
+
+  // Opens a copy of the tab right beside it, with its history, scroll position and form text. The new tab loads the page itself, and the first one stays as it is.
+  public async duplicateAsync(commandArguments: JsonValue): Promise<void> {
+    const instance: string | null = Pages.copiedOf(commandArguments);
+    if (!Object.isNull(instance))
+      await this.arriveAsync(this.copyAsync(instance));
+  }
+
+  private async copyAsync(source: string): Promise<void> {
+    const shown: ShownPage | undefined = this.shownPage(source);
+    const place: PagePlace | null = Object.isUndefined(shown) ? Pages.placeOf(await this.readAsync(source), new PageShowing(source)) : Pages.placeNow(shown);
+    if (Object.isNull(place) || String.isNullOrEmpty(place.url))
+      return;
+    const instance: string = crypto.randomUUID();
+    const copy: PageCopy = new PageCopy(source, shown?.tab.view?.id ?? null, this.listings.keepsAsking(source, place.profileKey));
+    await this.noteOpeningAsync(instance, source);
+    if (this.isClosed)
+      throw new PagesInactiveException(this.browserName());
+    this.copies.set(instance, copy);
+    // The person asks for the page here, as they did for the first tab's, also for one on this computer or its network.
+    if (!place.isRestored && this.waitsForPerson(place.profileKey, place.url))
+      this.chosen.add(instance);
+    try {
+      this.openAt(place, instance, null, false, source);
+      this.focusing.add(instance);
+    }
+    catch (error) {
+      this.copies.delete(instance);
+      this.chosen.delete(instance);
+      throw error;
+    }
   }
 
   // Keeps the tab that closed last here for the app's next start, since the window closes with it. When that was the history or the bookmarks, none comes back, not even
@@ -1107,8 +1159,22 @@ export class Pages {
   private static instanceOf(commandArguments: JsonValue): string | null {
     if (!PageAnswers.isObject(commandArguments))
       return null;
+    // A tab's menu names the tab by its key alone.
+    const key: JsonValue | undefined = commandArguments[Resources.tabArgument];
+    if (Object.isString(key))
+      return key.startsWith(Resources.pageTabPrefix) ? key.slice(Resources.pageTabPrefix.length) : null;
     const instance: JsonValue | undefined = commandArguments[Resources.instanceArgument];
     return commandArguments[Resources.documentArgument] === Resources.pageDocument && Object.isString(instance) ? instance : null;
+  }
+
+  // The tab to copy: the command list has the focus itself, so from there it's the page that shows, when only one does.
+  private static copiedOf(commandArguments: JsonValue): string | null {
+    const instance: string | null = Pages.besideOf(commandArguments);
+    if (!Object.isNull(commandArguments) || !Object.isNull(instance))
+      return instance;
+    const [shown = null, ...others]: readonly (string | null)[] = [...document.querySelectorAll(Resources.pageSelector)]
+      .filter(t => t.checkVisibility({ visibilityProperty: true })).map(t => t.getAttribute(Resources.pageInstanceAttribute));
+    return others.length === 0 ? shown : null;
   }
 
   private static focusedInstance(): string | null {
@@ -1161,6 +1227,7 @@ export class Pages {
 
   private yieldPage(instance: string): void {
     this.images.delete(instance);
+    this.unshown.delete(instance);
     this.pending.delete(instance);
     this.agentPages.leaveTab(instance);
     this.opening.get(instance)?.take();
@@ -1185,6 +1252,14 @@ export class Pages {
     this.lastAsked.delete(tab.id);
     held.stop();
     this.stopFirstLoad(tab);
+    this.noteUnshown(tab.id, tab.controller.status.url);
+  }
+
+  private noteUnshown(instance: string, url: string): void {
+    if (String.isNullOrEmpty(url))
+      this.unshown.delete(instance);
+    else
+      this.unshown.add(instance);
   }
 
   private forget(instance: string, isPersons: boolean = false): void {
@@ -1197,6 +1272,7 @@ export class Pages {
     for (const tab of [...this.shown.keys()])
       if (tab.id === instance)
         this.letGo(tab);
+    this.unshown.delete(instance);
     for (const showing of this.showing)
       if (showing.instance === instance)
         showing.close();
@@ -1206,6 +1282,7 @@ export class Pages {
     this.blank.delete(instance);
     this.asked.delete(instance);
     this.chosen.delete(instance);
+    this.copies.delete(instance);
     this.external.delete(instance);
     this.fileTabs.delete(instance);
     if (this.current().has(instance))
@@ -1311,14 +1388,14 @@ export class Pages {
   private async openViewAsync(instance: string, place: PagePlace | null, showing: PageShowing): Promise<PaneTab | null> {
     if (Object.isNull(place) || this.isClosed)
       return null;
-    const pane: WebViewPane = new WebViewPane(QualifiedName.parse(Resources.pageDocument), instance);
     const opening: OpeningPage = new OpeningPage(place);
     this.opening.set(instance, opening);
     this.trackImage(instance, place);
-    const options: IWebViewOpenOptions = this.viewOptions(place.profileKey);
+    const copy: PageCopy | undefined = this.copies.get(instance);
+    const options: IWebViewOpenOptions = this.viewOptions(place.profileKey, copy?.view ?? null);
     // The first page shows at its site's zoom from its first frame, so the zooms come before it.
     const preparing: Promise<unknown> = Promise.all([this.listings.prepareAsync(), this.siteZooms.prepareAsync(place.profileKey)]);
-    const view: IWebViewHandle | null = await this.context.webViews.openAsync(pane, place.profileKey, options).catch((error: unknown) => {
+    const view: IWebViewHandle | null = await this.openHandleAsync(instance, place, options, copy).catch((error: unknown) => {
       this.context.log(Resources.formatViewNotOpened(error));
       return null;
     });
@@ -1355,10 +1432,27 @@ export class Pages {
     return tab;
   }
 
+  // An agent may have begun to act in the first tab since the copy was asked for, so once the copy is made the runtime part hears of it again.
+  private async openHandleAsync(instance: string, place: PagePlace, options: IWebViewOpenOptions, copy: PageCopy | undefined): Promise<IWebViewHandle> {
+    const pane: WebViewPane = new WebViewPane(QualifiedName.parse(Resources.pageDocument), instance);
+    const view: IWebViewHandle = await this.context.webViews.openAsync(pane, place.profileKey, options);
+    if (Object.isUndefined(copy) || Object.isNull(copy.view))
+      return view;
+    try {
+      await this.noteOpeningAsync(instance, copy.source);
+      return view;
+    }
+    catch (error) {
+      view.close();
+      throw error;
+    }
+  }
+
   // Only the person's own tabs download files, and the runtime part may still refuse, as while an agent acts there.
-  private viewOptions(profileKey: string): IWebViewOpenOptions {
+  private viewOptions(profileKey: string, historyOf: string | null): IWebViewOpenOptions {
     const name: string = Resources.formatBrowserStart(this.browserName());
-    return profileKey === Resources.linkProfile ? { name, downloads: this.downloadChoice, downloadsWait: true, downloadsNeedPermit: true } : { name };
+    const history: IWebViewOpenOptions = Object.isNull(historyOf) ? { name, keepsFormText: true } : { name, keepsFormText: true, historyOf };
+    return profileKey === Resources.linkProfile ? { ...history, downloads: this.downloadChoice, downloadsWait: true, downloadsNeedPermit: true } : history;
   }
 
   private get downloadChoice(): WebViewDownloads {
@@ -1468,6 +1562,9 @@ export class Pages {
     try {
       if (this.external.delete(tab.id))
         return tab.controller.navigateAsync(url, false, true, true);
+      const copy: PageCopy | undefined = this.copies.get(tab.id);
+      if (this.copies.delete(tab.id) && !Object.isUndefined(copy))
+        return tab.controller.openCopyAsync(url, this.chosen.delete(tab.id), copy.keepsAsking || this.listings.keepsAsking(tab.id, place.profileKey));
       return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id),
         this.listings.keepsAsking(tab.id, place.profileKey));
     }
@@ -1494,7 +1591,10 @@ export class Pages {
     this.showing.add(showing);
     try {
       const record: PageRecord | null = await this.readAsync(instance);
-      if (record?.instance !== instance || showing.clearedProfiles.has(record.profileKey) || showing.isClosedMeanwhile || this.isClosed || this.holds(instance))
+      if (record?.instance !== instance || showing.isClosedMeanwhile || this.isClosed || this.holds(instance))
+        return;
+      this.noteUnshown(instance, record.url);
+      if (showing.clearedProfiles.has(record.profileKey))
         return;
       if (!Object.isUndefined(record.image)) {
         this.trackImage(instance, new PagePlace(record.profileKey, record.url, record.image));
@@ -1525,6 +1625,12 @@ export class Pages {
       default:
         return null;
     }
+  }
+
+  // A tab whose address on this computer still waits for the person has a copy that waits too.
+  private static placeNow({ tab, place }: ShownPage): PagePlace {
+    const { url, title, isWaiting }: PaneStatus = tab.controller.status;
+    return new PagePlace(place.profileKey, url, place.image, title, isWaiting);
   }
 
   private static placeOf(record: PageRecord | null, showing: PageShowing): PagePlace | null {
@@ -1672,12 +1778,16 @@ export class Pages {
     }
   }
 
+  private async noteOpeningAsync(instance: string, opener: string, isByPage: boolean = false): Promise<void> {
+    if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, opener, isByPage).toJson()) === true)
+      this.listed.add(instance);
+  }
+
   // The runtime part hears which of the person's tabs a new one comes from before it opens, since a tab an agent acts on opens only tabs that
   // keep to the workspace's sites too. When it doesn't take that, nothing opens.
   private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, isAsked: boolean): Promise<void> {
     const instance: string = crypto.randomUUID();
-    if (await this.context.requestAsync(BrowserMethods.openFromPage, new PageOpeningRequest(instance, tab.id, !isAsked).toJson()) === true)
-      this.listed.add(instance);
+    await this.noteOpeningAsync(instance, tab.id, !isAsked);
     if (isAsked) {
       this.asked.add(instance);
       this.fileTabs.set(instance, tab.controller.status.url);

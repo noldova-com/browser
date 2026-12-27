@@ -189,6 +189,13 @@ export class PaneController {
     }
   }
 
+  // Loads the page of another tab's history that the view opened with a copy of, or the address when there is none to load.
+  public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
+    if (opensLocal)
+      this.openedLocal = new URL(url).origin;
+    return this.followAnswer(await this.startNavigation().navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {} }), url);
+  }
+
   // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
   public waitForPerson(url: string, title: string = ""): void {
     if (!this.isClosed && this.current !== PaneStatus.unavailable)

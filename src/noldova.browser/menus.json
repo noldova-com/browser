@@ -12,6 +12,16 @@
   ],
   "groups": [
     {
+      "name": "browser.tabDuplicate",
+      "place": "desktop.tab",
+      "before": "desktop.tabArrange",
+      "items": [
+        {
+          "command": "browser.duplicateTab"
+        }
+      ]
+    },
+    {
       "name": "browser.pageTabRowNew",
       "place": "browser.pageTabRow",
       "items": [
