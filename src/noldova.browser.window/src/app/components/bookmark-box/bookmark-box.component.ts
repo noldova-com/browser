@@ -7,7 +7,7 @@
  */
 
 import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, computed, inject, input, output, signal, viewChild } from "@angular/core";
-import type { Bookmark } from "@noldova/browser.protocol";
+import { Bookmark } from "@noldova/browser.protocol";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, PopoverDirective, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -78,7 +78,7 @@ export class BookmarkBoxComponent {
     this.marked.set(isFavorite);
     this.change(async () => {
       try {
-        await this.editAsync(this.bookmarks(), id, t => t.name, () => isFavorite);
+        await this.markAsync(this.bookmarks(), id, isFavorite);
       }
       finally {
         if (mark === this.marks)
@@ -104,6 +104,15 @@ export class BookmarkBoxComponent {
       this.run(this.saveNameAsync(this.bookmarks(), id, typed));
   }
 
+  // A click always changes the choice, also when this window couldn't read the bookmarks since the one before it, so the bookmark is told as known with the other choice.
+  private async markAsync(bookmarks: Bookmarks, id: number, isFavorite: boolean): Promise<void> {
+    const kept: Bookmark | null = bookmarks.tree().find(id);
+    if (Object.isNull(kept))
+      return;
+    const { name, url, folder }: Bookmark = kept;
+    await bookmarks.editAsync(new Bookmark(id, folder, name, url, !isFavorite), name, url, folder, isFavorite);
+  }
+
   // An edit carries the bookmark as this window knows it, so each change waits for the one before it.
   private change(action: () => Promise<unknown>): void {
     this.moving = this.moving.then(action).catch((error: unknown) => this.errors.handleError(error));
@@ -111,14 +120,10 @@ export class BookmarkBoxComponent {
 
   private async saveNameAsync(bookmarks: Bookmarks, id: number, name: string): Promise<void> {
     await this.moving;
-    await this.editAsync(bookmarks, id, () => name, t => t.isFavorite);
-  }
-
-  // A bookmark that is gone has nothing to save.
-  private async editAsync(bookmarks: Bookmarks, id: number, nameOf: (kept: Bookmark) => string, isFavorite: (kept: Bookmark) => boolean): Promise<void> {
+    // A bookmark that is gone has nothing to save.
     const kept: Bookmark | null = bookmarks.tree().find(id);
     if (!Object.isNull(kept))
-      await bookmarks.editAsync(kept, nameOf(kept), kept.url, kept.folder, isFavorite(kept));
+      await bookmarks.editAsync(kept, name, kept.url, kept.folder, kept.isFavorite);
   }
 
   private run(action: Promise<unknown>): void {
