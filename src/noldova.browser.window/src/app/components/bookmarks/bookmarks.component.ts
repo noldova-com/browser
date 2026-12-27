@@ -318,11 +318,15 @@ export class BookmarksComponent {
     return dialog;
   }
 
-  // Opens the folders the bookmark lies in, and goes to its row.
+  // Opens the folders the bookmark lies in, leaves a search that doesn't show it, and goes to its row.
   private show(id: number): void {
     const tree: BookmarkTree = this.bookmarks.tree();
     for (const folder of tree.bookmarks.filter(t => t.id !== id && tree.branchOf(t).some(u => u.id === id)))
       this.turn(folder.id, true);
+    if (!Object.isNull(tree.find(id)) && !this.all().some(t => t.bookmark.id === id)) {
+      this.field().nativeElement.value = "";
+      this.search();
+    }
     this.keepFocus(id);
   }
 
@@ -335,14 +339,23 @@ export class BookmarksComponent {
   private keepFocus(id: number | undefined): void {
     if (this.destroyRef.destroyed)
       return;
+    // The list may have to grow before the row can show.
+    const place: number = this.placeOf(id);
+    while (place >= this.most())
+      this.showMore();
     afterNextRender(() => {
-      const tree: BookmarkTree = this.bookmarks.tree();
-      const shown: BookmarkRow | undefined = this.rows().findLast(t => tree.branchOf(t.bookmark).some(u => u.id === id));
+      const shown: BookmarkRow | undefined = this.rows()[this.placeOf(id)];
       if (Object.isUndefined(shown))
         this.field().nativeElement.focus();
       else
         this.focusRow(shown.bookmark.id);
     }, { injector: this.injector });
+  }
+
+  // Where the bookmark's row stands among all, or that of the closed folder it lies in; -1 for none.
+  private placeOf(id: number | undefined): number {
+    const tree: BookmarkTree = this.bookmarks.tree();
+    return this.all().findLastIndex(t => tree.branchOf(t.bookmark).some(u => u.id === id));
   }
 
   private run(action: Promise<unknown>): void {
