@@ -131,9 +131,9 @@ export class SleepingTabs {
     if (this.context.readSetting(Resources.tabSleepSetting) !== true)
       return;
     const latest: number = Date.now() - Number(this.context.readSetting(Resources.sleepAfterSetting)) * Resources.minute;
-    for (const tab of this.openTabs())
-      if ((this.lastInView.get(tab.id) ?? Infinity) <= latest)
-        void this.putAsync(tab);
+    for (const [instance, lastInView] of this.lastInView)
+      if (lastInView <= latest)
+        void this.sleepAsync(instance);
   }
 
   private isFree(tab: PaneTab): boolean {
