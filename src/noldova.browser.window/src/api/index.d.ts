@@ -455,7 +455,7 @@ export declare class ViewKeyEvent extends ViewEvent {
   public readonly kind: typeof ViewEventKind.Key;
 
   /**
-   * The key's name in `webViews.json`: `reload`, `newPage`, `reopen`, `focusAddress`, `find` or `resetZoom`.
+   * The key's name in `webViews.json`: `reload`, `newPage`, `reopen`, `focusAddress`, `find`, `resetZoom` or `developerTools`.
    */
   public readonly name: string;
 
@@ -2265,6 +2265,23 @@ export declare class PaneController {
    * ```
    */
   public resetZoomAsync(): Promise<number>;
+
+  /**
+   * Opens the developer tools of the view's page in a window of their own, or closes them when they are open, as the person's F12 does. Only the person
+   * opens them: no tool of an agent calls this.
+   *
+   * @returns A promise that settles once the tools opened or closed, which rejects when the pane has no view.
+   * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function toggleTools(controller: PaneController): Promise<void> {
+   *   return controller.toggleDeveloperToolsAsync();
+   * }
+   * ```
+   */
+  public toggleDeveloperToolsAsync(): Promise<void>;
 
   /**
    * Gives a page that comes back the zoom the person gave it before, which it keeps as if they had zoomed it now.

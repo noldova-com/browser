@@ -81,7 +81,8 @@
     { "name": "reopen", "keys": ["Mod+Shift+T"] },
     { "name": "focusAddress", "keys": ["Mod+L"] },
     { "name": "find", "keys": ["Mod+F"] },
-    { "name": "resetZoom", "keys": ["Mod+0"] }
+    { "name": "resetZoom", "keys": ["Mod+0"] },
+    { "name": "developerTools", "keys": ["F12", "Mod+Shift+I"], "macKeys": ["Mod+Alt+I"] }
   ],
   "loadingKeys": [
     { "name": "stop", "keys": ["Escape"] }

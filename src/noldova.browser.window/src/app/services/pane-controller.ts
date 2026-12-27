@@ -350,6 +350,14 @@ export class PaneController {
     return zoom;
   }
 
+  public async toggleDeveloperToolsAsync(): Promise<void> {
+    const view: IWebViewHandle = this.requireView();
+    if (view.hasDeveloperTools)
+      await view.closeDeveloperToolsAsync();
+    else
+      await view.openDeveloperToolsAsync();
+  }
+
   public useZoomAsync(factor: number): Promise<void> {
     return this.useZoomsAsync(new WebViewZooms(factor, this.zooms.hosts));
   }

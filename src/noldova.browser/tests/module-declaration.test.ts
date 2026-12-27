@@ -137,10 +137,11 @@ describe("webViews.json", () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ securityKeys: true });
   });
 
-  it("declares the pane's keys the window part takes from its views: reload on Ctrl+R and F5, and Cmd+R on macOS, a new page on Ctrl+T, the tab closed last on Ctrl+Shift+T, the address field on Ctrl+L, find on Ctrl+F, and the zoom's reset on Ctrl+0", async () => {
+  it("declares the pane's keys the window part takes from its views: reload on Ctrl+R and F5, and Cmd+R on macOS, a new page on Ctrl+T, the tab closed last on Ctrl+Shift+T, the address field on Ctrl+L, find on Ctrl+F, the zoom's reset on Ctrl+0, and the developer tools on F12 and Ctrl+Shift+I, and Cmd+Option+I on macOS", async () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ keys: [{ name: "reload", keys: ["Mod+R", "F5"], macKeys: ["Mod+R"] }, { name: "newPage", keys: ["Mod+T"] },
       { name: "reopen", keys: ["Mod+Shift+T"] },
-      { name: "focusAddress", keys: ["Mod+L"] }, { name: "find", keys: ["Mod+F"] }, { name: "resetZoom", keys: ["Mod+0"] }] });
+      { name: "focusAddress", keys: ["Mod+L"] }, { name: "find", keys: ["Mod+F"] }, { name: "resetZoom", keys: ["Mod+0"] },
+      { name: "developerTools", keys: ["F12", "Mod+Shift+I"], macKeys: ["Mod+Alt+I"] }] });
   });
 
   it("declares that it sets its pages' privacy and keeps their connections apart by site", async () => {

@@ -622,6 +622,8 @@ export class PageComponent implements OnInit {
       this.openFind(tab);
     else if (name === Resources.resetZoomKey)
       this.toolbar()?.resetZoom();
+    else if (name === Resources.developerToolsKey)
+      this.toolbar()?.toggleDeveloperTools();
     else if (name === Resources.stopKey)
       this.toolbar()?.stopPage();
   }

@@ -1617,7 +1617,7 @@ export class Pages {
   // Only the person's own tabs download files, and the runtime part may still refuse, as while an agent acts there.
   private viewOptions(profileKey: string, historyOf: string | null): IWebViewOpenOptions {
     const name: string = Resources.formatBrowserStart(this.browserName());
-    const history: IWebViewOpenOptions = Object.isNull(historyOf) ? { name, keepsFormText: true } : { name, keepsFormText: true, historyOf };
+    const history: IWebViewOpenOptions = { name, keepsFormText: true, developerTools: true, ...Object.isNull(historyOf) ? {} : { historyOf } };
     return profileKey === Resources.linkProfile ? { ...history, downloads: this.downloadChoice, downloadsWait: true, downloadsNeedPermit: true } : history;
   }
 
