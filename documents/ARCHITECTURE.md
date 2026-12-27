@@ -749,7 +749,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
 - **Favorites:** the first 12 marked bookmarks in the order of the Bookmarks page, each with its site's icon and its name.
   A press opens one in the same tab as a typed address, and a middle, Ctrl or Cmd click opens it behind.
 - **Recently closed:** the last 8 tabs the person closed, each with its icon, title and host.
-  A press opens one again in the new tab's place.
+  A press opens one again in the new tab's place, also between two other tabs.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
 - **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart, but for the tab the [last window closed with](#tabs-at-the-start).
