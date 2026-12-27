@@ -1029,9 +1029,9 @@ export class Resources {
   }
 
   public static formatDownloadDetail(row: DownloadRow): string {
+    const { received, failure, path } = row.download;
     if (row.isNotShown)
-      return Resources.downloadNotShown;
-    const { received } = row.download;
+      return failure !== WebViewDownloadFailure.Kept || Object.isNull(path) ? Resources.downloadNotShown : `${Resources.downloadNotShown} It was kept in ${path}`;
     switch (row.state) {
       case WebViewDownloadState.Waiting:
         return Resources.formatDownloadQuestion(row, "this");

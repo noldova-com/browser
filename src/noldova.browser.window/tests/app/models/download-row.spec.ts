@@ -91,6 +91,14 @@ describe("DownloadRow", () => {
     expect(Resources.formatDownloadDetail(finished.noteShown(false).noteShown(true))).toBe(Resources.formatDownloadDetail(finished));
   });
 
+  it("still names the place of a kept file that couldn't be shown, and says what it said before once it's shown", () => {
+    const kept: DownloadRow = new DownloadRow(DownloadValues.failed(WebViewDownloadFailure.Kept, "/downloads/.download-a/report.pdf"), DownloadValues.page);
+    const refused: DownloadRow = new DownloadRow(DownloadValues.of(WebViewDownloadState.Completed), DownloadValues.page).refuseOpen();
+
+    expect(Resources.formatDownloadDetail(kept.noteShown(false))).toBe("The file couldn't be shown. It may have been moved or deleted. It was kept in /downloads/.download-a/report.pdf");
+    expect([kept, refused].map(t => Resources.formatDownloadDetail(t.noteShown(false).noteShown(true)))).toEqual([kept, refused].map(t => Resources.formatDownloadDetail(t)));
+  });
+
   it("says that one was interrupted, not paused, and that the disk is full when it is", () => {
     expect([DownloadValues.interrupted(), DownloadValues.interrupted(WebViewDownloadFailure.DiskFull)].map(t => detail(t))).toEqual(["The download was interrupted. 12 of 48 MB", "The disk is full. 12 of 48 MB"]);
   });

@@ -574,7 +574,9 @@ A page of the person's own browsing, on the workspace `links`, downloads files; 
   Its buttons allow, cancel, pause and resume a download, open a finished file or show it in its folder, and open a failed one's page again; the icon button Clear the list takes the ended ones out of the list and leaves their files.
   It opens by itself for a download that waits, and leaves the focus where the person is; a click or Escape in the page closes it, as either does elsewhere in the window, and a navigation doesn't.
   Noldova Desktop never opens a program or a script, so after such a try the row offers only its folder.
-  When the file can't be shown in its folder, as after it was moved or deleted, the row says so in place of its size and site until showing it works.
+  When the file can't be shown in its folder, as after it was moved or deleted, the row says so in place of what it said before, such as its size and site, until showing it works.
+  A file that is kept where it was saved, as it couldn't be moved to its folder, still has that place named.
+  Of two tries at once, the later one's answer counts.
   A failure says the disk is full only when Noldova Desktop found it so, and "The download stopped." when nobody can say why.
   One that breaks off but can go on says "The download was interrupted.", or that the disk is full, with Resume beside it, and never "Paused", which only the person does.
 - **A question** opens the list by itself, once, in the tab whose page asks; its Download button does nothing for its first half second, so a press meant for the page starts nothing.

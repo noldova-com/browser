@@ -21,6 +21,8 @@ export class Downloads {
   private readonly unsaid: WritableSignal<readonly string[]> = signal([]);
   // The downloads whose question already opened the list once.
   private readonly asked: Set<string> = new Set<string>();
+  // The last try to show each download's file, while it has no answer.
+  private readonly showing: Map<string, Promise<boolean>> = new Map<string, Promise<boolean>>();
   private readonly stop: () => void;
 
   public readonly rows: Signal<readonly DownloadRow[]> = this.current.asReadonly();
@@ -103,7 +105,13 @@ export class Downloads {
   }
 
   public async showInFolderAsync(id: string): Promise<void> {
-    const isShown: boolean = await this.isDoneAsync(this.context.webViews.showDownloadAsync(id));
+    const showing: Promise<boolean> = this.isDoneAsync(this.context.webViews.showDownloadAsync(id));
+    this.showing.set(id, showing);
+    const isShown: boolean = await showing;
+    // The person pressed again meanwhile, and that try's answer counts, whichever comes first.
+    if (this.showing.get(id) !== showing)
+      return;
+    this.showing.delete(id);
     this.current.update(t => t.map(u => u.id === id ? u.noteShown(isShown) : u));
     if (!isShown)
       this.say(Resources.downloadNotShown);
