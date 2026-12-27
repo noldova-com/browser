@@ -104,10 +104,12 @@ test.describe("the person's new tab page", () => {
 
     await expect(page, "The new tab page didn't come back after Stop.").toBeVisible();
     release();
+    const answer = garden.hold("/nothing");
     await field.fill(garden.url("/nothing"));
     await field.press("Enter");
     await expect.poll(() => garden.pagePaths, { message: "The address without a page was never asked for." }).toContain("/nothing");
-    await expect(app.window.getByRole("button", { name: "Stop", exact: true }).filter({ visible: true })).toHaveCount(0);
+    await expect(page, "The new tab page stayed while the address without a page loads.").toHaveCount(0);
+    answer();
     await expect(page, "The new tab page didn't come back after an answer without a page.").toBeVisible();
     await field.fill(garden.url("/"));
     await field.press("Enter");

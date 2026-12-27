@@ -98,11 +98,11 @@ describe("PaneStatus", () => {
     expect(PaneStatus.empty.apply(state("about:blank", "Drafts", false)).title).toBe("Drafts");
   });
 
-  it("is empty again once its first load ends without a page, and stays loaded at about:blank with a page to go back to", () => {
-    const blank: ViewStateEvent = state("about:blank", "about:blank", false);
-    const stopped: readonly PaneStatus[] = ["about:blank", "https://one.example/"].map(t => PaneStatus.empty.apply(state(t, "", true)).apply(blank));
-    const refused: PaneStatus = PaneStatus.empty.apply(state("about:blank", "", true)).apply(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example")).apply(blank);
-    const moved: PaneStatus = loaded.apply(state("about:blank", "", true, true)).apply(state("about:blank", "", false, true));
+  it.each(["about:blank", ""])("is empty again once its first load ends without a page, at %j, and stays loaded there with a page to go back to", address => {
+    const blank: ViewStateEvent = state(address, address, false);
+    const stopped: readonly PaneStatus[] = [address, "https://one.example/"].map(t => PaneStatus.empty.apply(state(t, "", true)).apply(blank));
+    const refused: PaneStatus = PaneStatus.empty.apply(state(address, "", true)).apply(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example")).apply(blank);
+    const moved: PaneStatus = loaded.apply(state(address, "", true, true)).apply(state(address, "", false, true));
 
     expect(stopped.map(t => shown(t))).toEqual([shown(PaneStatus.empty), shown(PaneStatus.empty)]);
     expect([refused.state, refused.refusedRequest]).toEqual([PaneState.Empty, RefusedRequest.Download]);

@@ -82,7 +82,7 @@ export declare type AddressRefusal = (typeof AddressRefusal)[keyof typeof Addres
  */
 export declare const PaneState: {
   /**
-   * Before the pane's first navigation, value `"Empty"`.
+   * Before the pane's first navigation, and again once its first load ends without a page, value `"Empty"`.
    */
   readonly Empty: "Empty";
 
@@ -1412,7 +1412,8 @@ export declare class PaneStatus {
    * @param keepsToList Whether the pane's page opens only its workspace's sites, which a refusal's {@link PaneStatus.refusalCause} depends on; `true` by default.
    * @returns The new status; this same status when the event changes nothing shown.
    * A `State` event gives its address, title and history; while loading it gives `Loading` and clears a failure, a refusal or a crash, unless a refusal holds the load, and once loading stops
-   * it turns `Loading` into `Loaded` and keeps any other state.
+   * it turns `Loading` into `Loaded` and keeps any other state. Where loading stops with no address, or at `about:blank`, and no page to go back to, as after a stopped first load, it turns
+   * `Loading` into `Empty` instead.
    * A `NavigationRefused` event refuses its origin, and when the pane isn't loading it holds the page's load: a loading `State` event at the page's address then keeps `Refused`
    * and the refused origin, so the load start and stop the view may still report show the refusal. The next `State` event ends the hold, and so does {@link PaneStatus.navigate}.
    * A refused request is kept in {@link PaneStatus.refusedRequest}, replacing the one before and any refused address, until a load starts or a load fails; a cleared profile changes nothing shown.
@@ -1428,6 +1429,7 @@ export declare class PaneStatus {
   /**
    * Gives the status after the page's state: its address, title and history; while loading it gives `Loading` and clears a failure, a refusal or a crash,
    * unless a refusal holds the load at the page's address, and once loading stops it turns `Loading` into `Loaded` and keeps any other state.
+   * Where loading stops with no address, or at `about:blank`, it turns `Loading` into `Empty` while there is no page to go back to, as after a stopped first load, and into `Loaded` otherwise.
    * A refused request, a refused address or a pop-up that came while `Loading` stays through the rest of that load; a load that starts after it clears it.
    *
    * @param state The page's state.

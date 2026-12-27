@@ -1405,7 +1405,7 @@ describe("Pages", () => {
     const whileLoading: number = context.titles.filter(t => !Object.isUndefined(t.update.title)).length;
     loading(view, "", false);
 
-    expect(whileLoading).toBe(1);
+    expect([whileLoading, tab.controller.status.state, tab.showsPage]).toEqual([1, PaneState.Empty, false]);
     expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)).toEqual(["http://first.example", "New tab"]);
   });
 
