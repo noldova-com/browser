@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, afterNextRender, computed, inject, input, output, viewChild } from "@angular/core";
+import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, computed, inject, input, output, signal, viewChild } from "@angular/core";
 import type { Bookmark } from "@noldova/browser.protocol";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, PopoverDirective, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
@@ -30,11 +30,15 @@ export class BookmarkBoxComponent {
   private isRemoved: boolean = false;
   private isPressed: boolean = false;
   private moving: Promise<unknown> = Promise.resolve();
+  private marks: number = 0;
+  // The choice the person just made, until the bookmark is saved with it.
+  private readonly marked: WritableSignal<boolean | null> = signal(null);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly nameId: string = `${Resources.bookmarkBoxId}${BookmarkBoxComponent.count++}`;
   protected readonly folders: Signal<readonly SelectOption[]> = computed(() => this.bookmarks().foldersFor(this.bookmark()));
+  protected readonly isFavorite: Signal<boolean> = computed(() => this.marked() ?? this.bookmark().isFavorite);
   protected readonly folder: Signal<string> = computed(() => String(this.bookmark().folder ?? Resources.topFolder));
 
   public readonly bookmarks = input.required<Bookmarks>();
@@ -70,7 +74,17 @@ export class BookmarkBoxComponent {
 
   protected mark(isFavorite: boolean): void {
     const { id }: Bookmark = this.bookmark();
-    this.change(() => this.editAsync(this.bookmarks(), id, t => t.name, () => isFavorite));
+    const mark: number = ++this.marks;
+    this.marked.set(isFavorite);
+    this.change(async () => {
+      try {
+        await this.editAsync(this.bookmarks(), id, t => t.name, () => isFavorite);
+      }
+      finally {
+        if (mark === this.marks)
+          this.marked.set(null);
+      }
+    });
   }
 
   protected remove(): void {

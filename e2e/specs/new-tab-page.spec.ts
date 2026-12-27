@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
+import { BookmarkListing, ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -64,7 +64,8 @@ test.describe("the person's new tab page", () => {
     await words.click();
     await expect(choice, "A click on the words didn't turn the choice off.").not.toBeChecked();
     await choice.click();
-    await expect(choice, "The choice wasn't kept.").toBeChecked();
+    await expect.poll(async () => BookmarkListing.fromJson(await app.requestAsync("browser.readBookmarks", null)).bookmarks.map(t => t.isFavorite), { message: "The choice wasn't kept." }).toEqual([true]);
+    await expect(choice, "The box doesn't show the kept choice.").toBeChecked();
     await box.getByRole("button", { name: "Done", exact: true }).click();
     await expect(box).toHaveCount(0);
 

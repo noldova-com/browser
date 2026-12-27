@@ -121,6 +121,38 @@ describe("BookmarkBoxComponent", () => {
     expect([before, marked, runtime.changes()]).toEqual([false, true, []]);
   });
 
+  it("shows each choice from the click on, so a second click before the first is saved takes it back", async () => {
+    const box: HTMLInputElement = find<HTMLInputElement>(".favorite input");
+    const { answerRequest } = runtime.context;
+    const { promise, resolve } = Promise.withResolvers<undefined>();
+    runtime.context.answerRequest = async (method, parameters) => {
+      await promise;
+      return answerRequest(method, parameters);
+    };
+    const shown: boolean[] = [];
+    for (let click: number = 0; click < 2; click++) {
+      box.click();
+      await fixture.whenStable();
+      shown.push(box.checked);
+    }
+    resolve(undefined);
+    await vi.waitFor(() => expect(runtime.changes()).toHaveLength(2));
+    await bookmarks.readAsync();
+    await fixture.whenStable();
+
+    expect([shown, box.checked, bookmarks.tree().find(3)?.isFavorite]).toEqual([[true, false], false, false]);
+  });
+
+  it("shows the bookmark's own choice again after one that wasn't saved", async () => {
+    const box: HTMLInputElement = find<HTMLInputElement>(".favorite input");
+    runtime.failure = new Error("gone");
+    box.click();
+    await vi.waitFor(() => expect(errors).toEqual([runtime.failure]));
+    await fixture.whenStable();
+
+    expect(box.checked).toBe(false);
+  });
+
   it("saves no name for a bookmark another window removed", async () => {
     find<HTMLInputElement>("input").value = "My page";
     runtime.bookmarks = [];
