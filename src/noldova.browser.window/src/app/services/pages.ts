@@ -273,10 +273,11 @@ export class Pages {
     }
     if (Object.isNull(open) || open.length === 0)
       return true;
-    if (!this.start.isOver() && open.length === 1 && this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabs)
-      this.startupTab = open[0] ?? null;
-    for (const instance of open)
+    for (const instance of open) {
+      if (open.length === 1 && !this.start.isOver() && this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabs)
+        this.startupTab = instance;
       this.context.updateDocument(Resources.pageDocument, instance, { imageGlyph: Resources.pageImageGlyph });
+    }
     let held: HeldPages;
     try {
       held = PageAnswers.readHeldPages(await this.context.requestAsync(BrowserMethods.holdPages, new OpenPagesRequest([...open]).toJson()));
@@ -512,10 +513,14 @@ export class Pages {
 
   // The person typed in the tab's address field, so the tab stays whatever its link leads to, and the focus stays with them.
   public keepFileTab(instance: string): void {
-    if (this.startupTab === instance)
-      this.startupTab = null;
+    this.clearStartupTab(instance);
     this.focusing.delete(instance);
     this.fileTabs.delete(instance);
+  }
+
+  private clearStartupTab(instance: string): void {
+    if (this.startupTab === instance)
+      this.startupTab = null;
   }
 
   // A search a command runs, always in a new tab of the person's own.
@@ -549,6 +554,7 @@ export class Pages {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (Object.isUndefined(place) || tab.controller.status.state === PaneState.Unavailable)
       return EntryAnswer.Stayed;
+    this.clearStartupTab(tab.id);
     const entry: TypedEntry = new TypedEntry();
     this.entries.set(tab, entry);
     let isAnswered: boolean = false;
@@ -1216,8 +1222,7 @@ export class Pages {
   }
 
   private forget(instance: string, isPersons: boolean = false): void {
-    if (this.startupTab === instance)
-      this.startupTab = null;
+    this.clearStartupTab(instance);
     const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title ?? "";
     this.markElsewhere(instance, false);
     this.pending.delete(instance);

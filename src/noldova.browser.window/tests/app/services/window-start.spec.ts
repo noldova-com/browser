@@ -60,6 +60,37 @@ describe("WindowStart", () => {
     expect(context.closed).toEqual([]);
   });
 
+  it.each(["missing", "workspace", "edited", "closed"])("keeps a restored tab when its record is %s as the launch link arrives", async change => {
+    context.answer("isBrowserApp", true);
+    context.openDocuments = ["saved"];
+    await pages.start.startAsync();
+    const record = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage ? record.promise : declared(method, parameters);
+    const before = requestsOf(BrowserMethods.readPage).length;
+    const opening = pages.openBrowserLinkAsync("https://example.com/launch", true);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.readPage)).toHaveLength(before + 1));
+    if (change === "edited")
+      pages.keepFileTab("saved");
+    if (change === "closed")
+      pages.close();
+    record.resolve(change === "missing" ? null : { instance: "saved", profileKey: change === "workspace" ? "workspace-1" : "links", url: "" });
+    await opening;
+    expect(context.closed).toEqual([]);
+  });
+
+  it("keeps a restored empty startup tab held in another window", async () => {
+    context.answer("isBrowserApp", true);
+    context.openDocuments = ["elsewhere"];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+      ? Promise.resolve({ instance: "elsewhere", profileKey: "links", url: "" })
+      : method === BrowserMethods.claimPage ? Promise.resolve({ agentName: null, isClaimed: false, isHere: false, record: null }) : declared(method, parameters);
+    await pages.start.startAsync();
+    expect(await pages.showAsync("elsewhere")).toBeNull();
+    expect(pages.elsewhere().has("elsewhere")).toBe(true);
+    await pages.openBrowserLinkAsync("https://example.com/launch", true);
+    expect(context.closed).toEqual([]);
+  });
+
   it("keeps a startup tab whose address the person edited before the launch link arrived", async () => {
     context.answer("isBrowserApp", true);
     await pages.start.startAsync();

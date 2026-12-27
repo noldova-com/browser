@@ -497,9 +497,9 @@ The answer can differ between the two schemes or be unknown.
 Noldova Desktop delivers links from other programs to `openBrowserLink` in the last used window.
 The window part waits for startup to finish, then handles the links in order, each in a new foreground tab.
 When Desktop marks the link that started the app, Browser closes the unused startup tab after opening that link.
-It keeps a tab whose address the person has begun editing, the chosen start page and restored pages.
+It keeps the chosen start page, restored pages and any tab where the person has begun typing, opening a favorite or searching.
 An earlier waiting link stays open behind the launch link.
-Without the mark, including on an older Desktop, the startup tab stays open.
+Without the mark, the startup tab stays open.
 Before opening a tab it sends the address and a fresh instance to `browser.prepareBrowserLink` for the [external link checks](SECURITY-MODEL.md#links).
 If the address is refused, a new tab shows the same reason as the address field without loading the address.
 If the check fails, the tab and the log say “Browser couldn’t open the link from another program.” without the address or the error text.
