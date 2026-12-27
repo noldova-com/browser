@@ -10,6 +10,7 @@ import { BrowserEvents, BrowserMethods, PageRequest } from "@noldova/browser.pro
 import type { JsonValue } from "@noldova/context.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { PagesInactiveException } from "../../../src/app/exceptions/pages-inactive.exception.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
@@ -98,10 +99,12 @@ describe("Pages' copies of tabs", () => {
     answerRecord(ROUTER);
     context.answer("isBrowserApp", true);
     const waiting: PaneTab = await duplicateAsync(RESTORED);
+    viewOf(waiting).mount(document.createElement("div"));
     await waiting.controller.reloadAsync();
     answerRecord(URL_SHOWN);
     const copy: PaneTab = await duplicateAsync(RESTORED);
-    await vi.waitFor(() => expect(viewOf(copy).openings).toEqual([URL_SHOWN]));
+    viewOf(copy).mount(document.createElement("div"));
+    await vi.waitFor(() => expect(copy.controller.status.state).toBe(PaneState.Loaded));
     await copy.controller.navigateAsync(URL_SHOWN, true);
 
     expect([viewOf(waiting).openings, viewOf(waiting).openedLocal, viewOf(copy).openings, viewOf(copy).asked]).toEqual([[ROUTER], [ROUTER], [URL_SHOWN], [URL_SHOWN]]);
