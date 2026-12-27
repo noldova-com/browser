@@ -33,7 +33,7 @@ export class WatchedTab {
   public isSteppingInDocument: boolean = false;
   public title: string = "";
   public titledUrl: string | null = null;
-  // The visit that a move within the page adds once it settled.
+  // The visit that a move within the page adds once it settled, or null when none waits.
   public waitingVisit: Visit | null = null;
   private waiting: NodeJS.Timeout | null = null;
 
@@ -54,7 +54,10 @@ export class WatchedTab {
   public waitFor(visit: Visit, milliseconds: number, act: () => void): void {
     this.stopWaiting();
     this.waitingVisit = visit;
-    this.waiting = setTimeout(act, milliseconds);
+    this.waiting = setTimeout(() => {
+      this.stopWaiting();
+      act();
+    }, milliseconds);
     this.waiting.unref();
   }
 
