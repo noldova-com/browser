@@ -322,6 +322,53 @@
       "group": "Tabs"
     },
     {
+      "name": "browser.tabSleep",
+      "title": "Let unused tabs sleep",
+      "description": "Your tabs that you haven't looked at for a while give back their memory. When you select one, its page loads again at the same place.",
+      "type": {
+        "kind": "Boolean"
+      },
+      "default": true,
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
+      "name": "browser.sleepAfter",
+      "title": "Sleep after",
+      "description": "How long a tab stays awake after you last looked at it.",
+      "type": {
+        "kind": "Choice",
+        "options": [
+          { "value": "30", "title": "30 minutes" },
+          { "value": "60", "title": "1 hour" },
+          { "value": "180", "title": "3 hours" },
+          { "value": "1440", "title": "1 day" }
+        ]
+      },
+      "default": "60",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
+      "name": "browser.awakeSites",
+      "title": "Sites that stay awake",
+      "description": "Tabs of these sites never sleep. Separate the sites with commas, such as example.com. Their subdomains count too.",
+      "type": {
+        "kind": "Text",
+        "maxLength": 4000,
+        "checked": true
+      },
+      "default": "",
+      "locality": "Shared",
+      "scopes": [],
+      "page": "Browser",
+      "group": "Tabs"
+    },
+    {
       "name": "browser.pageZoom",
       "title": "Zoom",
       "description": "Pages open at this size, and resetting the zoom goes back to it. A page you zoomed yourself keeps its own size.",

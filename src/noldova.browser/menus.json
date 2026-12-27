@@ -71,6 +71,16 @@
       "place": "desktop.page",
       "before": "desktop.pageAddress",
       "dynamic": true
+    },
+    {
+      "name": "browser.tabSleep",
+      "place": "desktop.tab",
+      "before": "desktop.tabClose",
+      "items": [
+        {
+          "command": "browser.putTabToSleep"
+        }
+      ]
     }
   ]
 }

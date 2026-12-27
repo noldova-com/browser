@@ -27,6 +27,9 @@ export class PaneTab {
   // Whether the page's menu asked for the find bar, until the page opens it.
   public readonly isFindAsked: WritableSignal<boolean> = signal(false);
 
+  // Whether the address field holds text the person typed and didn't enter, as the page component says.
+  public hasDraft: () => boolean = () => false;
+
   public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean) {
     this.id = id;
     this.view = view;

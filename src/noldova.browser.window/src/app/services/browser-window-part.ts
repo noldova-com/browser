@@ -23,6 +23,7 @@ import { OpenPageArguments } from "./open-page-arguments.ts";
 import { PageAnswers } from "./page-answers.ts";
 import { PageBlockings } from "./page-blockings.ts";
 import { PageRows } from "./page-rows.ts";
+import { PageTabKey } from "./page-tab-key.ts";
 import { Pages } from "./pages.ts";
 import { SearchArguments } from "./search-arguments.ts";
 import { ShareTabArguments } from "./share-tab-arguments.ts";
@@ -129,9 +130,16 @@ export class BrowserWindowPart implements IWindowPart {
       return null;
     }, t => pages.canDuplicate(t), null, t => Pages.isPageTab(t)));
     new PageRows(context, pages).register();
+    context.registerCommand(new CommandContribution(Resources.sleepTabCommand, Resources.sleepTabTitle, Resources.sleepTabGlyph, null, async (commandArguments: JsonValue) => {
+      const instance: string | null = PageTabKey.instanceOf(commandArguments);
+      if (!Object.isNull(instance))
+        await pages.sleeping.sleepAsync(instance);
+      return null;
+    }, t => pages.sleeping.canSleep(PageTabKey.instanceOf(t) ?? ""), null, t => !Object.isNull(PageTabKey.instanceOf(t)), true));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
+    context.provideSettingCheck(Resources.awakeSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.popupSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.localSitesSetting, t => LocalSiteCheck.check(t));
     context.provideSettingCheck(Resources.startPageSetting, t => StartPage.check(t, pages.localOrigins, pages.browserName()));
