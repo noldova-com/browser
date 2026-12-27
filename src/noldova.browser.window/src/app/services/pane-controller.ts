@@ -57,6 +57,10 @@ export class PaneController {
   private formQuestion: FormQuestion = FormQuestion.None;
   // Whether the end of a load that led to another address, where Pages goes on, is still to come. It may come only after the next load began to start.
   private isPassedEndDue: boolean = false;
+  // Whether that end came and the next load didn't begin yet.
+  private readonly goingOn: WritableSignal<boolean> = signal(false);
+  // The address of the page the pane showed as its navigation started.
+  private leftUrl: string = "";
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
     keepsAsking: () => boolean = () => false) {
@@ -112,6 +116,11 @@ export class PaneController {
   // The address the person entered, from the start of its navigation until its page arrives or its load ends. It reads a signal.
   public get loadingAddress(): string | null {
     return this.entered()?.url ?? null;
+  }
+
+  // Whether the pane goes on to where its load led, between the end of that load and the start of the next one. For the person it still loads. It reads a signal.
+  public get isGoingOn(): boolean {
+    return this.goingOn();
   }
 
   public get isPdfHidden(): boolean {
@@ -308,8 +317,13 @@ export class PaneController {
     if (this.entered()?.isPassing === true)
       this.entered.set(null);
     this.isPassedEndDue = false;
-    if (!this.isClosed)
-      this.update(this.current.settle());
+    const isLeft: boolean = this.goingOn();
+    this.goingOn.set(false);
+    const settled: PaneStatus = this.current.settle();
+    if (!this.isClosed && settled !== this.current)
+      this.update(settled);
+    else if (isLeft)
+      this.notify();
   }
 
   public async zoomInAsync(): Promise<number> {
@@ -507,6 +521,8 @@ export class PaneController {
   private startNavigation(): IWebViewHandle {
     const view: IWebViewHandle = this.requireView();
     this.entered.set(null);
+    if (this.current.state !== PaneState.Loading)
+      this.leftUrl = this.current.url;
     this.followNavigation();
     NavigationStarts.tell(this);
     return view;
@@ -521,8 +537,10 @@ export class PaneController {
   private update(next: PaneStatus): void {
     if (next === this.current)
       return;
-    const status: PaneStatus = this.isPassedEndDue ? next.passOn() : next;
-    this.isPassedEndDue &&= status.state === PaneState.Loading;
+    const isEnd: boolean = this.isPassedEndDue && next.state !== PaneState.Loading;
+    const status: PaneStatus = isEnd ? next.passOn() : next;
+    this.isPassedEndDue &&= !isEnd;
+    this.goingOn.set((isEnd || this.goingOn()) && status.state === PaneState.Loaded && status.url === this.leftUrl);
     this.current = status;
     if (this.entered()?.isOver(status, false) === true)
       this.entered.set(null);

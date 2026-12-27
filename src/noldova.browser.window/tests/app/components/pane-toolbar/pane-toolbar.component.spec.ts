@@ -362,6 +362,35 @@ describe("PaneToolbarComponent", () => {
     expect(said.map(t => t[0])).toEqual(["Loading the page.", "Stopped loading the page."]);
   });
 
+  for (const from of ["about:blank", "https://one.example/"])
+    it(`keeps Stop and says nothing between a load and the one it led to, from ${from}, and says the stop once when the person presses it there`, async () => {
+      controller.onRefusedRedirect(() => true);
+      await showAsync(new ViewStateEvent(from, "", false, false, false));
+      await controller.navigateAsync("https://two.example/");
+      said.length = 0;
+      const leadAsync = async (): Promise<string | null> => {
+        await showAsync(new ViewStateEvent(from, "", true, false, false));
+        view.emit(new ViewRefusalEvent("https://www.two.example/", "https://www.two.example", true));
+        await showAsync(new ViewStateEvent(from, "", false, false, false));
+        return button("Reload", "Stop").getAttribute("aria-label");
+      };
+
+      const between: readonly unknown[] = [await leadAsync(), said.map(t => t[0])];
+      await showAsync(state("https://www.two.example/", true));
+      await showAsync(state("https://www.two.example/"));
+      const whole: readonly string[] = said.map(t => t[0]);
+      said.length = 0;
+      await showAsync(new ViewStateEvent(from, "", false, false, false));
+      await controller.navigateAsync("https://two.example/");
+      said.length = 0;
+      await leadAsync();
+      button("Reload", "Stop").click();
+      await showAsync(new ViewStateEvent(from, "", false, false, false));
+
+      expect([between, whole]).toEqual([["Stop", ["Loading the page."]], ["Loading the page.", "Page loaded."]]);
+      expect([said.map(t => t[0]), view.calls.at(-1), button("Reload", "Stop").getAttribute("aria-label")]).toEqual([["Loading the page.", "Stopped loading the page."], "stop", "Reload"]);
+    });
+
   it("says the page loaded when a Stop the person pressed failed, and hands the failure to the error handler", async () => {
     const failure = new Error("The bridge is gone.");
     await showAsync(state("https://one.example/", true));

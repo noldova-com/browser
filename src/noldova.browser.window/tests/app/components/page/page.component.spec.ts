@@ -1706,6 +1706,49 @@ describe("PageComponent", () => {
       expect(document.activeElement).toBe(loss.isAtBack ? button("Back") : field());
     });
 
+  for (const isAtBack of [false, true])
+    it(`${isAtBack ? "leaves the focus with a person who moved to Back" : "gives the focus back to the address field"} when the address the entered one led to brings no page, after a wait for its answer`, async () => {
+      surface().script("https://two.example/", { kind: "redirect", to: "https://www.two.example/", title: "", isRefused: true });
+      surface().script("https://www.two.example/", { kind: "awaited" });
+      const judged: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      const answer: WindowContext["answerRequest"] = context.answerRequest;
+      context.answerRequest = (method, parameters) => method === BrowserMethods.passTypedRedirect ? judged.promise : answer(method, parameters);
+      const view: FakeWebView = await openAsync();
+      await typeAsync("https://two.example/");
+      await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
+      await stableAsync();
+      if (isAtBack)
+        button("Back").focus();
+      const waiting: string | null = find(".nol-browser-page-area").getAttribute("aria-busy");
+
+      judged.resolve({ kind: "Allowed", origin: "https://www.two.example" });
+      await vi.waitFor(() => expect(view.calls).toContain("navigate https://www.two.example/"));
+      await stableAsync();
+      view.emit(new ViewStateEvent("about:blank", "about:blank", false, false, false));
+      await vi.waitFor(() => expect(view.isShown).toBe(false));
+      await stableAsync();
+
+      expect([waiting, document.activeElement]).toEqual(["true", isAtBack ? button("Back") : field()]);
+    });
+
+  it("opens nothing with a late answer once the person stopped the tab between its load and the one it led to", async () => {
+    surface().script("https://two.example/", { kind: "redirect", to: "https://www.two.example/", title: "", isRefused: true });
+    const judged: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.passTypedRedirect ? judged.promise : answer(method, parameters);
+    const view: FakeWebView = await openAsync();
+    await typeAsync("https://two.example/");
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.passTypedRedirect)).toHaveLength(1));
+    await stableAsync();
+
+    button("Stop").click();
+    judged.resolve({ kind: "Allowed", origin: "https://www.two.example" });
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.endTypedRedirects)).toHaveLength(1));
+    await stableAsync();
+
+    expect([view.calls.filter(t => t.startsWith("navigate")), button("Reload").getAttribute("aria-label")]).toEqual([["navigate https://two.example/"], "Reload"]);
+  });
+
   it("keeps the focus where it is when a page the person entered loaded, and a later load in that page fails", async () => {
     const view: FakeWebView = await placeAsync();
     await typeAsync("https://two.example/");

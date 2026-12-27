@@ -1813,9 +1813,10 @@ export class Pages {
         this.endTyping(tab, place);
       if (status.state === PaneState.Loading)
         this.dismissRefusal(tab.id);
-      if (status.state === PaneState.Loading && Object.isNull(clearWorking))
+      const isWorking: boolean = status.state === PaneState.Loading || tab.controller.isGoingOn;
+      if (isWorking && Object.isNull(clearWorking))
         clearWorking = this.context.markWorking(Resources.pageDocument, tab.id);
-      else if (status.state !== PaneState.Loading && !Object.isNull(clearWorking)) {
+      else if (!isWorking && !Object.isNull(clearWorking)) {
         clearWorking();
         clearWorking = null;
       }

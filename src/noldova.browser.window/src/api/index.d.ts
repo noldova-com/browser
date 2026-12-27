@@ -1778,6 +1778,12 @@ export declare class PaneController {
   public get loadingAddress(): string | null;
 
   /**
+   * Whether the pane goes on to the address its load led to, between the end of that load and the start of the next one. The status is `Loaded` then, at the address of the
+   * page before, while for the person the pane still loads. It reads a signal, so a computed value that reads it follows it.
+   */
+  public get isGoingOn(): boolean;
+
+  /**
    * Whether the page is a PDF that shows nothing, since an agent used the view when it loaded.
    */
   public get isPdfHidden(): boolean;
