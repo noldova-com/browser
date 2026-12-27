@@ -6,6 +6,8 @@ Each version's section is written by the pull request that changes the version, 
 
 ## 0.0.29
 
+Noldova Browser 0.0.4 has this version.
+
 **Your tabs**
 
 - "When the app starts" now holds for every window: with two windows open, the second one also starts with a new tab or your chosen page (#686).
