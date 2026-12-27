@@ -226,6 +226,29 @@ describe("PaneController", () => {
     expect(asked).toEqual([[["https://one.example/"], ["https://one.example/"]], [["https://one.example/"], ["https://one.example/"]], [["https://one.example/"], []], [["https://one.example/"], []]]);
   });
 
+  it("opens the address a tab waits at on Reload as the person's, or as a page's choice where a page led the tab there, and says which", async () => {
+    const answers: unknown[] = [];
+    for (const isLed of [false, true]) {
+      const view: FakeWebView = new FakeWebViews().open("links");
+      const controller: PaneController = new PaneController(view, undefined, undefined, undefined, () => true);
+      controller.waitForPerson("http://192.168.1.20/", "Router", isLed);
+      const waiting: boolean = controller.isLed;
+      await controller.reloadAsync();
+      answers.push([waiting, controller.isLed, view.openedLocal, view.led]);
+    }
+
+    expect(answers).toEqual([[false, false, ["http://192.168.1.20/"], []], [true, true, [], [["http://192.168.1.20/", null, null]]]]);
+  });
+
+  it("opens a copy as a page's choice where a page led the first tab there, and brings it back as that after a crash", async () => {
+    const { view, controller } = open();
+    await controller.openCopyAsync("http://192.168.1.20/", false, false, new PageLead(null));
+    view.crash();
+    await controller.reloadAsync();
+
+    expect([view.openings, view.openedLocal, view.led]).toEqual([["http://192.168.1.20/"], [], new Array(2).fill(["http://192.168.1.20/", null, null])]);
+  });
+
   it("waits for no person without a view, or once it closed", () => {
     const { controller } = open();
     const without: PaneController = new PaneController(null);
@@ -267,14 +290,97 @@ describe("PaneController", () => {
     expect([view.led, view.openedLocal]).toEqual([new Array(2).fill(["http://127.0.0.1:1455/", "https://one.example", "form-1"]), []]);
   });
 
+  it("brings back a crashed page a page led to, or one the tab came back to, as a page's choice, and only the person's own opening as theirs", async () => {
+    const local: string = "http://127.0.0.1:1455/x";
+    const form: PageLead = new PageLead("https://one.example", "form-1");
+    const state = (view: FakeWebView, url: string): void => view.emit(new ViewStateEvent(url, "", false, false, false));
+    const cases: Readonly<Record<string, (controller: PaneController, view: FakeWebView, surface: FakeWebViews) => Promise<void>>> = {
+      "opened by the person": async t => void await t.navigateAsync(local, true, true),
+      "moved within by its own page": async (t, view) => {
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        state(view, local);
+      },
+      "led to in a new tab": async t => void await t.navigateAsync(local, false, false, false, null, form),
+      "led to, then gone back to after a typed address": async (t, view) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.navigateAsync("https://two.example/", true);
+        state(view, local);
+      },
+      "led to, then gone back to after a link": async (t, view) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        state(view, "https://two.example/");
+        state(view, local);
+      },
+      "led to, then moved within by its own page": async (t, view) => {
+        await t.navigateAsync("http://127.0.0.1:1455/", false, false, false, null, form);
+        state(view, local);
+      },
+      "opened by the person, then led to from another site": async (t, view) => {
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        state(view, "https://two.example/");
+        state(view, local);
+      },
+      "opened by the person, then led to in the same tab": async t => {
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        await t.navigateAsync(local, false, false, false, null, form);
+      },
+      "led to by the tab's own page": async (t, view) => {
+        await t.navigateAsync("https://one.example/", true);
+        state(view, local);
+      },
+      "typed, but stopped before it came, then led to": async (t, view, surface) => {
+        await t.navigateAsync("https://one.example/", true);
+        surface.script(local, { kind: "awaited" });
+        await t.navigateAsync(local, true, true);
+        await t.stopAsync();
+        state(view, local);
+      },
+      "led on to by a sign-in's address": async (t, view) => {
+        await t.navigateAsync("https://sign-in.example/", false, false, false, null, form);
+        state(view, local);
+      }
+    };
+    const answers: Record<string, unknown> = {};
+    for (const [name, openAsync] of Object.entries(cases)) {
+      const surface: FakeWebViews = new FakeWebViews();
+      const view: FakeWebView = surface.open("links");
+      const controller: PaneController = new PaneController(view, undefined, undefined, undefined, t => t.startsWith("http://127.0.0.1:1455/"));
+      await openAsync(controller, view, surface);
+      const isLed: boolean = controller.isLed;
+      const before: readonly [number, number] = [view.openedLocal.length, view.led.length];
+      view.crash();
+      await controller.reloadAsync();
+      expect([name, view.calls.at(-1)]).toEqual([name, `navigate ${local}`]);
+      answers[name] = [isLed, view.openedLocal.slice(before[0]), view.led.slice(before[1])];
+    }
+
+    const persons: unknown = [false, [local], []];
+    const pages: unknown = [true, [], [[local, null, null]]];
+    expect(answers).toEqual({
+      "opened by the person": persons,
+      "moved within by its own page": persons,
+      "led to in a new tab": [true, [], [[local, "https://one.example", "form-1"]]],
+      "led to, then gone back to after a typed address": pages,
+      "led to, then gone back to after a link": pages,
+      "led to, then moved within by its own page": pages,
+      "opened by the person, then led to from another site": pages,
+      "opened by the person, then led to in the same tab": [true, [], [[local, "https://one.example", "form-1"]]],
+      "led to by the tab's own page": pages,
+      "typed, but stopped before it came, then led to": pages,
+      "led on to by a sign-in's address": pages
+    });
+  });
+
   it("gives a refused address on this computer or its network no way in by a reload", async () => {
-    const { surface, view, controller } = open();
+    const surface: FakeWebViews = new FakeWebViews();
+    const view: FakeWebView = surface.open("links");
+    const controller: PaneController = new PaneController(view, undefined, undefined, undefined, () => true);
     surface.script("http://192.168.1.20/", { kind: "refuse" });
     await controller.navigateAsync("http://192.168.1.20/");
 
     await controller.reloadAsync();
 
-    expect([controller.status.state, view.openedLocal]).toEqual([PaneState.Refused, []]);
+    expect([controller.status.state, view.openedLocal, view.led]).toEqual([PaneState.Refused, [], []]);
   });
 
   it("loads the page's address again on reload after a refused navigation left the page crashed under the refusal", async () => {

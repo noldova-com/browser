@@ -35,6 +35,13 @@ describe("PageRecord", () => {
     expect([PageRecord.fromJson({ ...page, title: "Docs" }).toJson(), PageRecord.fromJson({ ...page, title: "" }).toJson()]).toEqual([{ ...page, title: "Docs" }, page]);
   });
 
+  it("round trips that a page led the tab to its address, and leaves it out otherwise", () => {
+    const page = { instance: INSTANCE, profileKey: "links", url: "http://127.0.0.1:1455/" };
+    const led: PageRecord = PageRecord.fromJson({ ...page, isLed: true });
+
+    expect([led.isLed, led.toJson(), PageRecord.fromJson({ ...page, isLed: false }).toJson()]).toEqual([true, { ...page, isLed: true }, page]);
+  });
+
   it.each([
     ["instance", { profileKey: "folder-1", url: "" }],
     ["profileKey", { instance: INSTANCE, url: "" }],
@@ -43,6 +50,7 @@ describe("PageRecord", () => {
     ["profileKey", { instance: INSTANCE, profileKey: null, url: "" }],
     ["url", { instance: INSTANCE, profileKey: "folder-1", url: false }],
     ["title", { instance: INSTANCE, profileKey: "folder-1", url: "", title: 1 }],
+    ["isLed", { instance: INSTANCE, profileKey: "folder-1", url: "", isLed: "yes" }],
     ["name", { instance: INSTANCE, profileKey: "folder-1", url: "", name: "Docs" }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, value) => {
     expect(() => PageRecord.fromJson(value, "$.record")).toThrow(JsonException);

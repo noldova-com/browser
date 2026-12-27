@@ -18,7 +18,7 @@ import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
 import { PaneUnavailableException } from "../exceptions/pane-unavailable.exception.ts";
 import { EnteredAddress } from "../models/entered-address.ts";
-import type { PageLead } from "../models/page-lead.ts";
+import { PageLead } from "../models/page-lead.ts";
 import { PaneStatus } from "../models/pane-status.ts";
 import { PopupOffer } from "../models/popup-offer.ts";
 import type { ViewEvent } from "../models/view-event.ts";
@@ -41,14 +41,22 @@ export class PaneController {
   private readonly keepsToList: () => boolean;
   private readonly resume: () => Promise<void> | null;
   private readonly keepsAsking: () => boolean;
+  // Whether an address is on this computer or its network and so opens only for the person or for a page that leads there.
+  private readonly isLocal: (address: string) => boolean;
   private current: PaneStatus;
   private isClosed: boolean = false;
   private zooms: WebViewZooms = new WebViewZooms(1);
   private isZoomed: boolean = false;
-  // The origin on this computer or its network the person last opened here, whose page they may bring back after it crashed.
+  // The origin on this computer or its network the person opened here, whose page they may bring back after it crashed, until the tab goes on to
+  // another origin, since a page may have led it back from there.
   private openedLocal: string | null = null;
-  // What led the tab to its last address when a page chose it, which holds when that address is brought back after a crash.
+  // What led the tab to its address when a page chose it, which holds when that address is brought back after a crash, until the tab goes on.
   private lead: PageLead | null = null;
+  private ledTo: string | null = null;
+  // Whether a page led the tab to the address it waits at for the person.
+  private waitsLed: boolean = false;
+  // The navigations Noldova Desktop has not answered yet.
+  private unanswered: number = 0;
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
@@ -68,13 +76,14 @@ export class PaneController {
   private leftUrl: string = "";
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
-    keepsAsking: () => boolean = () => false) {
+    keepsAsking: () => boolean = () => false, isLocal: (address: string) => boolean = () => false) {
     this.view = view;
     this.permissions = PagePermissions.of(this, view);
     this.securityKeys = PageSecurityKeys.of(this, view);
     this.keepsToList = keepsToList;
     this.resume = resume;
     this.keepsAsking = keepsAsking;
+    this.isLocal = isLocal;
     this.current = view === null ? PaneStatus.unavailable : PaneStatus.empty;
     this.hearing = new PaneHearing(t => this.update(this.current.apply(t, this.keepsToList())));
     this.hearing.onZoom((factor, isBySite) => {
@@ -95,6 +104,11 @@ export class PaneController {
 
   public get status(): PaneStatus {
     return this.current;
+  }
+
+  // Whether the tab shows, or waits at, an address on this computer or its network that a page led it to, not the person.
+  public get isLed(): boolean {
+    return this.current.isWaiting ? this.waitsLed : this.isLocal(this.current.url) && PaneController.originOf(this.current.url) !== this.openedLocal;
   }
 
   public get zoom(): number {
@@ -207,14 +221,13 @@ export class PaneController {
     enteredAddress: string | null = null, lead: PageLead | null = null): Promise<WebViewNavigation> {
     if (isAsked)
       this.isBroughtBack = false;
-    if (opensLocal || lead !== null)
-      this.openedLocal = new URL(url).origin;
-    this.lead = lead;
+    this.noteOpened(url, opensLocal, lead);
     const isPassing: boolean = this.entered()?.isPassing === true;
     const view: IWebViewHandle = this.startNavigation();
     const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
     this.entered.set(entered);
     let isStarted: boolean = false;
+    this.unanswered += 1;
     try {
       const isOpening: boolean = url === this.kept;
       if (!isOpening)
@@ -229,6 +242,7 @@ export class PaneController {
       return answer;
     }
     finally {
+      this.unanswered -= 1;
       if (entered !== null && this.entered() === entered && (!isStarted || entered.isOver(this.current, true)))
         this.entered.set(null);
     }
@@ -248,17 +262,19 @@ export class PaneController {
   }
 
   // Loads the page of another tab's history that the view opened with a copy of, or the address when there is none to load.
-  public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
-    if (opensLocal)
-      this.openedLocal = new URL(url).origin;
-    const given: WebViewNavigation = await this.startNavigation().navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {} });
+  public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean, lead: PageLead | null = null): Promise<WebViewNavigation> {
+    this.noteOpened(url, opensLocal, lead);
+    const given: WebViewNavigation = await this.startNavigation().navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {},
+      ...lead === null ? {} : { pageOrigin: lead.origin } });
     if (given.kind === WebViewNavigationKind.Started)
       this.kept = null;
     return this.followAnswer(given, url);
   }
 
-  // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
-  public waitForPerson(url: string, title: string = ""): void {
+  // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field. Reload
+  // opens one a page led to as a page's choice again.
+  public waitForPerson(url: string, title: string = "", isLed: boolean = false): void {
+    this.waitsLed = isLed;
     if (!this.isClosed && this.current !== PaneStatus.unavailable)
       this.update(this.current.wait(url, title));
   }
@@ -280,7 +296,8 @@ export class PaneController {
 
   // Noldova Desktop brings a crashed page back only by a navigation, and answers its reload with no history, as it does after a refused
   // navigation leaves the page crashed under the refusal; so a reload that finds no history loads the page's address again. The person asks for
-  // an address on this computer or its network by it only where the tab waits for that, or where the page they opened there crashed.
+  // an address on this computer or its network by it only where the tab waits for that, or where the page they opened there crashed. Any other
+  // page there that crashed comes back as a page's choice.
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.isBroughtBack = false;
     const resuming: Promise<void> | null = this.resume();
@@ -288,10 +305,12 @@ export class PaneController {
       await resuming;
     const address: string = this.current.url;
     if (this.current.isWaiting)
-      return this.navigateAsync(address, false, true, this.keepsAsking());
-    const isOpened: boolean = this.current.state === PaneState.Crashed && this.openedLocal !== null && URL.parse(address)?.origin === this.openedLocal;
+      return this.navigateAsync(address, false, !this.waitsLed, this.keepsAsking(), null, this.waitsLed ? new PageLead(null) : null);
+    const isCrashed: boolean = this.current.state === PaneState.Crashed;
+    const isPersons: boolean = isCrashed && this.openedLocal !== null && PaneController.originOf(address) === this.openedLocal;
+    const lead: PageLead | null = !isCrashed || isPersons ? null : address === this.ledTo ? this.lead : this.isLocal(address) ? new PageLead(null) : null;
     const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
-    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isOpened && this.lead === null, this.keepsAsking(), null, isOpened ? this.lead : null) : answer;
+    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead) : answer;
   }
 
   // Asks once the view shows, and once for each question that couldn't.
@@ -508,6 +527,8 @@ export class PaneController {
       this.openedLocal = null;
     if (event instanceof ViewStateEvent && event.address !== Resources.blankPage)
       this.kept = null;
+    if (event instanceof ViewStateEvent)
+      this.noteLeft(event.address, event.isLoading);
     if (event !== null)
       event.followIn(this.hearing);
     // Pages goes on to where a refused redirect of an entered address leads, unless the refusal shows.
@@ -515,6 +536,30 @@ export class PaneController {
       this.entered()?.pass();
       this.isPassedEndDue = this.current.state === PaneState.Loading;
     }
+  }
+
+  private noteOpened(url: string, opensLocal: boolean, lead: PageLead | null): void {
+    if (!opensLocal && lead === null)
+      return;
+    this.openedLocal = opensLocal ? PaneController.originOf(url) : null;
+    this.lead = lead;
+    this.ledTo = lead === null ? null : new URL(url).href;
+  }
+
+  // The tab also went on when the load of what the person opened ended without its page, as a stopped one does.
+  private noteLeft(next: string, isLoading: boolean): void {
+    const shown: string = this.current.url;
+    if (shown === this.ledTo && next !== shown) {
+      this.lead = null;
+      this.ledTo = null;
+    }
+    const isOver: boolean = PaneController.originOf(shown) === this.openedLocal || !isLoading && this.unanswered === 0;
+    if (isOver && PaneController.originOf(next) !== this.openedLocal)
+      this.openedLocal = null;
+  }
+
+  private static originOf(address: string): string | null {
+    return URL.parse(address)?.origin ?? null;
   }
 
   // An answer says only when the site's name was the reason, so any other in a tab that keeps to its workspace's sites gives no cause, while an

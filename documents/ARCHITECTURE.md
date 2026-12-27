@@ -498,6 +498,9 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Only an IP address or a `localhost` name counts: a name that leads there is refused as elsewhere, and the page says that its number opens.
   A page may lead its own tab there, or open a new tab or a pop-up there, as in other browsers, so a sign-in in the browser comes back to the tool that waits for it on this computer.
   The window part gives Noldova Desktop the page's origin with a new tab's first address, `pageOrigin`, and the form the page sent, `form`, never `opensLocal`, so the request goes as another site's page's.
+  **A tab keeps who chose such an address, the person or a page**, however it comes back: after a crash, after a restart, from the closed tabs, in another window or as a copy. A tab at such an address never sleeps.
+  It is the person's only while the tab stays on the origin they opened there themself. Once it went on to another site, the way back there counts as a page's choice, also by the person's Back.
+  The tab's record, the closed tabs and the last window's tab hold a page's choice as `isLed`, and Reload then gives Noldova Desktop a `pageOrigin`: after a crash with the page and the form that led there while it is still that address, otherwise with none.
   A name of the local network and a port of the app's own stay closed to a page. When the person presses a link to such a port, the tab's notice names the address's origin alone; the person can close the notice, and it goes when another page loads.
   A tab that comes back with such an address, after a restart or from the closed ones, loads nothing: it says where the address is and opens it on Reload, or on Enter in the address field.
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.

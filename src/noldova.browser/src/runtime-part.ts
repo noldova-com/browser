@@ -68,7 +68,8 @@ export class RuntimePart implements IRuntimePart {
   // A database's applied migrations must be a prefix of this list, so a new migration goes last.
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
-    DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations, UnseenTabs.migration, DatabaseLastTabStore.openerMigration];
+    DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations, UnseenTabs.migration, DatabaseLastTabStore.openerMigration,
+    DatabasePageStore.ledMigration, DatabaseLastTabStore.ledMigration];
   // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
   public readonly settlesRestore: boolean = true;
 
@@ -297,8 +298,8 @@ export class RuntimePart implements IRuntimePart {
         })
       });
       // The window has no title for a tab whose content is gone or never came back after a restart, so the kept one stands in.
-      const closedTabOf = ({ instance, url, title, image }: PageRecord, shownTitle: string): ClosedTab =>
-        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null), origins.keepsToList(instance), asking.has(instance), Date.now(),
+      const closedTabOf = ({ instance, url, title, image, isLed }: PageRecord, shownTitle: string): ClosedTab =>
+        new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null, isLed), origins.keepsToList(instance), asking.has(instance), Date.now(),
           unseen.openerOf(instance));
       const forget = (instance: string): void => {
         pages.delete(instance);
@@ -402,7 +403,7 @@ export class RuntimePart implements IRuntimePart {
       const reopen = (tab: ClosedTab | null, window: RequestContext): JsonValue => {
         if (Object.isNull(tab))
           return null;
-        const { url, title, image }: ClosedPage = tab.page;
+        const { url, title, image, isLed }: ClosedPage = tab.page;
         const instance: string = randomUUID();
         if (tab.isHeld)
           origins.holdAgain(instance);
@@ -411,7 +412,7 @@ export class RuntimePart implements IRuntimePart {
         closedTabs.remove(tab);
         holders.claim(instance, window);
         visits.expectBack(instance, url, tab.unseenFrom);
-        return new ClosedPage(instance, url, title, image).toJson();
+        return new ClosedPage(instance, url, title, image, isLed).toJson();
       };
       context.registerMethod(BrowserMethods.reopenClosedPage, {
         handleAsync: t => RuntimePart.answer(() => reopen(closedTabs.find(PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload).instance), t))

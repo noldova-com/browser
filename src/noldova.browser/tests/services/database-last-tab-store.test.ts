@@ -24,7 +24,7 @@ describe("DatabaseLastTabStore", () => {
   }
 
   it("keeps one tab with its icon and its marks until it's deleted, and reads it under a new instance", () => {
-    using database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseLastTabStore.migrations, DatabaseLastTabStore.openerMigration]);
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseLastTabStore.migrations, DatabaseLastTabStore.openerMigration, DatabaseLastTabStore.ledMigration]);
     const store: DatabaseLastTabStore = new DatabaseLastTabStore(database);
     const none: ClosedTab | null = store.read(false);
     store.write(tabOf("https://example.com/a", "data:image/png;base64,iVBORw0KGgo=", true, false, TabOpener.Page));
@@ -38,8 +38,20 @@ describe("DatabaseLastTabStore", () => {
     expect(first?.page.instance).not.toBe("page-1");
   });
 
-  it("reads a tab from a restored database as one an agent acted in", () => {
+  it("keeps whether a page led the tab to its address, and says so of none an earlier version kept", () => {
     using database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseLastTabStore.migrations, DatabaseLastTabStore.openerMigration]);
+    database.run("INSERT INTO last_tab (id, url, title, image, held, asking) VALUES (1, 'http://127.0.0.1:1455/', 'Tool', NULL, 0, 0)");
+    for (const statement of DatabaseLastTabStore.ledMigration.statements)
+      database.run(statement);
+    const store: DatabaseLastTabStore = new DatabaseLastTabStore(database);
+    const earlier: boolean | undefined = store.read(false)?.page.isLed;
+    store.write(new ClosedTab(new ClosedPage("page-1", "http://127.0.0.1:1455/", "Tool", null, true), false, false, 5, null));
+
+    expect([earlier, store.read(false)?.page.isLed]).toEqual([false, true]);
+  });
+
+  it("reads a tab from a restored database as one an agent acted in", () => {
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseLastTabStore.migrations, DatabaseLastTabStore.openerMigration, DatabaseLastTabStore.ledMigration]);
     const store: DatabaseLastTabStore = new DatabaseLastTabStore(database);
     store.write(tabOf("https://example.com/a", null, false, false));
 

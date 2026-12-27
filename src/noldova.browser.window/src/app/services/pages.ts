@@ -923,8 +923,8 @@ export class Pages {
     if (this.isClosed)
       throw new PagesInactiveException(this.browserName());
     this.copies.set(instance, copy);
-    // The person asks for the page here, as they did for the first tab's, also for one on this computer or its network.
-    if (!place.isRestored && this.waitsForPerson(place.profileKey, place.url))
+    // The person asks for the page here, as they did for the first tab's, also for one on this computer or its network, unless a page led the first tab there.
+    if (!place.isRestored && !place.isLed && this.waitsForPerson(place.profileKey, place.url))
       this.chosen.add(instance);
     try {
       this.openAt(place, instance, null, false, source);
@@ -970,12 +970,12 @@ export class Pages {
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.browserName());
-      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true), page.instance, null, false, beside);
+      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true, null, page.isLed), page.instance, null, false, beside);
       this.focusing.add(page.instance);
     }
     catch (error) {
       // The runtime part has the tab as open by now, so it closes again, which puts it back into the list and drops its mark.
-      this.request(BrowserMethods.rememberPage, new PageRecord(page.instance, Resources.linkProfile, page.url, page.image ?? undefined).toJson(), Resources.formatNotKept);
+      this.request(BrowserMethods.rememberPage, new PageRecord(page.instance, Resources.linkProfile, page.url, page.image ?? undefined, undefined, page.isLed).toJson(), Resources.formatNotKept);
       this.request(BrowserMethods.forgetPage, new PageClosingRequest(page.instance, page.title).toJson(), Resources.formatNotKept);
       throw error;
     }
@@ -1548,7 +1548,7 @@ export class Pages {
     if (this.opening.get(instance) === opening)
       this.opening.delete(instance);
     const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance),
-      () => this.listings.keepsAsking(instance, place.profileKey));
+      () => this.listings.keepsAsking(instance, place.profileKey), t => this.waitsForPerson(place.profileKey, t));
     if (this.isClosed || isTaken || showing.isClosedMeanwhile) {
       tab.controller.close();
       if (isTaken && !showing.isClosedMeanwhile)
@@ -1575,7 +1575,7 @@ export class Pages {
       tab.controller.refuseAddress(refusal);
     }
     else if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
-      tab.controller.waitForPerson(place.url, place.title);
+      tab.controller.waitForPerson(place.url, place.title, place.isLed);
     else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place);
     return tab;
@@ -1737,7 +1737,8 @@ export class Pages {
         return tab.controller.navigateAsync(url, false, true, true);
       const copy: PageCopy | undefined = this.copies.get(tab.id);
       if (this.copies.delete(tab.id) && !Object.isUndefined(copy))
-        return tab.controller.openCopyAsync(url, this.chosen.delete(tab.id), copy.keepsAsking || this.listings.keepsAsking(tab.id, place.profileKey));
+        return tab.controller.openCopyAsync(url, this.chosen.delete(tab.id), copy.keepsAsking || this.listings.keepsAsking(tab.id, place.profileKey),
+          place.isLed ? new PageLead(null) : null);
       return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id),
         this.listings.keepsAsking(tab.id, place.profileKey), null, this.leads.get(tab.id) ?? null);
     }
@@ -1808,15 +1809,15 @@ export class Pages {
   // A tab whose address on this computer still waits for the person has a copy that waits too.
   private static placeNow({ tab, place }: ShownPage): PagePlace {
     const { url, title, isWaiting }: PaneStatus = tab.controller.status;
-    return new PagePlace(place.profileKey, url, place.image, title, isWaiting);
+    return new PagePlace(place.profileKey, url, place.image, title, isWaiting, null, tab.controller.isLed);
   }
 
   private static placeOf(record: PageRecord | null, showing: PageShowing): PagePlace | null {
-    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true);
+    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true, null, record.isLed === true);
   }
 
-  private remember(instance: string, { profileKey, image, title }: PagePlace, url: string): void {
-    this.request(BrowserMethods.rememberPage, new PageRecord(instance, profileKey, url, image ?? undefined, title).toJson(), Resources.formatNotKept);
+  private remember(instance: string, { profileKey, image, title, isLed }: PagePlace, url: string): void {
+    this.request(BrowserMethods.rememberPage, new PageRecord(instance, profileKey, url, image ?? undefined, title, isLed).toJson(), Resources.formatNotKept);
   }
 
   private follow(tab: PaneTab, place: PagePlace): () => void {
@@ -1882,6 +1883,9 @@ export class Pages {
       const isRenamed: boolean = place.profileKey === Resources.linkProfile && place.title !== kept;
       if (isRenamed)
         place.title = kept;
+      const isLed: boolean = String.isNullOrEmpty(status.url) ? place.isLed : tab.controller.isLed;
+      const isLeadChanged: boolean = place.isLed !== isLed;
+      place.isLed = isLed;
       showStatus(status);
       if (isMoved) {
         if (!Object.isNull(place.image) && URL.parse(status.url)?.origin !== URL.parse(url)?.origin) {
@@ -1891,7 +1895,7 @@ export class Pages {
         url = status.url;
         remember();
       }
-      else if (isRenamed)
+      else if (isRenamed || isLeadChanged)
         remember();
     });
     const stopWindows: () => void = tab.controller.onNewWindow((event: ViewNewWindowEvent) => {
@@ -1979,7 +1983,7 @@ export class Pages {
       this.fileTabs.set(instance, tab.controller.status.url);
     }
     this.leads.set(instance, lead);
-    this.open(place.profileKey, url, instance, tab, isBehind);
+    this.openAt(new PagePlace(place.profileKey, url, null, "", false, null, this.waitsForPerson(place.profileKey, url)), instance, tab, isBehind);
   }
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order

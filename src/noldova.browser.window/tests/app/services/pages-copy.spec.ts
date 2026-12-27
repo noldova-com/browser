@@ -110,6 +110,34 @@ describe("Pages' copies of tabs", () => {
     expect([viewOf(waiting).openings, viewOf(waiting).openedLocal, viewOf(copy).openings, viewOf(copy).asked]).toEqual([[ROUTER], [ROUTER], [URL_SHOWN], [URL_SHOWN]]);
   });
 
+  it("opens a copy of a tab a page led to an address on this computer or its network as a page's choice, waiting or not, and of one the person opened as theirs", async () => {
+    context.answer("isBrowserApp", true);
+    const answers: unknown[] = [];
+    for (const isLed of [false, true]) {
+      const tab: PaneTab = shownOf(await pages.showAsync(pages.open("links", null)));
+      viewOf(tab).mount(document.createElement("div"));
+      if (isLed)
+        viewOf(tab).emit(new ViewStateEvent(ROUTER, "Router", false, true, false));
+      else
+        await tab.controller.navigateAsync(ROUTER, true, true);
+      const copy: PaneTab = await duplicateAsync(tab.id);
+      viewOf(copy).mount(document.createElement("div"));
+      await vi.waitFor(() => expect(copy.controller.status.url).toBe(ROUTER));
+
+      context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+        ? Promise.resolve({ instance: PageRequest.fromJson(parameters).instance, profileKey: "links", url: ROUTER, title: "Router", isLed }) : declared(method, parameters);
+      const waiting: PaneTab = await duplicateAsync(RESTORED);
+      viewOf(waiting).mount(document.createElement("div"));
+      const waits: boolean = waiting.controller.status.isWaiting;
+      await waiting.controller.reloadAsync();
+      context.answerRequest = declared;
+      answers.push([viewOf(copy).openedLocal, viewOf(copy).led, waits, viewOf(waiting).openedLocal, viewOf(waiting).led]);
+    }
+
+    const led: unknown = [[ROUTER, null, null]];
+    expect(answers).toEqual([[[ROUTER], [], true, [ROUTER], []], [[], led, true, [], led]]);
+  });
+
   it("tries the pages of a copy that was refused once more before the next address, so they are behind it", async () => {
     const next: string = "https://next.example/";
     answerRecord(URL_SHOWN);
@@ -158,6 +186,8 @@ describe("Pages' copies of tabs", () => {
   it("opens an address on the network in the copy as in the tab: at once where the page shows, and only on Reload where it still waits", async () => {
     context.answer("isBrowserApp", true);
     const tab: PaneTab = await openAsync(ROUTER);
+    viewOf(tab).mount(document.createElement("div"));
+    await tab.controller.navigateAsync(ROUTER, true, true);
     const copy: PaneTab = await duplicateAsync(tab.id);
     await vi.waitFor(() => expect(viewOf(copy).openings).toEqual([ROUTER]));
     answerRecord(ROUTER);

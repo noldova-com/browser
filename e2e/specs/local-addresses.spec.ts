@@ -24,6 +24,8 @@ const ROUTER = "Router";
 const SHOP = "Shop";
 const AGAIN = "Again";
 const SIGNED_IN = "Signed in";
+const NEW_TAB_KEY = "ControlOrMeta+KeyT";
+const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
 const INTRANET = "http://intranet.private.test";
 
 function pageOf(title: string, body: string = ""): string {
@@ -46,6 +48,10 @@ async function pressLinkAsync(app: TestApp, url: string, row: number): Promise<v
   if (Object.isNull(box))
     throw new Error("The page's view has no box.");
   await app.window.mouse.click(box.x + 50, box.y + 20 + row * 40);
+}
+
+async function reloadAsync(app: TestApp): Promise<void> {
+  await app.window.locator("nol-browser-page-state").filter({ visible: true }).getByRole("button", { name: "Reload", exact: true }).click();
 }
 
 async function expectWaitingAsync(app: TestApp, router: FixtureServer): Promise<void> {
@@ -113,7 +119,7 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       await expectWaitingAsync(app, router);
       expect(router.pagePaths, "The tab that came back asked for its address by itself.").toEqual(["/", "/"]);
 
-      await app.window.locator("nol-browser-page-state").filter({ visible: true }).getByRole("button", { name: "Reload", exact: true }).click();
+      await reloadAsync(app);
       await expect.poll(() => router.pagePaths, { message: "Reload didn't ask for the address." }).toEqual(["/", "/", "/"]);
       await expect(app.window.locator(STATE_HEADING).filter({ visible: true })).toHaveCount(0);
     });
@@ -129,6 +135,38 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       await expect.poll(() => app.viewPages.entriesAsync(), { message: "The earlier pages aren't behind the typed one." }).toEqual([...before, shop.url("/again")]);
       await expect(tabOf(app, AGAIN), "The typed address didn't open.").toHaveCount(1);
       expect(router.pagePaths, "The waiting address was asked for.").toEqual(["/", "/", "/"]);
+    });
+
+    await browserAppTest.step("a tab that a page led there comes back as that page's choice, after a restart and from the closed tabs, and a typed one as the person's", async () => {
+      const cameFrom = (server: FixtureServer): string | undefined => server.log.at(-1)?.text.match(/sec-fetch-site=(\S+)/u)?.[1];
+      await typeAsync(app, shop.url("/"));
+      await expect(tabOf(app, SHOP), "The site didn't open.").toHaveCount(1);
+      await pressLinkAsync(app, shop.url("/"), 0);
+      await expect(tabOf(app, SIGNED_IN), "The link didn't open the address on this computer.").toHaveCount(1);
+      const asked = tool.pagePaths.length;
+
+      await app.restartAsync();
+      await expectWaitingAsync(app, tool);
+      await reloadAsync(app);
+      await expect.poll(() => tool.pagePaths.length, { message: "Reload didn't ask for the address after the restart." }).toBe(asked + 1);
+      expect(cameFrom(tool), "The tab came back after the restart as the person's own.").toBe("cross-site");
+
+      for (const [title, server, site] of [[SIGNED_IN, tool, "cross-site"], [ROUTER, router, "none"]] as const) {
+        if (server === router)
+          await typeAsync(app, router.url("/"));
+        await expect(tabOf(app, title), "The page didn't open.").toHaveCount(1);
+        const before = server.pagePaths.length;
+        const tabs = await app.window.getByRole("tab").count();
+        await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).press(NEW_TAB_KEY);
+        await expect(app.window.getByRole("tab"), "No new tab opened.").toHaveCount(tabs + 1);
+        await tabOf(app, title).click({ button: "middle" });
+        await expect(tabOf(app, title), "The tab didn't close.").toHaveCount(0);
+        await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).press(REOPEN_KEY);
+        await expectWaitingAsync(app, server);
+        await reloadAsync(app);
+        await expect.poll(() => server.pagePaths.length, { message: "Reload didn't ask for the address of the closed tab." }).toBe(before + 1);
+        expect(cameFrom(server), "The closed tab came back as another's choice.").toBe(site);
+      }
     });
   });
 });

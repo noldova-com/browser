@@ -1764,6 +1764,8 @@ export declare class PaneController {
    * @param resume Hears that the person goes back, forward or reloads, before the page does, and gives what to wait for first, or null, the default.
    * @param keepsAsking Tells whether a reload that loads the address anew asks the person again for what the page may use, such as the camera, also when
    * they allowed its site before; never, by default.
+   * @param isLocal Tells whether an address is on this computer or its network and opens there only for the person or for a page that leads to it, so a
+   * reload after a crash brings it back as the one or the other; never, by default.
    * @example
    * ```ts
    * import { QualifiedName, WebViewPane } from "@noldova/desktop.protocol";
@@ -1781,12 +1783,18 @@ export declare class PaneController {
    * const unavailable: PaneController = new PaneController(null);
    * ```
    */
-  public constructor(view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean);
+  public constructor(view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean,
+    isLocal?: (address: string) => boolean);
 
   /**
    * What the pane shows now; {@link PaneStatus.empty} until the first event, or {@link PaneStatus.unavailable} with no view or once the host closed it.
    */
   public get status(): PaneStatus;
+
+  /**
+   * Whether the tab shows, or waits at, an address on this computer or its network that a page led it to, not the person.
+   */
+  public get isLed(): boolean;
 
   /**
    * The view's zoom as a factor, 1 for 100%, which starts at 1 and follows the view's `Zoom` events and the zoom calls' answers.
@@ -2104,6 +2112,7 @@ export declare class PaneController {
    * @param url The address the first tab shows.
    * @param opensLocal Whether the person asked for this very address, which may then be on this computer or its network.
    * @param keepsAsking Whether an earlier answer to what a page may use doesn't count here.
+   * @param lead What led the first tab there when a page chose the address; null, the default, for the person's own choice.
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
@@ -2115,13 +2124,14 @@ export declare class PaneController {
    * }
    * ```
    */
-  public openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation>;
+  public openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean, lead?: PageLead | null): Promise<WebViewNavigation>;
 
   /**
    * Shows that the tab came back with an address on this computer or its network, which its Reload then opens; nothing loads until then.
    *
    * @param url The address the tab came back with.
    * @param title The title the tab had there; empty by default.
+   * @param isLed Whether a page led the tab there, so its Reload opens the address as a page's choice again; false by default.
    * @example
    * ```ts
    * import type { PaneController } from "@noldova/browser.window";
@@ -2131,7 +2141,7 @@ export declare class PaneController {
    * }
    * ```
    */
-  public waitForPerson(url: string, title?: string): void;
+  public waitForPerson(url: string, title?: string, isLed?: boolean): void;
 
   /**
    * Tells that the view may come back with the pages the tab had before the app closed, the one at the address on show. The first navigation then brings them back, behind its page when it goes to another address.
