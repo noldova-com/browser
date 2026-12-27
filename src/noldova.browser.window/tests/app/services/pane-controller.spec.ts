@@ -896,7 +896,7 @@ describe("PaneController", () => {
     view.emit(new ViewZoomEvent(2));
 
     expect([own, reset, view.zooms]).toEqual([1.5, 1.1, [zooms]]);
-    expect(zoomed).toEqual([["other.example", 1.25], ["other.example", null], ["other.example", 1.75], ["other.example", null]]);
+    expect(zoomed).toEqual([["other.example", 1.25], ["other.example", null], ["other.example", 1.25], ["other.example", null]]);
   });
 
   it("takes another default zoom alone, and keeps the zooms of sites", async () => {
@@ -976,6 +976,46 @@ describe("PaneController", () => {
 
     expect([first, second, third, view.calls, statuses])
       .toEqual([FakeWebView.found(1, 3), FakeWebView.found(2, 3), FakeWebView.found(1, 3), ["find plan", "findNext", "findPrevious", "endFind"], []]);
+  });
+
+  it("tells each step the person zooms by, also one that changes nothing at a limit, which it tells no site and no zoom listener, and no zoom it sets itself, until it stops or closes", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    const controller: PaneController = new PaneController(view);
+    const [steps, zooms, sites]: [number[], number[], unknown[]] = [[], [], []];
+    const stop: () => void = controller.onPersonZoom(t => steps.push(t));
+    controller.onZoom(t => zooms.push(t));
+    controller.onSiteZoom((host, zoom) => sites.push([host, zoom]));
+    view.emit(new ViewStateEvent("https://docs.example/", "Docs", false, false, false));
+    await controller.useZoomsAsync(new WebViewZooms(1.1, new Map([["docs.example", 1.5]])));
+    view.emit(new ViewZoomEvent(2, true));
+    view.emit(new ViewZoomEvent(2, true));
+    const before: readonly number[] = [...steps];
+
+    view.emit(new ViewZoomEvent(5));
+    view.emit(new ViewZoomEvent(5));
+    await controller.zoomOutAsync();
+    await controller.resetZoomAsync();
+    stop();
+    view.emit(new ViewZoomEvent(3));
+    controller.onPersonZoom(t => steps.push(t));
+    controller.close();
+    view.emit(new ViewZoomEvent(4));
+
+    expect([before, steps, zooms]).toEqual([[], [5, 5, 4, 1.1], [1.5, 2, 5, 4, 1.1, 3]]);
+    expect(sites).toEqual([["docs.example", 5], ["docs.example", 4], ["docs.example", null], ["docs.example", 3]]);
+  });
+
+  it("tells no step for a view's word of the zoom the controller itself sets, as it was already", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    const controller: PaneController = new PaneController(view);
+    const steps: number[] = [];
+    controller.onPersonZoom(t => steps.push(t));
+
+    const restoring: Promise<void> = controller.restoreZoomAsync(1);
+    view.emit(new ViewZoomEvent(1));
+    await restoring;
+
+    expect(steps).toEqual([]);
   });
 
   it("follows the zoom the person sets by Noldova Desktop's keys or wheel through the view's Zoom event, until it closes", () => {

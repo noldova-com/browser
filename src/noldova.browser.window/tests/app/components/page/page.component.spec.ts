@@ -386,7 +386,7 @@ describe("PageComponent", () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-security-key-notice", "nol-browser-request-notice", "div", "nol-browser-link-label"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-security-key-notice", "nol-browser-request-notice", "div", "nol-browser-zoom-panel", "nol-browser-link-label"]]);
   });
 
   it("keeps what the person chooses in Site details, and reports a choice that failed", async () => {
@@ -2174,6 +2174,37 @@ describe("PageComponent", () => {
     await vi.waitFor(() => expect(resets()).toBe(3));
 
     expect(inField.defaultPrevented).toBe(true);
+  });
+
+  it("shows the person's zoom in a panel over the page's corner, under Find on page, and gives the page the focus as Escape closes the panel that holds it", async () => {
+    const view: FakeWebView = await placeAsync();
+    const panel: HTMLElement = find("nol-browser-zoom-panel");
+    press(field(), withMod("f", "KeyF"));
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-find-bar")).not.toBeNull());
+
+    view.emit(new ViewZoomEvent(1.5));
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(true));
+    const [drawn, bar, area] = [panel, find("nol-browser-find-bar"), find(".nol-browser-page-view")].map(t => t.getBoundingClientRect());
+    const reset: HTMLButtonElement | undefined = [...panel.querySelectorAll("button")].at(-1);
+    reset?.focus();
+    reset?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(false));
+
+    expect([rem((drawn?.top ?? 0) - (area?.top ?? 0)), rem((area?.right ?? 0) - (drawn?.right ?? 0)), (drawn?.top ?? 0) >= (bar?.bottom ?? Infinity)]).toEqual([0.5, 0.5, true]);
+    expect(document.activeElement).toBe(find("webview"));
+  });
+
+  it("gives the toolbar the focus the zoom panel held as its page goes under a state", async () => {
+    const view: FakeWebView = await placeAsync();
+    view.emit(new ViewZoomEvent(1.5));
+    const panel: HTMLElement = find("nol-browser-zoom-panel");
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(true));
+    panel.querySelector("button")?.focus();
+
+    view.crash();
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(false));
+
+    expect(document.activeElement).toBe(button("Reload"));
   });
 
   it("opens the page's developer tools from their key in the page, and closes them from it in the toolbar: F12 or Ctrl+Shift+I, Cmd+Option+I on macOS", async () => {

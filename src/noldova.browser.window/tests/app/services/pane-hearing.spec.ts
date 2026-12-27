@@ -74,6 +74,20 @@ describe("PaneHearing", () => {
     expect([answers, factors, hearing.zoom]).toStrictEqual([[1, 1.25, 1.25], [1.25], 0.5]);
   });
 
+  it("tells the limit listeners alone of a zoom the page has already, until they stop listening, but not of one its site brings", () => {
+    const [zooms, limits]: [number[], number[]] = [[], []];
+    hearing.onZoom(t => zooms.push(t));
+    const stop: () => void = hearing.onZoomLimit(t => limits.push(t));
+
+    hearing.hearZoom(5, false);
+    hearing.hearZoom(5, false);
+    hearing.hearZoom(5, true);
+    stop();
+    hearing.hearZoom(5, false);
+
+    expect([zooms, limits, hearing.zoom]).toStrictEqual([[5], [5], 5]);
+  });
+
   it("asks the redirect listeners first about a refused redirect, and changes the status only when none takes it on", () => {
     const asked: ViewRefusalEvent[] = [];
     let takesOn: boolean = true;
@@ -154,6 +168,7 @@ describe("PaneHearing", () => {
     hearing.onKey(() => heard.push("key"));
     hearing.onHistory(() => heard.push("history"));
     hearing.onZoom(() => heard.push("zoom"));
+    hearing.onZoomLimit(() => heard.push("limit"));
     hearing.onFavicon(() => heard.push("favicon"));
     hearing.onRefusedRedirect(() => {
       heard.push("redirect");
@@ -169,6 +184,7 @@ describe("PaneHearing", () => {
     hearing.pressKey(new ViewKeyEvent("reload"));
     hearing.moveInHistory(new ViewHistoryEvent(WebViewAction.Back));
     hearing.zoomTo(2);
+    hearing.hearZoom(2, false);
     hearing.showFavicon("data:image/png;base64,iVBORw0KGgo=");
     hearing.refuse(REFUSED_REDIRECT);
     hearing.refuse(REFUSED_PRESS);

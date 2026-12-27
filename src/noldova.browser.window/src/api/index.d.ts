@@ -1875,6 +1875,23 @@ export declare class PaneController {
   public onZoom(listener: (factor: number) => void): () => void;
 
   /**
+   * Tells the listener of each step the person zooms the page by, with the keys, the wheel or the browser's own controls, also one that changes nothing at
+   * the smallest or greatest zoom. A site's own zoom, another tab's and a new one in Settings are no step.
+   *
+   * @param listener Called with the page's zoom after the step as a factor, 1 for 100%.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function follow(controller: PaneController): () => void {
+   *   return controller.onPersonZoom((factor: number) => console.log(factor));
+   * }
+   * ```
+   */
+  public onPersonZoom(listener: (factor: number) => void): () => void;
+
+  /**
    * Tells the listener that the person zoomed the site the page is of, or reset it, until it stops listening or the controller closes. A page
    * whose zooms have no `hosts` tells none, nor does one without a site.
    *
@@ -2583,6 +2600,23 @@ export declare class PaneHearing {
   public onZoom(listener: (factor: number, isBySite: boolean) => void): () => void;
 
   /**
+   * Tells the listener of each step of the person's that changed nothing, as the page is at its smallest or greatest zoom, until it stops listening or the
+   * hearing is cleared.
+   *
+   * @param listener Called with the zoom the page keeps.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneHearing } from "@noldova/browser.window";
+   *
+   * function follow(hearing: PaneHearing): () => void {
+   *   return hearing.onZoomLimit((factor: number) => console.log(factor));
+   * }
+   * ```
+   */
+  public onZoomLimit(listener: (factor: number) => void): () => void;
+
+  /**
    * Tells the listener each icon report from Desktop, including equal images across documents, until it stops listening or the hearing is cleared.
    *
    * @param listener Called with each icon, or null for none.
@@ -2702,6 +2736,22 @@ export declare class PaneHearing {
    * ```
    */
   public zoomTo(factor: number, isBySite?: boolean): number;
+
+  /**
+   * Hears the zoom the view tells of: a new one as {@link PaneHearing.zoomTo} does, and the one it has already, unless it came with a page, as a step of the
+   * person's at the smallest or greatest zoom.
+   *
+   * @param factor The zoom, 1 for 100%.
+   * @param isBySite Whether the zoom came with a page of another site.
+   * @example
+   * ```ts
+   * import { PaneHearing } from "@noldova/browser.window";
+   *
+   * const hearing: PaneHearing = new PaneHearing(() => undefined);
+   * hearing.hearZoom(1.25, false);
+   * ```
+   */
+  public hearZoom(factor: number, isBySite: boolean): void;
 
   /**
    * Forwards each report, including null for no icon and equal images from successive documents.

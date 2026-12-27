@@ -22,6 +22,7 @@ export class PaneHearing {
   private readonly keyListeners: Set<(event: ViewKeyEvent) => void> = new Set<(event: ViewKeyEvent) => void>();
   private readonly historyListeners: Set<(event: ViewHistoryEvent) => void> = new Set<(event: ViewHistoryEvent) => void>();
   private readonly zoomListeners: Set<(factor: number, isBySite: boolean) => void> = new Set<(factor: number, isBySite: boolean) => void>();
+  private readonly zoomLimitListeners: Set<(factor: number) => void> = new Set<(factor: number) => void>();
   private readonly faviconListeners: Set<(image: string | null) => void> = new Set<(image: string | null) => void>();
   private cancelled: string | null = null;
   private factor: number = 1;
@@ -63,6 +64,12 @@ export class PaneHearing {
   public onZoom(listener: (factor: number, isBySite: boolean) => void): () => void {
     this.zoomListeners.add(listener);
     return () => this.zoomListeners.delete(listener);
+  }
+
+  // A step of the person's that changed nothing, as the page is at its smallest or greatest zoom.
+  public onZoomLimit(listener: (factor: number) => void): () => void {
+    this.zoomLimitListeners.add(listener);
+    return () => this.zoomLimitListeners.delete(listener);
   }
 
   public onFavicon(listener: (image: string | null) => void): () => void {
@@ -109,6 +116,15 @@ export class PaneHearing {
     return factor;
   }
 
+  public hearZoom(factor: number, isBySite: boolean): void {
+    if (factor !== this.factor || isBySite)
+      this.zoomTo(factor, isBySite);
+    else {
+      for (const listener of [...this.zoomLimitListeners])
+        listener(factor);
+    }
+  }
+
   public showFavicon(image: string | null): void {
     this.image = image;
     for (const listener of [...this.faviconListeners])
@@ -143,6 +159,7 @@ export class PaneHearing {
     this.keyListeners.clear();
     this.historyListeners.clear();
     this.zoomListeners.clear();
+    this.zoomLimitListeners.clear();
     this.faviconListeners.clear();
   }
 }

@@ -43,12 +43,15 @@ export class PaneController {
   private current: PaneStatus;
   private isClosed: boolean = false;
   private zooms: WebViewZooms = new WebViewZooms(1);
+  // Counts the zooms the controller was given, so what reads whether a reset changes anything follows them.
+  private readonly zoomsGiven: WritableSignal<number> = signal(0);
   private isZoomed: boolean = false;
   // The origin on this computer or its network the person last opened here, whose page they may bring back after it crashed.
   private openedLocal: string | null = null;
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
+  private readonly personZoomListeners: Set<(factor: number) => void> = new Set<(factor: number) => void>();
   private readonly permissions: PagePermissions;
   private readonly securityKeys: PageSecurityKeys;
   // The address the tab had before the app closed, until its view shows a page. The first navigation goes to it and brings back the tab's earlier pages with it.
@@ -81,6 +84,11 @@ export class PaneController {
         return;
       this.isZoomed = true;
       this.tellSiteZoom(factor);
+      this.tellPersonZoom(factor);
+    });
+    this.hearing.onZoomLimit(t => {
+      if (!this.ownZooms.includes(t))
+        this.tellPersonZoom(t);
     });
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
       this.permissions.hear(t);
@@ -104,7 +112,9 @@ export class PaneController {
   }
 
   // Whether a reset changes anything, now or once Settings has another zoom: the page's site may have a zoom of its own that equals the default one.
+  // It reads a signal, which follows the zooms the controller is given, not the page's own.
   public get canResetZoom(): boolean {
+    this.zoomsGiven();
     return this.zoom !== this.zooms.usual || this.zooms.hosts?.has(this.host) === true;
   }
 
@@ -155,6 +165,12 @@ export class PaneController {
 
   public onZoom(listener: (factor: number) => void): () => void {
     return this.hearing.onZoom(listener);
+  }
+
+  // Each step the person zooms the page by, with the keys, the wheel or the browser's own controls, also one that changes nothing at the smallest or greatest zoom.
+  public onPersonZoom(listener: (factor: number) => void): () => void {
+    this.personZoomListeners.add(listener);
+    return () => this.personZoomListeners.delete(listener);
   }
 
   // The person zoomed the site the page is of, or with no zoom reset it. Only a page whose site's zoom is remembered tells it.
@@ -345,8 +361,10 @@ export class PaneController {
   public async resetZoomAsync(): Promise<number> {
     const view: IWebViewHandle = this.requireView();
     this.isZoomed = false;
-    const zoom: Promise<number> = this.setOwnZoomAsync(view, this.zooms.usual);
+    const reset: Promise<number> = this.setOwnZoomAsync(view, this.zooms.usual);
     this.tellSiteZoom(this.zooms.usual);
+    const zoom: number = await reset;
+    this.tellPersonZoom(zoom);
     return zoom;
   }
 
@@ -367,6 +385,7 @@ export class PaneController {
   public async useZoomsAsync(zooms: WebViewZooms): Promise<void> {
     const before: WebViewZooms = this.zooms;
     this.zooms = zooms;
+    this.zoomsGiven.update(t => t + 1);
     if (zooms.hosts === null && before.hosts !== null)
       this.isZoomed = this.hearing.zoom !== before.usual;
     if (this.isClosed || this.view === null)
@@ -433,6 +452,7 @@ export class PaneController {
     this.unsubscribe();
     this.listeners.clear();
     this.siteZoomListeners.clear();
+    this.personZoomListeners.clear();
     NavigationStarts.forget(this);
     this.hearing.clear();
     this.view?.close();
@@ -460,6 +480,11 @@ export class PaneController {
   private get host(): string {
     const address: URL | null = URL.parse(this.current.url);
     return address !== null && Resources.siteProtocols.includes(address.protocol) ? address.hostname : "";
+  }
+
+  private tellPersonZoom(factor: number): void {
+    for (const listener of [...this.personZoomListeners])
+      listener(factor);
   }
 
   private tellSiteZoom(factor: number): void {

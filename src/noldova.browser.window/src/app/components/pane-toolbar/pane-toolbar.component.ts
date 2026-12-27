@@ -80,7 +80,6 @@ export class PaneToolbarComponent {
   private readonly draft: WritableSignal<string | null> = signal(null);
   private readonly number: number = PaneToolbarComponent.count++;
   private readonly loadGroup: string = `${Resources.securityId}${this.number}${Resources.loadGroup}`;
-  private readonly zoomGroup: string = `${Resources.securityId}${this.number}${Resources.zoomGroup}`;
   // Counts the page's navigations while the list of downloads is open: each ends the wait for the person's click or Escape in the page, and a new one starts.
   private readonly navigations: WritableSignal<number> = signal(0);
   private readonly overlay: WritableSignal<AnchoredOverlay | null> = signal(null);
@@ -329,7 +328,7 @@ export class PaneToolbarComponent {
   }
 
   public resetZoom(): void {
-    this.run(this.controller().resetZoomAsync().then(t => this.announceZoom(t)));
+    this.run(this.controller().resetZoomAsync());
   }
 
   public toggleDeveloperTools(): void {
@@ -529,11 +528,11 @@ export class PaneToolbarComponent {
   }
 
   protected zoomIn(): void {
-    this.run(this.controller().zoomInAsync().then(t => this.announceZoom(t)));
+    this.run(this.controller().zoomInAsync());
   }
 
   protected zoomOut(): void {
-    this.run(this.controller().zoomOutAsync().then(t => this.announceZoom(t)));
+    this.run(this.controller().zoomOutAsync());
   }
 
   private async keepPageAsync(): Promise<Bookmark | null> {
@@ -641,10 +640,6 @@ export class PaneToolbarComponent {
     this.entryLeft.emit();
     this.controller().dismissAddress();
     this.conceal();
-  }
-
-  private announceZoom(factor: number): void {
-    this.announcer.announce(Resources.formatZoomed(factor), AnnouncementPoliteness.Polite, { group: this.zoomGroup });
   }
 
   private announcePopup(was: PaneStatus, status: PaneStatus): void {
