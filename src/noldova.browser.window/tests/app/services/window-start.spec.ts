@@ -33,6 +33,82 @@ describe("WindowStart", () => {
     return context.requests.filter(t => t.method === method).map(t => t.parameters);
   }
 
+  it.each(["LastTabs", "LastTabsAndNewTab"])("replaces an unused tab restored by %s only after opening the launch link", async choice => {
+    context.answer("isBrowserApp", true);
+    context.settings.set("browser.startTabs", choice);
+    context.openDocuments = ["unused"];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+      ? Promise.resolve({ instance: "unused", profileKey: "links", url: "" }) : declared(method, parameters);
+    await pages.start.startAsync();
+    const address = "https://example.com/launch";
+    const close = vi.spyOn(context, "closeDocument");
+    const open = vi.spyOn(context, "openDocument");
+    await pages.openBrowserLinkAsync(address, true);
+    expect(open).toHaveBeenCalledBefore(close);
+    expect(context.closed).toEqual(["unused"]);
+    expect(context.opened.at(-1)?.title).toBe(address);
+  });
+
+  it("leaves a restored page and a later link in separate tabs", async () => {
+    context.answer("isBrowserApp", true);
+    context.openDocuments = ["saved"];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+      ? Promise.resolve({ instance: "saved", profileKey: "links", url: "https://example.com/saved" }) : declared(method, parameters);
+    await pages.start.startAsync();
+    await pages.openBrowserLinkAsync("https://example.com/launch", true);
+    expect(context.opened).toHaveLength(1);
+    expect(context.closed).toEqual([]);
+  });
+
+  it.each(["missing", "workspace", "edited", "closed"])("keeps a restored tab when its record is %s as the launch link arrives", async change => {
+    context.answer("isBrowserApp", true);
+    context.openDocuments = ["saved"];
+    await pages.start.startAsync();
+    const record = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage ? record.promise : declared(method, parameters);
+    const before = requestsOf(BrowserMethods.readPage).length;
+    const opening = pages.openBrowserLinkAsync("https://example.com/launch", true);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.readPage)).toHaveLength(before + 1));
+    if (change === "edited")
+      pages.keepFileTab("saved");
+    if (change === "closed")
+      pages.close();
+    record.resolve(change === "missing" ? null : { instance: "saved", profileKey: change === "workspace" ? "workspace-1" : "links", url: "" });
+    await opening;
+    expect(context.closed).toEqual([]);
+  });
+
+  it("keeps a restored empty startup tab held in another window", async () => {
+    context.answer("isBrowserApp", true);
+    context.openDocuments = ["elsewhere"];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+      ? Promise.resolve({ instance: "elsewhere", profileKey: "links", url: "" })
+      : method === BrowserMethods.claimPage ? Promise.resolve({ agentName: null, isClaimed: false, isHere: false, record: null }) : declared(method, parameters);
+    await pages.start.startAsync();
+    expect(await pages.showAsync("elsewhere")).toBeNull();
+    expect(pages.elsewhere().has("elsewhere")).toBe(true);
+    await pages.openBrowserLinkAsync("https://example.com/launch", true);
+    expect(context.closed).toEqual([]);
+  });
+
+  it("keeps a startup tab whose address the person edited before the launch link arrived", async () => {
+    context.answer("isBrowserApp", true);
+    await pages.start.startAsync();
+    const tab = context.opened[0]?.instance ?? "";
+    pages.keepFileTab(tab);
+    await pages.openBrowserLinkAsync("https://example.com/launch", true);
+    expect(context.opened).toHaveLength(2);
+    expect(context.closed).not.toContain(tab);
+  });
+
+  it("keeps the unused tab for a link without the launch flag", async () => {
+    context.answer("isBrowserApp", true);
+    await pages.start.startAsync();
+    await pages.openBrowserLinkAsync("https://example.com/other");
+    expect(context.opened.map(t => t.title)).toEqual(["New tab", "https://example.com/other"]);
+    expect(context.closed).toEqual([]);
+  });
+
   it.each(["LastTabs", "LastTabsAndNewTab"])("leaves the tabs from last time with %s", async choice => {
     context.settings.set("browser.startTabs", choice);
     context.openDocuments = ["page-1"];
