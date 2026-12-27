@@ -12,6 +12,7 @@ import type { Locator } from "playwright/test";
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServers } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 
 const AGENT = "Scout";
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
@@ -87,7 +88,7 @@ test.describe("the person's bookmarks", () => {
     await expect(app.window.locator(SUGGESTION).filter({ hasText: "Bookmark" }), "The address field doesn't offer the bookmark.").toContainText("garden.open.test");
   });
 
-  test("move by the mouse into a folder and by Alt and an arrow, and a folder goes with its pages only after the question", async ({ app, servers }) => {
+  test("move by the mouse into a folder and by Alt and an arrow, and a folder goes with its pages only after the question", { tag: TestProjects.FOREGROUND_FOCUS_TAG }, async ({ app, servers }) => {
     const shop = await servers.startAsync("shop.open.test", { "/": "<!doctype html><title>Shop</title><h1>Shop</h1>" });
     await app.requestAsync("browser.addBookmarkFolder", { folder: null, name: "Reading" });
     for (const name of ["Garden", "Tools"])

@@ -18,6 +18,7 @@ import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
 
 const AGENT = "Scout";
@@ -203,7 +204,7 @@ test.describe("the history of the person's own tabs", () => {
     expect(await history.titlesAsync()).toEqual(["Garden", "Last"]);
   });
 
-  test("shows on its page, where a press opens an entry, and leaves nothing in its file of what the person removed", async ({ app, servers }) => {
+  test("shows on its page, where a press opens an entry, and leaves nothing in its file of what the person removed", { tag: TestProjects.FOREGROUND_FOCUS_TAG }, async ({ app, servers }) => {
     const { garden, shop } = await VisitedSites.startAsync(servers);
     const saved = new SavedHistory(app);
     await openAsync(app, garden.url("/"), "Garden");

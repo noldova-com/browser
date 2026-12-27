@@ -13,6 +13,7 @@ import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 
 const LABEL = "nol-browser-link-label:popover-open";
 const VIEW = ".nol-browser-page-view";
@@ -81,7 +82,7 @@ async function splitRightAsync(app: TestApp, instance: string): Promise<void> {
   await expect(shownView(app)).toHaveCount(2);
 }
 
-test.describe("the label with a link's address", () => {
+test.describe("the label with a link's address", { tag: TestProjects.FOREGROUND_FOCUS_TAG }, () => {
   test("comes over the page's corner for the link under the mouse, takes no press and no wheel from the page, and goes with the mouse", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": pageOf("Docs", "tea/green") });
     await app.allowLocalSitesAsync([docs.origin]);

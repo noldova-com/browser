@@ -512,7 +512,8 @@ These tests need it:
 - `keys.spec.ts`: the person's own keys reaching the window or the page;
 - `agent-input-focus.spec.ts`: the person typing in a field of the window while an agent types in the page;
 - `new-page.spec.ts`: a button's tooltip, which closes as another app's window comes to the front;
-- `site-permissions.spec.ts`, and the camera and the microphone in `denials.spec.ts`: the person's answer to a page's question, which takes no press until its window has been in front for a moment.
+- `site-permissions.spec.ts`, and the camera and the microphone in `denials.spec.ts`: the person's answer to a page's question, which takes no press until its window has been in front for a moment;
+- `link-label.spec.ts`, the drag in `bookmarks.spec.ts` and the removal of an entry in `history.spec.ts`: the mouse resting on a row or a link or holding a bookmark, which ends on Linux when another app's window opens, since the page then hears that the mouse left it.
 
 An agent's clicks and keys reach the page through the relay without the operating system's foreground focus, so `agent-tools.spec.ts` isn't on the list.
 The fixture that brings a window to the front refuses a test without the tag.
