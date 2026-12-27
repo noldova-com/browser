@@ -111,7 +111,7 @@ browserAppTest.describe("where the keyboard goes when the tab in front changes",
     const server = await openTwoAsync(app, servers);
 
     await pressLinkBehindAsync(app);
-    const unseen = app.window.getByRole("tab", { name: server.url("/linked"), exact: true });
+    const unseen = app.window.getByRole("tab", { name: `${server.url("/linked")}, Opened from Roses`, exact: true });
     await expect(unseen).toHaveAttribute("aria-selected", "false");
     await unseen.click();
     await expectKeyboardAsync(app, "Linked", IN_PAGE, "after the first click on its tab");
