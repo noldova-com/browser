@@ -12,6 +12,7 @@ import type { JsonObject } from "@noldova/context.json";
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
@@ -55,7 +56,7 @@ async function fieldAsync(app: TestApp, bindings: JsonObject): Promise<string> {
   return reference;
 }
 
-test.describe("the person's and an agent's keys in the page", () => {
+test.describe("the person's and an agent's keys in the page", { tag: TestProjects.FOREGROUND_FOCUS_TAG }, () => {
   test("the app's shortcut pressed in the page runs its command in the window, and every other key reaches the page", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE });
     await openAsync(app, docs);

@@ -139,7 +139,7 @@ class PhotosSite {
   }
 }
 
-browserAppTest("a link from another program opens once and asks again despite a saved camera Allow", { tag: TestProjects.BROWSER_APP_TAG }, async ({ app, servers }) => {
+browserAppTest("a link from another program opens once and asks again despite a saved camera Allow", { tag: [TestProjects.BROWSER_APP_TAG, TestProjects.FOREGROUND_FOCUS_TAG] }, async ({ app, servers }) => {
   const site = await PhotosSite.openAsync(app, servers, true);
   await site.pressAsync(50);
   await PersonAnswer.pressAsync(app, site.question, "Allow");
@@ -156,7 +156,7 @@ browserAppTest("a link from another program opens once and asks again despite a 
   await PersonAnswer.pressAsync(app, site.question, "Cancel");
 });
 
-test.describe("what a page may use", () => {
+test.describe("what a page may use", { tag: TestProjects.FOREGROUND_FOCUS_TAG }, () => {
   test("a site gets the camera after the person's yes, also when its page loads again, until the person blocks it in Site details", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     const details = app.window.locator("nol-browser-site-details");

@@ -76,7 +76,7 @@ export class TestParts {
   // This part's lines of a test list, in the listing's order.
   public deal(listing: string): readonly string[] {
     const listed = TestParts.listed(listing);
-    const overBrowserApp = new Set(TestParts.ofProjects(listed, [TestProjects.BROWSER_APP]));
+    const overBrowserApp = new Set(TestParts.ofProjects(listed, TestProjects.OVER_BROWSER_APP));
     const counts = Array.from({ length: this.parts }, (_, index) => index === this.parts - 1 ? overBrowserApp.size : 0);
     return listed.filter(line => {
       const part = overBrowserApp.has(line) ? this.parts - 1 : counts.indexOf(Math.min(...counts));

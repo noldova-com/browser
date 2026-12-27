@@ -117,7 +117,7 @@ describe("TestParts", () => {
   it("deals every test over Noldova Browser to the last part, and fewer others there", () => {
     const listing = JSON.stringify({
       suites: [
-        { title: "windows.spec.ts", file: "windows.spec.ts", specs: ["one", "two"].map(t => TestListings.spec(t, TestProjects.BROWSER_APP)) },
+        { title: "windows.spec.ts", file: "windows.spec.ts", specs: TestProjects.OVER_BROWSER_APP.map(t => TestListings.spec(`${t} test`, t)) },
         { title: "page.spec.ts", file: "page.spec.ts", specs: ["a", "b", "c", "d", "e"].map(t => TestListings.spec(t)) }
       ]
     });
@@ -125,15 +125,16 @@ describe("TestParts", () => {
     expect([1, 2, 3].map(t => TestListings.part(`--shard=${t}/3`).deal(listing))).toEqual([
       ["[others] › page.spec.ts › a", "[others] › page.spec.ts › c", "[others] › page.spec.ts › e"],
       ["[others] › page.spec.ts › b", "[others] › page.spec.ts › d"],
-      ["[browser app] › windows.spec.ts › one", "[browser app] › windows.spec.ts › two"]
+      ["[browser app] › windows.spec.ts › browser app test", "[browser app in front] › windows.spec.ts › browser app in front test"]
     ]);
   });
 
   it("keeps the lines of the named projects, in their order", () => {
-    const lines = ["[foreground focus] › focus.spec.ts › one", "[others] › page.spec.ts › two", "[browser app] › windows.spec.ts › three"];
+    const lines = ["[foreground focus] › focus.spec.ts › one", "[others] › page.spec.ts › two", "[browser app] › windows.spec.ts › three",
+      "[browser app in front] › windows.spec.ts › four"];
 
-    expect(TestParts.ofProjects(lines, [TestProjects.BROWSER_APP, TestProjects.OTHERS])).toEqual(lines.slice(1));
-    expect(TestParts.ofProjects(lines, [TestProjects.FOREGROUND_FOCUS])).toEqual(lines.slice(0, 1));
+    expect(TestParts.ofProjects(lines, TestProjects.TOGETHER)).toEqual(lines.slice(1, 3));
+    expect(TestParts.ofProjects(lines, TestProjects.ALONE)).toEqual([...lines.slice(0, 1), ...lines.slice(3)]);
   });
 
   it("gives each test to one part alone, and every test to some part", () => {

@@ -36,8 +36,8 @@ class EndToEndRun {
     const lines = parts === null ? TestParts.listed(listing) : parts.deal(listing);
     const name = parts === null ? "all" : `part-${parts.part}-of-${parts.parts}`;
     console.log(`${name} runs ${lines.length} tests.`);
-    const together = await EndToEndRun.runListAsync(name, TestParts.ofProjects(lines, [TestProjects.BROWSER_APP, TestProjects.OTHERS]), ["--workers", EndToEndRun.WORKERS, ...rest]);
-    const alone = await EndToEndRun.runListAsync(`${name}-foreground-focus`, TestParts.ofProjects(lines, [TestProjects.FOREGROUND_FOCUS]), [...rest, "--workers", "1"], EndToEndRun.FOCUS_FOLDER);
+    const together = await EndToEndRun.runListAsync(name, TestParts.ofProjects(lines, TestProjects.TOGETHER), ["--workers", EndToEndRun.WORKERS, ...rest]);
+    const alone = await EndToEndRun.runListAsync(`${name}-foreground-focus`, TestParts.ofProjects(lines, TestProjects.ALONE), [...rest, "--workers", "1"], EndToEndRun.FOCUS_FOLDER);
     return together === 0 ? alone : together;
   }
 

@@ -234,7 +234,7 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
   So does the one in `new-windows.spec.ts`, since the fixture host app isn't a browser, and its windows may start without a tab.
   So does the last test in `site-data.spec.ts`, which proves in both apps that the history and the bookmarks stay.
   `e2e/fixtures/browser-app-build.ts` builds it in `_build/e2e-browser` from the parts in `_packages`, with the ad blocker off as in the fixture host app, once such a test starts, so only the part of a run that has them builds it.
-  Each such test has the tag `@browser-app`, which puts it in the project "browser app" with one worker, since two workers would build the app in the same folder; the fixture refuses a test without the tag.
+  Each such test has the tag `@browser-app`, which puts it in the project "browser app", or "browser app in front" when it also needs the foreground focus, with one worker, since two workers would build the app in the same folder; the fixture refuses a test without the tag.
   Only the tests of one [refused call](#calls-on-the-view) each in `relay-refusals.spec.ts` share an app, with `e2e/fixtures/shared-app-test.ts`: a refused call changes nothing, which each of them checks, and the loopback guard still checks each test.
   After a failed test the next one starts a new app, which `shared-app.spec.ts` proves with a run of `e2e/failing`, where one test fails on purpose.
   The shared app quits after the last of its tests, with the same check that it quits cleanly and sends nothing as it does, so what any of them left behind still fails the run; the error names every test the app had, and the app's logs are in a folder of its own in `_build/e2e`.
@@ -505,16 +505,18 @@ Each test asserts that the view refuses with no prompt and no file left behind; 
 ## Serial tests
 
 These are end-to-end workflows in [the fixture host app](#the-fixture-host-app).
-They need the operating system's foreground focus, which a platform can't isolate per process, so they run last, one at a time, as the organization's standard asks, and the README's Checks section lists them: they form a Playwright project of their own, "foreground focus", which `e2e/run-tests.ts` runs with one worker after the run of the others has ended, so no other test holds the focus while one of these runs.
+They need the operating system's foreground focus, which a platform can't isolate per process, so they run last, one at a time, as the organization's standard asks, and the README's Checks section lists them: each has the tag `@foreground-focus`, whose Playwright projects, "foreground focus" and, over Noldova Browser, "browser app in front", `e2e/run-tests.ts` runs with one worker after the run of the others has ended, so no other test holds the focus while one of these runs.
 A failure in the others doesn't skip them, and their report is in `_build/e2e/foreground-focus`.
 These tests need it:
 - `focus.spec.ts`: focus moving between the page and the window;
 - `keys.spec.ts`: the person's own keys reaching the window or the page;
 - `agent-input-focus.spec.ts`: the person typing in a field of the window while an agent types in the page;
-- `new-page.spec.ts`: a button's tooltip, which closes as another app's window comes to the front.
+- `new-page.spec.ts`: a button's tooltip, which closes as another app's window comes to the front;
+- `site-permissions.spec.ts`, and the camera and the microphone in `denials.spec.ts`: the person's answer to a page's question, which takes no press until its window has been in front for a moment.
 
 An agent's clicks and keys reach the page through the relay without the operating system's foreground focus, so `agent-tools.spec.ts` isn't on the list.
-A test that shows it needs the foreground focus joins this list by name, and so does a second test that needs the system clipboard; the one in `site-permissions.spec.ts` is the only one that writes to it.
+The fixture that brings a window to the front refuses a test without the tag.
+A test that shows it needs the foreground focus joins this list by name and gets the tag, and so does a second test that needs the system clipboard; the one in `site-permissions.spec.ts` is the only one that writes to it.
 
 ## Slow runs
 

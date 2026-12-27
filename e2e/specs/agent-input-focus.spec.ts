@@ -12,6 +12,7 @@ import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
@@ -71,7 +72,7 @@ async function isFieldFocusedAsync(app: TestApp): Promise<boolean> {
   return app.window.evaluate((selector: string) => document.activeElement === document.querySelector(selector), FIELD);
 }
 
-test.describe("an agent's input while the person types in the window", () => {
+test.describe("an agent's input while the person types in the window", { tag: TestProjects.FOREGROUND_FOCUS_TAG }, () => {
   test("an agent's inserted text and key reach the page while the person types in the address field, which keeps the focus and every key", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE });
     const bindings: JsonObject = await openAsync(app, docs);
