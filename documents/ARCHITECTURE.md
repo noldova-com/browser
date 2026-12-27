@@ -602,6 +602,8 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   | A load that fails or is refused, a download or an empty tab | Nothing |
   | The title changes later | The entry gets it |
 
+  When the person removes an entry or a site during those 2 seconds, the move adds nothing if it went to that page or site, and its entry otherwise.
+
 - **How it knows:** the engine says what kind each load is in `Page.frameStartedNavigating`, and that a page asked for one itself in `Page.frameRequestedNavigation`.
   It doesn't say so when a frame of another site sends the whole tab on, so a load that nothing says the person chose counts as a page's own.
   The person's choice is known from `browser.allowTypedAddress`, `browser.passTypedRedirect` and `browser.openSearch`, which name the tab, and from Noldova Desktop's event for a pressed link.

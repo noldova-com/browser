@@ -8,6 +8,7 @@
 
 import type { Visit } from "./visit.ts";
 import type { VisitStart } from "./visit-start.ts";
+import { WaitingMove } from "./waiting-move.ts";
 
 // What the history knows of one tab of the person's own while its view is open.
 export class WatchedTab {
@@ -33,6 +34,8 @@ export class WatchedTab {
   public isSteppingInDocument: boolean = false;
   public title: string = "";
   public titledUrl: string | null = null;
+  // Null when none waits.
+  public waitingMove: WaitingMove | null = null;
   private waiting: NodeJS.Timeout | null = null;
 
   public constructor(instance: string, isNew: boolean, isOpenedByPage: boolean, isRestored: boolean) {
@@ -49,9 +52,16 @@ export class WatchedTab {
     this.hasShown = true;
   }
 
-  public waitFor(milliseconds: number, act: () => void): void {
+  // Acts once the wait is over, unless the move was dropped by then.
+  public waitFor(visit: Visit, milliseconds: number, act: (move: WaitingMove) => void): void {
     this.stopWaiting();
-    this.waiting = setTimeout(act, milliseconds);
+    const move: WaitingMove = new WaitingMove(visit);
+    this.waitingMove = move;
+    this.waiting = setTimeout(() => {
+      this.stopWaiting();
+      if (!move.isDropped)
+        act(move);
+    }, milliseconds);
     this.waiting.unref();
   }
 
@@ -59,5 +69,6 @@ export class WatchedTab {
     if (!Object.isNull(this.waiting))
       clearTimeout(this.waiting);
     this.waiting = null;
+    this.waitingMove = null;
   }
 }

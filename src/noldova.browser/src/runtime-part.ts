@@ -28,6 +28,7 @@ import type { TabShare } from "./models/tab-share.ts";
 import { TabShares } from "./models/tab-shares.ts";
 import { ToolKit } from "./models/tool-kit.ts";
 import { Visit } from "./models/visit.ts";
+import type { WaitingMove } from "./models/waiting-move.ts";
 import { Resources } from "./resources.ts";
 import { AdBlocker } from "./services/ad-blocker.ts";
 import { AddressSearches } from "./services/address-searches.ts";
@@ -484,12 +485,13 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.removeVisit, {
         handleAsync: async t => {
           const { id }: VisitRequest = PageRequests.readVisit(RuntimePart.fromWindow(t).payload);
-          visits.dropMoves();
           // The closed tabs go first, while the visit can still say which: a removal that failed there is whole again when the person repeats it.
-          const url: string | null = await history.readUrlAsync(id);
-          if (!Object.isNull(url))
-            closedTabs.removePage(url);
-          await history.removeAsync(id);
+          const moves: readonly WaitingMove[] = visits.waitingMoves();
+          const url: string | null = await history.removeAsync(id, removed => {
+            moves.filter(m => m.visit.url === removed).forEach(m => m.drop());
+            if (!Object.isNull(removed))
+              closedTabs.removePage(removed);
+          });
           if (!Object.isNull(url))
             closedTabs.removePage(url);
           await keptTabs.settleAsync();
@@ -499,7 +501,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.removeSiteVisits, {
         handleAsync: async t => {
           const { host }: SiteRequest = PageRequests.readSite(RuntimePart.fromWindow(t).payload);
-          visits.dropMoves();
+          visits.waitingMoves().filter(m => m.visit.host === host).forEach(m => m.drop());
           closedTabs.removeSite(host);
           await history.removeSiteAsync(host, (await origins.readHostsAsync(Resources.linkProfile)).includes(host));
           closedTabs.removeSite(host);
