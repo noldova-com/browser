@@ -145,6 +145,42 @@ describe("NewPageComponent", () => {
     expect([button(".row", 0).querySelector(".name")?.textContent, button(".row", 0).querySelector(".host")]).toEqual(["c.example/a", null]);
   });
 
+  it("tells two closed tabs with the same name apart in every width, also under a long host, and keeps the name in sight", async () => {
+    const site: string = `https://${"long-name-of-a-site.".repeat(4)}example`;
+    fixture.componentRef.setInput("favorites", []);
+    fixture.componentRef.setInput("closed", NewPageEntry.closed([new ClosedPage("one", `${site}/home`, "Home", null), new ClosedPage("two", `${site}/explore`, "Home", null),
+      new ClosedPage("three", `${site}/last?q=${"a".repeat(300)}`, "Home", null)], new Map<string, string>()));
+    fixture.autoDetectChanges();
+    const shown: string[] = [];
+    for (const width of [10, 14, 26, 46]) {
+      host().style.width = `${AppearanceFixture.toPixels(width)}px`;
+      await fixture.whenStable();
+      const rows: readonly string[] = buttons(".row").map(t => {
+        const part: HTMLElement | null = t.querySelector<HTMLElement>(".part");
+        const isWhole: boolean = !Object.isNull(part) && part.scrollWidth <= part.clientWidth;
+        const hasHost: boolean = t.querySelector<HTMLElement>(".host")?.checkVisibility() ?? false;
+        return `${part?.textContent?.slice(0, 8)} ${isWhole} ${hasHost} ${t.scrollWidth <= t.clientWidth} ${(t.querySelector<HTMLElement>(".name")?.offsetWidth ?? 0) > 20}`;
+      });
+      shown.push(rows.join(", "));
+    }
+    const rowsOf = (hasHost: boolean): string => `/home true ${hasHost} true true, /explore true ${hasHost} true true, /last true ${hasHost} true true`;
+
+    expect(shown).toEqual([rowsOf(false), rowsOf(false), rowsOf(true), rowsOf(true)]);
+  });
+
+  it("cuts a long part at its end", async () => {
+    fixture.componentRef.setInput("favorites", []);
+    fixture.componentRef.setInput("closed", NewPageEntry.closed(["1", "2"].map(t => new ClosedPage(t, `https://x.example/?q=${t}${"a".repeat(300)}`, "Home", null)), new Map<string, string>()));
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
+    const cuts: readonly boolean[] = buttons(".row").map(t => {
+      const part: HTMLElement | null = t.querySelector<HTMLElement>(".part");
+      return !Object.isNull(part) && part.scrollWidth > part.clientWidth && getComputedStyle(part).textOverflow === "ellipsis" && t.scrollWidth <= t.clientWidth;
+    });
+
+    expect(cuts).toEqual([true, true]);
+  });
+
   it("moves through the favorites row by row in a narrow tab", async () => {
     host().style.width = `${AppearanceFixture.toPixels(12)}px`;
     await showAsync(3, 0);

@@ -58,6 +58,13 @@ describe("NewPageComponent in the design's look", () => {
     new ClosedPage("closed-5", "https://plain.example/a/page", "", null)
   ];
 
+  // Pages of one site with one title, the same page twice, and an address that differs only after its question mark.
+  const ALIKE: readonly ClosedPage[] = [
+    ...[["home", "Home / Example"], ["home", "Home / Example"], ["explore", "Home / Example"], ["home/lists/reading", "Home / Example"]].map(([path, title], index) => new ClosedPage(`alike-${index}`, `https://social.example/${path}`, `${title}`, iconOf("S", "#1a1a1a"))),
+    new ClosedPage("alike-4", "https://video.example/watch?v=k3Jd81xZ", "Example Video", iconOf("V", "#b3261e")), new ClosedPage("alike-5", "https://video.example/watch?v=81xZk3Jd&list=a-very-long-name-of-a-list-that-goes-on", "Example Video", iconOf("V", "#b3261e")),
+    new ClosedPage("alike-6", "https://docs.example.com/pricing", "Plans and pricing - Example Docs", iconOf("D", "#3451b2"))
+  ];
+
   afterEach(async () => {
     AppearanceFixture.reset();
     await ForcedColorsFixture.resetAsync();
@@ -65,6 +72,7 @@ describe("NewPageComponent in the design's look", () => {
 
   const STATES: readonly [string, readonly Bookmark[], readonly ClosedPage[], number, boolean][] = [
     ["full", FAVORITES, CLOSED, 60, false], ["narrow", FAVORITES, CLOSED, 20, false], ["rows", FAVORITES, CLOSED, 14, false], ["favorites", FAVORITES, [], 60, false], ["closed", [], CLOSED, 60, false], ["empty", [], [], 60, false],
+    ["alike", [], ALIKE, 60, false], ["alike-narrow", [], ALIKE, 14, false],
     ["forced", FAVORITES, CLOSED, 60, true]
   ];
 
@@ -85,7 +93,7 @@ describe("NewPageComponent in the design's look", () => {
         fixture.componentInstance.instance.set(pages.open("links", null));
         fixture.autoDetectChanges();
         await vi.waitFor(() => expect([document.querySelectorAll(".tile").length, document.querySelectorAll(".row").length, document.querySelectorAll("nol-browser-page-state").length])
-          .toEqual([bookmarks.filter(t => t.isFavorite).length, closed.length, bookmarks.length + closed.length === 0 ? 1 : 0]));
+          .toEqual([bookmarks.filter(t => t.isFavorite).length, new Set(closed.map(t => t.url)).size, bookmarks.length + closed.length === 0 ? 1 : 0]));
         await vi.waitFor(() => expect(document.activeElement?.matches("input.nol-browser-toolbar-field")).toBe(true));
         await fixture.whenStable();
         // The picture before can leave the pointer over an entry, so it goes to the empty edge first.

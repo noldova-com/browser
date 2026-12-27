@@ -765,7 +765,9 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
 - **Favorites:** the first 12 marked bookmarks in the order of the Bookmarks page, each with its site's icon and its name.
   They stand as tiles, and in a tab too narrow for two tiles side by side as rows, like the closed tabs.
   A press opens one in the same tab as a typed address, and a middle, Ctrl or Cmd click opens it behind.
-- **Recently closed:** the last 8 tabs the person closed, each with its icon, title and host.
+- **Recently closed:** the last 8 pages whose tabs the person closed, each with its icon, title and host.
+  An address stands there once, at the place of its tab closed last, while the key and the menu's row still open every closed tab.
+  Rows with the same title and host also show the shortest part of their addresses that differs, as `AddressParts` finds it, such as `/home` and `/explore`, in every width; what they all start with is "/…", and a long part is cut at its end.
   The host is left out where the title is missing or the same, and in a tab so narrow that the favorites stand as rows; the tooltip always has the address.
   A press opens one again in the new tab's place, also between two other tabs.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
@@ -781,6 +783,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   A tab that kept to the allowed origins because of an agent still does, as [SECURITY-MODEL.md](SECURITY-MODEL.md#closed-tabs) says.
   When the window can't open it, the window sends it back with `browser.rememberPage` and `browser.forgetPage`, which puts it on the list again.
 - **Clearing:** clearing the history empties the list, clearing its last hour, day or week takes off the tabs closed in that time, and removing a page or a site from the history takes its tabs off it.
+  A row whose address has an older closed tab left stays and stands for that one.
   A tab from the last time that a start puts away counts as closed at that start, so clearing the last hour soon after a start takes it off too.
 
 ### Ad blocking
