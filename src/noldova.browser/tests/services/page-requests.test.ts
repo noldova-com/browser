@@ -43,9 +43,11 @@ describe("PageRequests", () => {
     expect(cleared.map(t => PageRequests.readBrowsingData(t))).toEqual(cleared);
     expect([PageRequests.readHistory({ text: "a", before: null }), PageRequests.readVisit({ id: 1 }), PageRequests.readSite({ host: "example.com" })])
       .toEqual([{ text: "a", before: null }, { id: 1 }, { host: "example.com" }]);
-    expect([PageRequests.readBookmark({ id: 1 }), PageRequests.readBookmarkPage({ url: "https://example.com/", name: "a", image: null }), PageRequests.readBookmarkFolder({ folder: 2, name: "a" }),
-      PageRequests.readBookmarkEdit({ id: 1, name: "a", url: null, folder: null, isFavorite: false }), PageRequests.readBookmarkMove({ id: 1, folder: null, place: 0 })])
-      .toEqual([{ id: 1 }, { url: "https://example.com/", name: "a", image: null }, { folder: 2, name: "a" }, { id: 1, name: "a", url: null, folder: null, isFavorite: false }, { id: 1, folder: null, place: 0 }]);
+    const known: JsonValue = { id: 1, folder: null, name: "b", url: null, isFavorite: false };
+    expect([PageRequests.readBookmark({ id: 1, inside: [2] }), PageRequests.readBookmarkPage({ url: "https://example.com/", name: "a", image: null }), PageRequests.readBookmarkFolder({ folder: 2, name: "a" }),
+      PageRequests.readBookmarkEdit({ id: 1, name: "a", url: null, folder: null, isFavorite: false, known }), PageRequests.readBookmarkMove({ id: 1, folder: null, place: 0 })])
+      .toEqual([{ id: 1, inside: [2] }, { url: "https://example.com/", name: "a", image: null }, { folder: 2, name: "a" }, { id: 1, name: "a", url: null, folder: null, isFavorite: false, known },
+        { id: 1, folder: null, place: 0 }]);
     expect([PageRequests.readStop({ instance, isTakingOver: true }), PageRequests.readStop({ instance, isTakingOver: false })])
       .toEqual([{ instance, isTakingOver: true }, { instance, isTakingOver: false }]);
   });
