@@ -2,7 +2,7 @@
 
 Browser shows web pages as documents in the window of a Noldova desktop app, and lets the app's agents drive them with the person's approval.
 It is a module for apps built on [Noldova Desktop](https://github.com/noldova-com/desktop), shipped as the npm package `@noldova/browser` with its window part and protocol packages.
-An app of its own, built on Noldova Desktop, is planned, as [documents/ARCHITECTURE.md](documents/ARCHITECTURE.md) says.
+Noldova Browser, the app in [app](app/README.md), has it as its only module.
 The module is product-neutral: an app configures it through its published API, and the module holds no app's names, text or behavior.
 
 Each action an agent takes on a page is judged by its risk, and one above low raises a permission request, which the app's policy decides whether to ask the person; [documents/SECURITY-MODEL.md](documents/SECURITY-MODEL.md) says what a page's text can't make an agent do.
@@ -16,6 +16,7 @@ Each workspace keeps a list of the sites the person allows, which decides where 
 | A tab of the person's own that they share with an agent | Any public site until the agent first navigates, clicks, types or presses a key there; from then on only the listed sites, also between its calls, until the person takes the tab over, stops the agent or stops sharing, or, once the agent is gone, goes on in the tab themself. |
 
 An address on the person's computer or network opens in none of them unless the app's settings name it.
+In an app that is a browser and has no agents, one the person opens themselves loads too.
 
 It targets Windows, macOS and Linux on x64 and ARM64.
 Every package is below 1.0 for now, and its API may change from one version to the next.
@@ -34,7 +35,7 @@ npm install --save-exact @noldova/browser
 
 | Package | What it is |
 |---|---|
-| `@noldova/browser` | The module: its `module.json`, `settings.json`, `menus.json` and `webViews.json`, and its runtime part, which runs the agent tools. |
+| `@noldova/browser` | The module: its `module.json`, `settings.json`, `menus.json`, `webViews.json` and `scriptlets.json`, and its runtime part, which runs the agent tools. |
 | `@noldova/browser.window` | The window part: the browser pane and its page documents, in Angular. |
 | `@noldova/browser.protocol` | The names and messages the runtime and window parts share. |
 
@@ -83,11 +84,12 @@ These end-to-end tests need the operating system's foreground focus, so they run
 ### Fixed pauses
 
 No test waits a fixed time.
-Two specs wait for an animation frame, on purpose:
+Three specs of the window part wait for animation frames, on purpose:
 
 | File | Pause | Why |
 |---|---|---|
 | `src/noldova.browser.window/tests/app/components/pane-toolbar/pane-toolbar.component.spec.ts` | One animation frame, in the test that draws an http page's "Not secure" at its width from the first frame | Its claim is what the first frame draws, so a wait on the condition would hide the bug it exists for. |
+| `src/noldova.browser.window/tests/app/components/link-label/link-label.component.spec.ts` | Three animation frames after each new width | The engine tells a new size once in each frame: the page's first, then the label's. |
 | `src/noldova.browser.window/tests/protocol/models/page-change-script.spec.ts` | One animation frame, requested after the script's, where a test checks that the script reported nothing | The script reports at most once a frame, from its own animation frame callback, and the browser runs a frame's callbacks in the order they were requested, so the test's frame is the definite signal that the script's frame has passed. |
 
 ### Test files over 1 second
@@ -115,7 +117,7 @@ These component spec files are accepted over a 100 millisecond median test:
 
 ### Flake proof
 
-The "Flake proof" workflow, `.github/workflows/flake-proof.yml`, calls the organization's shared flake proof, v2.63.3, which the `.github` repository's README describes under "Proving flakes"; it runs `npm test`, or another npm script it is given, many times over on the same runners, to prove a flaky test fixed or to hunt one.
+The "Flake proof" workflow, `.github/workflows/flake-proof.yml`, calls the organization's shared flake proof, at the version the workflow pins, which the `.github` repository's README describes under "Proving flakes"; it runs `npm test`, or another npm script it is given, many times over on the same runners, to prove a flaky test fixed or to hunt one.
 A member starts it by hand, with the ref, the filter, the script, the npm scripts each job runs once after the build and before the runs, whether each run on Linux runs under a virtual display and a session bus, the number of runs and parallel jobs, and the targets, such as `linux-x64 windows-x64`.
 With `reports`, such as `_build/e2e` for `test:e2e`, each run's report and results go into the job's artifact, kept 3 days, so a failed end-to-end run keeps its Playwright trace; a passed run keeps none, as Playwright drops its trace.
 A flaky test's fix is proven by 10 runs of its test file alone, through the filter, which each run passes to `npm test` as test files from the repository root with forward slashes:
@@ -138,8 +140,8 @@ It publishes through npm's trusted publishing, with provenance, so no token is s
 - **The version is the root `version.json`'s** at that commit, which the build stamps on every package.
   The build refuses to run when the root `package.json` holds another version, so a version pull request changes both.
   It also moves `browser.version` in `src/noldova.browser/webViews.json`, the version sites see, and a test fails while the two differ.
-- **It calls the organization's shared npm release workflow,** `release-npm.yml` in `noldova-com/.github`, pinned to v2.63.3's commit, whose README says what each job does and with which permissions, in the `release` environment, which holds the publish approval.
-- **After the release, its dependents job** calls the organization's shared `update-dependents.yml`, v2.63.3, with the version and the commit, which proposes the version to the repositories that pin the module, as the shared workflow's README says.
+- **It calls the organization's shared npm release workflow,** `release-npm.yml` in `noldova-com/.github`, pinned to a release's commit, whose README says what each job does and with which permissions, in the `release` environment, which holds the publish approval.
+- **After the release, its dependents job** calls the organization's shared `update-dependents.yml`, at the same version, with the version and the commit, which proposes the version to the repositories that pin the module, as the shared workflow's README says.
 
 The shared workflow checks that the commit is on `main` and that its `version.json` holds the version, and tags the commit `v<version>` first, so a workflow change merged while the release waits for its approval can't leave the version untagged.
 Then it runs `npm ci` and `npm run build` on a clean checkout of it, and checks the archives in `_packages` before the approval.

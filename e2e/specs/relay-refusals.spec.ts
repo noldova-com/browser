@@ -62,18 +62,23 @@ const REFUSED_CALLS: readonly IRefusedCall[] = [
     "removeNode", "moveTo", "copyTo", "undo", "redo", "markUndoableState", "getOuterHTML", "setNodeStackTracesEnabled"]
     .map(t => ({ title: `DOM.${t}`, method: `DOM.${t}` })),
   { title: "Emulation.setFocusEmulationEnabled", method: "Emulation.setFocusEmulationEnabled", params: { enabled: true } },
-  { title: `Emulation, ${EVERY_OTHER_METHOD}`, method: "Emulation.setUserAgentOverride", params: { userAgent: "Another agent" } },
+  { title: "Emulation.setUserAgentOverride", method: "Emulation.setUserAgentOverride", params: { userAgent: "Another agent" } },
+  { title: "Emulation.setNavigatorOverrides", method: "Emulation.setNavigatorOverrides", params: { platform: "Another platform" } },
+  { title: `Emulation, ${EVERY_OTHER_METHOD}`, method: "Emulation.setTimezoneOverride", params: { timezoneId: "Etc/UTC" } },
   ...["dispatchDragEvent", "setInterceptDrags", "setIgnoreInputEvents"].map(t => ({ title: `Input.${t}`, method: `Input.${t}` })),
   { title: `Accessibility, ${EVERY_OTHER_METHOD}`, method: "Accessibility.queryAXTree" },
   ...["disable", "clear"].map(t => ({ title: `Log.${t}`, method: `Log.${t}` })),
   { title: "Network.setRequestInterception", method: "Network.setRequestInterception", params: { patterns: [] } },
   { title: "Network.continueInterceptedRequest", method: "Network.continueInterceptedRequest", params: { interceptionId: "1" } },
+  { title: "Network.setUserAgentOverride", method: "Network.setUserAgentOverride", params: { userAgent: "Another agent" } },
+  { title: "Network.setExtraHTTPHeaders", method: "Network.setExtraHTTPHeaders", params: { headers: { "x-relay": "1" } } },
   { title: "Target", method: "Target.getTargets" },
   { title: "Browser", method: "Browser.getVersion" },
   { title: "Network", method: "Network.enable" },
   { title: "Storage", method: "Storage.getCookies" },
   { title: "Fetch", method: "Fetch.enable" },
-  { title: "Security", method: "Security.setIgnoreCertificateErrors", params: { ignore: true } }
+  { title: "Security", method: "Security.setIgnoreCertificateErrors", params: { ignore: true } },
+  { title: "Debugger", method: "Debugger.enable" }
 ];
 
 function page(script: string = "", body: string = ""): string {
