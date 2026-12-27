@@ -734,12 +734,11 @@ A tab of the person's own that nobody has looked at for a while gives back its p
   The window claims the page anew first, so the runtime part knows that it comes back, and the history gets no second visit.
 - **When:** `SleepingTabs` looks once a minute at the tabs open in its window.
   The time starts when a tab was last in view, in any group or split, or when its page opened; `PageComponent` tells of it from Noldova Desktop's `WindowPartTokens.shown`.
-  It starts again when the page is heard at one of these looks, so the silence between two songs ends nothing, and when the page refuses to close, so a page isn't asked that again each minute.
+  It starts again when the page is heard at one of these looks, so the silence between two songs ends nothing, when a video of it is in the small picture in picture window, and when the page refuses to close, so a page isn't asked that again each minute.
 - **What keeps a tab awake,** checked right before it would sleep, and once more by Noldova Desktop as it ends the page:
   - Browser knows of: a tab in view, a page of an app's workspace, a page that loads, failed or was refused, a page on this computer or its network, a site on the person's list, text in the address field that wasn't entered, a tab shared with an agent or one an agent acts or acted in, a permission the site was given or asks for, and a download from it that hasn't ended.
-  - Noldova Desktop knows of the rest, with `sleepAsync`: sound, an upload, a sign-in pop-up, a question that waits, developer tools, a PDF with changes, typed text, and a page that asks before it closes, which is asked without a word to the person.
+  - Noldova Desktop knows of the rest, with `sleepAsync`: sound, a video in the small picture in picture window, an upload, a sign-in pop-up, a question that waits, developer tools, a PDF with changes, typed text, and a page that asks before it closes, which is asked without a word to the person.
     What isn't clear counts as a reason to stay awake.
-  - Not known yet: a video without sound, or a paused one, in the small picture in picture window doesn't keep its tab awake (noldova-com/desktop#1587).
 - **While it sleeps** the tab has no view.
   The address field's list still offers it among the open tabs, and choosing it there wakes it.
   `Pages` holds it as a tab that hasn't shown its page yet, so closing it, moving it to another window and quitting the app work as for one, and a site the person removes from the history leaves it too.
@@ -1301,7 +1300,31 @@ Browser adds its rows to that menu's place, `desktop.page`, with four groups tha
 - "Open picture in a new tab" opens the tab behind the page too, but the picture's site doesn't join those an agent may open, since the page chose the address and the person doesn't see it.
 - Only a web address, `http:` or `https:`, gets a row.
 - Each group stands next to Noldova Desktop's rows for the same thing, so no line separates them.
+- On a video, Noldova Desktop's own row "Picture in picture" moves it into the [small window](#picture-in-picture).
 - The search's row shows the first 32 characters of a longer text, and there is none while an agent uses the tab, also between two of its calls, in a password field or for a text over 500 characters.
+
+### Picture in picture
+
+A video can play on in a small window that stays above other programs while the person does something else.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/picture-in-picture-dark.png">
+  <img src="images/picture-in-picture-light.png" width="880" alt="A playing video on a page, with the button Picture in picture at its top middle, its icon beside its words.">
+</picture>
+
+- **How it opens:** by a small button on the video, by the row "Picture in picture" in the video's [right-click menu](#the-right-click-menu), or by the site's own button.
+  `webViews.json` declares `"videoButton": true` for the button; Noldova Desktop draws it and the row.
+- **The button** comes while the person points at a video that plays, as long as at least 300 by 170 CSS pixels of it are in view.
+  It stands at the top middle of the part in view and shows an icon, with the words "Picture in picture" beside it once the person points at the button, and goes 3 seconds after the pointer rests.
+- **The small window** is the browser engine's own: it can be moved and resized, and has Play and Pause, Close and "Back to tab", which brings Browser's window forward with that tab.
+  There is one at a time.
+- **It plays on** while the person looks at another tab, hides Browser's window or works in another program, and closes with its tab.
+- **Closing it** pauses the video.
+  Closing the small window of a paused video brings Browser forward, as "Back to tab" does, since the engine doesn't tell the two apart.
+  Where the system's small window has a minimize button, that button closes it too, brings Browser forward, and the video plays on in its tab.
+- **On a Mac** the small window doesn't stay above another program in full screen.
+- **Where there is none:** a video whose site forbids it gets no button and no row, and neither does one that is in the small window already.
+  While an agent uses the tab no button comes, and an agent never opens the small window.
 
 ### Hosting
 

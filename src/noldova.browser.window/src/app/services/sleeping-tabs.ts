@@ -142,9 +142,10 @@ export class SleepingTabs {
       this.noteAnswer(tab, await SleepingTabs.findReasonAsync(tab.view));
   }
 
+  // A video in the small window counts as watched, so its tab's time starts again as it leaves it.
   // A page that refuses to close has run what it does then, such as saving a draft, so it isn't asked again each minute.
   private noteAnswer(tab: PaneTab, answer: WebViewSleepAnswer | null): void {
-    if (answer === WebViewSleepAnswer.Sound || answer === WebViewSleepAnswer.RefusesToClose)
+    if (answer === WebViewSleepAnswer.Sound || answer === WebViewSleepAnswer.PictureInPicture || answer === WebViewSleepAnswer.RefusesToClose)
       this.lastInView.set(tab.id, Date.now());
   }
 
