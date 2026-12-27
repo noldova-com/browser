@@ -17,6 +17,7 @@ import { PagesInactiveException } from "../../../src/app/exceptions/pages-inacti
 import { SearchTooLongException } from "../../../src/app/exceptions/search-too-long.exception.ts";
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
+import { ViewFaviconEvent } from "../../../src/app/models/view-favicon-event.ts";
 import { ViewNewWindowEvent } from "../../../src/app/models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
@@ -304,6 +305,25 @@ describe("Pages for a search", () => {
     context.closeByPerson(restored);
     suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
     expect(offered()).toEqual([]);
+  });
+
+  it("takes the icon of a tab with its page from the open list once its profile's icons are cleared, also for the next edit", async () => {
+    const icon: string = "data:image/png;base64,iVBORw0KGgo=";
+    const other: PaneTab = await openAsync("https://moss.example/");
+    await vi.waitFor(() => expect(other.controller.status.url).toBe("https://moss.example/"));
+    viewOf(other).emit(new ViewFaviconEvent(icon));
+    const suggester: EntrySuggester = suggesterOf(await openAsync(null));
+    const offered = (): readonly unknown[] => suggester.rows().filter(t => t.value === other.id).map(t => t.choice.image);
+
+    suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
+    const before: readonly unknown[] = offered();
+    context.emit(BrowserEvents.iconsCleared, "workspace-1");
+    const untouched: readonly unknown[] = offered();
+    context.emit(BrowserEvents.iconsCleared, "links");
+    const cleared: readonly unknown[] = offered();
+    suggester.type(new FieldEdit("mos", "deleteContentBackward", null, false, true));
+
+    expect([before, untouched, cleared, offered()]).toEqual([[icon], [icon], [null], [null]]);
   });
 
   it("suggests a tab opened behind by its address, and one whose view closed while the tab stayed by its page, each once", async () => {

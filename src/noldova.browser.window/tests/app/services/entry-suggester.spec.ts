@@ -388,9 +388,8 @@ describe("EntrySuggester", () => {
 
   it("takes cleared icons from the rows and leaves the chosen one, and the history's go with its own icons, also from an answer still to come", async () => {
     const [tab, kept]: [string, string] = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="];
-    let icon: string | null = tab;
     hosts = [];
-    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://github.com/", "GitHub", "tab-1", false, icon)].filter(t => !Object.isNull(t)) }], () => false,
+    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://github.com/", "GitHub", "tab-1", false, tab)].filter(t => !Object.isNull(t)) }], () => false,
       new CompletableSites(context));
     const listing: JsonValue = { visits: [{ id: 1, url: "https://git.test/", title: "Git", visitedAt: 5 }], icons: [{ host: "git.test", image: kept }], hasMore: false };
     visits = () => Promise.resolve(listing);
@@ -398,21 +397,38 @@ describe("EntrySuggester", () => {
     await vi.advanceTimersByTimeAsync(50);
     suggester.move(1);
     const before: readonly unknown[] = [images(), suggester.active()];
-    icon = null;
-    suggester.clearImages(false);
+    suggester.clearImages(() => false, false);
+    const untouched: readonly unknown[] = [images(), suggester.active()];
+    suggester.clearImages(t => t === "tab-1", false);
     const other: readonly unknown[] = [images(), suggester.active()];
-    suggester.clearImages(true);
+    suggester.clearImages(() => true, true);
     const cleared: readonly unknown[] = [images(), suggester.active()];
     const late: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     visits = () => late.promise;
     type("gi");
     await vi.advanceTimersByTimeAsync(50);
-    suggester.clearImages(true);
+    suggester.clearImages(() => true, true);
     late.resolve(listing);
     await vi.advanceTimersByTimeAsync(0);
 
-    expect([before, other, cleared]).toEqual([[[null, tab, kept], 1], [[null, null, kept], 1], [[null, null, null], 1]]);
+    expect([before, untouched, other, cleared]).toEqual([[[null, tab, kept], 1], [[null, tab, kept], 1], [[null, null, kept], 1], [[null, null, null], 1]]);
     expect(images()).toEqual([null, null, null]);
+  });
+
+  it("leaves a chosen bookmark its own icon in a clear, also once a tab with its address is known", () => {
+    const [own, other]: [string, string] = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="];
+    const isTabKnown: { value: boolean } = { value: false };
+    hosts = [];
+    suggester = new EntrySuggester(context, [{ find: typed => (isTabKnown.value ? [SuggestedSite.match(typed, "https://git.test/", "Git", "tab-1", false, other)] : []).filter(t => !Object.isNull(t)) },
+      { find: typed => [SuggestedSite.match(typed, "https://git.test/", "Git", null, true, own)].filter(t => !Object.isNull(t)) }], () => false, new CompletableSites(context));
+    type("git");
+    suggester.move(1);
+    isTabKnown.value = true;
+    suggester.findAgain();
+
+    suggester.clearImages(() => true, true);
+
+    expect([rows()[suggester.active()], images()]).toEqual([["git.test \u00b7 Git", "Bookmark"], [null, own]]);
   });
 
   it("marks the letters that fit in the address it completes, in a page's address and in its title", async () => {

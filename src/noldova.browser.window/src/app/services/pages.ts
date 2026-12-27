@@ -200,7 +200,7 @@ export class Pages {
         if (place.profileKey === profile)
           place.image = null;
       for (const suggester of this.suggesters.values())
-        suggester.clearImages(profile === Resources.linkProfile);
+        suggester.clearImages(t => (this.knownPlace(t)?.profileKey ?? profile) === profile, profile === Resources.linkProfile);
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
     this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZooms());
@@ -1392,9 +1392,13 @@ export class Pages {
     return places;
   }
 
+  private knownPlace(instance: string): PagePlace | undefined {
+    return [...this.shown].find(([t]) => t.id === instance)?.[1].place ?? this.waitingPlaces().get(instance);
+  }
+
   private tabsBeside(tab: PaneTab): readonly OpenTab[] {
     const waiting: readonly OpenTab[] = [...this.waitingPlaces()].map(([t, place]) => new OpenTab(t, place.url, place.title, place.image));
-    return [...waiting, ...[...this.shown.keys()].filter(t => t !== tab).map(t => new OpenTab(t.id, t.controller.status.url, t.controller.status.title, t.controller.favicon))];
+    return [...waiting, ...[...this.shown].filter(([t]) => t !== tab).map(([t, { place }]) => new OpenTab(t.id, t.controller.status.url, t.controller.status.title, place.image))];
   }
 
   // The tab waits as one that hasn't shown its page yet, with the address, the icon and the title it had. False when it closed meanwhile.

@@ -122,10 +122,9 @@ export class EntrySuggester {
       this.known.set(this.findKnown());
   }
 
-  // The rows stay as they are, also the chosen one, and only lose what was cleared.
-  public clearImages(isHistory: boolean): void {
-    const images: ReadonlyMap<string, string | null> = new Map<string, string | null>(this.findKnown().map(t => [t.instance ?? t.url.href, t.image]));
-    this.known.update(t => t.map(u => u.withImage(images.get(u.instance ?? u.url.href) ?? null)));
+  // The rows stay as they are, also the chosen one, and only those of the cleared tabs lose their icons. A bookmark keeps its own.
+  public clearImages(isCleared: (instance: string) => boolean, isHistory: boolean): void {
+    this.known.update(t => t.map(u => !Object.isNull(u.instance) && isCleared(u.instance) ? u.withImage(null) : u));
     if (!isHistory)
       return;
     this.clearings++;
