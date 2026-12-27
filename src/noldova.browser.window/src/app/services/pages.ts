@@ -435,7 +435,9 @@ export class Pages {
   }
 
   public openInitialTab(): string {
-    const instance = this.open(Resources.linkProfile, null);
+    const instance: string = this.open(Resources.linkProfile, null);
+    // The person may turn to another tab, or the app end, before this one shows, and the next start uses it again only by its record.
+    this.remember(instance, new PagePlace(Resources.linkProfile, ""), "");
     if (!this.start.isOver())
       this.startupTab = instance;
     return instance;

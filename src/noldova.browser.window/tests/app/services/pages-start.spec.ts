@@ -78,6 +78,14 @@ describe("Pages' first tab and zoom", () => {
     expect([reused, context.opened.length, records.has(context.opened[1]?.instance ?? "unused"), context.opened[0]?.title]).toEqual([["unused"], 2, false, "New tab"]);
   });
 
+  it("keeps the new tab it opens at a start at once, before anything shows it, so the next start uses it again", async () => {
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
+
+    await pages.startTabs.startAsync();
+
+    expect(context.requests.filter(t => t.method === BrowserMethods.rememberPage).map(t => t.parameters)).toEqual([{ instance: context.opened[0]?.instance, profileKey: "links", url: "" }]);
+  });
+
   it("opens another new tab at a start while another window holds the unused one", async () => {
     const declared: WindowContext["answerRequest"] = context.answerRequest;
     context.answerRequest = (method, parameters) => {
