@@ -4,6 +4,63 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.28
+
+Noldova Browser 0.0.3 has this version.
+
+**Your tabs**
+
+- After a restart your tabs come back as you left them: with Back and Forward, the place you had scrolled to and the text you had typed (#672).
+  What is kept for this is encrypted on your computer, and text on a page with a password, a card number or a one-time code isn't kept.
+- A tab you haven't looked at for an hour goes to sleep and gives its memory back, and wakes up at the same place when you open it (#674).
+  A tab that plays sound, loads a file or holds text you typed stays awake. "Put to sleep" in a tab's menu does it at once, and Settings has the time, the sites that stay awake and a switch to turn it off.
+- "Duplicate tab" in a tab's menu opens a copy beside it, with Back and Forward, the scroll position and the typed text (#665).
+- A tab you opened in the background and never looked at comes back after a restart too, and "Reopen closed tab" brings it back once you closed it (#672).
+- When you go to a tab, the keyboard is in its page, so Space and the arrow keys scroll at once (#664).
+- A page goes on playing and keeps its text when you move its tab to another place in the window (#664).
+
+**The address bar**
+
+- It completes the sites you went to: type "goo" and press Enter to open google.com (#624, #656).
+- Its list shows each page once, with the site's icon and the letters you typed in bold (#636).
+
+**Links from other apps**
+
+- You can make Noldova Browser your default browser, in Settings under Links (#598).
+- A link from another app opens in a new tab, and when it starts the browser, no empty tab is left beside it (#598, #670).
+
+**Web pages**
+
+- The mouse's back and forward buttons go back and forward, and so do Alt+Left and Alt+Right, or Cmd+[ and Cmd+] on a Mac. On a Mac, a swipe sideways with two fingers does it too (#616).
+- A right click on a page now also opens a link or a picture in a new tab, searches the web for the selected text, and has Back, Forward, Reload and Find on page (#618).
+- The browser remembers the zoom you gave a site, in every tab and after a restart (#622).
+- On a Mac, Cmd and the mouse wheel zoom the page (#664).
+- Sites open faster when you come back to them, since their pictures and files stay on your computer, up to 250 MB (#616, #666).
+- Saving works in web editors where it did nothing before (#664).
+
+**Clear browsing data**
+
+- You choose what goes: the history of the last hour, day or week or all of it, cookies and sign-ins, saved pictures and files, and your answers to sites (#597, #666).
+  When something couldn't be cleared, it says what.
+- "Clear history…" on the History page clears the same things as "History" there (#657).
+
+**Clearer words and small fixes**
+
+- On a Mac, when a device on your network can't be reached, the page says how to allow it in System Settings (#609).
+- When a site can't open because its name wasn't found or leads to your own network, the page says so (#667).
+- When a pop-up closes because the browser doesn't open its address, the page that opened it says so (#612).
+- A site's question for the camera, the microphone or what you copied can't be answered by a click that was meant for another window (#628).
+- The address bar has one thin line while you type, and its buttons' background no longer touches its edges (#621, #631).
+- A site can no longer put a number on the app's icon (#664).
+
+**For an app that uses the module**
+
+- Browser requires Noldova Desktop 0.0.89 or later, in the range `>=0.0.89 <0.1.0`, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.133 (#664, #630).
+  An app takes this version and that Desktop together.
+- The request `browser.clearSiteData` is gone; `browser.clearBrowsingData` takes the part to clear, which `BrowsingDataRequest` now needs (#597).
+- An agent is told at once when the person has paused the page in its developer tools (#616).
+- For a page's pop-up at a site the workspace doesn't allow, the tab offers "Allow" (#612).
+
 ## 0.0.27
 
 Noldova Browser 0.0.2 has this version, with everything 0.0.26 brought.
