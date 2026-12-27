@@ -83,14 +83,26 @@ export class History implements Disposable {
 
   // Each removal settles once no list shows what was removed. The file and its log lose it soon after, once for all removals close together.
   // Answers with the address the visit had, or null when it was gone already. The function hears it before the visit goes, in the same turn, so a save
-  // that waits behind this one comes after both.
-  public removeAsync(id: number, prepare: (url: string | null) => void = () => undefined): Promise<string | null> {
-    return this.eraseAsync(store => {
+  // that waits behind this one comes after both. When the function throws, the visit stays and its error passes on as it is: it may tell of damage in
+  // another file, for which the history's own must not be deleted.
+  public async removeAsync(id: number, prepare: (url: string | null) => void = () => undefined): Promise<string | null> {
+    const failures: unknown[] = [];
+    const removed: string | null = await this.runAsync(store => {
       const url: string | null = store.readUrl(id);
-      prepare(url);
+      try {
+        prepare(url);
+      }
+      catch (error) {
+        failures.push(error);
+        return url;
+      }
       store.remove(id);
       return url;
     });
+    if (failures.length > 0)
+      throw failures[0];
+    this.tellErased();
+    return removed;
   }
 
   // Whether the address field completes the site now decides if it is told to stop.
@@ -266,9 +278,13 @@ export class History implements Disposable {
 
   private async eraseAsync<T>(change: (store: HistoryStore) => T): Promise<T> {
     const changed: T = await this.runAsync(change);
+    this.tellErased();
+    return changed;
+  }
+
+  private tellErased(): void {
     this.overwriteLater(Resources.overwriteMilliseconds);
     this.tellSaved(true, true);
-    return changed;
   }
 
   // Every window reads the zooms again, so all of them follow the sites' zooms, or none does. An app with workspaces may save nothing for long, so
