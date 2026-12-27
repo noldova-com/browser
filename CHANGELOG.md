@@ -10,10 +10,10 @@ Noldova Browser 0.0.3 has this version.
 
 **Your tabs**
 
-- After a restart your tabs come back as you left them: with Back and Forward, the place you had scrolled to and the text you had typed (#672).
+- After a restart your tabs come back as you left them: with Back and Forward, about the place you had scrolled to and the text you had typed (#672).
   What is kept for this is encrypted on your computer, and text on a page with a password, a card number or a one-time code isn't kept.
   On a Linux computer without a keyring nothing is kept, so there your tabs come back at their addresses only.
-- A tab you haven't looked at for an hour goes to sleep and gives its memory back, and wakes up at the same place when you open it (#674).
+- A tab you haven't looked at for an hour goes to sleep and gives its memory back, and wakes up about where you left it when you open it (#674).
   A tab that plays sound, downloads or uploads a file or holds text you typed stays awake. "Put to sleep" in a tab's menu does it at once, and Settings has the time, the sites that stay awake and a switch to turn it off.
 - "Duplicate tab" in a tab's menu opens a copy beside it, with Back and Forward, the scroll position and the typed text (#665).
 - A tab you opened in the background and never looked at comes back after a restart too, and "Reopen closed tab" brings it back once you closed it (#672).
