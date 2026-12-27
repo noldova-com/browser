@@ -322,6 +322,11 @@ export class PaneToolbarComponent {
     this.reload().nativeElement.focus();
   }
 
+  // Whether the address field holds text the person typed and didn't enter.
+  public get hasDraft(): boolean {
+    return !Object.isNull(this.draft());
+  }
+
   // Whether the focus is where an entry leaves it: the address field, Reload after a page's row or button, or More after a narrow toolbar's field.
   public get holdsEntryFocus(): boolean {
     const focused: Element | null = this.host.ownerDocument.activeElement;

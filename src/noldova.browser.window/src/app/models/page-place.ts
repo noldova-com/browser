@@ -11,16 +11,23 @@ export class PagePlace {
   public readonly url: string;
   // Whether the tab comes back with an address it had before, rather than goes to one somebody asks for now.
   public readonly isRestored: boolean;
+  // The zoom the person gave the page of a tab that slept, or null for the usual one.
+  public readonly zoom: number | null;
 
   public image: string | null;
   // The title the tab last showed, kept for the person's own tabs only.
   public title: string;
 
-  public constructor(profileKey: string, url: string, image: string | null = null, title: string = "", isRestored: boolean = false) {
+  public constructor(profileKey: string, url: string, image: string | null = null, title: string = "", isRestored: boolean = false, zoom: number | null = null) {
     this.image = image;
     this.isRestored = isRestored;
     this.profileKey = profileKey;
     this.title = title;
     this.url = url;
+    this.zoom = zoom;
+  }
+
+  public get name(): string {
+    return String.isNullOrEmpty(this.title) ? this.url : this.title;
   }
 }

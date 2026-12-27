@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewEvent, WebViewEventKind, WebViewZooms } from "@noldova/desktop.protocol";
+import { WebViewEvent, WebViewEventKind, WebViewSleepAnswer, WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewHandle } from "@noldova/desktop.window";
 import { describe, expect, it } from "vitest";
 
@@ -86,12 +86,14 @@ describe("FakeWebViews' scripts", () => {
     expect(view.calls).toEqual(["openDeveloperTools", "closeDeveloperTools"]);
   });
 
-  it("doesn't sleep, though nothing speaks against it", async () => {
+  it("stays awake for its reason, and closes as it falls asleep without one", async () => {
     const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    view.awakeReason = WebViewSleepAnswer.Sound;
 
-    expect(await view.findAwakeReasonAsync()).toBeNull();
-    await expect(view.sleepAsync()).rejects.toThrow("The tests' web view doesn't sleep.");
-    expect([view.calls, view.isClosed]).toEqual([["sleep"], false]);
+    expect([await view.findAwakeReasonAsync(), await view.sleepAsync(), view.isClosed]).toEqual([WebViewSleepAnswer.Sound, WebViewSleepAnswer.Sound, false]);
+    view.awakeReason = null;
+    expect([await view.findAwakeReasonAsync(), await view.sleepAsync(), view.isClosed]).toEqual([null, WebViewSleepAnswer.Asleep, true]);
+    expect(view.calls).toEqual(["findAwakeReason", "sleep", "findAwakeReason", "sleep"]);
   });
 
   it("keeps the zooms of its sites that it was given, and its own", async () => {

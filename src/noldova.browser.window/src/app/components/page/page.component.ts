@@ -7,8 +7,8 @@
  */
 
 import {
-  Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, afterRenderEffect, computed, effect, inject, input, linkedSignal,
-  signal, untracked, viewChild
+  Component, DestroyRef, type EffectRef, ElementRef, EnvironmentInjector, ErrorHandler, Injector, type OnInit, type Signal, type WritableSignal, afterNextRender, afterRenderEffect,
+  computed, effect, inject, input, linkedSignal, signal, untracked, viewChild
 } from "@angular/core";
 import { type Bookmark, PageAction, type PageActivity, PageActivityState, type PageBlocking, type PageShare } from "@noldova/browser.protocol";
 import { WebViewAction } from "@noldova/desktop.protocol";
@@ -55,14 +55,16 @@ import { RequestNoticeComponent } from "../request-notice/request-notice.compone
     "(window:blur)": "endFormQuestion()"
   }
 })
-export class PageComponent {
+export class PageComponent implements OnInit {
   private static count: number = 0;
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly errors: ErrorHandler = inject(ErrorHandler);
   private readonly injector: Injector = inject(Injector);
+  private readonly environment: EnvironmentInjector = inject(EnvironmentInjector);
   private readonly dialogs: DialogService = inject(DialogService);
   private readonly destroyRef: DestroyRef = inject(DestroyRef);
   private readonly context: IWindowPartContext = inject(WindowPartTokens.context);
+  private readonly isShown: Signal<boolean> = inject(WindowPartTokens.shown);
   private readonly pages: Pages = Pages.of(this.context);
   private readonly version: WritableSignal<number> = signal(0);
   private readonly view: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("view");
@@ -179,10 +181,21 @@ export class PageComponent {
       const tab = this.tab();
       if (!Object.isNull(tab))
         this.pages.release(tab);
+      this.pages.releaseAsleep(this.instance());
     });
     effect(() => {
       const instance = this.instance();
       untracked(() => this.show(instance));
+    });
+    // A tab that slept opens its page again as it comes into view.
+    effect(() => {
+      const isWaking: boolean = this.isShown() && this.pages.sleeping.instances().has(this.instance());
+      if (isWaking)
+        untracked(() => {
+          this.isFinding.set(false);
+          this.tab.set(null);
+          this.show(this.instance());
+        });
     });
     let wasElsewhere: boolean = false;
     // Noldova Desktop brings an open document forward rather than creating it again, and keeps the tab of one that closes and opens again at
@@ -311,6 +324,10 @@ export class PageComponent {
           this.tab()?.controller.askFormAsync().catch((error: unknown) => this.errors.handleError(error));
         });
     });
+  }
+
+  public ngOnInit(): void {
+    this.watchView();
   }
 
   protected pressKey(event: KeyboardEvent): void {
@@ -508,6 +525,20 @@ export class PageComponent {
     return shown instanceof TargetRecipient ? shown.shareId : shown;
   }
 
+  // Noldova Desktop keeps a tab that isn't in front in its place and only hides it, with no change detection, so an effect of this component would
+  // wait until the tab shows again.
+  private watchView(): void {
+    const watch: EffectRef = effect(() => {
+      const instance: string = this.instance();
+      const isShown: boolean = this.isShown();
+      untracked(() => this.pages.sleeping.noteView(instance, isShown));
+    }, { injector: this.environment });
+    this.destroyRef.onDestroy(() => {
+      watch.destroy();
+      this.pages.sleeping.noteView(this.instance(), false);
+    });
+  }
+
   private readNewPage(): boolean {
     return this.context.readSetting(Resources.newTabPageSetting) === true;
   }
@@ -519,6 +550,7 @@ export class PageComponent {
       else if (this.isDestroyed)
         this.pages.release(tab);
       else {
+        tab.hasDraft = () => this.toolbar()?.hasDraft === true;
         this.suggester.set(this.pages.suggesterFor(tab));
         this.tab.set(tab);
         void this.pages.blockings.readAsync(instance);

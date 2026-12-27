@@ -1727,6 +1727,12 @@ export declare class PaneController {
   public get defaultZoom(): number;
 
   /**
+   * The zoom the person gave the page, from the toolbar, the menu or the keys, or null while the page has the default one, and while the zooms of
+   * sites are remembered, since the page's site then has it.
+   */
+  public get ownZoom(): number | null;
+
+  /**
    * Whether {@link PaneController.resetZoomAsync} changes anything: true while the page isn't at the default zoom, and while its site has a zoom
    * of its own, also one that equals the default.
    */
@@ -2225,6 +2231,24 @@ export declare class PaneController {
    * ```
    */
   public resetZoomAsync(): Promise<number>;
+
+  /**
+   * Gives a page that comes back the zoom the person gave it before, which it keeps as if they had zoomed it now.
+   *
+   * @param factor The zoom {@link PaneController.ownZoom} had, where 1 is the page's own size.
+   * @returns A promise that ends once the view took the zoom, and rejects when the view is closed or the pane has no view.
+   * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * async function passZoomAsync(before: PaneController, after: PaneController): Promise<void> {
+   *   if (before.ownZoom !== null)
+   *     await after.restoreZoomAsync(before.ownZoom);
+   * }
+   * ```
+   */
+  public restoreZoomAsync(factor: number): Promise<void>;
 
   /**
    * Takes another default zoom, and zooms the page to it unless the person zoomed the page or its site has a zoom of its own.

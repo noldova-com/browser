@@ -36,6 +36,7 @@ import type { TargetRecipient } from "../models/target-recipient.ts";
 import type { TargetTab } from "../models/target-tab.ts";
 import { WindowTargets } from "./window-targets.ts";
 import type { AddressReading } from "../models/address-reading.ts";
+import { OpenTab } from "../models/open-tab.ts";
 import { OpenedPage } from "../models/opened-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
 import { PageCopy } from "../models/page-copy.ts";
@@ -67,6 +68,7 @@ import { PageListings } from "./page-listings.ts";
 import { PopupSites } from "./popup-sites.ts";
 import { SitePermissions } from "./site-permissions.ts";
 import { SiteZoomBook } from "./site-zoom-book.ts";
+import { SleepingTabs } from "./sleeping-tabs.ts";
 import { StartTabs } from "./start-tabs.ts";
 import { WindowStart } from "./window-start.ts";
 
@@ -145,6 +147,7 @@ export class Pages {
   public readonly startTabs: StartTabs;
   public readonly start: WindowStart;
   public readonly appName: Signal<string | null> = this.name.asReadonly();
+  public readonly sleeping: SleepingTabs;
   public readonly browserName: Signal<string | null> = computed(() => {
     const name: string | null = this.name();
     return Object.isNull(name) ? null : Resources.formatBrowserName(name, this.context.isBrowserApp);
@@ -170,6 +173,7 @@ export class Pages {
     this.startTabs = new StartTabs(context, () => this.openInitialTab(), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
       () => this.settleArrivalsAsync());
     this.start = new WindowStart(context, this);
+    this.sleeping = new SleepingTabs(context, () => [...this.shown.keys()], t => this.isInUse(t), (tab, url) => this.putAway(tab, url));
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -458,7 +462,11 @@ export class Pages {
   private async showOnceAsync(instance: string, showing: PageShowing): Promise<PaneTab | null> {
     const opened: PagePlace | undefined = this.pending.get(instance);
     this.pending.delete(instance);
-    if (!Object.isUndefined(opened))
+    const wasAsleep: boolean = this.sleeping.wake(instance);
+    if (wasAsleep)
+      this.context.updateDocument(Resources.pageDocument, instance, { dimmed: null });
+    // A tab that slept asks for its page as after a restart, so the runtime part knows that its page comes back and is no new visit.
+    if (!Object.isUndefined(opened) && !wasAsleep)
       return await this.openViewAsync(instance, opened, showing);
     await this.start.arranged;
     if (showing.isClosedMeanwhile)
@@ -470,7 +478,7 @@ export class Pages {
       this.agentPages.openTabs([instance]);
       if (!Object.isNull(claim.agentName))
         this.agentPages.noteAgent(instance, claim.agentName);
-      return await this.openViewAsync(instance, Pages.placeOf(claim.record, showing), showing);
+      return await this.openViewAsync(instance, opened ?? Pages.placeOf(claim.record, showing), showing);
     }
     // A run here may claim the page while its record is read, and then this window holds it.
     if (!Object.isNull(await this.readAsync(instance)) && !showing.isClosedMeanwhile && !this.holds(instance))
@@ -493,7 +501,7 @@ export class Pages {
   }
 
   public suggesterFor(tab: PaneTab): EntrySuggester {
-    return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
+    return new EntrySuggester(this.context, [new OpenTabs(() => this.tabsBeside(tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
   }
 
   public findTab(view: string): PaneTab | null {
@@ -506,9 +514,9 @@ export class Pages {
   }
 
   public showTab(instance: string): void {
-    const shown: ShownPage | undefined = this.shownPage(instance);
-    if (!Object.isUndefined(shown))
-      this.context.openDocument(Resources.pageDocument, instance, shown.tab.title, Pages.pageOptions);
+    const title: string | undefined = this.shownPage(instance)?.tab.title ?? this.asleepPlace(instance)?.name;
+    if (!Object.isUndefined(title))
+      this.context.openDocument(Resources.pageDocument, instance, title, Pages.pageOptions);
   }
 
   // A tab of the person's own that came back without ever having gone anywhere; its page opens as the tab shows.
@@ -1056,6 +1064,12 @@ export class Pages {
     tab.controller.close();
   }
 
+  // A tab that sleeps left this window or ended here, so another one brings its page back from what the runtime part keeps.
+  public releaseAsleep(instance: string): void {
+    if (this.sleeping.wake(instance))
+      this.pending.delete(instance);
+  }
+
   // Whether the page an app opened here still waits for its tab to show it.
   public isWaiting(instance: string): boolean {
     return this.pending.has(instance);
@@ -1088,6 +1102,7 @@ export class Pages {
     this.completableSites.close();
     this.startTabs.close();
     this.start.close();
+    this.sleeping.close();
     this.fileTabs.clear();
     this.stopDownloadChoice();
     this.stopZoom();
@@ -1303,7 +1318,8 @@ export class Pages {
 
   private forget(instance: string, isPersons: boolean = false): void {
     this.clearStartupTab(instance);
-    const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title ?? "";
+    const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title
+      ?? this.asleepPlace(instance)?.title ?? "";
     this.markElsewhere(instance, false);
     this.pending.delete(instance);
     this.images.delete(instance);
@@ -1329,8 +1345,48 @@ export class Pages {
       this.closed.add(instance);
     this.agentPages.closeTab(instance);
     this.blockings.forget(instance);
+    this.sleeping.forget(instance);
     this.request(BrowserMethods.forgetPage, new PageClosingRequest(instance, isPersons ? title : undefined).toJson(), Resources.formatNotKept);
     void this.startTabs.keepAsync();
+  }
+
+  // What Browser itself knows of that keeps a tab awake. Noldova Desktop knows of the rest, such as a page that plays sound or holds typed text.
+  // A page on this computer or its network stays too, since one only opens again on the person's word.
+  private isInUse(tab: PaneTab): boolean {
+    const { state, url }: PaneStatus = tab.controller.status;
+    return !this.isOwn(tab) || state !== PaneState.Loaded || this.waitsForPerson(Resources.linkProfile, url) || this.isAgents(tab.id) || tab.hasDraft()
+      || tab.permissions.used().length > 0 || !Object.isNull(tab.permissions.question()) || this.downloads.rows().some(t => !t.isEnded && t.download.view === tab.view?.id);
+  }
+
+  // Whether an agent controls the tab, acted in it since the person last took it over, or may use it because it is shared.
+  private isAgents(instance: string): boolean {
+    return this.current().has(instance) || this.refused().has(instance) || this.sharing().has(instance) || !Object.isNull(this.targets.tabs().get(instance)?.recipient ?? null)
+      || this.listings.isHeld(instance);
+  }
+
+  // What a sleeping tab opens again, or undefined for a tab that doesn't sleep.
+  private asleepPlace(instance: string): PagePlace | undefined {
+    return this.sleeping.instances().has(instance) ? this.pending.get(instance) : undefined;
+  }
+
+  private tabsBeside(tab: PaneTab): readonly OpenTab[] {
+    const asleep: readonly OpenTab[] = [...this.pending].filter(([t]) => !Object.isUndefined(this.asleepPlace(t))).map(([t, place]) => new OpenTab(t, place.url, place.title, place.image));
+    return [...asleep, ...[...this.shown.keys()].filter(t => t !== tab).map(t => new OpenTab(t.id, t.controller.status.url, t.controller.status.title, t.controller.favicon))];
+  }
+
+  // The tab waits as one that hasn't shown its page yet, with the address, the icon and the title it had. False when it closed meanwhile.
+  private putAway(tab: PaneTab, url: string): boolean {
+    const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    if (Object.isUndefined(place))
+      return false;
+    const asleep: PagePlace = new PagePlace(place.profileKey, url, place.image, place.title, true, tab.controller.ownZoom);
+    this.release(tab);
+    // The view ended before the tab let go of it, so the tab no longer says that it has a page.
+    this.noteUnshown(tab.id, url);
+    this.pending.set(tab.id, asleep);
+    this.trackImage(tab.id, asleep);
+    this.context.updateDocument(Resources.pageDocument, tab.id, { dimmed: Resources.asleep });
+    return true;
   }
 
   private markElsewhere(instance: string, isElsewhere: boolean): void {
@@ -1459,8 +1515,11 @@ export class Pages {
     if (isKept && place.isRestored && isSettled)
       tab.controller.bringBack(place.url);
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
+    this.sleeping.noteOpened(instance);
     tab.controller.onSiteZoom((host, zoom) => this.siteZooms.remember(instance, place.profileKey, host, zoom));
     this.applyZoom(tab, place);
+    if (!Object.isNull(place.zoom))
+      tab.controller.restoreZoomAsync(place.zoom).catch((error: unknown) => this.context.log(Resources.formatZoomNotApplied(error)));
     // Settings may have changed while the view opened.
     if (!Object.isUndefined(options.downloads) && options.downloads !== this.downloadChoice)
       this.chooseDownloads(tab);

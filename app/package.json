@@ -1,6 +1,6 @@
 {
   "name": "noldova-browser-app",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "description": "A web browser that blocks ads and trackers.",
   "desktop": {
     "protocolVersion": 1,

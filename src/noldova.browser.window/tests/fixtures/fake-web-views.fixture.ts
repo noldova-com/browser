@@ -8,7 +8,7 @@
 
 import { ApplicationRef, type ComponentRef, EnvironmentInjector, type Type, createComponent } from "@angular/core";
 import { TestBed } from "@angular/core/testing";
-import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
+import { QualifiedName, type WebViewDownloads, WebViewEvent, WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermissionAnswer, WebViewSleepAnswer, type WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, IWebViewLayer, IWebViewLink, IWebViewNavigateOptions, IWebViewOpenOptions, WebViewDismissal } from "@noldova/desktop.window";
 import { FakeWindowWebViews } from "@noldova/desktop.window/testing";
 
@@ -57,7 +57,6 @@ export class FakeWebView implements IWebViewHandle {
   private static readonly FOREGROUND_TAB: string = "foreground-tab";
   private static readonly GIVEN_ORIGIN: string = "https://one.example";
   private static readonly CLOSED: string = "The web view is closed.";
-  private static readonly AWAKE: string = "The tests' web view doesn't sleep.";
   private static readonly KINDS: Readonly<Record<ViewEvent["kind"], WebViewEventKind>> = {
     [ViewEventKind.Closed]: WebViewEventKind.Closed,
     [ViewEventKind.Crashed]: WebViewEventKind.Crashed,
@@ -119,6 +118,10 @@ export class FakeWebView implements IWebViewHandle {
   public holdsForm: boolean = false;
   public formQuestions: number = 0;
   public findAnswer: (call: string) => Promise<IWebViewFound> = () => Promise.resolve(FakeWebView.found(0, 0));
+  // What speaks against the view's sleep, or null.
+  public awakeReason: WebViewSleepAnswer | null = null;
+  // What the view waits for before it answers a call to sleep.
+  public sleepWait: Promise<void> = Promise.resolve();
   public layerFailure: Error | null = null;
   public layersOpened: number = 0;
   public layerElement: HTMLElement | null = null;
@@ -421,20 +424,25 @@ export class FakeWebView implements IWebViewHandle {
     return Promise.resolve();
   }
 
-  // Browser puts no page to sleep yet, so no answer is needed.
-  public async sleepAsync(): Promise<never> {
-    this.record("sleep");
-    throw new Error(FakeWebView.AWAKE);
-  }
-
-  public findAwakeReasonAsync(): Promise<null> {
-    return Promise.resolve(null);
-  }
-
   public subscribe(listener: (event: WebViewEvent) => void): () => void {
     const subscription: (event: WebViewEvent) => void = t => listener(t);
     this.listeners.add(subscription);
     return () => this.listeners.delete(subscription);
+  }
+
+  public async sleepAsync(): Promise<WebViewSleepAnswer> {
+    this.record("sleep");
+    await this.sleepWait;
+    if (!Object.isNull(this.awakeReason))
+      return this.awakeReason;
+    this.closeFromHost();
+    return WebViewSleepAnswer.Asleep;
+  }
+
+  // As Noldova Desktop's, which learns that a page refuses to close only as it ends it.
+  public async findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null> {
+    this.record("findAwakeReason");
+    return this.awakeReason === WebViewSleepAnswer.RefusesToClose ? null : this.awakeReason;
   }
 
   public closeFromHost(): void {

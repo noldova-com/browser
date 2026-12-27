@@ -44,7 +44,12 @@ describe("PageComponent for a failed download", () => {
     const pages: Pages = new Pages(context);
     AppearanceFixture.apply();
     TestBed.configureTestingModule({
-      providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, { provide: WindowPartTokens.windowInFront, useValue: signal(true) }, { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }]
+      providers: [
+        { provide: WindowPartTokens.context, useValue: context },
+        { provide: WindowPartTokens.shown, useValue: signal(true) },
+        { provide: WindowPartTokens.windowInFront, useValue: signal(true) },
+        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
+      ]
     });
     const fixture: ComponentFixture<HostComponent> = TestBed.createComponent(HostComponent);
     fixture.componentInstance.instance.set(pages.open("links", PAGE));

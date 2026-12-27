@@ -98,6 +98,11 @@ export class PaneController {
     return this.zoom !== this.zooms.usual || this.zooms.hosts?.has(this.host) === true;
   }
 
+  // The zoom the person gave the page, or null while it has the usual one or its site's remembered one.
+  public get ownZoom(): number | null {
+    return this.isZoomed && this.zooms.hosts === null ? this.zoom : null;
+  }
+
   public get favicon(): string | null {
     return this.hearing.favicon;
   }
@@ -336,6 +341,13 @@ export class PaneController {
       return;
     const given: Promise<void> = zooms.hosts === null && before.hosts === null ? Promise.resolve() : this.view.setZoomsAsync(zooms);
     await Promise.all([given, this.takeZoomAsync(this.view)]);
+  }
+
+  // The page comes back at the zoom the person gave it before its tab slept.
+  public async restoreZoomAsync(factor: number): Promise<void> {
+    const view: IWebViewHandle = this.requireView();
+    this.isZoomed = true;
+    await this.setOwnZoomAsync(view, factor);
   }
 
   public async findAsync(text: string): Promise<IWebViewFound> {

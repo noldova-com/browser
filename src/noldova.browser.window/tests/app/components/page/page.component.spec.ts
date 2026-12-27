@@ -151,6 +151,7 @@ describe("PageComponent", () => {
   let errors: unknown[];
   let checkedErrors: number;
   let allowed: Error | null;
+  let isShown: WritableSignal<boolean>;
 
   function expectErrors(expected: readonly unknown[]): void {
     expect(errors).toEqual(expected);
@@ -349,6 +350,7 @@ describe("PageComponent", () => {
     errors = [];
     checkedErrors = 0;
     allowed = null;
+    isShown = signal(true);
     fixture = null;
     context = new WindowContext();
     const answer: (method: string, parameters: JsonValue) => Promise<JsonValue> = context.answerRequest;
@@ -359,7 +361,9 @@ describe("PageComponent", () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } },
-        { provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, { provide: WindowPartTokens.windowInFront, useValue: signal(true) }
+        { provide: WindowPartTokens.context, useValue: context },
+        { provide: WindowPartTokens.shown, useValue: isShown },
+        { provide: WindowPartTokens.windowInFront, useValue: signal(true) }
       ]
     });
   });
@@ -2314,6 +2318,30 @@ describe("PageComponent", () => {
     expect([handled.defaultPrevented, pressed, view.calls.filter(t => t === "reload" || t === "stop"), context.opened.length]).toEqual([true, [false, false, false, false], [], 1]);
   });
 
+  it("keeps a tab awake while it is in view or its field holds typed text, and opens a sleeping one again as it comes into view", async () => {
+    const instance: string = pages.open("links", "https://one.example/");
+    await showAsync(instance);
+    const first: FakeWebView | undefined = surface().views.at(-1);
+    await vi.waitFor(() => expect(first?.isShown).toBe(true));
+    const sleepAsync = async (): Promise<readonly string[]> => {
+      await pages.sleeping.sleepAsync(instance);
+      return [...pages.sleeping.instances()];
+    };
+    const inView: readonly string[] = await sleepAsync();
+    field().value = "roses";
+    field().dispatchEvent(new Event("input", { bubbles: true }));
+    isShown.set(false);
+    await stableAsync();
+    const typed: readonly string[] = await sleepAsync();
+    press(field(), { key: "Escape" });
+    const free: readonly string[] = await sleepAsync();
+    await stableAsync();
+    const whileAsleep: number = surface().views.length;
+    isShown.set(true);
+    await vi.waitFor(() => expect(surface().views.at(-1)?.isShown).toBe(true));
+
+    expect([inView, typed, free, whileAsleep, surface().views.length, first?.isClosed, [...pages.sleeping.instances()]]).toEqual([[], [], [instance], 1, 2, true, []]);
+  });
 });
 
 @Component({

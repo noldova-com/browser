@@ -180,7 +180,7 @@ Its look follows the app's design, whose rules this section writes out.
   Text typed in the last second or so may be missing, since the engine notes it that much later.
   The copy has at most 50 pages around the current one, and only the current one when they are over 1 MiB, as Noldova Desktop's [A copy of another view's history](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#a-copy-of-another-views-history) says.
   It loads the page itself, and the first tab stays as it is.
-  Its view opens with the history of the first tab's view, as `historyOf`, so each view opens with `keepsFormText`; a tab that the window hasn't shown since it started has no view yet, so its copy opens the kept address without a history.
+  Its view opens with the history of the first tab's view, as `historyOf`, so each view opens with `keepsFormText`; a tab that sleeps, or that the window hasn't shown since it started, has no view, so its copy opens the kept address without a history.
   From then on Noldova Desktop keeps the copy's pages for the next start as those of [any tab of the person's own](#kept-tabs), under the copy's own name, so closing one of the two leaves the other's.
   The command is unavailable for an empty tab, also one from last time that hasn't shown yet, and for a new tab that opened behind until it has shown its page.
   A page that came from a sent form is loaded by its address alone, so the form isn't sent again.
@@ -706,6 +706,34 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
   A page, the history and the bookmarks count as tabs; another module's document doesn't.
   Noldova Browser closes the window by default, through its manifest's `settingDefaults`.
 - Both wait until the window has read its layout, so a tab that comes back is counted, and they check one after another, so several tabs that close at once bring one new tab.
+
+### Sleeping tabs
+
+A tab of the person's own that nobody has looked at for a while gives back its page's memory, and opens the page again as the person selects it.
+
+- **What it looks like:** the tab stays in its place, with its icon and title dimmed and ", asleep" after its name for a screen reader, through the document's `dimmed`.
+  Selecting it opens the page as [a tab that comes back after a restart](#kept-tabs) does: at the same address, with its Back and Forward, its scroll and the zoom the person gave it.
+  Where the system has no secret storage, Noldova Desktop holds these in memory only, so they last until the app ends.
+  The window claims the page anew first, so the runtime part knows that it comes back, and the history gets no second visit.
+- **When:** `SleepingTabs` looks once a minute at the tabs open in its window.
+  The time starts when a tab was last in view, in any group or split, or when its page opened; `PageComponent` tells of it from Noldova Desktop's `WindowPartTokens.shown`.
+  It starts again when the page is heard at one of these looks, so the silence between two songs ends nothing, and when the page refuses to close, so a page isn't asked that again each minute.
+- **What keeps a tab awake,** checked right before it would sleep, and once more by Noldova Desktop as it ends the page:
+  - Browser knows of: a tab in view, a page of an app's workspace, a page that loads, failed or was refused, a page on this computer or its network, a site on the person's list, text in the address field that wasn't entered, a tab shared with an agent or one an agent acts or acted in, a permission the site was given or asks for, and a download from it that hasn't ended.
+  - Noldova Desktop knows of the rest, with `sleepAsync`: sound, an upload, a sign-in pop-up, a question that waits, developer tools, a PDF with changes, typed text, and a page that asks before it closes, which is asked without a word to the person.
+    What isn't clear counts as a reason to stay awake.
+  - Not known yet: a video without sound, or a paused one, in the small picture in picture window doesn't keep its tab awake (noldova-com/desktop#1587).
+- **While it sleeps** the tab has no view.
+  The address field's list still offers it among the open tabs, and choosing it there wakes it.
+  `Pages` holds it as a tab that hasn't shown its page yet, so closing it, moving it to another window and quitting the app work as for one, and a site the person removes from the history leaves it too.
+- **The settings,** on the Browser page's Tabs group:
+  - `browser.tabSleep`, Let unused tabs sleep, on by default;
+  - `browser.sleepAfter`, Sleep after: 30 minutes, 1 hour, by default, 3 hours or 1 day;
+  - `browser.awakeSites`, Sites that stay awake: hosts separated by commas, read and checked as `browser.popupSites` is, each with its subdomains.
+- **By hand:** Put to sleep, `browser.putTabToSleep`, in the tab's menu puts a tab to sleep at once, also with the setting off.
+  As the menu opens, the window part asks Noldova Desktop with `findAwakeReasonAsync`, which ends nothing, and the row is available once nothing speaks against it.
+  It asks again each second while the menu shows, since a menu asks by itself only when a signal changes, and sound that ends or a field that empties is none.
+  A page that asks before it closes shows only as it is asked, so such a tab stays awake although the row was available.
 
 ### New tab page
 
