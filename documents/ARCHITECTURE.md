@@ -655,7 +655,7 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
 - **The star** stands at the end of the address field, before the shield, and is filled when the page is kept.
   A press on an empty one keeps the page under Bookmarks, with its title as the name, and opens a small box with its name, folder, Remove and Done.
   A press on a filled one opens the same box.
-  The box saves the name as it closes and the folder at once, and stays with its bookmark when the tab goes to another page.
+  The box saves the name as it closes and the folder at once, and stays with its bookmark when the tab goes to another page, or when an earlier press on the star is answered late.
   Where the toolbar is too narrow for the star, More has Add to bookmarks or Remove from bookmarks instead.
 - **What is one bookmark:** one address, the part after `#` included, so the star always speaks of one.
   A user name and a password in the address are never kept.

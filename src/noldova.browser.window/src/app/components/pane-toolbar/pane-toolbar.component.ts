@@ -76,6 +76,7 @@ export class PaneToolbarComponent {
   private readonly words: Signal<ElementRef<HTMLElement> | undefined> = viewChild("words", { read: ElementRef<HTMLElement> });
   // The bookmark the star's box opened for, which it keeps while the tab goes to another page.
   private readonly boxedId: WritableSignal<number | null> = signal(null);
+  private boxOpenings: number = 0;
   private readonly draft: WritableSignal<string | null> = signal(null);
   private readonly number: number = PaneToolbarComponent.count++;
   private readonly loadGroup: string = `${Resources.securityId}${this.number}${Resources.loadGroup}`;
@@ -395,12 +396,15 @@ export class PaneToolbarComponent {
     return true;
   }
 
-  // The star's box opened, and shows the bookmark once it is there.
+  // The star's box opened, and shows the bookmark once it is there. An answer that comes after the box opened anew says nothing of the new one.
   protected fillBox(): void {
     const bookmark: Bookmark | null = this.bookmark();
+    const opening: number = ++this.boxOpenings;
     this.boxedId.set(bookmark?.id ?? null);
     if (Object.isNull(bookmark))
       this.run(this.keepPageAsync().then(t => {
+        if (opening !== this.boxOpenings)
+          return;
         if (Object.isNull(t))
           this.closeBookmark();
         else
