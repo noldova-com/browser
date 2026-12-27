@@ -110,6 +110,19 @@ describe("Pages' copies of tabs", () => {
     expect([viewOf(waiting).openings, viewOf(waiting).openedLocal, viewOf(copy).openings, viewOf(copy).asked]).toEqual([[ROUTER], [ROUTER], [URL_SHOWN], [URL_SHOWN]]);
   });
 
+  it("tries the pages of a copy that was refused once more before the next address, so they are behind it", async () => {
+    const next: string = "https://next.example/";
+    answerRecord(URL_SHOWN);
+    context.views.script(URL_SHOWN, { kind: "refuse" });
+    const copy: PaneTab = await duplicateAsync(RESTORED);
+    viewOf(copy).mount(document.createElement("div"));
+    await vi.waitFor(() => expect(copy.controller.status.state).toBe(PaneState.Refused));
+
+    await copy.controller.navigateAsync(next, true);
+
+    expect([viewOf(copy).openings, viewOf(copy).asked]).toEqual([[URL_SHOWN, URL_SHOWN], [next]]);
+  });
+
   it("tells the runtime part which tab the copy is of before it opens and again once it has the history, so an agent's tab has an agent's copy", async () => {
     const tab: PaneTab = await openAsync(URL_SHOWN);
 
