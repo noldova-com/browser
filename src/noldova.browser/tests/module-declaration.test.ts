@@ -100,16 +100,17 @@ describe("module.json's window contributions", () => {
   it("declares the page, history and bookmarks documents and their commands, which the window part registers", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({
       contributes: { documents: ["browser.page", "browser.history", "browser.bookmarks"], commands: ["browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search",
-        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.deleteSiteData", "browser.makeDefault",
+        "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.duplicateTab", "browser.deleteSiteData", "browser.makeDefault",
         "browser.openInTab", "browser.openPicture", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage", "browser.putTabToSleep"] }
     });
   });
 
-  it("declares the page document's tab row place, with the new page command and the share submenu, where only Stop sharing is the module's own, and its groups in the menu of a page, and the row before a tab's Close that puts it to sleep", async () => {
+  it("declares Duplicate tab first in a tab's menu, and the page document's tab row place, with the new page command and the share submenu, where only Stop sharing is the module's own, and its groups in the menu of a page, and the row before a tab's Close that puts it to sleep", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { menus: ["browser.pageTabRow", "browser.pageShare"] } });
     expect(await readDeclarationAsync("../menus.json")).toEqual({
       places: [{ name: "browser.pageTabRow", title: "Page tab row" }, { name: "browser.pageShare", title: "Let a teammate use this tab", icon: "group_add" }],
       groups: [
+        { name: "browser.tabDuplicate", place: "desktop.tab", before: "desktop.tabArrange", items: [{ command: "browser.duplicateTab" }] },
         { name: "browser.pageTabRowNew", place: "browser.pageTabRow", items: [{ command: "browser.newPage" }] },
         { name: "browser.pageTabRowShare", place: "browser.pageTabRow", items: [{ submenu: "browser.pageShare" }] },
         { name: "browser.pageShareStop", place: "browser.pageShare", items: [{ command: "browser.stopSharingTab" }] },

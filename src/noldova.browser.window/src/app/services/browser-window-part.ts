@@ -125,6 +125,10 @@ export class BrowserWindowPart implements IWindowPart {
       await this.askDefaultAsync?.();
       return null;
     }, () => !Object.isNull(this.askDefaultAsync), null, () => context.isBrowserApp));
+    context.registerCommand(new CommandContribution(Resources.duplicateCommand, Resources.duplicateTitle, Resources.duplicateGlyph, null, async (commandArguments: JsonValue) => {
+      await pages.duplicateAsync(commandArguments);
+      return null;
+    }, t => pages.canDuplicate(t), null, t => Pages.isPageTab(t)));
     new PageRows(context, pages).register();
     context.registerCommand(new CommandContribution(Resources.sleepTabCommand, Resources.sleepTabTitle, Resources.sleepTabGlyph, null, async (commandArguments: JsonValue) => {
       const instance: string | null = PageTabKey.instanceOf(commandArguments);

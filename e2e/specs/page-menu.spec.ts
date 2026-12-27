@@ -89,6 +89,10 @@ test.describe("the menu of a page", () => {
     await menu.openAsync(300, 200);
     await menu.pressAsync("Find on page");
     await expect(app.window.locator(`${FIND_FIELD}:focus`)).toHaveCount(1);
+    // The menu gives the page its focus back first, and Noldova Desktop runs the row's command after that, so what the person types stays in the field.
+    await app.window.keyboard.type("moss");
+    await expect(app.window.locator(FIND_FIELD), "The text typed after Find on page went elsewhere.").toHaveValue("moss");
+    await expect(app.window.locator(`${FIND_FIELD}:focus`), "The find bar lost the focus after Find on page.").toHaveCount(1);
   });
 
   test("Back and Forward go through the tab's history, and Reload asks before it sends a form again", async ({ app, servers }) => {

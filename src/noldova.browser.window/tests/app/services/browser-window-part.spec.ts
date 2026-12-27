@@ -115,6 +115,21 @@ describe("BrowserWindowPart", () => {
     expect(ask).toHaveBeenCalledTimes(1);
   });
 
+  it("duplicates the tab its menu opened on, or the one with the focus, and offers it for no other document's tab", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+    const pages: Pages = Pages.of(context);
+    const duplicate = vi.spyOn(pages, "duplicateAsync").mockResolvedValue();
+    const command: CommandContribution = commandAt(context, 11);
+    const tab: JsonValue = { tab: "document/browser.page/page-1" };
+    vi.spyOn(pages, "canDuplicate").mockImplementation(t => t === tab);
+
+    expect([command.name, command.title, [null, tab, { tab: "document/browser.history" }].map(t => command.isApplicable(t)), [null, tab].map(t => command.isEnabled(t))])
+      .toEqual(["browser.duplicateTab", "Duplicate tab", [true, true, false], [false, true]]);
+    expect(await command.runAsync(tab)).toBeNull();
+    expect(duplicate.mock.calls).toEqual([[tab]]);
+  });
+
   it("ignores the system callbacks in an app that only embeds the browser", async () => {
     const context = new WindowContext();
     const part = new BrowserWindowPart();

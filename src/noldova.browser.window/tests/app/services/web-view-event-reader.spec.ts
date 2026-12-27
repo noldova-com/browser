@@ -62,6 +62,15 @@ describe("WebViewEventReader", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.NavigationRefused, { address: "https://refused.example/", origin: "https://refused.example", isRedirect: true }))).toStrictEqual(new ViewRefusalEvent("https://refused.example/", "https://refused.example", true));
   });
 
+  it("reads whether a refused navigation's site is one the tab may open, and takes an event without it as one it may not", () => {
+    const details = { address: "https://refused.example/", origin: "https://refused.example", isRedirect: false, fromPress: false };
+
+    expect([{ ...details, isUnreachable: true }, details].map(t => WebViewEventReader.read(event(WebViewEventKind.NavigationRefused, t)))).toStrictEqual([
+      new ViewRefusalEvent("https://refused.example/", "https://refused.example", false, false, true),
+      new ViewRefusalEvent("https://refused.example/", "https://refused.example", false, false, false)
+    ]);
+  });
+
   it("reads a cleared profile with its key", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.ProfileCleared, { profileKey: "workspace-1" }))).toStrictEqual(new ViewProfileClearedEvent("workspace-1"));
   });

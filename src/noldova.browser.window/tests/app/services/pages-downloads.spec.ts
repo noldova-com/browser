@@ -63,9 +63,9 @@ describe("Pages' downloads", () => {
     await openAsync("workspace-1");
 
     expect(context.views.options).toEqual([
-      { name: expect.any(String), downloads: "ToDownloads", downloadsWait: true, downloadsNeedPermit: true },
-      { name: expect.any(String), downloads: "Ask", downloadsWait: true, downloadsNeedPermit: true },
-      { name: expect.any(String) }
+      { name: expect.any(String), keepsFormText: true, downloads: "ToDownloads", downloadsWait: true, downloadsNeedPermit: true },
+      { name: expect.any(String), keepsFormText: true, downloads: "Ask", downloadsWait: true, downloadsNeedPermit: true },
+      { name: expect.any(String), keepsFormText: true }
     ]);
   });
 
