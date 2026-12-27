@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
+import { BookmarkListing, ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -51,6 +51,10 @@ async function closedAsync(app: TestApp): Promise<readonly string[]> {
   return ClosedPageListing.fromJson(await app.requestAsync("browser.readClosedPages", null)).pages.map(t => t.title);
 }
 
+async function favoritesAsync(app: TestApp): Promise<readonly boolean[]> {
+  return BookmarkListing.fromJson(await app.requestAsync("browser.readBookmarks", null)).bookmarks.map(t => t.isFavorite);
+}
+
 test.describe("the person's new tab page", () => {
   test("shows a page marked in the star's box, also after a restart, and opens it in the same tab", async ({ app, servers }) => {
     const garden = await servers.startAsync("garden.open.test", { "/": pageOf("Garden") });
@@ -61,10 +65,13 @@ test.describe("the person's new tab page", () => {
     const words = box.getByText("Show on the new tab page", { exact: true });
     await words.click();
     await expect(choice, "A click on the words didn't turn the choice on.").toBeChecked();
+    await expect.poll(() => favoritesAsync(app), { message: "The first choice wasn't kept." }).toEqual([true]);
     await words.click();
     await expect(choice, "A click on the words didn't turn the choice off.").not.toBeChecked();
+    await expect.poll(() => favoritesAsync(app), { message: "The second choice wasn't kept." }).toEqual([false]);
     await choice.click();
-    await expect(choice, "The choice wasn't kept.").toBeChecked();
+    await expect.poll(() => favoritesAsync(app), { message: "The last choice wasn't kept." }).toEqual([true]);
+    await expect(choice, "The box doesn't show the kept choice.").toBeChecked();
     await box.getByRole("button", { name: "Done", exact: true }).click();
     await expect(box).toHaveCount(0);
 
