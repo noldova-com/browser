@@ -51,6 +51,8 @@ async function openAsync(app: TestApp, url: string, title: string): Promise<void
   await app.window.keyboard.type(url);
   await EntryKey.pressAsync(app.window);
   await expectKeyboardAsync(app, title, IN_PAGE, "after its address was entered");
+  // The engine keeps keys and clicks from a page until its first contentful paint, which can come after its title and the focus.
+  await expect.poll(() => app.viewPages.runAtAsync(url, "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: `${title} never painted.` }).toBe("true");
 }
 
 async function openNewAsync(app: TestApp): Promise<void> {
