@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HistoryClosedException } from "../../src/exceptions/history-closed.exception.ts";
 import { HistoryNotOpenedException } from "../../src/exceptions/history-not-opened.exception.ts";
+import type { KeptRemoval } from "../../src/models/kept-removal.ts";
 import { Visit } from "../../src/models/visit.ts";
 import { Resources } from "../../src/resources.ts";
 import { HistoryDatabase } from "../../src/services/history-database.ts";
@@ -88,6 +89,24 @@ describe("History", () => {
     return files.some(t => t.includes(text));
   }
 
+  // The history closes while a file that opened gets ready to save in the background.
+  function closeWhileItSaves(): void {
+    const openAsync = HistoryDatabase.openAsync.bind(HistoryDatabase);
+    vi.spyOn(HistoryDatabase, "openAsync").mockImplementation(async (...args) => {
+      const database: HistoryDatabase = await openAsync(...args);
+      vi.spyOn(database.backgroundSaves, "readyAsync").mockImplementation(() => {
+        history[Symbol.dispose]();
+        return Promise.resolve();
+      });
+      return database;
+    });
+  }
+
+  // As once Noldova Desktop has taken what was removed out of what it keeps of the open tabs, which the notes of it are for.
+  async function settleAsync(): Promise<void> {
+    await history.forgetKeptRemovalsAsync((await history.keptRemovalsAsync()).at(-1)?.id ?? 0);
+  }
+
   beforeEach(async () => {
     folder = await TemporaryFolder.createAsync();
     log = new FakeModuleLog();
@@ -139,12 +158,15 @@ describe("History", () => {
     const wasThere: boolean = await holdsAsync("one.example/17");
     fakeTimers();
     await history.removeAsync(listing.visits[0]?.id ?? 0);
+    await settleAsync();
     await passAsync();
     const afterEntry: boolean = await holdsAsync("one.example/17");
     await history.removeSiteAsync("two.example", false);
+    await settleAsync();
     await passAsync();
     const afterSite: boolean = await holdsAsync("two.example");
     await history.clearAsync(["three.example"]);
+    await settleAsync();
     await passAsync();
 
     expect([wasThere, afterEntry, afterSite, await holdsAsync("three.example/"), await holdsAsync("one.example")]).toEqual([true, false, false, false, false]);
@@ -469,6 +491,7 @@ describe("History", () => {
     fakeTimers();
 
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     await passAsync();
 
     expect([await holdsAsync("removed.example"), await holdsAsync("kept1.example")]).toEqual([false, true]);
@@ -517,6 +540,7 @@ describe("History", () => {
     reader.prepare("SELECT count(*) FROM visits").get();
     fakeTimers();
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     await passAsync();
     const early: readonly unknown[] = [await urlsAsync(), writtenTo(log).length, await holdsAsync("removed.example")];
     reader.exec("COMMIT");
@@ -532,6 +556,7 @@ describe("History", () => {
     const erase = vi.spyOn(HistoryDatabase.prototype, "eraseAsync").mockResolvedValueOnce(EraseOutcome.TooLittleSpace);
     const told: number = changes;
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     await passAsync();
     const failed: readonly unknown[] = [await urlsAsync(), changes - told, writtenTo(log)];
     for (const quit of [1, 2]) {
@@ -568,6 +593,7 @@ describe("History", () => {
     fakeTimers();
     vi.spyOn(database.backgroundSaves, "eraseDeletedAsync").mockResolvedValue(EraseOutcome.Failed);
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     const erase = vi.spyOn(HistoryDatabase.prototype, "eraseAsync");
     for (const milliseconds of [1_000, 60_000, 60_000])
       await passAsync(milliseconds);
@@ -585,6 +611,7 @@ describe("History", () => {
     const erase = vi.spyOn(HistoryDatabase.prototype, "eraseAsync");
     const open = vi.spyOn(HistoryDatabase, "openAsync").mockRejectedValue(new Error("database or disk is full"));
     await history.removeSiteAsync("removed.example", false);
+    await settleAsync();
     for (const milliseconds of [1_000, 60_000])
       await expect(passAsync(milliseconds)).rejects.toThrow(HistoryNotOpenedException);
     open.mockRestore();
@@ -690,16 +717,50 @@ describe("History", () => {
   });
 
   it("answers nothing when it closes while an earlier change is still being saved", async () => {
-    const openAsync = HistoryDatabase.openAsync.bind(HistoryDatabase);
-    vi.spyOn(HistoryDatabase, "openAsync").mockImplementation(async (...args) => {
-      const database: HistoryDatabase = await openAsync(...args);
-      vi.spyOn(database.backgroundSaves, "readyAsync").mockImplementation(() => {
-        history[Symbol.dispose]();
-        return Promise.resolve();
-      });
-      return database;
-    });
+    closeWhileItSaves();
 
     await expect(urlsAsync()).rejects.toThrow(HistoryClosedException);
+  });
+
+  it("has the notes of what to take out of what is kept of the open tabs after a restart, and leaves none in the file or its log once they are forgotten", async () => {
+    await openAgainAsync();
+    await history.removeSiteAsync("garden.example", false);
+    history[Symbol.dispose]();
+    history = create();
+    const notes: readonly KeptRemoval[] = await history.keptRemovalsAsync();
+    const wasThere: boolean = await holdsAsync("garden.example");
+    fakeTimers();
+    await history.forgetKeptRemovalsAsync(notes[0]?.id ?? 0);
+    await passAsync();
+
+    expect([notes.map(t => t.host), wasThere, await history.keptRemovalsAsync(), await holdsAsync("garden.example")]).toEqual([["garden.example"], true, [], false]);
+  });
+
+  it("notes that everything kept of the open tabs goes when it starts over, since the damaged file may have held notes, and nothing for a new file", async () => {
+    const atFirst: readonly KeptRemoval[] = await history.keptRemovalsAsync();
+    history[Symbol.dispose]();
+    await writeFile(path.join(folder.path, "history.sqlite"), "no database ".repeat(1_000));
+    history = create();
+
+    expect([atFirst, (await history.keptRemovalsAsync()).map(t => t.isOfAll)]).toEqual([[], [true]]);
+  });
+
+  it("opens no file anew once it closed while it starts over", async () => {
+    await writeFile(path.join(folder.path, "history.sqlite"), "no database ".repeat(1_000));
+    const deleteFile = HistoryDatabase.deleteAsync.bind(HistoryDatabase);
+    vi.spyOn(HistoryDatabase, "deleteAsync").mockImplementation(async name => {
+      await deleteFile(name);
+      history[Symbol.dispose]();
+    });
+
+    await expect(history.keptRemovalsAsync()).rejects.toThrow(HistoryClosedException);
+  });
+
+  it("answers nothing when it closes while the file it started over with gets ready", async () => {
+    await writeFile(path.join(folder.path, "history.sqlite"), "no database ".repeat(1_000));
+    closeWhileItSaves();
+
+    await expect(history.keptRemovalsAsync()).rejects.toThrow(HistoryClosedException);
+    expect(writtenTo(log)).toEqual([expect.stringMatching(/^The browsing history's file was damaged/u)]);
   });
 });

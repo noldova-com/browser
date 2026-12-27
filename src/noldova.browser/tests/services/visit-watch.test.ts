@@ -9,6 +9,7 @@
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { TabOpener } from "../../src/enums/tab-opener.ts";
 import { FrameFacts } from "../../src/models/frame-facts.ts";
 import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
@@ -31,6 +32,8 @@ describe("VisitWatch", () => {
   let done: string[];
   // For each entry it was asked to add, whether a page did so by itself.
   let byPage: boolean[];
+  // The tabs it told of a shown page.
+  let shown: string[];
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -44,6 +47,7 @@ describe("VisitWatch", () => {
     const history: History = new History("unused", () => true, () => undefined, () => undefined, new FakeModuleLog());
     done = [];
     byPage = [];
+    shown = [];
     vi.spyOn(history, "add").mockImplementation((t, isByPage) => {
       done.push(`add ${t.url}`);
       byPage.push(isByPage === true);
@@ -51,7 +55,7 @@ describe("VisitWatch", () => {
     vi.spyOn(history, "move").mockImplementation((from, to) => void done.push(`move ${from.url} ${to.url}`));
     vi.spyOn(history, "name").mockImplementation((visit, title) => void done.push(`name ${visit.url} ${title}`));
     vi.spyOn(history, "writeIcon").mockImplementation(host => void done.push(`icon ${host}`));
-    watch = new VisitWatch(surface.webViews, origins, history, () => "main");
+    watch = new VisitWatch(surface.webViews, origins, history, () => "main", t => void shown.push(t));
     watch.follow("view-1", "page-1", true);
   });
 
@@ -277,6 +281,29 @@ describe("VisitWatch", () => {
     load(ONE);
 
     expect([unseen, empty, done]).toEqual([[`add ${TWO}`], [`add ${TWO}`], [`add ${TWO}`, `add ${ONE}`, `add ${TWO}`, `add ${ONE}`]]);
+  });
+
+  it("adds the first page of a tab that comes back and never showed one, as a page's own where a page opened the tab by itself", () => {
+    watch.follow("view-2", "page-2", true);
+    const before: readonly unknown[] = [watch.unseenFrom("page-1"), watch.unseenFrom("page-3")];
+    watch.expectOpenedByPage("page-3");
+    const waiting: TabOpener | null = watch.unseenFrom("page-3");
+    begin(ONE);
+    commit("chrome-error://chromewebdata/", { unreachableUrl: ONE });
+    const failed: readonly unknown[] = [watch.unseenFrom("page-1"), [...shown]];
+    load(ONE);
+    const seen: readonly unknown[] = [watch.unseenFrom("page-1"), [...shown]];
+    for (const [opener, instance] of [[TabOpener.Person, "page-4"], [TabOpener.Page, "page-5"], [null, "page-6"]] as const) {
+      watch.forget("view-1");
+      watch.expectBack(instance, TWO, opener);
+      surface.instances.set("view-1", instance);
+      watch.follow("view-1", instance, true);
+      expect(watch.unseenFrom(instance)).toBe(opener);
+      load(TWO);
+    }
+
+    expect([before, waiting, failed, seen]).toEqual([[TabOpener.Person, TabOpener.Person], TabOpener.Page, [TabOpener.Person, []], [null, ["page-1"]]]);
+    expect([done, byPage]).toEqual([[`add ${ONE}`, `add ${TWO}`, `add ${TWO}`], [false, false, true]]);
   });
 
   it("adds the address of a restored tab's page that failed unseen, once the person opens it again", () => {

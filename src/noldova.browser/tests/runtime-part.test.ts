@@ -26,6 +26,7 @@ import { RuntimePart } from "../src/runtime-part.ts";
 import type { ConsoleBuffers } from "../src/services/console-buffers.ts";
 import { BookmarkStore } from "../src/services/bookmark-store.ts";
 import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
+import { UnseenTabs } from "../src/services/unseen-tabs.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { DatabaseLastTabStore } from "../src/services/database-last-tab-store.ts";
 import { DatabaseOriginStore } from "../src/services/database-origin-store.ts";
@@ -136,7 +137,7 @@ function partOf(): ActivePart {
 
 async function databaseWithAsync(profileKey: string, origins: readonly string[]): Promise<SqliteModuleDatabase> {
   const database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration,
-    DatabasePageStore.titleMigration, DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations]);
+    DatabasePageStore.titleMigration, DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations, UnseenTabs.migration, DatabaseLastTabStore.openerMigration]);
   await new DatabaseOriginStore(database).writeAsync(profileKey, origins);
   return database;
 }
@@ -297,7 +298,8 @@ describe("RuntimePart", () => {
 
   it("declares the allowed origins', the pages' and the held tabs' migrations in the order they shipped, each new one after them", () => {
     expect(new RuntimePart().migrations.map(t => t.id)).toEqual(["create-allowed-origins", "create-pages", "add-page-agent", "drop-starred-allowed-origins", "add-page-image",
-      "create-held-pages", "create-bookmarks", "mark-favorites", "add-page-title", "create-asking-pages", "create-last-tab", "add-last-tab-time"]);
+      "create-held-pages", "create-bookmarks", "mark-favorites", "add-page-title", "create-asking-pages", "create-last-tab", "add-last-tab-time", "create-unseen-tabs",
+      "add-last-tab-opener"]);
   });
 
   it("keeps a page's record, which a later run reads, until the window forgets it", async () => {
@@ -568,7 +570,8 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.suggestVisits, { text: "a", before: null }),
       new MethodRequest(BrowserMethods.removeVisit, { id: 1 }),
       new MethodRequest(BrowserMethods.removeSiteVisits, { host: "example.com" }),
-      new MethodRequest(BrowserMethods.clearHistory, null)
+      new MethodRequest(BrowserMethods.clearHistory, null),
+      new MethodRequest(BrowserMethods.settleRemovals, null)
     ];
 
     for (const { method, payload } of requests) {

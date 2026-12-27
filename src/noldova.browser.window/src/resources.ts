@@ -296,6 +296,10 @@ export class Resources {
   public static readonly readyPageLimitMilliseconds: number = 5_000;
   public static readonly notReadyInTime: string =
     `A page's view wasn't ready within ${Resources.readyPageLimitMilliseconds / 1_000} s, so it goes to its first address anyway.`;
+  // Each page has one view, so the same name does for all of them.
+  public static readonly pageSessionKey: string = "page";
+  public static readonly removalsNotSettledInTime: string =
+    `Whether something the person removed is still kept of a tab wasn't known within ${Resources.readyPageLimitMilliseconds / 1_000} s, so the tab comes back with its address alone.`;
   public static readonly toolbarLabel: string = "Page";
   public static readonly back: string = "Back";
   public static readonly backGlyph: IconName = "arrow_back";
@@ -1105,6 +1109,10 @@ export class Resources {
 
   public static formatViewNotOpened(error: unknown): string {
     return `A page's view didn't open, so its tab shows no page: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatRemovalsNotSettled(error: unknown): string {
+    return `Whether something the person removed is still kept of a tab isn't known, so the tab comes back with its address alone: ${Resources.kindOf(error)}.`;
   }
 
   public static formatNotReady(error: unknown): string {

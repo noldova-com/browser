@@ -18,6 +18,8 @@ export class WatchedTab {
   // which one that fails to load doesn't.
   public isOpenedByPage: boolean;
   public isOpenedByPerson: boolean;
+  // Whether the tab showed a page, in this view or before a restart.
+  public hasShown: boolean;
   public frameId: string | null = null;
   public start: VisitStart | null = null;
   // The address the page asked to go to, and the one whose link the person pressed, until the load begins.
@@ -38,11 +40,13 @@ export class WatchedTab {
     this.isNew = isNew;
     this.isOpenedByPage = isOpenedByPage;
     this.isOpenedByPerson = isNew && !isOpenedByPage && !isRestored;
+    this.hasShown = !isNew || isRestored;
   }
 
   public endOpening(): void {
     this.isOpenedByPage = false;
     this.isOpenedByPerson = false;
+    this.hasShown = true;
   }
 
   public waitFor(milliseconds: number, act: () => void): void {

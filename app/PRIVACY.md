@@ -12,6 +12,9 @@ It sends Noldova nothing but its requests for updates.
   **Clear history** deletes it, and **Clear browsing data** does when you choose it there.
   The names of sites you removed can stay, so the address field stops completing them.
 - **Bookmarks and open tabs:** their addresses, names and icons, so they are there after a restart.
+- **The pages behind each open tab:** up to 50 for its Back and Forward, with the text you typed there, until you close the tab.
+  They are encrypted with your system's secret storage; without one, they aren't kept. A page on which you filled in a password, a card's number or a code keeps no text, as far as the app can tell such a field.
+  Removing a site or a page from the history removes it here too, and so do **Clear history** and **Clear browsing data**. **Save history** doesn't change them.
 - **Closed tabs:** the last 25, and after a start with a single tab also the tabs that were open the last time.
   They are in memory only, so the list is gone once the app ends.
   One tab is the exception: when closing the last tab closes the last window, that tab's address, title and icon are kept on the disk, so you can open it again after the next start.

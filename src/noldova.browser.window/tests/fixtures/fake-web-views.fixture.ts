@@ -99,7 +99,7 @@ export class FakeWebView implements IWebViewHandle {
   public readonly openedLocal: string[] = [];
   // The addresses after which an earlier answer to what a page may use still doesn't count.
   public readonly keptAsking: string[] = [];
-  // The addresses it went to as its opening, which loads the page of a copied history.
+  // The addresses it went to as its opening, with which the view brings back the pages the tab had or loads the page of a copied history.
   public readonly openings: string[] = [];
   public readonly answers: string[] = [];
   // The zooms the module gave, which are no call of a test's own list, since every view gets them as it opens.

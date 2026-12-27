@@ -12,6 +12,7 @@ import { EraseOutcome, type IModuleLog } from "@noldova/desktop.runtime";
 
 import { HistoryClosedException } from "../exceptions/history-closed.exception.ts";
 import { HistoryNotOpenedException } from "../exceptions/history-not-opened.exception.ts";
+import type { KeptRemoval } from "../models/kept-removal.ts";
 import type { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
 import { HistoryDatabase } from "./history-database.ts";
@@ -110,6 +111,17 @@ export class History implements Disposable {
   // Fails with a file that can't be opened, whose older entries the person keeps.
   public clearSinceAsync(since: number, hosts: readonly string[]): Promise<void> {
     return this.eraseAsync(store => store.clearSince(since, hosts));
+  }
+
+  // What Noldova Desktop still has to take out of what it keeps of the open tabs, the latest one last.
+  public keptRemovalsAsync(): Promise<readonly KeptRemoval[]> {
+    return this.runAsync(store => store.readKeptRemovals());
+  }
+
+  // Forgets the ones up to that id. The file and its log lose them soon after, as they do what was removed.
+  public async forgetKeptRemovalsAsync(last: number): Promise<void> {
+    await this.runAsync(store => store.forgetKeptRemovals(last));
+    this.overwriteLater(Resources.overwriteMilliseconds);
   }
 
   // Which of the hosts the address field may still complete, the one the person went to most and lately first, and those the history doesn't hold last.
@@ -339,12 +351,18 @@ export class History implements Disposable {
     return this.isClosed;
   }
 
+  // The file may have held notes of what to take out of what is kept of the open tabs, so all of that goes.
   private async startOverAsync(): Promise<HistoryDatabase> {
     this.database?.close();
     this.database = null;
     await HistoryDatabase.deleteAsync(this.folder);
     this.failure = null;
-    return this.openFileAsync();
+    const database: HistoryDatabase = await this.openFileAsync();
+    await database.backgroundSaves.readyAsync();
+    if (this.isClosed)
+      throw new HistoryClosedException();
+    new HistoryStore(database).noteAllKept();
+    return database;
   }
 
   // Writes the file anew without what was removed. The file notes that a removal waits until neither it nor its log holds one any more.

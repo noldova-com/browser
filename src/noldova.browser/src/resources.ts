@@ -409,6 +409,7 @@ export class Resources {
   public static readonly zoomRequestInvalid: string = "The zoom needs the site's host name, 1 to 255 characters, and a factor from 0.25 to 5, or none to forget it.";
   public static readonly longestHost: number = 255;
   public static readonly tabNotPersons: string = "Only a page open in the person's own workspace can be shared.";
+  public static readonly keptTabsNotCleared: string = "What is kept of the open tabs for the next start couldn't be cleared yet.";
   public static readonly maximumSessionLength: number = 256;
   public static readonly pageUrl: string = "The page record's address must be at most 32,768 characters.";
   public static readonly stringSchemaType: string = "string";
@@ -621,14 +622,23 @@ export class Resources {
   public static readonly insertAskingPageStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) VALUES (?)";
   public static readonly insertAllAskingPagesStatement: string = "INSERT OR IGNORE INTO asking_pages (instance) SELECT instance FROM pages";
   public static readonly deleteAskingPageStatement: string = "DELETE FROM asking_pages WHERE instance = ?";
+  public static readonly unseenTabsMigrationId: string = "create-unseen-tabs";
+  public static readonly createUnseenTabsTable: string = "CREATE TABLE unseen_tabs (instance TEXT NOT NULL PRIMARY KEY, opener TEXT NOT NULL) STRICT";
+  public static readonly readUnseenTabsStatement: string = "SELECT instance, opener FROM unseen_tabs";
+  public static readonly writeUnseenTabStatement: string = "INSERT OR REPLACE INTO unseen_tabs (instance, opener) VALUES (?, ?)";
+  public static readonly deleteUnseenTabStatement: string = "DELETE FROM unseen_tabs WHERE instance = ?";
+  public static readonly openerColumn: string = "opener";
   public static readonly lastTabMigrationId: string = "create-last-tab";
   public static readonly createLastTabTable: string =
     "CREATE TABLE last_tab (id INTEGER PRIMARY KEY CHECK (id = 1), url TEXT NOT NULL, title TEXT NOT NULL, image TEXT, held INTEGER NOT NULL, asking INTEGER NOT NULL) STRICT";
   public static readonly lastTabTimeMigrationId: string = "add-last-tab-time";
   // A tab kept by a version that wrote no time counts as closed long ago.
   public static readonly addLastTabTime: string = "ALTER TABLE last_tab ADD COLUMN closed_at INTEGER NOT NULL DEFAULT 0";
-  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at FROM last_tab";
-  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at) VALUES (1, ?, ?, ?, ?, ?, ?)";
+  public static readonly lastTabOpenerMigrationId: string = "add-last-tab-opener";
+  // Who opened a tab that showed no page yet, and null for one that did.
+  public static readonly addLastTabOpener: string = "ALTER TABLE last_tab ADD COLUMN opener TEXT";
+  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at, opener FROM last_tab";
+  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at, opener) VALUES (1, ?, ?, ?, ?, ?, ?, ?)";
   public static readonly deleteLastTabStatement: string = "DELETE FROM last_tab";
   public static readonly heldColumn: string = "held";
   public static readonly askingColumn: string = "asking";
@@ -701,6 +711,16 @@ export class Resources {
   public static readonly leastZoom: number = 0.25;
   public static readonly greatestZoom: number = 5;
   public static readonly zoomColumn: string = "zoom";
+  public static readonly keptRemovalsMigrationId: string = "add-kept-removals";
+  // One with neither stands for everything.
+  public static readonly createKeptRemovalsTable: string = "CREATE TABLE kept_removals (id INTEGER PRIMARY KEY AUTOINCREMENT, host TEXT, url TEXT) STRICT";
+  public static readonly noteKeptPageStatement: string = "INSERT INTO kept_removals (url) SELECT url FROM visits WHERE id = ?";
+  public static readonly noteKeptSiteStatement: string = "INSERT INTO kept_removals (host) VALUES (?)";
+  public static readonly noteAllKeptStatement: string = "INSERT INTO kept_removals (host) VALUES (NULL)";
+  public static readonly readKeptRemovalsStatement: string = "SELECT id, host, url FROM kept_removals ORDER BY id";
+  public static readonly forgetKeptRemovalsStatement: string = "DELETE FROM kept_removals WHERE id <= ?";
+  // As many sites and pages as one call to Noldova Desktop takes.
+  public static readonly maximumKeptRemovals: number = 100;
   public static readonly addVisitStatement: string = "INSERT INTO visits (day, host, url, title, words, visited_at, by_page) VALUES (?, ?, ?, '', ?, ?, ?) "
     + "ON CONFLICT (day, url) DO UPDATE SET visited_at = excluded.visited_at, by_page = min(by_page, excluded.by_page)";
   public static readonly moveVisitStatement: string = "UPDATE visits SET day = ?, host = ?, url = ?, title = '', words = ?, visited_at = ? "
@@ -1022,6 +1042,10 @@ export class Resources {
     return `A change of the browsing history wasn't saved: ${error}`;
   }
 
+  public static formatKeptTabsNotCleared(error: string): string {
+    return `What was removed from the browsing history may still be in what is kept of the open tabs, so none of them comes back with it until it is removed there: ${error}`;
+  }
+
   public static formatHistoryNotOverwritten(outcome: string): string {
     return `What was removed from the browsing history isn't overwritten in its file yet, which is tried again in a minute and at the next start: ${outcome}`;
   }
@@ -1032,6 +1056,10 @@ export class Resources {
 
   public static formatAgentNotRecorded(error: string): string {
     return `The agent of a page wasn't recorded, so a window may not count it after a restart: ${error}`;
+  }
+
+  public static formatTabNotSeen(error: string): string {
+    return `A tab's first page wasn't noted, so the history may get it again after a restart: ${error}`;
   }
 
   public static formatPdfNotShown(instance: string, error: string): string {

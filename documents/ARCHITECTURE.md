@@ -115,12 +115,23 @@ Its look follows the app's design, whose rules this section writes out.
   The window reads each restored tab's saved image through `browser.readPage` without loading the site. Attaching the view preserves the image. When a load fails on the same origin, the tab ignores the error page’s null `Favicon` and keeps the saved icon, including at offline startup. A successful load can replace or clear it.
   Changing origin clears the old image immediately.
   A command that brings a restored tab forward keeps its saved image, too. On a change of origin the tab drops the previous image immediately. Desktop reports the first icon of each document even when it matches the previous one, or sends null if there is none.
-- **Records:** the window part has the runtime part keep each open page's workspace, last address, optional PNG icon and, for a tab of the person's own, last title in the module's database, under its instance, with the request `browser.rememberPage`, when the page opens and each time its address, icon or kept title changes; `browser.forgetPage` deletes the record when the person closes the page's document, and a page closed while its tab still awaits its claim or its view opens no view and isn't remembered or counted for its agent again.
+- **Records:** the window part has the runtime part keep each open page's workspace, last address, optional PNG icon and, for a tab of the person's own, last title in the module's database, under its instance, with the request `browser.rememberPage`, when the page opens, for a tab opened behind already before the person first looks at it and its page loads, and each time its address, icon or kept title changes; `browser.forgetPage` deletes the record when the person closes the page's document, and a page closed while its tab still awaits its claim or its view opens no view and isn't remembered or counted for its agent again.
   A failed request is logged and changes nothing on the page.
   The record also keeps the agent whose call last acted on the page, by the session's `agentName`, which the runtime part writes as each of an agent's calls starts acting; `browser.rememberPage` keeps it, an agent that acts before the page's record is written is written with the record, and a failed write is logged and the call goes on.
+  A tab of the person's own that has shown no page yet stands in `UnseenTabs`, with whether a page opened it by itself, until its first page shows; a [closed tab](#new-tab-page) keeps that too.
   `browser.claimPage` answers it with the record, and `browser.holdPages` with each page it holds for the window.
 - **Restore:** when Noldova Desktop restores a page's document after a restart, the window part claims it with `browser.claimPage`, which gives its record, and opens the page in its workspace at its last address once `browser.readyPage` answers, as **Typed addresses** says; for a page another window has, it reads the record with `browser.readPage` only to tell a kept page from a forgotten one.
   A page with no record, or whose record can't be read, opens no view and says "This page can't open again", with Close, which closes its document; opening a page under its instance again, which brings the same document forward, shows that page there.
+- <a id="kept-tabs"></a>**What comes back with a tab of the person's own:** its Back and Forward, up to 50 pages, each with its scroll and the text typed there, which Noldova Desktop keeps on the disk, encrypted with the system's secret storage, until the tab closes.
+  The window part asks for it with a `sessionKey` as it opens the view, only for a tab on the workspace `links`; a page of an app's workspace comes back at its address alone.
+  Its first navigation to the kept address says `isOpening`, with which Noldova Desktop brings the pages back in place of a plain load; so do a Reload or Enter in a tab that waited or was refused first, until its view shows a page.
+  When the person goes to another address first, the window part goes to the kept one with `isOpening` just before, so the kept pages are behind the new one; a kept address on this computer or its network is refused then, and its pages still come back.
+  In a tab an agent acted in, an earlier answer to what a site may use doesn't count in the pages that come back, whichever of these brought them.
+  Where the system has no secret storage, nothing is kept, and the tab comes back at its address alone.
+- **Taking out what the person removed:** each removal from the history also notes the page, the site or everything in `history.sqlite`, in the same transaction, and `KeptTabs` then has Noldova Desktop take it out of what it keeps, with `removeKeptEntriesAsync`, at most 100 sites and pages in a call.
+  The note goes only once every call has answered, and the file is written anew after it, as after a removal, since the note names what was removed.
+  So a removal that failed or that the app's end cut off is done again with the next removal, as a window reports its tabs, and before a tab comes back: the window part asks `browser.settleRemovals` first, and without a yes within 5 seconds the tab opens with `startsFresh`, at its address alone, and Noldova Desktop drops what it kept of it, so that never comes back at a later start.
+  A damaged history file that starts over may have held such a note, so everything kept goes then.
 - **New windows:** the page's view asks for `newWindows` in `webViews.json`, so a page that opens a new window reaches the window part as an event instead of a refusal.
   For a request that used the person's own press, Noldova Desktop's `fromPress`, or one from a page on a site the person allowed pop-ups, the window part opens the address as a new page document in the same workspace, with `openDocument`'s `after`: right after the last page the asking page opened, while that one is open, or else right after the asking page, so the pages one page opens in a row keep their order, as in a browser.
   In the person's own browsing the window part first sends the new page's instance and the asking page's to `browser.openFromPage`, so a page opened from a tab an agent acts in keeps to the allowed sites as that tab does; when the request fails, nothing opens and the asking page's notice says so.
@@ -170,6 +181,7 @@ Its look follows the app's design, whose rules this section writes out.
   The copy has at most 50 pages around the current one, and only the current one when they are over 1 MiB, as Noldova Desktop's [A copy of another view's history](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#a-copy-of-another-views-history) says.
   It loads the page itself, and the first tab stays as it is.
   Its view opens with the history of the first tab's view, as `historyOf`, so each view opens with `keepsFormText`; a tab that the window hasn't shown since it started has no view yet, so its copy opens the kept address without a history.
+  From then on Noldova Desktop keeps the copy's pages for the next start as those of [any tab of the person's own](#kept-tabs), under the copy's own name, so closing one of the two leaves the other's.
   The command is unavailable for an empty tab, also one from last time that hasn't shown yet, and for a new tab that opened behind until it has shown its page.
   A page that came from a sent form is loaded by its address alone, so the form isn't sent again.
   A copy of a tab whose address on this computer or its network still waits for the person's Reload waits too.
@@ -377,7 +389,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
   Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
-  The time counts for the history and the closed tabs. The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.
+  The time counts for the history and the closed tabs. What a restart keeps of the tabs' pages has no time, so any of the history's choices removes all of it.
+  The saved icons and the ended downloads have no time, so in the person's own tabs they go only with the whole history; in a workspace they go with what the sites saved.
   The runtime part sends the profile key in `browser.iconsCleared`, so every window removes the icons, including those on unloaded tabs.
 - **Deleting what sites saved:** the button Delete what sites saved… of the setting `browser.siteData`, on the Browser page's Site data group, runs the command `browser.deleteSiteData`, which opens the same window for the person's own tabs with only Cookies and sign-ins chosen.
   Then the history, the bookmarks, the closed tabs, the ended downloads, the open tabs with their icons and the person's answers stay.
@@ -584,6 +597,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   | A server redirects | An entry for the address it ends at |
   | The page moves to another address within itself, as sites do that change their pages by script | An entry, once the address has stood for 2 seconds |
   | A reload, Back, Forward or a restored tab | Nothing |
+  | A restored tab, or a closed one opened again, that never showed a page before | An entry for its first page |
   | Only the part after `#` changes | Nothing, unless it starts with `#/` or `#!`, which some sites use as their path |
   | A load that fails or is refused, a download or an empty tab | Nothing |
   | The title changes later | The entry gets it |
@@ -592,7 +606,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   It doesn't say so when a frame of another site sends the whole tab on, so a load that nothing says the person chose counts as a page's own.
   The person's choice is known from `browser.allowTypedAddress`, `browser.passTypedRedirect` and `browser.openSearch`, which name the tab, and from Noldova Desktop's event for a pressed link.
 - **A tab a page opened by itself:** the window part says so in `browser.openFromPage`, and the entry of the tab's first page is the page's own, which the address field doesn't complete.
-  A first page that fails to load changes nothing about that.
+  A first page that fails to load changes nothing about that, nor does a restart before it shows.
 - **A page's own entries:** pages it goes on to by itself and its moves within itself add at most 20 entries for one host and 40 for all together in 10 minutes.
   Beyond that, the tab's last entry goes on to the new address if a page added it; an entry the person added once stays theirs, and then nothing is added.
 - **Where it is:** in `history.sqlite`, a database file of its own in the module's folder, beside the module's database, so no copy that Noldova Desktop makes of that database holds an entry.
@@ -600,6 +614,7 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   A damaged file is deleted and the history starts empty; a file that a newer version wrote stays as it is, and the history is off until that version runs again or the person clears it.
 - **How long:** 90 days, and at most 50,000 entries, the oldest going first; the runtime part looks 10 seconds after its start and once a day.
 - **The setting** Save history, `browser.saveHistory`, on the Browser page's History group, is on by default; off, it writes nothing new and keeps what is there.
+  It doesn't change [what comes back with an open tab](#kept-tabs), as those pages belong to the tab.
 - **The History page** is a document of its own, `browser.history`, one for the window, which More's History and the command `browser.showHistory` open.
   It groups the entries by day, reads them 200 at a time, and searches titles and addresses among all of them.
   A press opens an entry in a new tab of the person's own, and a middle, Ctrl or Cmd click opens it behind.

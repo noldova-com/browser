@@ -9,12 +9,14 @@
 import { type HistoryRequest, HistoryListing, HistoryVisit, SiteFit, SiteIcon } from "@noldova/browser.protocol";
 import type { MigratedDatabase } from "@noldova/desktop.runtime";
 
+import { KeptRemoval } from "../models/kept-removal.ts";
 import type { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
 
 type Row = Record<string, unknown>;
 
-// The history's entries, the icons and zooms of their sites, and the sites the person cleared, which the address field no longer completes.
+// The history's entries, the icons and zooms of their sites, the sites the person cleared, which the address field no longer completes, and what Noldova Desktop
+// still has to take out of what it keeps of the open tabs. Each removal by the person notes the last in the same transaction, so neither goes without the other.
 export class HistoryStore {
   private readonly database: MigratedDatabase;
 
@@ -89,6 +91,7 @@ export class HistoryStore {
 
   public remove(id: number): void {
     this.database.transaction(() => {
+      this.database.run(Resources.noteKeptPageStatement, id);
       this.removeVisits(Resources.removeVisitStatement, id);
       this.database.run(Resources.noteRemovalStatement);
     });
@@ -97,6 +100,7 @@ export class HistoryStore {
   // A site the address field doesn't complete gets no mark, which would only keep the name of what the person removed.
   public removeSite(host: string, isCompleted: boolean): void {
     this.database.transaction(() => {
+      this.database.run(Resources.noteKeptSiteStatement, host);
       this.removeVisits(Resources.removeSiteStatement, host);
       this.database.run(Resources.noteRemovalStatement);
       if (isCompleted)
@@ -107,6 +111,7 @@ export class HistoryStore {
   // The hosts are those the address field completes now.
   public clear(hosts: readonly string[]): void {
     this.database.transaction(() => {
+      this.noteAllKept();
       this.database.run(Resources.removeVisitsStatement);
       this.database.run(Resources.noteRemovalStatement);
       this.database.run(Resources.removeUnusedIconsStatement);
@@ -118,9 +123,11 @@ export class HistoryStore {
   }
 
   // The hosts are those the address field completes now. It goes on with the ones that keep an entry from before. A zoom the person gave since
-  // then goes too when its site has no entry, as one given to a page that was open while they cleared the history before.
+  // then goes too when its site has no entry, as one given to a page that was open while they cleared the history before. What is kept of the open tabs has
+  // no time, so all of it goes.
   public clearSince(since: number, hosts: readonly string[]): void {
     this.database.transaction(() => {
+      this.noteAllKept();
       const removed: ReadonlySet<string> = this.removeVisits(Resources.removeVisitsSinceStatement, since);
       this.database.run(Resources.removeUnvisitedZoomsSinceStatement, Resources.linkProfile, since);
       this.database.run(Resources.noteRemovalStatement);
@@ -178,6 +185,24 @@ export class HistoryStore {
     this.database.run(Resources.forgetRemovalStatement);
   }
 
+  public noteAllKept(): void {
+    this.database.run(Resources.noteAllKeptStatement);
+  }
+
+  // The latest one last.
+  public readKeptRemovals(): readonly KeptRemoval[] {
+    return this.database.readAll(Resources.readKeptRemovalsStatement).map(t => new KeptRemoval(Number(t[Resources.idColumn]), HistoryStore.textOf(t[Resources.hostColumn]),
+      HistoryStore.textOf(t[Resources.urlColumn])));
+  }
+
+  // The notes name what was removed, so the file loses them as it does the entries.
+  public forgetKeptRemovals(last: number): void {
+    this.database.transaction(() => {
+      this.database.run(Resources.forgetKeptRemovalsStatement, last);
+      this.database.run(Resources.noteRemovalStatement);
+    });
+  }
+
   // The sites of the person's own entries, so none that only a page went on to or opened. An entry counts more the newer it is, and the most counted site is first.
   public readVisitedHosts(now: number): readonly string[] {
     return this.database.readAll(Resources.readVisitedHostsStatement, now - Resources.lateVisitMilliseconds, now - Resources.recentVisitMilliseconds).map(t => String(t[Resources.hostColumn]));
@@ -231,6 +256,10 @@ export class HistoryStore {
 
   private static wordsOf(text: string): readonly string[] {
     return text.toLowerCase().split(Resources.wordGapPattern).filter(t => !String.isNullOrEmpty(t)).slice(0, Resources.maximumSearchWords);
+  }
+
+  private static textOf(value: unknown): string | null {
+    return Object.isString(value) ? value : null;
   }
 
   private static visitOf(row: Row): HistoryVisit {
