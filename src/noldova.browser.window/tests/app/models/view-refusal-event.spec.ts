@@ -33,6 +33,13 @@ describe("ViewRefusalEvent", () => {
     expect(causes).toEqual([RefusalCause.Name, RefusalCause.Address, RefusalCause.Address, RefusalCause.Address]);
   });
 
+  it("gives the site's name as the cause for a site the tab may open that is unreachable, also in a tab that keeps to its workspace's sites", () => {
+    const refuse = (address: string, isUnreachable: boolean): RefusalCause => new ViewRefusalEvent(address, "https://refused.example", false, false, isUnreachable).applyTo(PaneStatus.empty).refusalCause;
+
+    expect([refuse("https://refused.example/", true), refuse("https://refused.example/", false), refuse("https://user@refused.example/", true)])
+      .toEqual([RefusalCause.Name, RefusalCause.Sites, RefusalCause.Address]);
+  });
+
   it("refuses its origin as the page's own navigation, holding the page's load unless the pane is loading, and has the hearing change the status by it", () => {
     const event: ViewRefusalEvent = new ViewRefusalEvent("https://refused.example/", "https://refused.example", false);
     const loading: PaneStatus = PaneStatus.empty.apply(new ViewStateEvent("https://one.example/", "", true, false, false));

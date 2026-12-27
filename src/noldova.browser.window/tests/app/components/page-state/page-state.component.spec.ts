@@ -341,7 +341,7 @@ describe("PageStateComponent", () => {
     expect([...texts, ...shown()[2]]).toEqual(new Array<string>(13).fill("Its address isn't one this browser opens."));
   });
 
-  it("says a public site the view's own navigate or Back refused isn't one the browser opens, since the answer doesn't say why", async () => {
+  it("says a public site the view's own navigate or Back refused isn't one the browser opens, when the answer doesn't say why", async () => {
     const controller: PaneController | null = fixture.componentInstance.controller();
     if (controller === null)
       throw new Error("The page has no controller.");
@@ -360,6 +360,24 @@ describe("PageStateComponent", () => {
       ["block", "This browser doesn't open https://exampel.org", ["Its address isn't one this browser opens."], []],
       ["block", "This browser doesn't open https://listed.example", ["Its address isn't one this browser opens."], ["Back"]]
     ]);
+  });
+
+  it("says in a tab that keeps to the workspace's sites that an allowed site's name wasn't found or leads inside, after a link, a redirect and the view's own navigate", async () => {
+    const controller: PaneController | null = fixture.componentInstance.controller();
+    if (controller === null)
+      throw new Error("The page has no controller.");
+    const said: ReturnType<typeof shown>[] = [];
+    for (const isRedirect of [false, true]) {
+      await showAsync(state(false), new ViewRefusalEvent("https://intranet.example/", "https://intranet.example", isRedirect, false, true));
+      said.push(shown());
+    }
+    view.mount(document.createElement("div"));
+    views.script("https://intranet.example/", { kind: "refuse", isUnreachable: true });
+    await controller.navigateAsync("https://intranet.example/");
+    await fixture.whenStable();
+
+    expect([...said, shown()].map(t => t.slice(0, 3))).toEqual(new Array<unknown>(3).fill(
+      ["block", "This browser doesn't open https://intranet.example", ["The site's name wasn't found, or it leads to this computer or its network."]]));
   });
 
   it("says a page stopped working, and loads its address again", async () => {

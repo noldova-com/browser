@@ -144,6 +144,12 @@ test.describe("permissions", () => {
       .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");
     await app.viewPages.runAsync("location.reload();");
     await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The start page didn't take the place of the tab's reason.").toHaveCount(0);
+    await app.viewPages.runAsync(`location.href = ${JSON.stringify(origins.public.url("/"))};`);
+    await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The tab doesn't name the site the page's own link couldn't open.").toContainText(origins.public.origin);
+    await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The tab doesn't say why the page's own link to the allowed site can't open.")
+      .toHaveText("The site's name wasn't found, or it leads to this computer or its network.");
+    await app.viewPages.runAsync("location.reload();");
+    await expect(app.window.locator(PAGE_STATE_DETAIL).filter({ visible: true }), "The start page didn't take the place of the link's reason.").toHaveCount(0);
     origins.start.redirect("/go", origins.public.url("/"));
     const redirected = await navigateAsync(app, origins, "allowOnce", origins.start.url("/go"));
 
