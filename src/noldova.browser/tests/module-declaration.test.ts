@@ -16,6 +16,7 @@ import { FieldSelectScript } from "../src/models/field-select-script.ts";
 import { FocusedElementScript } from "../src/models/focused-element-script.ts";
 import { PageSnapshotScript } from "../src/models/page-snapshot-script.ts";
 import { PageTextScript } from "../src/models/page-text-script.ts";
+import { Resources } from "../src/resources.ts";
 
 async function readDeclarationAsync(file: string): Promise<unknown> {
   const declaration: unknown = JSON.parse(await readFile(new URL(file, import.meta.url), "utf8"));
@@ -129,6 +130,10 @@ describe("module.json's window contributions", () => {
 });
 
 describe("webViews.json", () => {
+  it("opens saved web pages in the person's links profile", async () => {
+    expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ savedPageProfile: Resources.linkProfile });
+  });
+
   it("lets a page ask the person for the camera, the microphone and what they copied, and get the files they give it", async () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ permissions: ["Camera", "Microphone", "ClipboardRead"], fileUploads: true, videoButton: true });
   });

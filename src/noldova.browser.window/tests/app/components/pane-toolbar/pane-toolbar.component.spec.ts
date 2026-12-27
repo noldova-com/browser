@@ -519,6 +519,12 @@ describe("PaneToolbarComponent", () => {
     expect([glyph(), drawn(), field().value, element.querySelector(".nol-browser-toolbar-security")]).toEqual([undefined, [undefined, undefined], "about:srcdoc", null]);
   });
 
+  it("shows just the decoded name of a saved page in the address field and its label", async () => {
+    await showAsync(state("file:///A%20page%23one.html"));
+    expect([field().value, field().getAttribute("aria-label")]).toEqual(["A page#one.html", "A page#one.html"]);
+    expect(element.querySelector(".nol-browser-toolbar-security")).toBeNull();
+  });
+
   it("selects the whole address again when the page's own comes into a field the person is in, and leaves a text they already typed", async () => {
     await showAsync(state("https://one.example/"));
     await userEvent.click(field());

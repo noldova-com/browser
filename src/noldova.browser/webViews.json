@@ -1,4 +1,5 @@
 {
+  "savedPageProfile": "links",
   "methods": [
     { "name": "Page.enable" },
     { "name": "Page.getFrameTree" },

@@ -31,7 +31,7 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
   imports: [PageStateComponent],
   template: `<div class="frame" style="width: 640px; height: 400px"><nol-browser-page-state [controller]="controller()" [isForgotten]="isForgotten()"
     [isElsewhere]="isElsewhere()" [refusal]="refusal()" [browserName]="browserName()" [agentName]="agentName()" [isBrowserApp]="isBrowserApp()"
-    [appName]="appName()" [platform]="platform()" (focusLeaving)="leaves = leaves + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
+    [appName]="appName()" [platform]="platform()" (focusLeaving)="leaves = leaves + 1" (chooseFile)="choices = choices + 1" (closed)="closes = closes + 1" (refusalAnswered)="answers.push($event)" /></div><div class="panel" style="background: var(--nol-panel); color: var(--nol-text-muted)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController | null> = signal(new PaneController(null));
@@ -45,6 +45,7 @@ class HostComponent {
   public readonly platform: WritableSignal<string | null> = signal(null);
   public readonly answers: (string | null)[] = [];
   public leaves: number = 0;
+  public choices: number = 0;
   public closes: number = 0;
 }
 
@@ -152,6 +153,27 @@ describe("PageStateComponent", () => {
 
   it("asks for an address on an empty page, with no action", () => {
     expect(shown()).toEqual(["travel_explore", "Search or type an address", [], []]);
+  });
+
+  it("offers a fresh choice for a closed file, with only the safe name in the heading", async () => {
+    for (const [encoded, expected] of [["My%20%0Apage.html", "My page.html"], ["A%E2%80%AE%01B.html", "AB.html"],
+      ["", "This file"], ["a".repeat(120) + ".html", "a".repeat(80) + "…" + "a".repeat(14) + ".html"]]) {
+      await showAsync(new ViewLoadFailureEvent(`file:///private/folder/${encoded}`, -6, "ERR_FILE_ACCESS_DENIED"));
+      expect(shown()).toEqual(["file_open", expected, ["Choose the file again to open it here."], ["Choose file…"]]);
+    }
+    button().click();
+    expect(fixture.componentInstance.choices).toBe(1);
+    expect(view.calls).toEqual([]);
+  });
+
+  it("names only the saved file when it cannot open and lets the person retry", async () => {
+    for (const [encoded, name] of [["My%20page.html", "My page.html"], ["100%.htm", "100%.htm"]]) {
+      await showAsync(new ViewLoadFailureEvent(`file:///private/folder/${encoded}`, -6, "ERR_FILE_NOT_FOUND"));
+      expect(shown()).toEqual(["file_open", "Can't open this file", [`${name} — The file is missing or can't be read.`], ["Try again", "Copy address"]]);
+      expect(element.textContent).not.toContain("private");
+    }
+    button().click();
+    await vi.waitFor(() => expect(view.calls).toEqual(["reload"]));
   });
 
   it("says it can't reach the page's host, why, and tries again", async () => {
@@ -670,6 +692,28 @@ describe("PageStateComponent", () => {
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
+    for (const reason of ["ERR_FILE_ACCESS_DENIED", "ERR_FILE_NOT_FOUND"]) {
+      it(`keeps the file name and actions inside the panel for ${reason} in the ${mode} theme`, async () => {
+        AppearanceFixture.apply(DefaultTheme.theme, mode);
+        await showAsync(new ViewLoadFailureEvent(`file:///${"x".repeat(120)}.html`, -6, reason));
+        const host = find("nol-browser-page-state");
+        const glyph = find(".nol-browser-page-state-glyph");
+        const title = find(".nol-browser-page-state-heading").getBoundingClientRect();
+        const text = find(".nol-browser-page-state-detail").getBoundingClientRect();
+        const actions = find(".nol-browser-page-state-actions").getBoundingClientRect();
+        const box = host.getBoundingClientRect();
+        const mark = glyph.getBoundingClientRect();
+        expect([rem(title.top - mark.bottom), rem(text.top - title.bottom), rem(actions.top - text.bottom)]).toEqual([0.5, 0.5, 0.75]);
+        for (const row of [mark, title, text, actions]) {
+          expect(Math.round(row.left + row.width / 2 - (box.left + box.width / 2))).toBe(0);
+          expect(rem(row.left - box.left)).toBeGreaterThanOrEqual(2);
+        }
+        expect(rem(box.bottom - actions.bottom)).toBeGreaterThanOrEqual(2);
+        expect(getComputedStyle(glyph).color).toBe(getComputedStyle(find(".panel")).color);
+        expect(host.scrollWidth).toBe(host.clientWidth);
+      });
+    }
+
     it(`lays out the page's state in rem, centred on the panel, in the ${mode} theme`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       await showAsync(failed("ERR_NAME_NOT_RESOLVED"));

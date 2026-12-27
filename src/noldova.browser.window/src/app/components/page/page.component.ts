@@ -476,6 +476,10 @@ export class PageComponent implements OnInit {
     this.pages.openLinkAsync(entry.url, true, true).catch((error: unknown) => this.errors.handleError(error));
   }
 
+  protected chooseFile(tab: PaneTab): void {
+    this.pages.chooseFileAsync(tab).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected answerRefusal(tab: PaneTab, url: string | null): void {
     this.pages.dismissRefusal(this.instance());
     this.focusToolbar();

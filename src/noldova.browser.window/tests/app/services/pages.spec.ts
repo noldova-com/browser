@@ -147,6 +147,42 @@ describe("Pages", () => {
     return tab;
   }
 
+  it.each(["opened", "cancelled", "failed", "history", "moved"])("replaces only the unchanged file notice after a successful choice (%s)", async outcome => {
+    const tab = await shownStartAsync();
+    const view = viewOf(tab);
+    const original = "file:///Original.html";
+    view.emit(new ViewStateEvent(original, "", true, outcome === "history", false));
+    view.emit(new ViewLoadFailureEvent(original, -6, "ERR_FILE_ACCESS_DENIED"));
+    const address = "file:///Picked.html";
+    const instance = crypto.randomUUID();
+    const choice = Promise.withResolvers<{ address: string; instance: string } | null>();
+    Object.assign(view, { chooseBrowserFileAsync: () => choice.promise });
+    const pending = pages.chooseFileAsync(tab);
+    await pages.openBrowserLinkAsync("file:///Unrelated.html", false, crypto.randomUUID());
+    expect(context.closed).toEqual([]);
+    if (outcome === "moved")
+      loading(view, "https://example.com/next", true);
+    choice.resolve(outcome === "cancelled" ? null : { address, instance });
+    await pending;
+    if (outcome === "cancelled") {
+      expect(lastOpened()).not.toBe(instance);
+      expect(tab.controller.status.url).toBe(original);
+      return;
+    }
+    expect(lastOpened()).toBe(instance);
+    surface().script(address, { kind: "awaited" });
+    const picked = shownOf(await pages.showAsync(instance));
+    place(picked);
+    const fresh = viewOf(picked);
+    await vi.waitFor(() => expect(picked.controller.status.state).toBe(PaneState.Loading));
+    expect(context.closed).toEqual([]);
+    if (outcome === "failed")
+      fresh.emit(new ViewLoadFailureEvent(address, -6, "ERR_FILE_NOT_FOUND"));
+    else
+      loading(fresh, address, false);
+    expect(context.closed).toEqual(outcome === "opened" ? [tab.id] : []);
+  });
+
   it("closes a shown startup tab that is still empty when the launch link arrives", async () => {
     const tab = await shownStartAsync();
     await pages.openBrowserLinkAsync("https://example.com/launch", true);

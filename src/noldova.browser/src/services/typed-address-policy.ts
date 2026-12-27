@@ -12,6 +12,15 @@ import { BrowserLimits } from "../models/browser-limits.ts";
 import { Resources } from "../resources.ts";
 
 export class TypedAddressPolicy {
+  public static judgeBrowserLink(url: string): TypedAddressAllowed | TypedAddressRefused {
+    if (url.length <= BrowserLimits.maximumUrlLength && Resources.savedPagePattern.test(url)) {
+      const page = new URL(url);
+      if (page.href === url)
+        return new TypedAddressAllowed(page.origin);
+    }
+    return TypedAddressPolicy.judge(url, [], true);
+  }
+
   public static judge(url: string, settingsOrigins: readonly string[], opensLocal: boolean = false): TypedAddressAllowed | TypedAddressRefused {
     if (url.length > BrowserLimits.maximumUrlLength)
       return new TypedAddressRefused(TypedAddressRefusal.TooLong);

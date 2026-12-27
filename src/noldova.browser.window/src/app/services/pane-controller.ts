@@ -23,6 +23,7 @@ import { PopupOffer } from "../models/popup-offer.ts";
 import type { ViewEvent } from "../models/view-event.ts";
 import type { ViewHistoryEvent } from "../models/view-history-event.ts";
 import type { ViewKeyEvent } from "../models/view-key-event.ts";
+import { ViewLoadFailureEvent } from "../models/view-load-failure-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { ViewStateEvent } from "../models/view-state-event.ts";
@@ -219,7 +220,7 @@ export class PaneController {
         ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {} });
       if (given.kind === WebViewNavigationKind.Started)
         this.kept = null;
-      const answer: WebViewNavigation = this.followAnswer(given, url);
+      const answer: WebViewNavigation = this.followOpening(given, url, opensLocal && keepsAsking);
       isStarted = answer.kind === WebViewNavigationKind.Started;
       return answer;
     }
@@ -249,7 +250,15 @@ export class PaneController {
     const given: WebViewNavigation = await this.startNavigation().navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {} });
     if (given.kind === WebViewNavigationKind.Started)
       this.kept = null;
-    return this.followAnswer(given, url);
+    return this.followOpening(given, url, true);
+  }
+
+  private followOpening(answer: WebViewNavigation, url: string, canBeFile: boolean): WebViewNavigation {
+    if (canBeFile && answer.kind === WebViewNavigationKind.Refused && URL.parse(url)?.protocol === Resources.fileProtocol && !this.isClosed) {
+      this.update(this.current.fail(new ViewLoadFailureEvent(url, Resources.fileFailureCode, Resources.closedFile)));
+      return answer;
+    }
+    return this.followAnswer(answer, url);
   }
 
   // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.

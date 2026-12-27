@@ -259,7 +259,7 @@ export class RuntimePart implements IRuntimePart {
           const request: TypedAddressRequest = PageRequests.readTypedAddress(RuntimePart.fromWindow(t).payload);
           if (Object.isNull(request.instance) || request.profileKey !== Resources.linkProfile || RuntimePart.keepsSites(context, request.profileKey))
             return new TypedAddressLeft().toJson();
-          const answer: TypedAddressAnswer = TypedAddressPolicy.judge(request.url, [], true);
+          const answer: TypedAddressAnswer = TypedAddressPolicy.judgeBrowserLink(request.url);
           if (answer.kind === TypedAddressAnswerKind.Allowed)
             asking.note([request.instance]);
           return answer.toJson();
