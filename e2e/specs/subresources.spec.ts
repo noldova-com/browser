@@ -296,6 +296,7 @@ test.describe("subresources", () => {
       .toEqual(expected.sort());
   });
 
+  // A file of a public site may come from the disk, as saved-files.spec.ts shows; one of this computer or its network never does.
   test("Repeated load", async ({ app, servers }) => {
     const { allowed } = await startAsync(servers);
     allowed.serve("/cached", "cached", { "cache-control": "max-age=600" });

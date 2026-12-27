@@ -9,6 +9,7 @@
 export const BrowsingDataPart = {
   History: "History",
   SiteData: "SiteData",
+  SavedFiles: "SavedFiles",
   Answers: "Answers"
 } as const;
 

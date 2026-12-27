@@ -34,6 +34,7 @@ describe("BrowsingDataRequest", () => {
     ["since", { profileKey: "links", part: "History" }],
     ["since", { profileKey: "links", part: "History", since: "yesterday" }],
     ["since", { profileKey: "links", part: "SiteData", since: 1 }],
+    ["since", { profileKey: "links", part: "SavedFiles", since: 1 }],
     ["since", { profileKey: "links", part: "Answers", since: 1 }],
     ["instance", { profileKey: "folder-1", part: "SiteData", since: null, instance: "page" }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, value) => {

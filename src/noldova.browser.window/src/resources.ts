@@ -368,7 +368,8 @@ export class Resources {
   public static readonly clearBrowsingData: string = "Clear browsing data…";
   public static readonly clearDataTitle: string = "Clear browsing data";
   public static readonly clearingNames: Readonly<Record<ClearingChoice, string>> = {
-    [ClearingChoice.History]: "History", [ClearingChoice.SiteData]: "Cookies and sign-ins", [ClearingChoice.Answers]: "Your answers to sites"
+    [ClearingChoice.History]: "History", [ClearingChoice.SiteData]: "Cookies and sign-ins", [ClearingChoice.SavedFiles]: "Saved pictures and files",
+    [ClearingChoice.Answers]: "Your answers to sites"
   };
   public static readonly clearingSites: string = "Sites";
   public static readonly clearingOwnSites: string = "The sites in your own tabs";
@@ -1319,7 +1320,9 @@ export class Resources {
       case ClearingChoice.History:
         return "The pages you visited and the tabs you closed.";
       case ClearingChoice.SiteData:
-        return `${sites} forget you, and you sign in again.`;
+        return `${sites} forget you, and you sign in again. Their saved pictures and files go too.`;
+      case ClearingChoice.SavedFiles:
+        return `${sites} open a little slower the next time.`;
       case ClearingChoice.Answers:
         return `${sites} ask again for the camera, the microphone and copied text.`;
     }
