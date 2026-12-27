@@ -89,6 +89,19 @@ describe("History", () => {
     return files.some(t => t.includes(text));
   }
 
+  // The history closes while a file that opened gets ready to save in the background.
+  function closeWhileItSaves(): void {
+    const openAsync = HistoryDatabase.openAsync.bind(HistoryDatabase);
+    vi.spyOn(HistoryDatabase, "openAsync").mockImplementation(async (...args) => {
+      const database: HistoryDatabase = await openAsync(...args);
+      vi.spyOn(database.backgroundSaves, "readyAsync").mockImplementation(() => {
+        history[Symbol.dispose]();
+        return Promise.resolve();
+      });
+      return database;
+    });
+  }
+
   // As once Noldova Desktop has taken what was removed out of what it keeps of the open tabs, which the notes of it are for.
   async function settleAsync(): Promise<void> {
     await history.forgetKeptRemovalsAsync((await history.keptRemovalsAsync()).at(-1)?.id ?? 0);
@@ -704,15 +717,7 @@ describe("History", () => {
   });
 
   it("answers nothing when it closes while an earlier change is still being saved", async () => {
-    const openAsync = HistoryDatabase.openAsync.bind(HistoryDatabase);
-    vi.spyOn(HistoryDatabase, "openAsync").mockImplementation(async (...args) => {
-      const database: HistoryDatabase = await openAsync(...args);
-      vi.spyOn(database.backgroundSaves, "readyAsync").mockImplementation(() => {
-        history[Symbol.dispose]();
-        return Promise.resolve();
-      });
-      return database;
-    });
+    closeWhileItSaves();
 
     await expect(urlsAsync()).rejects.toThrow(HistoryClosedException);
   });
@@ -749,5 +754,13 @@ describe("History", () => {
     });
 
     await expect(history.keptRemovalsAsync()).rejects.toThrow(HistoryClosedException);
+  });
+
+  it("answers nothing when it closes while the file it started over with gets ready", async () => {
+    await writeFile(path.join(folder.path, "history.sqlite"), "no database ".repeat(1_000));
+    closeWhileItSaves();
+
+    await expect(history.keptRemovalsAsync()).rejects.toThrow(HistoryClosedException);
+    expect(writtenTo(log)).toEqual([expect.stringMatching(/^The browsing history's file was damaged/u)]);
   });
 });
