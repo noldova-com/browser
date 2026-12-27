@@ -89,9 +89,10 @@ export class Bookmarks implements ISiteSource {
     return PageAnswers.readBookmark(await this.changeAsync(BrowserMethods.addBookmarkFolder, new BookmarkFolderRequest(folder, name).toJson()));
   }
 
-  // The address is null for a folder. In another folder than its own it comes last.
-  public async editAsync(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean): Promise<boolean> {
-    return await this.changeAsync(BrowserMethods.editBookmark, new BookmarkEditRequest(id, name, url, folder, isFavorite).toJson()) === true;
+  // The address is null for a folder. In another folder than its own it comes last. What is the same as in the known bookmark keeps what
+  // another window gave it meanwhile.
+  public async editAsync(known: Bookmark, name: string, url: string | null, folder: number | null, isFavorite: boolean): Promise<boolean> {
+    return await this.changeAsync(BrowserMethods.editBookmark, new BookmarkEditRequest(known.id, name, url, folder, isFavorite, known).toJson()) === true;
   }
 
   // The place counts the folder's others; at its end by default.
@@ -99,8 +100,9 @@ export class Bookmarks implements ISiteSource {
     return await this.changeAsync(BrowserMethods.moveBookmark, new BookmarkMoveRequest(id, folder, place).toJson()) === true;
   }
 
-  public async removeAsync(id: number): Promise<boolean> {
-    return await this.changeAsync(BrowserMethods.removeBookmark, new BookmarkRequest(id).toJson()) === true;
+  // A folder names all that lies in it as the person saw it, and stays when something else does.
+  public async removeAsync(id: number, inside: readonly number[] = []): Promise<boolean> {
+    return await this.changeAsync(BrowserMethods.removeBookmark, new BookmarkRequest(id, inside).toJson()) === true;
   }
 
   private async changeAsync(method: string, parameters: JsonObject): Promise<JsonValue> {

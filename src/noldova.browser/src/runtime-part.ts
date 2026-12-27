@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, BrowserEvents,
+import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, type BookmarkRequest, BrowserEvents,
   BrowserMethods, BrowsingDataPart, BrowsingDataRequest, ClosedPage, type ClosedPageRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
@@ -561,8 +561,8 @@ export class RuntimePart implements IRuntimePart {
       });
       context.registerMethod(BrowserMethods.editBookmark, {
         handleAsync: t => RuntimePart.answer(() => {
-          const { id, name, url, folder, isFavorite }: BookmarkEditRequest = PageRequests.readBookmarkEdit(RuntimePart.fromWindow(t).payload);
-          return tellBookmarks(bookmarks.edit(id, name, url, folder, isFavorite));
+          const { id, name, url, folder, isFavorite, known }: BookmarkEditRequest = PageRequests.readBookmarkEdit(RuntimePart.fromWindow(t).payload);
+          return tellBookmarks(bookmarks.edit(id, name, url, folder, isFavorite, known));
         })
       });
       context.registerMethod(BrowserMethods.moveBookmark, {
@@ -572,7 +572,10 @@ export class RuntimePart implements IRuntimePart {
         })
       });
       context.registerMethod(BrowserMethods.removeBookmark, {
-        handleAsync: t => RuntimePart.answer(() => tellBookmarks(bookmarks.remove(PageRequests.readBookmark(RuntimePart.fromWindow(t).payload).id)))
+        handleAsync: t => RuntimePart.answer(() => {
+          const { id, inside }: BookmarkRequest = PageRequests.readBookmark(RuntimePart.fromWindow(t).payload);
+          return tellBookmarks(bookmarks.remove(id, inside));
+        })
       });
       context.registerMethod(BrowserMethods.stopPage, {
         handleAsync: t => RuntimePart.answer(() => {

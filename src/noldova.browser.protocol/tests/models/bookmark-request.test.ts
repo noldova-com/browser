@@ -13,17 +13,18 @@ import { BookmarkRequest } from "../../src/models/bookmark-request.ts";
 
 describe("BookmarkRequest", () => {
   it("reads its wire form and writes the same", () => {
-    const message: BookmarkRequest = BookmarkRequest.fromJson({ id: 7 });
+    const message: BookmarkRequest = BookmarkRequest.fromJson({ id: 7, inside: [8, 9] });
 
-    expect(message).toEqual(new BookmarkRequest(7));
-    expect(message.toJson()).toEqual({ id: 7 });
+    expect(message).toEqual(new BookmarkRequest(7, [8, 9]));
+    expect(message.toJson()).toEqual({ id: 7, inside: [8, 9] });
   });
 
   it.each([
     ["id", { id: "7" }],
+    ["inside", { inside: null }],
     ["other", { other: 1 }]
   ])("refuses a wire form with a missing, wrong or unknown %s, at the field's path", (field, change) => {
-    const value: object = { ...{ id: 7 }, ...change };
+    const value: object = { ...{ id: 7, inside: [] }, ...change };
 
     expect(() => BookmarkRequest.fromJson(value, "$.a")).toThrow(JsonException);
     expect(() => BookmarkRequest.fromJson(value, "$.a")).toThrow(`$.a.${field}: `);

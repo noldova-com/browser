@@ -29,6 +29,11 @@ describe("BookmarkTree", () => {
     expect([tree.branchOf(news), tree.branchOf(other)]).toEqual([[news, local, page], [other]]);
   });
 
+  it("tells whether exactly the named ones lie in a bookmark, in any order", () => {
+    expect([[3, 2], [2], [2, 3, 4], [2, 4], []].map(t => tree.holdsOnly(news, t))).toEqual([true, false, false, false, false]);
+    expect([tree.holdsOnly(page, []), tree.holdsOnly(page, [2])]).toEqual([true, false]);
+  });
+
   it("lists the folders one lies in, the outermost first, and none for a page or one that isn't there", () => {
     expect([tree.pathOf(null), tree.pathOf(2), tree.pathOf(3), tree.pathOf(9)]).toEqual([[], [news, local], null, null]);
   });

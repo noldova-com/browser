@@ -55,20 +55,21 @@ describe("Bookmarks", () => {
   });
 
   it("asks for each change, and ends it once this window has read the bookmarks", async () => {
+    const known: Bookmark = new Bookmark(3, 2, "Page", "https://example.com/a", false);
     const added: Bookmark | null = await bookmarks.addPageAsync("https://new.example/", "New", "data:image/png;base64,iVBORw0KGgo=");
     const isKept: boolean = !Object.isNull(bookmarks.findPage("https://new.example/"));
-    const done: readonly boolean[] = [await bookmarks.editAsync(3, "Renamed", "https://example.com/a", 2, false), await bookmarks.moveAsync(3, null), await bookmarks.moveAsync(4, 1, 0), await bookmarks.removeAsync(2)];
+    const done: readonly boolean[] = [await bookmarks.editAsync(known, "Renamed", "https://example.com/a", 2, false), await bookmarks.moveAsync(3, null), await bookmarks.moveAsync(4, 1, 0), await bookmarks.removeAsync(2)];
     const folder: Bookmark | null = await bookmarks.addFolderAsync(1, "Added");
 
     expect([added?.name, isKept, done, folder?.folder, runtime.names]).toEqual(["New", true, [true, true, true, true], 1, ["News", "News/", "News/Added", "New", "Renamed"]]);
-    expect(runtime.changes()).toEqual([{ url: "https://new.example/", name: "New", image: "data:image/png;base64,iVBORw0KGgo=" }, { id: 3, name: "Renamed", url: "https://example.com/a", folder: 2, isFavorite: false }, { id: 3, folder: null, place: 3 },
-      { id: 4, folder: 1, place: 0 }, { id: 2 }, { folder: 1, name: "Added" }]);
+    expect(runtime.changes()).toEqual([{ url: "https://new.example/", name: "New", image: "data:image/png;base64,iVBORw0KGgo=" }, { id: 3, name: "Renamed", url: "https://example.com/a", folder: 2, isFavorite: false, known: known.toJson() }, { id: 3, folder: null, place: 3 },
+      { id: 4, folder: 1, place: 0 }, { id: 2, inside: [] }, { folder: 1, name: "Added" }]);
   });
 
   it("says when a change couldn't be made", async () => {
     runtime.isRefusing = true;
 
-    expect([await bookmarks.addPageAsync("https://new.example/", "New", null), await bookmarks.addFolderAsync(null, "New"), await bookmarks.editAsync(3, "a", null, 2, false), await bookmarks.moveAsync(3, 9), await bookmarks.removeAsync(9)])
+    expect([await bookmarks.addPageAsync("https://new.example/", "New", null), await bookmarks.addFolderAsync(null, "New"), await bookmarks.editAsync(new Bookmark(3, 2, "Page", "https://example.com/a", false), "a", null, 2, false), await bookmarks.moveAsync(3, 9), await bookmarks.removeAsync(9)])
       .toEqual([null, null, false, false, false]);
   });
 

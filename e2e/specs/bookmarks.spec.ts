@@ -33,6 +33,13 @@ async function keptAsync(app: TestApp): Promise<readonly string[]> {
   return walk(null);
 }
 
+async function idAsync(app: TestApp, name: string): Promise<number> {
+  const found = BookmarkListing.fromJson(await app.requestAsync("browser.readBookmarks", null)).bookmarks.find(t => t.name === name);
+  if (Object.isUndefined(found))
+    throw new Error(`There is no bookmark ${name}.`);
+  return found.id;
+}
+
 async function openBookmarksAsync(app: TestApp): Promise<Locator> {
   await app.window.getByRole("button", { name: "More", exact: true }).filter({ visible: true }).click();
   await app.window.getByRole("menuitem", { name: "Bookmarks" }).click();
@@ -114,5 +121,45 @@ test.describe("the person's bookmarks", () => {
     expect(await keptAsync(app), "The folder went before the question was answered.").toHaveLength(3);
     await dialog.getByRole("button", { name: "Remove", exact: true }).click();
     await expect.poll(() => keptAsync(app), { message: "The folder or its page is still there." }).toEqual(["Tools"]);
+  });
+
+  test("ask again when another window put a page into a folder that is about to be removed", async ({ app, servers }) => {
+    const shop = await servers.startAsync("shop.open.test", { "/": "<!doctype html><title>Shop</title><h1>Shop</h1>" });
+    await app.requestAsync("browser.addBookmarkFolder", { folder: null, name: "Reading" });
+    for (const name of ["Garden", "Tools"])
+      await addPageAsync(app, servers, name);
+    const reading = await idAsync(app, "Reading");
+    await app.requestAsync("browser.moveBookmark", { id: await idAsync(app, "Garden"), folder: reading, place: 0 });
+    await openAsync(app, shop.url("/"), "Shop");
+    const page = await openBookmarksAsync(app);
+    await page.getByRole("treeitem", { name: "Reading", exact: true }).focus();
+    await app.window.keyboard.press("Delete");
+    const dialog = app.window.getByRole("dialog").or(app.window.getByRole("alertdialog"));
+    await expect(dialog).toContainText("the bookmark in it");
+
+    // The app's own main process asks for a window, so this is the change of another one.
+    await app.requestAsync("browser.moveBookmark", { id: await idAsync(app, "Tools"), folder: reading, place: 0 });
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect(dialog, "The question didn't come again with what lies in the folder now.").toContainText("the 2 bookmarks in it");
+    expect(await keptAsync(app), "A page went that the question didn't name.").toEqual(["Reading", "Reading/Tools", "Reading/Garden"]);
+    await dialog.getByRole("button", { name: "Remove", exact: true }).click();
+    await expect.poll(() => keptAsync(app), { message: "The folder is still there after the second answer." }).toEqual([]);
+  });
+
+  test("keep the folder another window gave a bookmark while its name was being changed", async ({ app, servers }) => {
+    const shop = await servers.startAsync("shop.open.test", { "/": "<!doctype html><title>Shop</title><h1>Shop</h1>" });
+    await app.requestAsync("browser.addBookmarkFolder", { folder: null, name: "Reading" });
+    await addPageAsync(app, servers, "Garden");
+    await openAsync(app, shop.url("/"), "Shop");
+    const page = await openBookmarksAsync(app);
+    await page.getByRole("treeitem", { name: "Garden", exact: true }).focus();
+    await app.window.keyboard.press("F2");
+    const dialog = app.window.getByRole("dialog");
+    await dialog.getByRole("textbox").first().fill("Roses");
+
+    await app.requestAsync("browser.moveBookmark", { id: await idAsync(app, "Garden"), folder: await idAsync(app, "Reading"), place: 0 });
+    await dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await keptAsync(app), "The new name took the bookmark out of its folder.").toEqual(["Reading", "Reading/Roses"]);
   });
 });

@@ -49,6 +49,13 @@ export class BookmarkTree {
     return [bookmark, ...bookmark.isFolder ? this.childrenOf(bookmark.id).flatMap(t => this.branchOf(t)) : []];
   }
 
+  // Whether these and no others lie in the bookmark, in its folders too.
+  public holdsOnly(bookmark: Bookmark, inside: readonly number[]): boolean {
+    const named: ReadonlySet<number> = new Set<number>(inside);
+    const [, ...held]: readonly Bookmark[] = this.branchOf(bookmark);
+    return held.length === named.size && held.every(t => named.has(t.id));
+  }
+
   // The folder and those it lies in, the outermost first; null when it isn't a folder that is there.
   public pathOf(folder: number | null): readonly Bookmark[] | null {
     const path: Bookmark[] = [];

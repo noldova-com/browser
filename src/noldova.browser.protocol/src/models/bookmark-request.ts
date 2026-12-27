@@ -12,21 +12,24 @@ import { Resources } from "../resources.ts";
 import { WireContract } from "../services/wire-contract.ts";
 
 export class BookmarkRequest {
-  private static readonly FIELDS: readonly string[] = [Resources.idField];
+  private static readonly FIELDS: readonly string[] = [Resources.idField, Resources.insideField];
 
   public readonly id: number;
+  // What lay in the folder as the person saw it; none for a page.
+  public readonly inside: readonly number[];
 
-  public constructor(id: number) {
+  public constructor(id: number, inside: readonly number[]) {
     this.id = id;
+    this.inside = inside;
   }
 
   public static fromJson(value: unknown, path?: string): BookmarkRequest {
     const reader: JsonReader = JsonReader.fromValue(value, path);
     WireContract.requireKnownFields(reader, BookmarkRequest.FIELDS);
-    return new BookmarkRequest(reader.readInteger(Resources.idField));
+    return new BookmarkRequest(reader.readInteger(Resources.idField), reader.readNumberArray(Resources.insideField));
   }
 
   public toJson(): JsonObject {
-    return { [Resources.idField]: this.id };
+    return { [Resources.idField]: this.id, [Resources.insideField]: this.inside };
   }
 }
