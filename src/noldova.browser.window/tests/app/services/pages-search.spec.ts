@@ -179,6 +179,19 @@ describe("Pages for a search", () => {
       expect([await pages.searchAsync(tab, "rust"), context.opened.length]).toEqual([EntryAnswer.Gone, 1]);
     });
 
+  it("says that the page went to the search when the page before refreshes itself first, while Noldova Desktop still checks the search", async () => {
+    const tab: PaneTab = await openAsync("https://one.example/");
+    await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loaded));
+    vi.spyOn(tab.controller, "navigateAsync").mockImplementationOnce(() => {
+      for (const isLoading of [true, false])
+        viewOf(tab).emit(new ViewStateEvent("https://one.example/", "", isLoading, true, false));
+      viewOf(tab).emit(new ViewStateEvent(RESULTS, "", true, true, false));
+      return Promise.resolve(WebViewValues.started);
+    });
+
+    expect([await pages.searchAsync(tab, "rust"), context.opened.length]).toEqual([EntryAnswer.Gone, 1]);
+  });
+
   it("opens no tab for a search Noldova Desktop refuses once another page loads in the tab", async () => {
     const tab: PaneTab = await openAsync("https://one.example/");
     await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loaded));

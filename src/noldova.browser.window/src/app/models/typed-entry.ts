@@ -10,26 +10,26 @@ import { EntryAnswer } from "../enums/entry-answer.ts";
 
 export class TypedEntry {
   private readonly answer: PromiseWithResolvers<EntryAnswer> = Promise.withResolvers<EntryAnswer>();
-  private isDue: boolean = false;
+  private isAwaiting: boolean = false;
+  private isHeard: boolean = false;
 
   public get left(): Promise<EntryAnswer> {
     return this.answer.promise;
   }
 
-  // Whether the load of the entry's own navigation is still to come: the pane may tell of it before Noldova Desktop answers that it started.
-  public get isLoadDue(): boolean {
-    return this.isDue;
+  // Whether a load was heard while Noldova Desktop's answer to the entry's own navigation was awaited.
+  public get hasLoaded(): boolean {
+    return this.isHeard;
   }
 
-  public expectLoad(): void {
-    this.isDue = true;
+  // Until its answer, each load may be the entry's own or one of the page before, such as its refresh, so none of them leaves the entry.
+  public awaitAnswer(): void {
+    this.isAwaiting = true;
   }
 
-  // True for the entry's own load, which leaves nothing.
-  public takeLoad(): boolean {
-    const isOwn: boolean = this.isDue;
-    this.isDue = false;
-    return isOwn;
+  public noteLoad(): boolean {
+    this.isHeard ||= this.isAwaiting;
+    return this.isAwaiting;
   }
 
   public end(): void {

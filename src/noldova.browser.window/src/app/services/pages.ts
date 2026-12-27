@@ -611,11 +611,11 @@ export class Pages {
       return EntryAnswer.Stayed;
     }
     if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab)) {
-      entry.expectLoad();
+      entry.awaitAnswer();
       if ((await this.navigateOwnAsync(tab, opening.url, false, false, opening.url)).kind === WebViewNavigationKind.Started)
         return EntryAnswer.Gone;
       // A load that came although the search's own didn't start is another navigation's, which the person left the search for.
-      if (this.isLatest(tab, entry) && !entry.isLoadDue) {
+      if (this.isLatest(tab, entry) && entry.hasLoaded) {
         this.leaveEntry(tab);
         return EntryAnswer.Left;
       }
@@ -1805,7 +1805,7 @@ export class Pages {
     let was: PaneStatus = tab.controller.status;
     const stopStatus: () => void = tab.controller.onChange(status => {
       const entry: TypedEntry | undefined = this.entries.get(tab);
-      if (status.state === PaneState.Loading && was.state !== PaneState.Loading && !Object.isUndefined(entry) && this.typing.get(tab)?.entry !== entry && !entry.takeLoad())
+      if (status.state === PaneState.Loading && was.state !== PaneState.Loading && !Object.isUndefined(entry) && this.typing.get(tab)?.entry !== entry && !entry.noteLoad())
         this.leaveEntry(tab);
       if ((status.state === PaneState.Unavailable) !== (was.state === PaneState.Unavailable))
         this.noteShown();
