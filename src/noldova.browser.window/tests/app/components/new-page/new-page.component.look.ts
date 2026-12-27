@@ -64,7 +64,7 @@ describe("NewPageComponent in the design's look", () => {
   });
 
   const STATES: readonly [string, readonly Bookmark[], readonly ClosedPage[], number, boolean][] = [
-    ["full", FAVORITES, CLOSED, 60, false], ["narrow", FAVORITES, CLOSED, 20, false], ["favorites", FAVORITES, [], 60, false], ["closed", [], CLOSED, 60, false], ["empty", [], [], 60, false],
+    ["full", FAVORITES, CLOSED, 60, false], ["narrow", FAVORITES, CLOSED, 20, false], ["rows", FAVORITES, CLOSED, 14, false], ["favorites", FAVORITES, [], 60, false], ["closed", [], CLOSED, 60, false], ["empty", [], [], 60, false],
     ["forced", FAVORITES, CLOSED, 60, true]
   ];
 

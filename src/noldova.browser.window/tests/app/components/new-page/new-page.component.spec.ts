@@ -103,6 +103,37 @@ describe("NewPageComponent", () => {
     expect(new Set(edges.map(t => Math.round(t * 10))).size, edges.join(" ")).toBe(1);
   });
 
+  it("shows the favorites as rows like the closed tabs where two tiles don't fit side by side, and as tiles without their host else", async () => {
+    await showAsync(3, 1);
+    const kinds: string[] = [];
+    const strays: string[] = [];
+    for (let width: number = 10; width <= 20; width += 0.25) {
+      host().style.width = `${AppearanceFixture.toPixels(width)}px`;
+      const [first, second]: readonly HTMLButtonElement[] = buttons(".tile");
+      const isRow: boolean = first?.offsetHeight === button(".row", 0).offsetHeight;
+      const isBeside: boolean = first?.offsetTop === second?.offsetTop;
+      const hasHost: boolean = first?.querySelector<HTMLElement>(".host")?.checkVisibility() ?? false;
+      kinds.push(isRow ? "rows" : "tiles");
+      if (isRow === isBeside || isRow !== hasHost)
+        strays.push(`${width}rem: row ${isRow}, beside ${isBeside}, host ${hasHost}`);
+    }
+
+    expect([strays, kinds.at(0), kinds.at(-1), kinds.filter((t, index) => index > 0 && t !== kinds[index - 1])]).toEqual([[], "rows", "tiles", ["tiles"]]);
+  });
+
+  it("moves through the favorites row by row in a narrow tab", async () => {
+    host().style.width = `${AppearanceFixture.toPixels(12)}px`;
+    await showAsync(3, 0);
+    const reached: number[] = [];
+    button(".tile", 0).focus();
+    for (const key of ["ArrowDown", "ArrowDown", "ArrowUp", "End", "Home"]) {
+      await press(key);
+      reached.push(focused(".tile"));
+    }
+
+    expect(reached).toEqual([1, 2, 1, 2, 0]);
+  });
+
   it("opens a favorite here, or behind with Ctrl, Cmd or the middle button, which doesn't scroll, and a closed tab again", async () => {
     await showAsync(2, 2);
     button(".tile", 1).click();
