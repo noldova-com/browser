@@ -18,6 +18,10 @@ import { ViewRequest } from "../fixtures/view-requests.ts";
 class RecordedRequests {
   public readonly pending: ViewRequest[] = [];
 
+  public async peekAsync(): Promise<readonly ViewRequest[]> {
+    return [...this.pending];
+  }
+
   public async takeAsync(): Promise<readonly ViewRequest[]> {
     return this.pending.splice(0);
   }
@@ -41,10 +45,10 @@ describe("LoopbackGuard", () => {
     return { guard: new LoopbackGuard(servers, started, requests), requests, proxy: started, origin: server.origin };
   }
 
-  async function sendThroughAsync(started: RecordingProxy): Promise<void> {
+  async function sendThroughAsync(started: RecordingProxy, method: string = "GET", path: string = "http://outside.example/pixel.png"): Promise<void> {
     const address = new URL(started.address);
     await new Promise<void>(resolve => {
-      const sent = request({ host: address.hostname, port: address.port, path: "http://outside.example/pixel.png" });
+      const sent = request({ host: address.hostname, port: address.port, method, path });
       sent.once("error", () => resolve());
       sent.end();
     });
@@ -77,6 +81,29 @@ describe("LoopbackGuard", () => {
     expect(await guard.takeViolationsAsync()).toEqual(["The recording proxy received GET http://outside.example/pixel.png."]);
     expect(await guard.takeViolationsAsync()).toEqual([]);
   });
+
+  it("lists a request the recording proxy received until a view reports its end, whichever of its sends that ends, and takes nothing", async () => {
+    const { guard, requests, proxy: started } = await startAsync();
+    const before = await guard.listUnendedAsync();
+    await sendThroughAsync(started);
+    await sendThroughAsync(started);
+    requests.pending.push(new ViewRequest("http://outside.example/other.png", null), new ViewRequest("not a url", null));
+    const open = await guard.listUnendedAsync();
+    requests.pending.push(new ViewRequest("http://outside.example/pixel.png#part", "net::ERR_EMPTY_RESPONSE"));
+
+    expect([before, open, await guard.listUnendedAsync()]).toEqual([[], ["GET http://outside.example/pixel.png", "GET http://outside.example/pixel.png"], []]);
+    expect((await guard.takeViolationsAsync()).length).toBe(4);
+  });
+
+  for (const [url, target] of [["https://outside.example/a", "outside.example:443"], ["wss://outside.example:8443/a", "outside.example:8443"], ["ws://outside.example/a", "outside.example:80"]] as const)
+    it(`takes the end of ${url} for the end of the tunnel to ${target}`, async () => {
+      const { guard, requests, proxy: started } = await startAsync();
+      await sendThroughAsync(started, "CONNECT", target);
+      const open = await guard.listUnendedAsync();
+      requests.pending.push(new ViewRequest(url, "net::ERR_TUNNEL_CONNECTION_FAILED"));
+
+      expect([open, await guard.listUnendedAsync()]).toEqual([[`CONNECT ${target}`], []]);
+    });
 
   it("lets a peek at the recording proxy leave its records for the guard", async () => {
     const { guard, proxy: started } = await startAsync();

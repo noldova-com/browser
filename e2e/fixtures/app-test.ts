@@ -108,8 +108,9 @@ export const test = base.extend<IAppFixtures>({
     }
   },
   guard: [async ({ servers, loopbackProxy, app, expectedViolations }, use) => {
-    const guard = new LoopbackGuard(servers, loopbackProxy, { takeAsync: () => app.viewRequests.takeAsync() });
+    const guard = new LoopbackGuard(servers, loopbackProxy, { peekAsync: () => app.viewRequests.peekAsync(), takeAsync: () => app.viewRequests.takeAsync() });
     await use(guard);
+    await expect.poll(() => guard.listUnendedAsync(), { message: "The recording proxy received a request whose end no view reported by the test's end." }).toEqual([]);
     await expect.poll(() => app.viewRequests.inFlightAsync(), { message: "A view's request was still in flight at the test's end." }).toEqual([]);
     expect(await guard.takeViolationsAsync(), "The guard's violations differ from the ones the test expects.").toEqual(expectedViolations);
   }, { auto: true }]
