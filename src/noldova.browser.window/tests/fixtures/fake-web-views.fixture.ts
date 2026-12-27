@@ -439,9 +439,10 @@ export class FakeWebView implements IWebViewHandle {
     return WebViewSleepAnswer.Asleep;
   }
 
+  // As Noldova Desktop's, which learns that a page refuses to close only as it ends it.
   public async findAwakeReasonAsync(): Promise<WebViewSleepAnswer | null> {
     this.record("findAwakeReason");
-    return this.awakeReason;
+    return this.awakeReason === WebViewSleepAnswer.RefusesToClose ? null : this.awakeReason;
   }
 
   public closeFromHost(): void {
