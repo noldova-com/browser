@@ -357,6 +357,17 @@ describe("RuntimePart's closed tabs", () => {
     expect([listed, own, (await reopenLastAsync())?.url]).toEqual([[FIRST], null, "https://example.com/b"]);
   });
 
+  it("gives up the tab a window kept, as before the person cancelled its close, once the window closes with a new tab that never went anywhere", async () => {
+    await closeLastAsync(FIRST, "https://example.com/a", null);
+    await requestAsync(BrowserMethods.forgetPage, { instance: EMPTY, title: "New tab" });
+    await requestAsync(BrowserMethods.keepLastPage, { instance: EMPTY }, ShellClients.mainProcess, "main");
+    await context.close(closureOf(false));
+    const listed: readonly string[] = (await listAsync()).pages.map(t => t.instance);
+    await startAgainAsync([]);
+
+    expect([listed, await reopenLastAsync()]).toEqual([[FIRST], null]);
+  });
+
   it("keeps the last tab while a window without a tab says so, keeps none that isn't among the closed ones, and holds one from a restored database", async () => {
     await requestAsync(BrowserMethods.keepLastPage, { instance: UNKNOWN });
     await startAgainAsync([]);

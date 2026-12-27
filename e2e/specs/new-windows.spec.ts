@@ -238,6 +238,11 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
           { message: "The download didn't go on after Cancel." }).toBe(FILE);
         await app.window.keyboard.press(NEW_TAB_KEY);
         await expectNewTabAsync(app.window, "with the key after Cancel");
+
+        await tabsOf(app.window).click({ button: "middle" });
+        await expect.poll(() => windowsOf(app).length, { message: "The window didn't close with its new tab." }).toBe(0);
+        await app.startAgainAsync();
+        await expectNewTabAsync(app.window, "by the start after an unused new tab");
       });
 
     await browserAppTest.step("the tab the last window closed with, which comes back at the next start", async () => {

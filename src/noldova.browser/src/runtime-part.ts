@@ -420,9 +420,10 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
           const tab: ClosedTab | null = Object.isNull(instance) ? null : closedTabs.find(instance);
-          if (Object.isNull(instance))
+          // A new tab that never went anywhere isn't among the closed ones, so none comes back for it, and no older one either.
+          if (Object.isNull(tab))
             lastTab.release(t);
-          else if (!Object.isNull(tab))
+          else
             lastTab.keep(tab, t);
           return null;
         })
