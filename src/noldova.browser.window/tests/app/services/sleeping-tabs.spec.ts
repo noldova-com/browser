@@ -108,6 +108,22 @@ describe("SleepingTabs", () => {
     expect(context.requests.some(t => t.method === BrowserMethods.forgetPage)).toBe(false);
   });
 
+  it("leaves a sleeping tab asleep as the person duplicates it, and opens its address in the copy without a history", async () => {
+    const tab: PaneTab = await openAsync();
+    await passAsync(HOUR);
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
+      ? Promise.resolve({ instance: tab.id, profileKey: "links", url: DOCS, title: "Docs" }) : declared(method, parameters);
+    const which: JsonValue = { tab: `document/browser.page/${tab.id}` };
+
+    const canCopy: boolean = pages.canDuplicate(which);
+    await pages.duplicateAsync(which);
+    const copy: PaneTab = await showAsync(context.opened.at(-1)?.instance ?? "");
+
+    expect([canCopy, asleep(), context.opened.at(-1)?.after]).toEqual([true, [tab.id], tab.id]);
+    expect([viewOf(copy).openings, context.views.options.at(-1)?.historyOf]).toEqual([[DOCS], undefined]);
+  });
+
   it("opens a page again at the zoom its site has by then, while the zooms of sites are remembered", async () => {
     const tab: PaneTab = await openAsync();
     viewOf(tab).emit(new ViewZoomEvent(1.5));
