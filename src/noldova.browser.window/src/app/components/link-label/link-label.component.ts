@@ -43,6 +43,8 @@ export class LinkLabelComponent {
   // Counts the changes of the room for the label and of its own size, after each of which it finds its place and its cut again.
   private readonly resizes: WritableSignal<number> = signal(0);
 
+  // The first part of the drawn address, or undefined until the template has drawn one: the address may come while the page isn't drawn.
+  private readonly drawn: Signal<ElementRef<HTMLElement> | undefined> = viewChild<ElementRef<HTMLElement>>("scheme");
   private readonly scheme: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("scheme");
   private readonly host: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("host");
   private readonly start: Signal<ElementRef<HTMLElement>> = viewChild.required<ElementRef<HTMLElement>>("start");
@@ -96,7 +98,7 @@ export class LinkLabelComponent {
       onCleanup(() => observer.disconnect());
     });
     afterRenderEffect(() => {
-      const isShown: boolean = !Object.isNull(this.shown());
+      const isShown: boolean = !Object.isNull(this.shown()) && !Object.isUndefined(this.drawn());
       this.element.togglePopover(isShown);
       if (isShown) {
         this.resizes();
