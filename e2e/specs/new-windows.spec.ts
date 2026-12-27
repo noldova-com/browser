@@ -52,6 +52,12 @@ async function expectNewTabAsync(window: Page, how: string): Promise<void> {
   await expect(window.locator(ADDRESS_FIELD), `The window opened ${how} hasn't the focus in its address field.`).toBeFocused();
 }
 
+async function openListAsync(window: Page, name: string): Promise<void> {
+  await window.getByRole("button", { name: "More", exact: true }).filter({ visible: true }).click();
+  await window.getByRole("menuitem", { name }).click();
+  await expect(window.getByRole("tab", { name, exact: true }), `${name} didn't open.`).toHaveCount(1);
+}
+
 async function closeTabAsync(window: Page): Promise<void> {
   await tabsOf(window).click({ button: "middle" });
   await expect(tabsOf(window), "The last tab didn't close, or another one opened.").toHaveCount(0);
@@ -123,6 +129,32 @@ browserAppTest.describe("the windows of an app that is a browser", () => {
     await expect(app.window.getByRole("tab", { name: "First link" })).toHaveCount(1);
     await expect(app.window.getByRole("tab", { name: /Second link|Third link/u })).toHaveCount(0);
     expect(windowsOf(app)).toHaveLength(2);
+  });
+
+  browserAppTest("each come back at the app's start with the chosen page alone, in place of its page and its history or bookmarks", async ({ app, servers }) => {
+    const docs = await servers.startAsync("docs.open.test", { "/": `<!doctype html><title>${TITLE}</title><link rel="icon" href="data:,">` });
+    const start = await servers.startAsync("start.open.test", { "/": "<!doctype html><title>Start</title><link rel=\"icon\" href=\"data:,\">" });
+    await expectNewTabAsync(app.window, "at startup");
+    const [lone, beside] = [await openWindowAsync(app, "for the history", () => app.window.keyboard.press(NEW_WINDOW_KEY)), app.window];
+    await expectNewTabAsync(lone, "for the history");
+    await openListAsync(lone, "History");
+    await lone.getByRole("tab", { name: "New tab", exact: true }).click({ button: "middle" });
+    await expect(tabsOf(lone)).toHaveCount(1);
+    await beside.locator(ADDRESS_FIELD).fill(docs.url("/"));
+    await EntryKey.pressAsync(beside);
+    await expect(beside.getByRole("tab", { name: TITLE, exact: true }), "The page didn't open.").toHaveCount(1);
+    await openListAsync(beside, "Bookmarks");
+    await expect(tabsOf(beside)).toHaveCount(2);
+    await app.setSettingAsync("browser.startTabs", "ChosenPage");
+    await app.setSettingAsync("browser.startPage", start.url("/"));
+
+    await app.restartAsync();
+
+    await expect.poll(() => windowsOf(app).length, { message: "The two windows didn't come back." }).toBe(2);
+    for (const window of windowsOf(app)) {
+      await expect(window.getByRole("tab", { name: "Start", exact: true }), "A window started without the chosen page.").toHaveCount(1);
+      await expect(tabsOf(window), "A window kept a tab from last time beside the chosen page.").toHaveCount(1);
+    }
   });
 
   browserAppTest("each start with a new tab whose address field has the focus, though the person wants no tab after the last one closed", async ({ app, servers }) => {

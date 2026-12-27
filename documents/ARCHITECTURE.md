@@ -678,9 +678,11 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
   In an app that is a browser itself, a window that starts without a tab opens a new one whatever the settings say, so also when `browser.lastTab` asks for none.
   The settings page shows the field for `browser.startPage` only while that choice is made, with `shownWhile`.
 - **One tab alone:** `WindowStart` opens it and puts the person's own tabs from last time among the [closed tabs](#new-tab-page), first to last, however many there are.
-  The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close with the app's start.
+  The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close.
+  With several windows from last time, each starts so by itself.
   - `browser.putAwayPages` names the window's open pages to the runtime part, which answers with the ones the window closes.
     Those are the pages of the person's own that `LastPages` read from the database as the runtime part started and no window has taken up since, so a window that loads again keeps its tabs and opens none, also when only the history or the bookmarks are open in it.
+    It also says whether this is the window's start: the first time since the runtime part started that the window, known by its key, asks or takes up a page.
   - A page that came back with the layout waits for that answer before it claims its record, so none loads only to be closed.
     When the answer fails, the tabs from last time stay beside the new one.
   - The tab opens before the others close, so the window always has one, whatever `browser.lastTab` says.

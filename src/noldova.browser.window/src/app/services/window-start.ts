@@ -72,6 +72,8 @@ export class WindowStart {
   private async beginAsync(choice: StartChoice): Promise<void> {
     let hasDocuments: boolean = false;
     let away: PutAwayPages | null = null;
+    let hasHistory: boolean = false;
+    let hasBookmarks: boolean = false;
     try {
       const [open, history, bookmarks] = await Promise.all([
         this.context.listOpenDocumentsAsync(Resources.pageDocument),
@@ -80,7 +82,9 @@ export class WindowStart {
       ]);
       if (Object.isNull(open) || Object.isNull(history) || Object.isNull(bookmarks))
         return;
-      hasDocuments = open.length + history.length + bookmarks.length > 0;
+      hasHistory = history.length > 0;
+      hasBookmarks = bookmarks.length > 0;
+      hasDocuments = open.length > 0 || hasHistory || hasBookmarks;
       away = PageAnswers.readPutAwayPages(await this.context.requestAsync(BrowserMethods.putAwayPages, new OpenPagesRequest([...open]).toJson()));
     }
     catch (error) {
@@ -94,10 +98,10 @@ export class WindowStart {
       return;
     for (const instance of away.instances)
       this.pages.closeLast(instance);
-    if (away.isStart) {
+    if (away.isStart && hasHistory)
       this.context.closeDocument(Resources.historyDocument, Resources.historyInstance);
+    if (away.isStart && hasBookmarks)
       this.context.closeDocument(Resources.bookmarksDocument, Resources.bookmarksInstance);
-    }
   }
 
   private async openAsync(choice: StartChoice): Promise<void> {

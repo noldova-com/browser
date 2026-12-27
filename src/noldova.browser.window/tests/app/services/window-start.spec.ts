@@ -120,6 +120,8 @@ describe("WindowStart", () => {
   it("opens a new tab, then closes the tabs the runtime part put away with the history and the bookmarks, and tells it the rest", async () => {
     context.settings.set("browser.startTabs", "NewTab");
     context.openDocuments = ["own", "chat"];
+    context.openLists.set("browser.history", ["history"]);
+    context.openLists.set("browser.bookmarks", ["bookmarks"]);
     answerPutAway(["own"], true);
     const closedAtOpen: number[] = [];
     vi.spyOn(pages, "open").mockImplementationOnce(() => {
@@ -176,6 +178,15 @@ describe("WindowStart", () => {
     await pages.start.startAsync();
 
     expect([context.opened.map(t => t.title), context.logs]).toEqual([["New tab"], ["The page chosen for the start didn't open, so a new tab opens: LinkRefusedException."]]);
+  });
+
+  it.each([["browser.history", "history"], ["browser.bookmarks", "bookmarks"]])("opens a tab in place of %s in a window that starts with that alone, and closes nothing else", async (name, instance) => {
+    context.settings.set("browser.startTabs", "NewTab");
+    context.openLists.set(name, [instance]);
+    answerPutAway([], true);
+    await pages.start.startAsync();
+
+    expect([context.opened.map(t => t.title), context.closed]).toEqual([["New tab"], [instance]]);
   });
 
   it("opens nothing more in a window that loads again with its tabs, and a tab in one without any", async () => {

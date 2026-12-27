@@ -7,6 +7,8 @@
  */
 
 import { PageRecord } from "@noldova/browser.protocol";
+import { ShellClients } from "@noldova/desktop.protocol";
+import { RequestContext } from "@noldova/desktop.runtime";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DatabasePageStore } from "../../src/services/database-page-store.ts";
@@ -24,19 +26,22 @@ describe("LastPages", () => {
     store.write(new PageRecord("chat", "workspace-1", "https://example.com/"));
   });
 
+  function windowOf(key: string, id: number = 1): RequestContext {
+    return new RequestContext(ShellClients.mainProcess, null, new AbortController().signal, 1, id, null, key);
+  }
+
   it("knows the person's own tabs from before it began, until a window takes each up", () => {
     const pages: LastPages = new LastPages(store);
     store.write(new PageRecord("new", "links", "https://example.com/"));
-    pages.take(["own-1", "other"]);
+    pages.take(["own-1", "other"], windowOf("main"));
 
     expect(["own-1", "own-2", "chat", "new"].filter(t => pages.isWaiting(t))).toEqual(["own-2"]);
   });
 
-  it("begins once, and not after a window took up a page", () => {
+  it("begins once for each window, also when it opens again, and not after that window took up a page", () => {
     const pages: LastPages = new LastPages(store);
-    const taken: LastPages = new LastPages(store);
-    taken.take([]);
+    pages.take([], windowOf("window-3", 3));
 
-    expect([pages.begin(), pages.begin(), taken.begin()]).toEqual([true, false, false]);
+    expect([windowOf("main"), windowOf("main"), windowOf("window-2", 2), windowOf("window-2", 4), windowOf("window-3", 3)].map(t => pages.begin(t))).toEqual([true, false, true, false, false]);
   });
 });
