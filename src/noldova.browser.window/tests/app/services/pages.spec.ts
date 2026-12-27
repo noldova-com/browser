@@ -139,6 +139,58 @@ describe("Pages", () => {
     pages = new Pages(context);
   });
 
+  async function shownStartAsync(): Promise<PaneTab> {
+    context.answer("isBrowserApp", true);
+    await pages.start.startAsync();
+    const tab = shownOf(await pages.showAsync(lastOpened()));
+    place(tab);
+    return tab;
+  }
+
+  it("closes a shown startup tab that is still empty when the launch link arrives", async () => {
+    const tab = await shownStartAsync();
+    await pages.openBrowserLinkAsync("https://example.com/launch", true);
+    expect(context.closed).toEqual([tab.id]);
+  });
+
+  it("keeps a shown startup tab that is loading when the launch link arrives", async () => {
+    const tab = await shownStartAsync();
+    surface().script("https://docs.example.com/slow", { kind: "awaited" });
+    await tab.controller.navigateAsync("https://docs.example.com/slow");
+    expect(tab.controller.status.state).toBe(PaneState.Loading);
+    await pages.openBrowserLinkAsync("https://example.com/launch", true);
+    expect(context.closed).toEqual([]);
+  });
+
+  it.each(["shared", "opened from a shared tab", "in use"])("keeps an empty startup tab that is %s", async use => {
+    const tab = await shownStartAsync();
+    if (use === "in use")
+      context.emit(BrowserEvents.pageActivity, {
+        instance: tab.id, activity: "call-1", agentName: "Scout", action: "Clicking", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false
+      });
+    else {
+      const instance = use === "shared" ? tab.id : "source";
+      if (instance !== tab.id)
+        context.emit(BrowserEvents.listedPages, { held: [instance], opened: [tab.id], asking: [] });
+      context.emit(BrowserEvents.pageShares, { shares: [{ instance, session: "session-1", agentName: "Scout", sites: [] }] });
+    }
+    await pages.openBrowserLinkAsync("https://example.com/launch", true);
+    expect(context.closed).toEqual([]);
+  });
+
+  it("keeps the startup tab while a favorite waits for the runtime to answer", async () => {
+    const tab = await shownStartAsync();
+    const answer = Promise.withResolvers<JsonValue>();
+    context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? answer.promise : declared(method, parameters);
+    const favorite = pages.goToAsync(tab, "https://docs.example.com/plans");
+    expect(requestsOf(BrowserMethods.allowTypedAddress)).toHaveLength(1);
+    await pages.openBrowserLinkAsync("https://example.com/launch", true);
+    answer.resolve({ kind: "Allowed", origin: "https://docs.example.com" });
+    await favorite;
+    expect(context.closed).toEqual([]);
+    expect(viewOf(tab).calls).toContain("navigate https://docs.example.com/plans");
+  });
+
   it("opens the Bookmarks page as one document of its own", () => {
     pages.showBookmarks();
 

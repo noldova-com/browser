@@ -107,7 +107,7 @@ export class WindowStart {
       if (choice === StartChoice.EmptyTab)
         this.pages.openBlank();
       else
-        this.pages.open(Resources.linkProfile, null);
+        this.pages.openInitialTab();
     }
     catch (error) {
       this.context.log(Resources.formatNewPageNotOpened(error));
