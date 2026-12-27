@@ -445,6 +445,10 @@ export class FakeWebView implements IWebViewHandle {
     return this.awakeReason === WebViewSleepAnswer.RefusesToClose ? null : this.awakeReason;
   }
 
+  public answerSecurityKeyAsync(_request: string, _account: string | null): Promise<boolean> {
+    return Promise.reject(new Error("The fixture has no security keys."));
+  }
+
   public closeFromHost(): void {
     if (this.isClosed)
       return;
