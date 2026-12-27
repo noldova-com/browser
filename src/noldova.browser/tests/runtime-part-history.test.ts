@@ -6,23 +6,28 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, HistoryListing, SiteIcon, SiteZooms } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, HistoryListing, PageRecord, SiteIcon, SiteZooms } from "@noldova/browser.protocol";
 import { ShellClients, WebViewEventKind } from "@noldova/desktop.protocol";
 import { type IMethodHandler, NotificationHandle, RequestContext } from "@noldova/desktop.runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { KeptTabsNotClearedException } from "../src/exceptions/kept-tabs-not-cleared.exception.ts";
 import { WindowRequestUnreadException } from "../src/exceptions/window-request-unread.exception.ts";
 import { RuntimePart } from "../src/runtime-part.ts";
 import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
+import { DatabasePageStore } from "../src/services/database-page-store.ts";
+import { History } from "../src/services/history.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
 import { CodedError } from "./fixtures/coded-error.fixture.ts";
-import { BrowserContext } from "./fixtures/desktop-fakes.fixture.ts";
+import { BrowserContext, writtenTo } from "./fixtures/desktop-fakes.fixture.ts";
 import { MissingPartError } from "./fixtures/missing-part.error.ts";
 import { ScriptedViews } from "./fixtures/scripted-views.fixture.ts";
 
 const CHAT: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const OWN: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+const UNSEEN: string = "5a1d7e90-2b3c-4d5e-8f60-718293a4b5c6";
+const CLOSED: string = "9c8b7a65-4d3e-4f21-a0b9-c8d7e6f5a4b3";
 const ICON: string = "data:image/png;base64,iVBORw0KGgo=";
 
 describe("RuntimePart's history", () => {
@@ -101,7 +106,7 @@ describe("RuntimePart's history", () => {
   });
 
   it("adds nothing for a tab that is shown again, one the app closed and forgot, or while the person has it off", async () => {
-    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/kept" });
+    new DatabasePageStore(context.database).write(new PageRecord(OWN, "links", "https://example.com/kept"));
     await requestAsync(BrowserMethods.claimPage, { instance: OWN });
     load("https://example.com/kept");
     context.changeSetting("browser.saveHistory", false);
@@ -114,6 +119,79 @@ describe("RuntimePart's history", () => {
     load("https://example.com/closed");
 
     expect(await urlsAsync()).toEqual(["https://example.com/kept?again"]);
+  });
+
+  it.each([false, true])("adds the first page of a tab that never showed one, once, after a restart and once it closed, as a page's own only when a page opened the tab by itself, %j", async isByPage => {
+    const add = vi.spyOn(History.prototype, "add");
+    const restartAsync = async (): Promise<void> => {
+      await part.deactivateAsync();
+      surface = new ScriptedViews([]);
+      surface.acknowledge(...ScriptedViews.emptyReplies);
+      surface.serveWorlds();
+      surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "L1", url: "about:blank", securityOrigin: "null" } } });
+      context = new BrowserContext(surface, context.database);
+      part = new RuntimePart();
+      await part.activateAsync(context);
+    };
+    const show = (instance: string, url: string, viewId: string): void => {
+      surface.instances.set(viewId, instance);
+      surface.open(viewId, "links");
+      load(url, viewId);
+    };
+    const [kept, closed]: readonly [string, string] = ["https://kept.example/roses", "https://closed.example/tulips"];
+    for (const [instance, url] of [[UNSEEN, kept], [CLOSED, closed]] as const) {
+      await requestAsync(BrowserMethods.openFromPage, { instance, opener: OWN, isByPage });
+      await requestAsync(BrowserMethods.rememberPage, { instance, profileKey: "links", url });
+    }
+    await requestAsync(BrowserMethods.forgetPage, { instance: CLOSED, title: "" });
+    const reopened: ClosedPage = ClosedPage.fromJson(await requestAsync(BrowserMethods.reopenClosedPage, { instance: CLOSED }));
+    show(reopened.instance, closed, "view-3");
+    const first: readonly string[] = await urlsAsync();
+    await restartAsync();
+    await requestAsync(BrowserMethods.claimPage, { instance: UNSEEN });
+    show(UNSEEN, kept, "view-4");
+    const second: readonly string[] = await urlsAsync();
+    await restartAsync();
+    await requestAsync(BrowserMethods.claimPage, { instance: UNSEEN });
+    show(UNSEEN, kept, "view-5");
+
+    const last: readonly string[] = await urlsAsync();
+    const added: readonly (readonly unknown[])[] = add.mock.calls.map(([visit, byPage]) => [visit.url, byPage === true]);
+    add.mockRestore();
+
+    expect([first, second, last, added]).toEqual([[closed], [kept], [], [[closed, isByPage], [kept, isByPage]]]);
+  });
+
+  it.each([true, false])("knows who opened a tab nobody has looked at when only this part starts again and the window names its tabs, by a page itself: %s", async isByPage => {
+    const url: string = "https://kept.example/roses";
+    await requestAsync(BrowserMethods.openFromPage, { instance: UNSEEN, opener: OWN, isByPage });
+    await requestAsync(BrowserMethods.rememberPage, { instance: UNSEEN, profileKey: "links", url });
+    await part.deactivateAsync();
+    surface = new ScriptedViews([]);
+    surface.acknowledge(...ScriptedViews.emptyReplies);
+    surface.serveWorlds();
+    surface.answer("Page.getFrameTree", { frameTree: { frame: { id: "main", loaderId: "L1", url: "about:blank", securityOrigin: "null" } } });
+    context = new BrowserContext(surface, context.database);
+    part = new RuntimePart();
+    await part.activateAsync(context);
+    const add = vi.spyOn(History.prototype, "add");
+    await requestAsync(BrowserMethods.holdPages, { instances: [UNSEEN] });
+    surface.instances.set("view-3", UNSEEN);
+    surface.open("view-3", "links");
+    load(url, "view-3");
+    const added: readonly (readonly unknown[])[] = add.mock.calls.map(([visit, byPage]) => [visit.url, byPage === true]);
+    add.mockRestore();
+
+    expect(added).toEqual([[url, isByPage]]);
+  });
+
+  it("logs that it couldn't note a tab's first page, which the history still gets", async () => {
+    await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a" });
+    context.database.failNext("run", new CodedError("The disk is full.", "ERR_SQLITE_ERROR"));
+    load("https://example.com/a");
+
+    expect([await urlsAsync(), writtenTo(context.log)])
+      .toEqual([["https://example.com/a"], ["A tab's first page wasn't noted, so the history may get it again after a restart: Error: The disk is full."]]);
   });
 
   it("removes an entry, a site or everything, and completes a cleared site again once the person types or presses its address", async () => {
@@ -200,6 +278,35 @@ describe("RuntimePart's history", () => {
     surface.webViews.answer("clearProfileAsync", () => Promise.reject(failure));
 
     await expect(requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null })).rejects.toBe(failure);
+  });
+
+  it("takes what the person removes out of what is kept of their tabs, the entry's page, the site or everything, and answers a window that none is left", async () => {
+    load("https://one.example/a");
+    load("https://two.example/b");
+    const { visits }: HistoryListing = await listAsync();
+    await requestAsync(BrowserMethods.removeVisit, { id: visits.find(t => t.url === "https://one.example/a")?.id ?? 0 });
+    await requestAsync(BrowserMethods.removeSiteVisits, { host: "two.example" });
+    await requestAsync(BrowserMethods.clearHistory, null);
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: Date.now() - 3_600_000 });
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "SiteData", since: null });
+    const removals: readonly unknown[] = surface.keptRemovals.map(t => t.entries);
+
+    expect(removals).toEqual([{ hosts: [], addresses: ["https://one.example/a"] }, { hosts: ["two.example"], addresses: [] }, null, null]);
+    expect([await requestAsync(BrowserMethods.settleRemovals, null), surface.keptRemovals.length]).toEqual([true, 4]);
+  });
+
+  it("says that a clearing isn't done while something of a tab is still kept, not for one entry or site, and does it at the next start", async () => {
+    surface.removingKept = () => Promise.reject(new Error("The disk is full."));
+    expect(await requestAsync(BrowserMethods.removeSiteVisits, { host: "two.example" })).toBeNull();
+    await expect(requestAsync(BrowserMethods.clearHistory, null)).rejects.toThrow(KeptTabsNotClearedException);
+    await expect(requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: null })).rejects.toThrow(KeptTabsNotClearedException);
+    const stillKept: JsonValue = await requestAsync(BrowserMethods.settleRemovals, null);
+    surface.removingKept = () => Promise.resolve();
+    surface.keptRemovals.splice(0);
+    await requestAsync(BrowserMethods.holdPages, { instances: [] });
+
+    await vi.waitFor(() => expect(surface.keptRemovals).toEqual([{ profileKey: "links", entries: null }]));
+    expect([stillKept, await requestAsync(BrowserMethods.settleRemovals, null), surface.keptRemovals.length]).toEqual([false, true, 1]);
   });
 
   async function zoomsAsync(profileKey: string = "links"): Promise<ReadonlyMap<string, number> | null> {

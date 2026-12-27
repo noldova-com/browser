@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ClosedPageListing } from "@noldova/browser.protocol";
+import { ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -17,6 +17,7 @@ import { ViewPage } from "../fixtures/view-pages.ts";
 const NEW_TAB = "New tab";
 const OWN = ["Garden", "Shop"];
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
+const NEW_TAB_KEY = "ControlOrMeta+KeyT";
 const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
 const TITLE = "Docs";
 const PAGE = `<!doctype html><title>${TITLE}</title><p>${TITLE}</p>`;
@@ -125,6 +126,58 @@ test.describe("the tabs at the start and the pages' zoom", () => {
     await app.waitForStartAsync();
     await expect(tabOf(app, "Garden"), "The window that loaded again lost its tab.").toHaveCount(1);
     await expect(newTabs(app), "The window that loaded again opened one more tab.").toHaveCount(1);
+  });
+
+  test("brings a tab opened behind back at its address, though nobody looked at it, after a restart, at a start with one new tab and once it closed", async ({ app, servers }) => {
+    const server = await servers.startAsync("garden.open.test", {
+      "/": "<!doctype html><title>Garden</title><body style=\"margin:0\"><a href=\"/roses\" style=\"display:inline-block;width:100px;height:40px\">Roses</a>"
+        + "<a href=\"/tulips\" style=\"display:inline-block;width:100px;height:40px\">Tulips</a>",
+      "/roses": "<!doctype html><title>Roses</title>",
+      "/tulips": "<!doctype html><title>Tulips</title>"
+    });
+    const [roses, tulips] = [server.url("/roses"), server.url("/tulips")];
+    // A tab that never showed its page stands under its address, and one opened behind says where it came from too.
+    const unseen = (url: string): Locator => app.window.getByRole("tab", { name: url });
+    const visitsAsync = async (path: string): Promise<number> =>
+      HistoryListing.fromJson(await app.requestAsync("browser.readHistory", { text: "", before: null })).visits.filter(t => t.url.endsWith(path)).length;
+    await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
+    await expect(tabOf(app, "Garden"), "The tab never showed Garden.").toHaveCount(1);
+    const openBehindAsync = async (url: string, left: number): Promise<void> => {
+      await expect.poll(() => app.viewPages.listAsync(), { message: "The tab's page didn't load." }).toContainEqual(new ViewPage(server.url("/"), "Garden"));
+      await expect.poll(() => app.viewPages.runAtAsync(server.url("/"), "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: "The page never painted." }).toBe("true");
+      await app.window.locator(".nol-browser-page-view").filter({ visible: true }).click({ button: "middle", position: { x: left, y: 20 } });
+      await expect(unseen(url), "The link opened no tab behind.").toHaveAttribute("aria-selected", "false");
+    };
+
+    await openBehindAsync(roses, 50);
+    await unseen(roses).click({ button: "middle" });
+    await expect(unseen(roses), "The tab opened behind didn't close.").toHaveCount(0);
+    await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).focus();
+    await app.window.keyboard.press(NEW_TAB_KEY);
+    await app.window.locator("nol-browser-new-page").getByRole("region", { name: "Recently closed" }).getByRole("button").click();
+    await expect(tabOf(app, "Roses"), "The unseen tab didn't come back from the new tab's list.").toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => visitsAsync("/roses"), { message: "The page first seen in the reopened tab isn't in the history." }).toBe(1);
+    await tabOf(app, "Roses").click({ button: "middle" });
+    await expect(tabOf(app, "Garden")).toHaveAttribute("aria-selected", "true");
+
+    await openBehindAsync(tulips, 150);
+    const before = server.pagePaths.length;
+    await app.restartAsync();
+    await expect(unseen(tulips), "The unseen tab didn't come back after the restart.").toHaveAttribute("aria-selected", "false");
+    expect(server.pagePaths.slice(before), "The unseen tab loaded its page before anybody looked at it.").not.toContain("/tulips");
+    expect(await visitsAsync("/tulips"), "The history has a page nobody saw.").toBe(0);
+    await unseen(tulips).click();
+    await expect(tabOf(app, "Tulips"), "The unseen tab didn't open its page.").toHaveAttribute("aria-selected", "true");
+    await expect.poll(() => visitsAsync("/tulips"), { message: "The page first seen after the restart isn't in the history." }).toBe(1);
+    await tabOf(app, "Tulips").click({ button: "middle" });
+    await expect(tabOf(app, "Garden")).toHaveAttribute("aria-selected", "true");
+
+    await openBehindAsync(roses, 50);
+    await app.setSettingAsync("browser.startTabs", "NewTab");
+    await app.restartAsync();
+    await expect(newTabs(app), "No new tab opened at the start.").toHaveAttribute("aria-selected", "true");
+    await expect(app.window.getByRole("tab"), "A tab from last time is still open.").toHaveCount(1);
+    expect(ClosedPageListing.fromJson(await app.requestAsync("browser.readClosedPages", null)).pages.map(t => t.url)).toContain(roses);
   });
 
   test("opens an empty tab that shows no closed tabs, with the focus in its address field", async ({ app, servers }) => {

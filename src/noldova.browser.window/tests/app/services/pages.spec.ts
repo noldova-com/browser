@@ -48,6 +48,7 @@ describe("Pages", () => {
   let context: WindowContext;
   let pages: Pages;
   let declared: WindowContext["answerRequest"];
+  const RESTORED: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
   function surface(): FakeWebViews {
     return context.views;
@@ -153,6 +154,15 @@ describe("Pages", () => {
     await pages.closeAsync("links", own.id);
 
     expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: closed.id, title: "Docs" }, { instance: own.id }]);
+  });
+
+  it("keeps the address of a tab opened behind at once, before anything shows it, so it is there after a restart and among the closed tabs", () => {
+    const instance: string = pages.open("links", "https://docs.example.com/", null, null, true);
+    const beforeClose: readonly JsonValue[] = requestsOf(BrowserMethods.rememberPage);
+    context.closeByPerson(instance);
+
+    expect([beforeClose, surface().views, requestsOf(BrowserMethods.forgetPage)])
+      .toEqual([[{ instance, profileKey: "links", url: "https://docs.example.com/" }], [], [{ instance, title: "" }]]);
   });
 
   it("keeps the title the person's own tab last showed with its record, and none of a chat's page", async () => {
@@ -1401,6 +1411,7 @@ describe("Pages", () => {
     const release = surface().holdNextOpen();
     const instance: string = pages.open("workspace-1", null);
     const showing = pages.showAsync(instance);
+    await vi.waitFor(() => expect(surface().options).toHaveLength(1));
     pages.close();
     release();
 
@@ -1559,6 +1570,82 @@ describe("Pages", () => {
 
     expect([viewOf(taken).calls, viewOf(kept).calls, context.logs, [...pages.elsewhere()]])
       .toEqual([["close"], ["navigate https://status.example.com/"], ["A page's view wasn't ready before its first address: TypeError."], [taken.id]]);
+  });
+
+  // A tab the app kept from before, as the first window with it shows it again.
+  function answerRestored(profileKey: string, settling: () => Promise<JsonValue>): void {
+    context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+      ? Promise.resolve({ agentName: null, isClaimed: true, isHere: true, record: { instance: RESTORED, profileKey, url: "https://docs.example.com/" } })
+      : method === BrowserMethods.settleRemovals ? settling() : declared(method, parameters);
+  }
+
+  function sessionKeys(): readonly (string | undefined)[] {
+    return surface().options.map(t => Object.isUndefined(t?.sessionKey) ? undefined : `${t.sessionKey}${t.startsFresh === true ? " afresh" : ""}`);
+  }
+
+  it("keeps the pages of the person's own tabs for the next start, never those of a chat's workspace, and brings a restored tab's back at its address", async () => {
+    const own: PaneTab = await openAsync("https://docs.example.com/", "links");
+    await openAsync("https://docs.example.com/");
+    const whenNew: readonly JsonValue[] = requestsOf(BrowserMethods.settleRemovals);
+    answerRestored("links", () => Promise.resolve(true));
+    const restored: PaneTab = shownOf(await pages.showAsync(RESTORED));
+    place(restored);
+
+    await vi.waitFor(() => expect(viewOf(restored).openings).toEqual(["https://docs.example.com/"]));
+    expect([sessionKeys(), whenNew, requestsOf(BrowserMethods.settleRemovals), viewOf(own).openings]).toEqual([["page", undefined, "page"], [], [null], []]);
+  });
+
+  it("brings back a restored page of a chat's workspace at its address alone, without asking what is kept", async () => {
+    answerRestored("workspace-1", () => Promise.resolve(true));
+    const tab: PaneTab = shownOf(await pages.showAsync(RESTORED));
+    place(tab);
+
+    await vi.waitFor(() => expect(viewOf(tab).calls).toEqual(["navigate https://docs.example.com/"]));
+    expect([sessionKeys(), viewOf(tab).openings, requestsOf(BrowserMethods.settleRemovals)]).toEqual([[undefined], [], []]);
+  });
+
+  it("opens a restored tab only once the runtime part says whether what the person removed is gone, and at its address alone when it isn't", async () => {
+    const settled: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    answerRestored("links", () => settled.promise);
+    const showing: Promise<PaneTab | null> = pages.showAsync(RESTORED);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.settleRemovals)).toEqual([null]));
+    const before: number = surface().views.length;
+    settled.resolve(false);
+    const tab: PaneTab = shownOf(await showing);
+    place(tab);
+
+    await vi.waitFor(() => expect(viewOf(tab).calls).toEqual(["navigate https://docs.example.com/"]));
+    expect([before, sessionKeys(), viewOf(tab).openings, context.logs]).toEqual([0, ["page afresh"], [], []]);
+  });
+
+  it("brings a restored tab back at its address alone when that isn't answered in time or fails, and logs it by the failure's kind alone", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    answerRestored("links", () => new Promise<JsonValue>(() => undefined));
+    const showing: Promise<PaneTab | null> = pages.showAsync(RESTORED);
+    await vi.advanceTimersByTimeAsync(4_999);
+    const before: number = surface().views.length;
+    await vi.advanceTimersByTimeAsync(1);
+    const tab: PaneTab = shownOf(await showing);
+    place(tab);
+    await vi.advanceTimersByTimeAsync(0);
+    pages.release(tab);
+    answerRestored("links", () => Promise.reject(new TypeError("The runtime part went away.")));
+    await pages.showAsync(RESTORED);
+
+    expect([before, sessionKeys(), context.logs]).toEqual([0, ["page afresh", "page afresh"], [
+      "Whether something the person removed is still kept of a tab wasn't known within 5 s, so the tab comes back with its address alone.",
+      "Whether something the person removed is still kept of a tab isn't known, so the tab comes back with its address alone: TypeError."]]);
+  });
+
+  it("opens no view for a restored tab once the part closed while that was asked", async () => {
+    const settled: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    answerRestored("links", () => settled.promise);
+    const showing: Promise<PaneTab | null> = pages.showAsync(RESTORED);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.settleRemovals)).toEqual([null]));
+    pages.close();
+    settled.resolve(true);
+
+    expect([await showing, surface().views]).toEqual([null, []]);
   });
 
   it("asks for no origins for a page that opens without an address", async () => {

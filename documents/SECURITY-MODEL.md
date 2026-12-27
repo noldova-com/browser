@@ -159,7 +159,7 @@ The allowed origins protect the person from an agent, not from their own browsin
 - Only a view whose profile key is `links`, and whose page no agent acts on, is open. The runtime part passes Noldova Desktop's `allowPublicNavigation` for that view alone; every page of an app's workspace always keeps to the list, also while the person clicks in it.
 - Sharing a tab, and an agent's call that only reads it, change nothing.
 - Before an agent's first navigation, click, typing or key in a shared tab does any of its work, the runtime part gives the tab its workspace's list alone, and waits until Noldova Desktop confirms it. Noldova Desktop stops a public load that still runs then; the page already shown stays, and its next navigation is checked. So the call first waits for a load the person started, and fails when its document doesn't come in the call's time. When that fails, the call fails and nothing of it reaches the page.
-- The tab keeps to the list between the agent's calls too, since a click or a key may set off a navigation after its call ended, and after the acting session ended or another member's call came, while the tab is still shared. It opens again only through something the person does: Take over, Stop teammate, Stop sharing or a share with another recipient, and a call still running then keeps the list to its own end. When the share ends without them, as with its session or its recipient, the tab stays on the list until the person's own next step in it: an address they type, a link they press, Back, Forward or Reload, for which the window part asks `browser.resumePage` first. So a page that forwards later can't leave the list after the agent is gone.
+- The tab keeps to the list between the agent's calls too, since a click or a key may set off a navigation after its call ended, and after the acting session ended or another member's call came, while the tab is still shared. It opens again only through something the person does: Take over, Stop teammate, Stop sharing or a share with another recipient, and a call still running then keeps the list to its own end. When the share ends without them, as with its session or its recipient, the tab stays on the list until the person's own next step in it: an address they type, a link they press, Back, Forward or Reload, but not Back or Forward among the pages a tab [came back with](#kept-tabs) after a restart. For each the window part asks `browser.resumePage` first. So a page that forwards later can't leave the list after the agent is gone.
   For a link they press to a site already on the list, the runtime part takes the step itself on Noldova Desktop's `LinkPressed`, which never reports an agent's click. A navigation that began under the list stays under it to its end.
 - A page opened from such a tab, or from one of its pages, keeps to the list as long as that tab does, or, once that tab is no longer shared or is closed, until the person's own next step in the page itself. The window part names both pages in `browser.openFromPage` and waits for the answer before it opens one, and opens nothing when the runtime part doesn't take it, so no agent's click reaches an unlisted site through a new window.
 - A copy the person makes of a tab with Duplicate tab counts as a page opened from it, so the copy of a tab an agent acts in keeps to the list too, and the person is [asked again](#camera-microphone-and-what-you-copied) there. The runtime part takes both names once before the copy opens and once more when its view has the history, since an agent may begin to act in between; when it doesn't take them, the copy shows no page. The copy's page loads through the same checks as any other, nothing typed is copied from a page that holds a typed password, one-time code or card details, and no tool of an agent copies a tab.
@@ -245,6 +245,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - The optional tab image must have a PNG data URL prefix, a PNG signature in base64 and at most 21,870 characters. Restoring a tab never fetches an icon URL. The image belongs to one page record and is discarded on an origin change, when a successfully loaded page reports no icon, when the tab closes or when the person clears the workspace's browsing data.
 - The title the tab last showed is kept for the person's own tabs only, cut and cleaned as in the [history](#history), so a tab closed before its content came back stands under its title among the [closed tabs](#closed-tabs).
   It goes with the record when the tab closes.
+- For a tab of the person's own that has shown no page yet, the database holds its instance and whether the person or a page opened it, until its first page shows or the tab closes.
 - The runtime part adds the name of the agent whose call last acted on the page, as the app binds it to the agent's session; no window writes it, and it allows nothing: the window shows it only in the status bar's count of each agent's open pages.
 - The marks of the person's tabs that keep to the allowed origins because of an agent hold only the pages' instances. Only an agent's call or a page opened from such a tab adds one, and it goes with the person's own step that opens the tab, or with the page.
 - A record allows nothing: a restored page goes to its address through the bridge, and the origin check of [Where the checks run](#where-the-checks-run) applies as to any navigation.
@@ -329,6 +330,7 @@ The history holds the pages the person visits in their own tabs, on their comput
 - An address is kept without its user name, its password and the part after `#`, which can hold a sign-in token; a part that starts with `#/` or `#!` stays, up to its own `?`, unless it holds a `=`.
 - A title is the page's own text: it is cut at 512 characters, loses control and direction characters, is shown only as text, and always stands beside its host.
 - A page can't push the person's entries out: beyond 20 entries for one host, or 40 for all hosts together, in 10 minutes, one it adds by itself takes the place of its last one, and never of one the person added.
+- **The pages behind an open tab** and the text typed there are kept for the next start too, as [Kept tabs](#kept-tabs) says, and what the person removes from the history leaves those as well.
 - **What the person removes is gone:** a second after the last removal the file is written anew, since a deleted row can leave older copies of itself in the file, and its log is emptied.
   Until then the removed entry can still be read in the file with other tools, also while that fails, as when another program reads the file or the disk is full; it is tried again each minute and 10 seconds after the next start.
   So what is removed in the last second before the app quits stays in the file until 10 seconds into the next start that lasts that long.
@@ -377,13 +379,31 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - **Opening one again is no step of the person's in its page:** a tab that kept to the allowed origins as it closed, or one the runtime part can't tell after a restore, keeps to them when it comes back.
   It comes back under a new instance, whose mark is written before the window hears of the tab; when the mark can't be kept, the tab stays on the list and doesn't open.
   It allows no site either, unlike a press on a favorite, which counts as a typed address.
-- **One tab outlives the app:** the one its last window closed with, for that window or the next start, in the module's database, with its address, title and icon and whether it was held.
+- **One tab outlives the app:** the one its last window closed with, for that window or the next start, in the module's database, with its address, title and icon, whether it was held, and who opened it when it never showed a page.
   It leaves the disk as it leaves the list, so also with what the person clears, and once a window has a tab; read from a restored database, it counts as held.
 - The kept note that a closed tab was held goes with the tab, as it leaves the list.
 - **What the person clears doesn't come back:** clearing the history empties the list as it starts and again once it is done, since a tab closed in between still shows what is being cleared.
   With a time, only the tabs closed since then go; a tab kept on disk from before the time was kept counts as closed long ago, so only clearing all of the history removes it.
   Removing a site from the history does the same for its tabs.
 - No log holds a closed tab's address or title.
+
+### Kept tabs
+
+- Noldova Desktop keeps the pages behind Back and Forward of each open tab of the person's own, up to 50, with their titles, their scroll and the text typed there, so the tab comes back with them at the next start.
+  They are encrypted with the system's secret storage: the Keychain on macOS, the account's data protection on Windows and the desktop's keyring on Linux. Where there is none, nothing is kept.
+- **Never a password or a card's number that Noldova Desktop can tell:** once a page holds one in a field, a one-time code among them, it keeps none of the text typed on that page, nor where it can't tell.
+- A page of an app's workspace is never kept so, and no tool answers with what is kept.
+- **It goes** when the tab closes, with Clear history, with either of the history and the cookies and sign-ins in Clear browsing data, and with Delete what sites saved….
+  Removing a site or a page from the history takes every page of it out of every tab, also one that stands only in Back or Forward, with the text typed there. Where one can't be taken out, all that is kept of that tab goes.
+  An open tab goes on with its pages, but writes none of the removed ones again.
+- **A removal is never lost:** it is noted with the history's own, in one transaction, and the note stays until Noldova Desktop has done it. While one waits, no tab comes back with its pages, and what was kept of a tab that comes back then goes for good.
+  Clear history and Clear browsing data say that it isn't done when it couldn't be; removing one entry or site from the history doesn't, and is done later.
+  Until it is done, the note names the removed site or page in the history's file; it then leaves the file as a removed entry does.
+- **A tab an agent acted in** comes back held to the workspace's sites before any of its pages loads, so Back and Forward open no other site either, also when the person presses them, until they take another step there, such as typing an address or Reload.
+- Save history off doesn't change what is kept of the open tabs.
+
+**What this doesn't prevent:** a password typed into a field that says nothing of one is kept as any text is, and so is a secret that a page puts into its own address.
+What the person typed in the last seconds before the app quits may not come back.
 
 ### Clearing browsing data
 
@@ -392,7 +412,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - Saved pictures and files clears only the profile key's [saved files](#saved-files), so the person stays signed in and no request ends.
 - The runtime removes the saved tab icons from the database, in the person's own tabs with the whole history and in a workspace with what its sites saved. Each window drops those icons, including ones on tabs that have yet to load.
   The kept titles of open tabs stay, as their addresses do.
-- In a tab of the person's own, History removes the [history](#history) and the [closed tabs](#closed-tabs), all of them or those since the time the person chose.
+- In a tab of the person's own, History removes the [history](#history) and the [closed tabs](#closed-tabs), all of them or those since the time the person chose, and with any time everything [kept of the open tabs](#kept-tabs).
 - It keeps the workspace's allowed origins, which are the person's choices rather than the sites' data.
 - Each kind is its own request, so one that fails leaves none of the others behind, and the window says which kind wasn't cleared, or a notification does when that window has closed. Nothing says that something is gone before it is.
 - Delete what sites saved…, in Settings, opens the same window with only Cookies and sign-ins chosen, for the person's own tabs.

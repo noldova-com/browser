@@ -25,6 +25,7 @@ import type { ViewHistoryEvent } from "../models/view-history-event.ts";
 import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
+import { ViewStateEvent } from "../models/view-state-event.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { PagePermissions } from "./page-permissions.ts";
 import { PaneHearing } from "./pane-hearing.ts";
@@ -48,6 +49,10 @@ export class PaneController {
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
   private readonly permissions: PagePermissions;
+  // The address the tab had before the app closed, until its view shows a page. The first navigation goes to it and brings back the tab's earlier pages with it.
+  private kept: string | null = null;
+  // Whether Back and Forward may still lead to pages from before the app closed, which are no step of the person's out of an agent's list.
+  private isBroughtBack: boolean = false;
   private readonly entered: WritableSignal<EnteredAddress | null> = signal(null);
   private formQuestion: FormQuestion = FormQuestion.None;
 
@@ -165,12 +170,20 @@ export class PaneController {
       this.update(this.current.refuse(origin, false, address, cause));
   }
 
+  // The view may come back with the pages the tab had, the one at this address on show.
+  public bringBack(url: string): void {
+    this.kept = url;
+    this.isBroughtBack = true;
+  }
+
   // An address the person asked for counts as their press, so a file it leads to is saved without asking again. One that keeps asking makes no
   // earlier answer to what a page may use count, as in a tab an agent has controlled.
   // Noldova Desktop opens an address on this computer or its network for this load alone, when the person asked for it themself.
   // The address the person entered shows while the one it leads to loads. One that a page led to doesn't, since that page is still the one shown.
   public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false, keepsAsking: boolean = false,
     enteredAddress: string | null = null): Promise<WebViewNavigation> {
+    if (isAsked)
+      this.isBroughtBack = false;
     if (opensLocal)
       this.openedLocal = new URL(url).origin;
     const isPassing: boolean = this.entered()?.isPassing === true;
@@ -179,7 +192,14 @@ export class PaneController {
     this.entered.set(entered);
     let isStarted: boolean = false;
     try {
-      const answer: WebViewNavigation = this.followAnswer(await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking, ...opensLocal ? { opensLocal } : {} }), url);
+      const isOpening: boolean = url === this.kept;
+      if (!isOpening)
+        this.openKept(view);
+      const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
+        ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {} });
+      if (given.kind === WebViewNavigationKind.Started)
+        this.kept = null;
+      const answer: WebViewNavigation = this.followAnswer(given, url);
       isStarted = answer.kind === WebViewNavigationKind.Started;
       return answer;
     }
@@ -189,11 +209,27 @@ export class PaneController {
     }
   }
 
+  // Before the first address the person goes to instead of the kept one, so that the tab's earlier pages are behind it. Noldova Desktop still
+  // refuses a kept address on this computer or its network, which nobody asked for here, and keeps its pages for the address that follows.
+  private openKept(view: IWebViewHandle): void {
+    if (this.kept === null)
+      return;
+    view.navigateAsync(this.kept, { countsAsPress: false, keepsAsking: this.keepsAsking(), isOpening: true })
+      .then(({ kind }) => {
+        if (kind === WebViewNavigationKind.Started)
+          this.kept = null;
+      })
+      .catch(() => undefined);
+  }
+
   // Loads the page of another tab's history that the view opened with a copy of, or the address when there is none to load.
   public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
     if (opensLocal)
       this.openedLocal = new URL(url).origin;
-    return this.followAnswer(await this.startNavigation().navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {} }), url);
+    const given: WebViewNavigation = await this.startNavigation().navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {} });
+    if (given.kind === WebViewNavigationKind.Started)
+      this.kept = null;
+    return this.followAnswer(given, url);
   }
 
   // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
@@ -204,23 +240,24 @@ export class PaneController {
 
   // The history entry back or forward goes to isn't known here, so a refusal of one names its origin alone.
   public async goBackAsync(): Promise<WebViewNavigation> {
-    const resuming: Promise<void> | null = this.resume();
+    const resuming: Promise<void> | null = this.resumeInHistory();
     if (resuming !== null)
       await resuming;
-    return this.followAnswer(await this.startNavigation().goBackAsync(), null);
+    return this.followHistory(await this.startNavigation().goBackAsync());
   }
 
   public async goForwardAsync(): Promise<WebViewNavigation> {
-    const resuming: Promise<void> | null = this.resume();
+    const resuming: Promise<void> | null = this.resumeInHistory();
     if (resuming !== null)
       await resuming;
-    return this.followAnswer(await this.startNavigation().goForwardAsync(), null);
+    return this.followHistory(await this.startNavigation().goForwardAsync());
   }
 
   // Noldova Desktop brings a crashed page back only by a navigation, and answers its reload with no history, as it does after a refused
   // navigation leaves the page crashed under the refusal; so a reload that finds no history loads the page's address again. The person asks for
   // an address on this computer or its network by it only where the tab waits for that, or where the page they opened there crashed.
   public async reloadAsync(): Promise<WebViewNavigation> {
+    this.isBroughtBack = false;
     const resuming: Promise<void> | null = this.resume();
     if (resuming !== null)
       await resuming;
@@ -411,10 +448,25 @@ export class PaneController {
     }
   }
 
+  // Back and Forward are the person's own step in a tab an agent acted in, but not among the pages the tab came back with after a restart.
+  private resumeInHistory(): Promise<void> | null {
+    return this.isBroughtBack ? null : this.resume();
+  }
+
+  // A page from before the restart opened once, so a tab still held to its workspace's sites refuses it for the list, and the person may type its address.
+  private followHistory(answer: WebViewNavigation): WebViewNavigation {
+    if (!this.isBroughtBack || !this.keepsToList() || answer.kind !== WebViewNavigationKind.Refused || answer.origin === null)
+      return this.followAnswer(answer, null);
+    this.refuseNavigation(answer.origin, null, RefusalCause.Sites);
+    return answer;
+  }
+
   // A redirect chose its address, not the person, so a page left there by a refused one isn't brought back as theirs.
   private follow(event: ViewEvent | null): void {
     if (event instanceof ViewRefusalEvent && event.isRedirect)
       this.openedLocal = null;
+    if (event instanceof ViewStateEvent && event.address !== Resources.blankPage)
+      this.kept = null;
     if (event !== null)
       event.followIn(this.hearing);
     // Pages goes on to where a refused redirect of an entered address leads, unless the refusal shows.

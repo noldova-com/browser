@@ -17,7 +17,8 @@ import { Resources } from "../resources.ts";
 export class HistoryDatabase extends MigratedDatabase {
   public static readonly migrations: readonly Migration[] = [
     { id: Resources.historyMigrationId, statements: Resources.historyTables },
-    { id: Resources.zoomsMigrationId, statements: Resources.zoomTables }
+    { id: Resources.zoomsMigrationId, statements: Resources.zoomTables },
+    { id: Resources.keptRemovalsMigrationId, statements: [Resources.createKeptRemovalsTable] }
   ];
 
   // A copy made before a change of the tables goes as soon as the change is done, and so does what was left of an unreadable file.

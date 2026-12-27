@@ -7,7 +7,7 @@
  */
 
 import { HistoryRequest, type HistoryListing } from "@noldova/browser.protocol";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Visit } from "../../src/models/visit.ts";
 import { HistoryDatabase } from "../../src/services/history-database.ts";
@@ -297,5 +297,42 @@ describe("HistoryStore", () => {
     expect([isOldRemoved, left, isExcessRemoved, store.clean(NOON)]).toEqual([true, ["https://kept.example/"], true, false]);
     expect([isOldNoted, isExcessNoted, store.hasRemoval()]).toEqual([true, true, false]);
     expect(database.read("SELECT count(*) AS count, count(DISTINCT host) AS hosts FROM visits")).toEqual({ count: 50_000, hosts: 1 });
+  });
+
+  it("notes each removal by the person for what is kept of the open tabs, none for an entry that isn't there or for the cleaning, until it is forgotten", () => {
+    store.add(visit("https://example.com/a"));
+    store.add(visit("https://old.example/", NOON - 91 * DAY));
+    const id: number = list().visits[0]?.id ?? 0;
+    store.clean(NOON);
+    store.remove(id);
+    store.remove(id);
+    store.removeSite("example.org", false);
+    store.clearSince(NOON, []);
+    store.clear([]);
+    store.noteAllKept();
+    const noted: readonly unknown[] = store.readKeptRemovals().map(t => [t.id, t.host, t.url]);
+    store.forgetRemoval();
+    store.forgetKeptRemovals(4);
+
+    expect(noted).toEqual([[1, null, "https://example.com/a"], [2, "example.org", null], [3, null, null], [4, null, null], [5, null, null]]);
+    expect([store.readKeptRemovals().map(t => t.id), store.hasRemoval()]).toEqual([[5], true]);
+    store.forgetKeptRemovals(5);
+    store.removeSite("example.net", false);
+    expect(store.readKeptRemovals().map(t => t.id)).toEqual([6]);
+  });
+
+  it("keeps the entry and notes nothing when a removal fails halfway", () => {
+    store.add(visit("https://example.com/a"));
+    const id: number = list().visits[0]?.id ?? 0;
+    const readAll = database.readAll.bind(database);
+    vi.spyOn(database, "readAll").mockImplementation((sql, ...values) => {
+      if (sql.startsWith("DELETE FROM visits"))
+        throw new Error("The disk is full.");
+      return readAll(sql, ...values);
+    });
+
+    expect(() => store.remove(id)).toThrow("The disk is full.");
+    vi.restoreAllMocks();
+    expect([urlsOf(list()), store.readKeptRemovals()]).toEqual([["https://example.com/a"], []]);
   });
 });

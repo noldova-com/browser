@@ -73,6 +73,9 @@ export class ScriptedViews {
   public readonly clearedProfiles: string[] = [];
   // Those of them that kept what the person answered the sites.
   public readonly keptAnswers: string[] = [];
+  // What Desktop was asked to take out of the kept sessions, null standing for all of it, and whether it does.
+  public readonly keptRemovals: { readonly profileKey: string; readonly entries: { readonly hosts?: readonly string[]; readonly addresses?: readonly string[] } | null }[] = [];
+  public removingKept: () => Promise<void> = () => Promise.resolve();
   public readonly allowedOrigins: Map<string, readonly string[]> = new Map();
   // The views whose last origins came with leave to open any website.
   public readonly publicViews: Set<string> = new Set();
@@ -99,6 +102,10 @@ export class ScriptedViews {
     this.webViews.answer("actAsync", (viewId, action) => this.actAsync(viewId, action));
     this.webViews.answer("setAllowedOriginsAsync", (viewId, origins, allowPublicNavigation) => this.setAllowedOriginsAsync(viewId, origins, allowPublicNavigation === true));
     this.webViews.answer("clearProfileAsync", (profileKey, kinds) => this.clearProfileAsync(profileKey, kinds?.includes(WebViewDataKind.Permissions) === false));
+    this.webViews.answer("removeKeptEntriesAsync", (profileKey, entries) => {
+      this.keptRemovals.push({ profileKey, entries: entries ?? null });
+      return this.removingKept();
+    });
     this.webViews.answer("setControlledAsync", () => Promise.resolve());
     this.webViews.answer("setPrivacyAsync", () => Promise.resolve());
     this.webViews.answer("setDownloadsAsync", () => Promise.resolve());

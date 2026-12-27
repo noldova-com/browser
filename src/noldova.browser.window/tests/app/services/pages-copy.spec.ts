@@ -10,6 +10,7 @@ import { BrowserEvents, BrowserMethods, PageRequest } from "@noldova/browser.pro
 import type { JsonValue } from "@noldova/context.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { PagesInactiveException } from "../../../src/app/exceptions/pages-inactive.exception.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
@@ -81,6 +82,45 @@ describe("Pages' copies of tabs", () => {
     expect(context.views.options.map(t => [t?.historyOf, t?.keepsFormText])).toEqual([[undefined, true], [viewOf(tab).id, true]]);
     expect([pages.takeFocus(copy.id), viewOf(copy).keptAsking, viewOf(copy).openedLocal, viewOf(tab).calls]).toEqual([true, [], [], calls]);
     expect(copy.id).not.toBe(tab.id);
+  });
+
+  it("keeps the copy's pages for the next start under its own tab, never the first one's, and none of a copy in a chat's workspace", async () => {
+    const tab: PaneTab = await openAsync(URL_SHOWN);
+    const chat: PaneTab = await openAsync(URL_SHOWN, "workspace-1");
+
+    const copy: PaneTab = await duplicateAsync(tab.id);
+    const chatCopy: PaneTab = await duplicateAsync(chat.id);
+
+    expect([tab, chat, copy, chatCopy].map(t => viewOf(t).pane.instance)).toEqual([tab.id, chat.id, copy.id, chatCopy.id]);
+    expect(context.views.options.map(t => [t?.sessionKey, t?.startsFresh])).toEqual([["page", false], [undefined, undefined], ["page", false], [undefined, undefined]]);
+  });
+
+  it("brings back the pages of a copy that waited for the person as they reload it, and loads its address anew once it showed", async () => {
+    answerRecord(ROUTER);
+    context.answer("isBrowserApp", true);
+    const waiting: PaneTab = await duplicateAsync(RESTORED);
+    viewOf(waiting).mount(document.createElement("div"));
+    await waiting.controller.reloadAsync();
+    answerRecord(URL_SHOWN);
+    const copy: PaneTab = await duplicateAsync(RESTORED);
+    viewOf(copy).mount(document.createElement("div"));
+    await vi.waitFor(() => expect(copy.controller.status.state).toBe(PaneState.Loaded));
+    await copy.controller.navigateAsync(URL_SHOWN, true);
+
+    expect([viewOf(waiting).openings, viewOf(waiting).openedLocal, viewOf(copy).openings, viewOf(copy).asked]).toEqual([[ROUTER], [ROUTER], [URL_SHOWN], [URL_SHOWN]]);
+  });
+
+  it("tries the pages of a copy that was refused once more before the next address, so they are behind it", async () => {
+    const next: string = "https://next.example/";
+    answerRecord(URL_SHOWN);
+    context.views.script(URL_SHOWN, { kind: "refuse" });
+    const copy: PaneTab = await duplicateAsync(RESTORED);
+    viewOf(copy).mount(document.createElement("div"));
+    await vi.waitFor(() => expect(copy.controller.status.state).toBe(PaneState.Refused));
+
+    await copy.controller.navigateAsync(next, true);
+
+    expect([viewOf(copy).openings, viewOf(copy).asked]).toEqual([[URL_SHOWN, URL_SHOWN], [next]]);
   });
 
   it("tells the runtime part which tab the copy is of before it opens and again once it has the history, so an agent's tab has an agent's copy", async () => {

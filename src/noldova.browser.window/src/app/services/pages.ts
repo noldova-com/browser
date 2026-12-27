@@ -389,6 +389,9 @@ export class Pages {
       this.external.delete(instance);
       throw error;
     }
+    // A tab opened behind may close, or the app end, before the person ever looks at it, so its address is kept at once, though its page loads only then.
+    if (isBehind && !String.isNullOrEmpty(url))
+      this.remember(instance, next, url);
     this.trackImage(instance, next);
     if (!Object.isNull(opener))
       this.lastAsked.set(opener.id, instance);
@@ -1392,9 +1395,14 @@ export class Pages {
     this.opening.set(instance, opening);
     this.trackImage(instance, place);
     const copy: PageCopy | undefined = this.copies.get(instance);
-    const options: IWebViewOpenOptions = this.viewOptions(place.profileKey, copy?.view ?? null);
     // The first page shows at its site's zoom from its first frame, so the zooms come before it.
     const preparing: Promise<unknown> = Promise.all([this.listings.prepareAsync(), this.siteZooms.prepareAsync(place.profileKey)]);
+    const isKept: boolean = place.profileKey === Resources.linkProfile;
+    const isSettled: boolean = !isKept || !place.isRestored || await this.isSettledAsync();
+    // No view opens only to close again, which would take what is kept of the tab with it.
+    if (this.isClosed)
+      return null;
+    const options: IWebViewOpenOptions = { ...this.viewOptions(place.profileKey, copy?.view ?? null), ...isKept ? { sessionKey: Resources.pageSessionKey, startsFresh: !isSettled } : {} };
     const view: IWebViewHandle | null = await this.openHandleAsync(instance, place, options, copy).catch((error: unknown) => {
       this.context.log(Resources.formatViewNotOpened(error));
       return null;
@@ -1411,6 +1419,8 @@ export class Pages {
         this.markElsewhere(instance, true);
       return null;
     }
+    if (isKept && place.isRestored && isSettled)
+      tab.controller.bringBack(place.url);
     this.shown.set(tab, new ShownPage(tab, place, this.follow(tab, place)));
     tab.controller.onSiteZoom((host, zoom) => this.siteZooms.remember(instance, place.profileKey, host, zoom));
     this.applyZoom(tab, place);
@@ -1430,6 +1440,28 @@ export class Pages {
     else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place);
     return tab;
+  }
+
+  // Whether nothing the person removed is left in what is kept of their own tabs. A tab that comes back waits for the answer. While that can't be said, it comes back with
+  // its address alone, and what was kept of it goes: it would otherwise come back at a later start, when the tab has long moved on.
+  private async isSettledAsync(): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late: Promise<boolean> = new Promise<boolean>(resolve => {
+      timer = setTimeout(() => {
+        this.context.log(Resources.removalsNotSettledInTime);
+        resolve(false);
+      }, Resources.readyPageLimitMilliseconds);
+    });
+    try {
+      return await Promise.race([this.context.requestAsync(BrowserMethods.settleRemovals, null).then(t => t === true), late]);
+    }
+    catch (error) {
+      this.context.log(Resources.formatRemovalsNotSettled(error));
+      return false;
+    }
+    finally {
+      clearTimeout(timer);
+    }
   }
 
   // An agent may have begun to act in the first tab since the copy was asked for, so once the copy is made the runtime part hears of it again.
@@ -1637,6 +1669,10 @@ export class Pages {
     return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true);
   }
 
+  private remember(instance: string, { profileKey, image, title }: PagePlace, url: string): void {
+    this.request(BrowserMethods.rememberPage, new PageRecord(instance, profileKey, url, image ?? undefined, title).toJson(), Resources.formatNotKept);
+  }
+
   private follow(tab: PaneTab, place: PagePlace): () => void {
     let title: string = "";
     let refused: string | null = null;
@@ -1644,8 +1680,7 @@ export class Pages {
     let clearWorking: (() => void) | null = null;
     let shownStatus: IDocumentStatus | null = null;
     place.image = tab.controller.favicon ?? place.image;
-    const remember = (): void => this.request(BrowserMethods.rememberPage, new PageRecord(tab.id, place.profileKey, url, place.image ?? undefined, place.title).toJson(),
-      Resources.formatNotKept);
+    const remember = (): void => this.remember(tab.id, place, url);
     const showImage = (): void => {
       this.trackImage(tab.id, place);
       this.context.updateDocument(Resources.pageDocument, tab.id, { image: place.image });

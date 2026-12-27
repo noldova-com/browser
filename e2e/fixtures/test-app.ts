@@ -24,6 +24,7 @@ import type { AppLayout } from "./app-layout.ts";
 import { HangLimits } from "./hang-limits.ts";
 import { HangingStart } from "./hanging-start.ts";
 import { LaunchSetting, LaunchSettings } from "./launch-settings.ts";
+import { SecretStorage } from "./secret-storage.ts";
 import { TestAppLayout } from "./test-app-layout.ts";
 import { ViewPages } from "./view-pages.ts";
 import { type ViewRequest, ViewRequests } from "./view-requests.ts";
@@ -84,16 +85,19 @@ export class TestApp {
   private readonly layout: AppLayout;
   private readonly launchDirectory: string;
   private readonly settings: readonly LaunchSetting[];
+  private readonly storage: SecretStorage;
   private testInfo: TestInfo;
   private readonly output: string[] = [];
   private readonly viewLog: string[] = [];
   private run: AppRun;
 
-  private constructor(layout: AppLayout, run: AppRun, launchDirectory: string, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], testInfo: TestInfo) {
+  private constructor(layout: AppLayout, run: AppRun, launchDirectory: string, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[],
+    storage: SecretStorage, testInfo: TestInfo) {
     this.layout = layout;
     this.run = run;
     this.testInfo = testInfo;
     this.settings = settings;
+    this.storage = storage;
     this.launchDirectory = launchDirectory;
     this.dataDirectory = dataDirectory;
     this.deviceDirectory = deviceDirectory;
@@ -130,7 +134,8 @@ export class TestApp {
     return this.run.viewPages;
   }
 
-  public static async launchAsync(layout: AppLayout, testInfo: TestInfo, dataFiles: Readonly<Record<string, string>>, settings: readonly LaunchSetting[]): Promise<TestApp> {
+  public static async launchAsync(layout: AppLayout, testInfo: TestInfo, dataFiles: Readonly<Record<string, string>>, settings: readonly LaunchSetting[],
+    storage: SecretStorage = SecretStorage.SYSTEM): Promise<TestApp> {
     const root = await mkdtemp(path.join(tmpdir(), TestApp.FOLDER_PREFIX));
     const launchDirectory = path.join(root, "data");
     const dataDirectory = (WindowsElevation.create()?.isElevated() ?? false) ? `${launchDirectory}${TestApp.ELEVATED_SUFFIX}` : launchDirectory;
@@ -141,7 +146,7 @@ export class TestApp {
     for (const [name, text] of Object.entries(dataFiles))
       await writeFile(path.join(dataDirectory, name), text);
     TestApp.annotate(testInfo, root, settings);
-    return new TestApp(layout, await TestApp.startAsync(layout, launchDirectory, deviceDirectory, settings, []), launchDirectory, dataDirectory, deviceDirectory, settings, testInfo);
+    return new TestApp(layout, await TestApp.startAsync(layout, launchDirectory, deviceDirectory, settings, storage, []), launchDirectory, dataDirectory, deviceDirectory, settings, storage, testInfo);
   }
 
   private static annotate(testInfo: TestInfo, root: string, settings: readonly LaunchSetting[]): void {
@@ -155,12 +160,14 @@ export class TestApp {
     return path.join(path.dirname(launchDirectory), TestApp.DOWNLOADS_FOLDER);
   }
 
-  private static async startAsync(layout: AppLayout, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], carried: readonly ViewRequest[]): Promise<AppRun> {
+  private static async startAsync(layout: AppLayout, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], storage: SecretStorage,
+    carried: readonly ViewRequest[]): Promise<AppRun> {
     const application = await new HangingStart().watchAsync(_electron.launch({
       executablePath: (await readFile(layout.executableRecord, "utf8")).trim(),
       args: [layout.developmentPackage, `--data-dir=${dataDirectory}`, `--device-dir=${deviceDirectory}`, ...settings.flatMap(t => t.arguments)],
       cwd: layout.folder
     }));
+    await storage.prepareAsync(application);
     // Electron gives a session its downloads folder when the session is made, and a restart may restore a page, and make its session,
     // before this runs, even before its web contents exist; so every session there is gets the folder, every one made after, and the
     // session of every web contents made after.
@@ -191,7 +198,7 @@ export class TestApp {
     await this.quitAsync();
     await whileClosedAsync();
     const settings = Object.isNull(link) ? this.settings : [...this.settings, new LaunchSetting(["--open-web-link", "--", link], "Starts the browser with a link from another program.")];
-    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, settings, carried);
+    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, settings, this.storage, carried);
     this.listen(this.run);
     await this.waitForStartAsync();
   }
@@ -200,7 +207,7 @@ export class TestApp {
   public async startAgainAsync(): Promise<void> {
     await this.closedAsync();
     await this.attachLogsAsync();
-    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, this.settings, []);
+    this.run = await TestApp.startAsync(this.layout, this.launchDirectory, this.deviceDirectory, this.settings, this.storage, []);
     this.listen(this.run);
     await this.waitForStartAsync();
   }

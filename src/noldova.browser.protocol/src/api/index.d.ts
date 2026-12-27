@@ -737,6 +737,21 @@ export declare class BrowserMethods {
   public static readonly clearHistory: string;
 
   /**
+   * Takes what the person removed from the history out of what the app keeps
+   * of their open tabs, where an earlier try was cut off or failed. It
+   * carries null and is answered with whether nothing of it is left there, so
+   * that a tab may come back with its earlier pages.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.settleRemovals;
+   * ```
+   */
+  public static readonly settleRemovals: string;
+
+  /**
    * Reads the zooms the person gave sites in one workspace. It carries a {@link SiteZoomsRequest} and is answered with {@link SiteZooms}.
    *
    * @example
