@@ -134,7 +134,7 @@ async function askByPressAsync(app: TestApp, attempt: string): Promise<string> {
 }
 
 async function openAgainAsync(app: TestApp, allowed: FixtureServer): Promise<void> {
-  await app.viewPages.runAsync(`location.href = "/again"; "started"`);
+  await app.viewPages.moveAsync(`location.href = "/again"; "started"`);
   await expect.poll(() => app.viewPages.listAsync(), { message: "The view never showed the allowed page again." }).toEqual([new ViewPage(allowed.url("/again"), AGAIN_TITLE)]);
   await expect(app.window.locator(NOTICE_MESSAGE), "The pane kept its notice after the page loaded again.").toHaveCount(0);
 }
@@ -262,7 +262,7 @@ test.describe("denied by default", () => {
     allowed.serve("/private", `<!doctype html><title>${PRIVATE_TITLE}</title>`, { "www-authenticate": `Basic realm="Denials"` }, 401);
     const before = await beforeAsync(app);
 
-    await app.viewPages.runAsync(`location.href = "/private"; "started"`);
+    await app.viewPages.moveAsync(`location.href = "/private"; "started"`);
 
     await expect.poll(() => app.viewPages.listAsync(), { message: "The view never showed the refused sign-in's page." }).toEqual([new ViewPage(allowed.url("/private"), PRIVATE_TITLE)]);
     await expect(app.window.locator(NOTICE_MESSAGE), "The pane never said it refused the sign-in.").toHaveText(AUTHENTICATION_NOTICE);
@@ -276,7 +276,7 @@ test.describe("denied by default", () => {
     await app.allowLocalSitesAsync([allowed.origin, secure.origin]);
     const before = await beforeAsync(app);
 
-    await app.viewPages.runAsync(`location.href = ${JSON.stringify(secure.url("/"))}; "started"`);
+    await app.viewPages.moveAsync(`location.href = ${JSON.stringify(secure.url("/"))}; "started"`);
 
     await expect(app.window.locator(PAGE_STATE_HEADING), "The pane never showed the untrusted certificate's load as failed.").toHaveText(`Can't reach secure.localhost:${secure.port}`);
     await expect(app.window.locator(NOTICE_MESSAGE), "The pane never said it refused the certificate.").toHaveText(CERTIFICATE_NOTICE);

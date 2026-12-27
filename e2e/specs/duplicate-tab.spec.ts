@@ -59,9 +59,9 @@ test.describe("a duplicated tab", () => {
     const shop = await servers.startAsync("shop.open.test", { "/": pageOf("Shop") });
     await openAsync(app, garden.url("/"));
     await loadedAsync(app, ["Garden"]);
-    await app.viewPages.runAtAsync(garden.url("/"), "document.querySelector(\"a\").click(); true");
+    await app.viewPages.moveAtAsync(garden.url("/"), "document.querySelector(\"a\").click(); true");
     await loadedAsync(app, ["Plan"]);
-    await app.viewPages.runAtAsync(garden.url("/plan"), "document.querySelector(\"a\").click(); true");
+    await app.viewPages.moveAtAsync(garden.url("/plan"), "document.querySelector(\"a\").click(); true");
     await loadedAsync(app, ["Trees"]);
     await pressToolbarAsync(app, "Back");
     await loadedAsync(app, ["Plan"]);
@@ -112,7 +112,7 @@ test.describe("a duplicated tab", () => {
     const shop = await servers.startAsync("shop.open.test", { "/": pageOf("Shop", "<form method=\"post\" action=\"/order\"><input name=\"item\" value=\"Tulips\"></form>"), "/order": pageOf("Ordered") });
     await openAsync(app, shop.url("/"));
     await loadedAsync(app, ["Shop"]);
-    await app.viewPages.runAtAsync(shop.url("/"), "document.forms[0].submit(); true");
+    await app.viewPages.moveAtAsync(shop.url("/"), "document.forms[0].submit(); true");
     await loadedAsync(app, ["Ordered"]);
 
     await duplicateAsync(app, "Ordered");

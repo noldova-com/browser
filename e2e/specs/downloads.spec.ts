@@ -210,7 +210,7 @@ test.describe("downloads in the person's own tab", () => {
     await pressAsync(app, 50);
     await expect(detail, "The file didn't wait in the page the agent left.").toHaveText(`files.localhost:${site.server.port} wants to download this`);
     await app.window.getByRole("button", { name: "Cancel: attachment.txt" }).click();
-    await app.viewPages.runAsync("window.old = true; location.reload(); \"reloading\"");
+    await app.viewPages.moveAsync("window.old = true; location.reload(); \"reloading\"");
     await expect.poll(() => app.viewPages.runAsync("String(window.old !== true && performance.getEntriesByName(\"first-contentful-paint\").length > 0)"), { message: "The page didn't load again." }).toBe("true");
     await pressAsync(app, 50);
 

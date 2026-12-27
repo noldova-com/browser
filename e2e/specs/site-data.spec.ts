@@ -50,7 +50,7 @@ async function showsAsync(app: TestApp, site: FixtureServer, state: string, mess
 
 async function signInAsync(app: TestApp, site: FixtureServer, name: string = GARDEN): Promise<void> {
   await showsAsync(app, site, SIGNED_OUT, "The site didn't open signed out.", name);
-  await app.viewPages.runAtAsync(site.url("/"), SIGN_IN);
+  await app.viewPages.moveAtAsync(site.url("/"), SIGN_IN);
   await showsAsync(app, site, SIGNED_IN, "The site didn't keep the sign-in.", name);
 }
 

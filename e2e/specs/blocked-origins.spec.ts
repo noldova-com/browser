@@ -102,7 +102,7 @@ async function goAsync(app: TestApp, allowed: FixtureServer, path: string, body:
   const url = allowed.url(path);
   allowed.serve(CONTROL_FRAME, page(""));
   allowed.serve(path, page(`${body}<iframe src="${allowed.url(CONTROL_FRAME)}"></iframe>`));
-  await app.viewPages.runAsync(`location.href = ${JSON.stringify(url)};`);
+  await app.viewPages.moveAsync(`location.href = ${JSON.stringify(url)};`);
   await expectPageAsync(app, url, ALLOWED_TITLE, `The view never loaded ${url}.`);
   if (!isNavigatingAsItLoads)
     await expect(app.window.locator(PAGE_STATE_HEADING), `The pane kept a refusal after loading ${url}.`).toHaveCount(0);
@@ -467,10 +467,10 @@ test.describe("blocked origins", () => {
         await app.allowLocalSitesAsync([first.origin, second.origin]);
         const bound = await app.openPageAsync(first.url("/"));
         await expectPageAsync(app, first.url("/"), ALLOWED_TITLE, "The view never showed the first allowed page.");
-        await app.viewPages.runAsync(`location.href = ${JSON.stringify(second.url("/"))};`);
+        await app.viewPages.moveAsync(`location.href = ${JSON.stringify(second.url("/"))};`);
         await expectPageAsync(app, second.url("/"), ALLOWED_TITLE, "The view never showed the second allowed page.");
         if (!move.isBack) {
-          await app.viewPages.runAsync("history.back();");
+          await app.viewPages.moveAsync("history.back();");
           await expectPageAsync(app, first.url("/"), ALLOWED_TITLE, "The view never went back to the first allowed page.");
         }
         const stays = move.isBack ? second : first;

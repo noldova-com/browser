@@ -227,7 +227,7 @@ test.describe("the pane", () => {
     await openAsync(app, docs, "/", "One");
     const release = docs.hold("/slow");
 
-    await app.viewPages.runAtAsync(docs.url("/"), "location.href = '/slow'; true");
+    await app.viewPages.moveAtAsync(docs.url("/"), "location.href = '/slow'; true");
 
     await expect(app.window.locator(PAGE_AREA).filter({ visible: true }), "The page area never said it was busy.").toHaveAttribute("aria-busy", "true");
     await expect(app.window.getByRole("button", { name: "Stop", exact: true })).toBeVisible();
@@ -247,7 +247,7 @@ test.describe("the pane", () => {
     const [host, target] = [`gone.localhost:${String(gone.port)}`, gone.url("/")];
     await gone.closeAsync();
 
-    await app.viewPages.runAtAsync(docs.url("/"), `location.href = ${JSON.stringify(target)}; true`);
+    await app.viewPages.moveAtAsync(docs.url("/"), `location.href = ${JSON.stringify(target)}; true`);
 
     await expect(app.window.locator(STATE_HEADING)).toHaveText(`Can't reach ${host}`);
     await expect(app.window.locator(STATE_ACTION).filter({ hasText: "Try again" })).toBeVisible();
@@ -272,7 +272,7 @@ test.describe("the pane", () => {
         expect(await question.count()).toBe(0);
       }).toPass({ timeout: 10_000 });
     };
-    await app.viewPages.runAtAsync(docs.url("/"), "document.forms[0].submit(); true");
+    await app.viewPages.moveAtAsync(docs.url("/"), "document.forms[0].submit(); true");
     await expect(heading).toHaveText(`Can't reach gone.localhost:${String(gone.port)}`);
     await gone.reopenAsync();
 

@@ -146,7 +146,7 @@ test.describe("the person's own tabs", () => {
     await expect.poll(() => titlesAsync(app), { message: "The person's click didn't open the site." }).toEqual(["Pay"]);
     for (const path of ["/refresh", "/redirect"]) {
       const before = pay.pagePaths.length;
-      await app.viewPages.runAsync(`location.href = ${JSON.stringify(shop.url(path))}`);
+      await app.viewPages.moveAsync(`location.href = ${JSON.stringify(shop.url(path))}`);
       await expect.poll(() => pay.pagePaths.length, { message: `${path} didn't go on to the other site.` }).toBe(before + 1);
       await expect.poll(() => titlesAsync(app)).toEqual(["Pay"]);
     }
@@ -166,11 +166,11 @@ test.describe("the person's own tabs", () => {
       await expect(app.window.locator(STATE_DETAIL).filter({ visible: true })).toContainText(detail);
       if (url === intranet.url("/"))
         await pictureAsync(app, "refused-in-open-tab");
-      await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
+      await app.viewPages.moveAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
       await expect(heading, "The tab opened no site after the refusal.").toHaveCount(0);
     }
     shop.serve("/inside", pageOf("Shop", `<button style="${LINK_BOX}" onclick="window.open('${pay.url("/moves-inside")}')">Sign in</button>`));
-    await app.viewPages.runAsync(`location.href = ${JSON.stringify(shop.url("/inside"))}`);
+    await app.viewPages.moveAsync(`location.href = ${JSON.stringify(shop.url("/inside"))}`);
     await expect.poll(() => titlesAsync(app)).toEqual(["Shop"]);
 
     await pressAsync(app, shop.url("/inside"));
@@ -255,7 +255,7 @@ test.describe("the person's own tabs", () => {
   test("once the agent clicks in a shared tab it opens only the listed sites, says so with Take over, and opens any site again after it", async ({ app, servers }) => {
     const { shop, pay } = await PublicSites.startAsync(servers);
     await openAsync(app, pay.url("/"), "Pay");
-    await app.viewPages.runAtAsync(pay.url("/"), `location.href = ${JSON.stringify(shop.url("/"))}`);
+    await app.viewPages.moveAtAsync(pay.url("/"), `location.href = ${JSON.stringify(shop.url("/"))}`);
     await expect.poll(() => titlesAsync(app)).toEqual(["Shop"]);
     const visited = pay.pagePaths.length;
     const tab = await sharedTabAsync(app);
@@ -273,7 +273,7 @@ test.describe("the person's own tabs", () => {
 
     await takeOver.click();
     await expect(takeOver).toHaveCount(0);
-    await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
+    await app.viewPages.moveAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
 
     await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after Take over." }).toEqual(["Pay"]);
   });
@@ -294,7 +294,7 @@ test.describe("the person's own tabs", () => {
     await field.fill(shop.url("/"));
     await EntryKey.pressAsync(app.window);
     await expect.poll(() => titlesAsync(app), { message: "The address the person typed didn't open." }).toEqual(["Shop"]);
-    await app.viewPages.runAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
+    await app.viewPages.moveAsync(`location.href = ${JSON.stringify(pay.url("/"))}`);
 
     await expect.poll(() => titlesAsync(app), { message: "The tab opened no other site after the person's own step." }).toEqual(["Pay"]);
   });

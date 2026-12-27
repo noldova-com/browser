@@ -9,6 +9,7 @@
 import type { ElectronApplication } from "playwright/test";
 
 import { HangLimits } from "./hang-limits.ts";
+import { PageMove } from "./page-move.ts";
 
 interface ITargetInfo {
   targetId: string;
@@ -626,6 +627,17 @@ export class ViewPages {
         });
       });
     }, { url, code: script, closesWithin: HangLimits.VIEW_CLOSES_AFTER_ITS_FRAME_MS });
+  }
+
+  // Runs a script that moves the only view's page to another one, such as history.back() or a new location, and waits until it ran. Where
+  // the view went is for the test to check. A move that must be refused runs through runAsync, since its page has to stay.
+  public async moveAsync(script: string): Promise<void> {
+    await PageMove.untilRunAsync(this.runAsync(script));
+  }
+
+  // The same for the view at the URL.
+  public async moveAtAsync(url: string, script: string): Promise<void> {
+    await PageMove.untilRunAsync(this.runAtAsync(url, script));
   }
 
   // The text each frame inside the view at the URL shows, in the frames' order; a frame whose text can't be read gives its error.

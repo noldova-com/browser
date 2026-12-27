@@ -47,7 +47,7 @@ async function hideAndNavigateAsync(app: TestApp, docs: FixtureServer, navigatio
   await expect.poll(() => app.viewPages.listAsync()).toEqual([new ViewPage(docs.url("/"), "One")]);
   await app.window.getByRole("button", { name: "New tab", exact: true }).click();
   await expect.poll(async () => (await app.viewPages.listAsync()).length).toBe(2);
-  await app.viewPages.runAtAsync(docs.url("/"), navigation.script);
+  await app.viewPages.moveAtAsync(docs.url("/"), navigation.script);
   const target = docs.url(navigation.path);
   await expect.poll(async () => (await app.viewPages.listAsync()).some(t => t.url === target && t.title === navigation.title && !t.isLoading)).toBe(true);
   return instance;

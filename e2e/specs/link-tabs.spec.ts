@@ -275,7 +275,7 @@ test.describe("the person's own clicks on a link to a site the workspace doesn't
     await app.window.mouse.click(box.x + 50, box.y + 20);
 
     await expect.poll(() => app.viewPages.listAsync(), { message: "The person's click didn't go to the public site." }).toEqual([new ViewPage(other.url("/"), "Public")]);
-    await app.viewPages.runAtAsync(other.url("/"), `location.href = ${JSON.stringify(other.url("/next"))};`);
+    await app.viewPages.moveAtAsync(other.url("/"), `location.href = ${JSON.stringify(other.url("/next"))};`);
     await expect.poll(() => app.viewPages.listAsync(), { message: "The site's own navigation was refused, so the site didn't join." }).toEqual([new ViewPage(other.url("/next"), "Next")]);
     await expect(app.window.locator(PAGE_STATE_HEADING), "The pane showed a refusal.").toHaveCount(0);
   });

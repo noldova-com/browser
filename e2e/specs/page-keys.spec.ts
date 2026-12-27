@@ -49,7 +49,7 @@ test.describe("the pane's keys from its page", () => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE(TITLE), "/slow": PAGE("Slow") });
     await openAsync(app, docs);
     const release = docs.hold("/slow");
-    await app.viewPages.runAtAsync(docs.url("/"), "location.href = '/slow'; true");
+    await app.viewPages.moveAtAsync(docs.url("/"), "location.href = '/slow'; true");
     await expect(app.window.getByRole("button", { name: "Stop", exact: true }), "The page never showed it was loading.").toBeVisible();
 
     await app.viewPages.pressAtAsync(docs.url("/"), "Escape", []);
