@@ -389,6 +389,7 @@ describe("EntrySuggester", () => {
   it("takes cleared icons from the rows and leaves the chosen one, and the history's go with its own icons, also from an answer still to come", async () => {
     const [tab, kept]: [string, string] = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="];
     let icon: string | null = tab;
+    hosts = [];
     suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://github.com/", "GitHub", "tab-1", false, icon)].filter(t => !Object.isNull(t)) }], () => false,
       new CompletableSites(context));
     const listing: JsonValue = { visits: [{ id: 1, url: "https://git.test/", title: "Git", visitedAt: 5 }], icons: [{ host: "git.test", image: kept }], hasMore: false };
