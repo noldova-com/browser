@@ -235,6 +235,7 @@ Its look follows the app's design, whose rules this section writes out.
   A page opened without an address starts with the focus in the field, and one a search opened in a new tab starts with the focus in the page.
 - **Suggestions:** while the person types, the kit's completion list stands 0.25rem under the field, as wide as its box, with small corners and the active row filled, as [Searches](#searches) says.
   The field is a combobox that names its list and its active row to a screen reader.
+  A press chooses the row as the list showed it, also when an answer changed the rows at that moment, but not one that typing replaced.
   Up and Down move through the rows and around, Enter and a press choose one, the first Escape closes the list and leaves what was typed, and the next puts back the page's address; losing the focus closes it too.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
 - **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu, each row with its glyph, in three groups parted by the kit's menu separator.

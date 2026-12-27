@@ -9,6 +9,7 @@
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
 import { BrowserMethods, HistoryRequest, LocalSites, SearchEngine, SiteFit, SuggestibleText, SuggestionRequest } from "@noldova/browser.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
+import type { CompletionChoice } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../resources.ts";
 import { EntryKind } from "../enums/entry-kind.ts";
@@ -47,13 +48,18 @@ export class EntrySuggester {
   private serial: number = 0;
   // Whether the person chose among the rows since their last edit.
   private isChosen: boolean = false;
+  // Every row the list had since the person's last edit, by what the list shows of it.
+  private readonly given: Map<CompletionChoice, EntryRow> = new Map<CompletionChoice, EntryRow>();
   // How often the history's icons were cleared, so an answer from before brings none back.
   private clearings: number = 0;
 
   public readonly rows: Signal<readonly EntryRow[]> = computed(() => {
     const own: readonly EntryRow[] = [...this.own().map(t => t.withImage(this.imageOf(this.addressOf(t)))),
       ...this.sites().map(t => EntryRow.site(t).withImage(t.image ?? this.imageOf(t.url)))];
-    return own.length === 0 ? [] : [...own, ...this.phraseRows()];
+    const rows: readonly EntryRow[] = own.length === 0 ? [] : [...own, ...this.phraseRows()];
+    for (const row of rows)
+      this.given.set(row.choice, row);
+    return rows;
   });
   public readonly active: Signal<number> = this.current.asReadonly();
 
@@ -76,6 +82,11 @@ export class EntrySuggester {
   // The address that the field's text opens while no list shows it: the one of the completion the person took, or the text itself.
   public destinationOf(text: string): string {
     return this.accepted?.text === text ? this.accepted.address : text;
+  }
+
+  // The row the person pressed, also when an answer changed the rows before the list was drawn again. Null once they typed on, which replaced it.
+  public rowOf(choice: CompletionChoice): EntryRow | null {
+    return this.given.get(choice) ?? null;
   }
 
   // The person starts editing the field, which holds the page's address or what they left there.
@@ -140,6 +151,7 @@ export class EntrySuggester {
 
   public close(): void {
     this.stopAsking();
+    this.given.clear();
     this.completed = null;
     this.own.set([]);
     this.known.set([]);
@@ -180,6 +192,7 @@ export class EntrySuggester {
     const site: SiteCompletion | null = completed ?? this.accepted;
     const entered: EntryReading = Object.isNull(site) ? typed : EntryReader.read(site.text, this.localOrigins);
     this.completed = completed;
+    this.given.clear();
     this.own.set([
       ...entered.kind === EntryKind.Address ? [Object.isNull(completed) ? EntryRow.address(entered.text, site?.address) : EntryRow.completion(this.typed, completed)] : [],
       ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : []
