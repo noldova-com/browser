@@ -337,8 +337,11 @@ export class Pages {
 
   private async closeUnusedAsync(instance: string): Promise<void> {
     const place = this.heldPlace(instance) ?? await this.readAsync(instance);
-    if (this.isClosed || this.startupTab !== instance || place?.profileKey !== Resources.linkProfile || !String.isNullOrEmpty(place.url)
-      || this.heldElsewhere().has(instance) || this.current().has(instance) || this.shares().has(instance))
+    if (this.isClosed || this.startupTab !== instance || Object.isNull(place))
+      return;
+    if (place.profileKey !== Resources.linkProfile || !String.isNullOrEmpty(place.url))
+      return;
+    if (this.heldElsewhere().has(instance) || this.current().has(instance) || this.shares().has(instance))
       return;
     const shown = this.shownPage(instance);
     if (!Object.isUndefined(shown) && (shown.tab.controller.status.state !== PaneState.Empty || this.isHeldByAgent(shown.tab)))
@@ -512,8 +515,7 @@ export class Pages {
     if (Object.isUndefined(unused) || Object.isNull(unused) || this.isClosed)
       return false;
     this.context.openDocument(Resources.pageDocument, unused.instance, Resources.newTab, Pages.pageOptions);
-    if (!this.start.isOver())
-      this.startupTab = unused.instance;
+    this.startupTab = unused.instance;
     return true;
   }
 
