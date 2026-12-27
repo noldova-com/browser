@@ -808,6 +808,50 @@ describe("PaneToolbarComponent", () => {
     expect([box(), star()[0], find(".nol-browser-toolbar-star").getAttribute("aria-expanded")]).toEqual([null, "Add to bookmarks", "false"]);
   });
 
+  it.each([["is there", new Bookmark(2, null, "Late", "https://news.example/a", false)], ["couldn't be added", null]])(
+    "keeps the box of another bookmark that opened before the answer that the first page's bookmark %s", async (_, answer) => {
+      await loadAsync("https://news.example/a");
+      const kept: Bookmark = new Bookmark(1, null, "Kept", "https://news.example/b", false);
+      const runtime: BookmarkAnswers = await keepAsync([kept]);
+      const adding: PromiseWithResolvers<Bookmark | null> = Promise.withResolvers<Bookmark | null>();
+      fixture.componentInstance.addBookmark.set(() => adding.promise);
+      await fixture.whenStable();
+      const isOpen = (): string | null => find(".nol-browser-toolbar-star").getAttribute("aria-expanded");
+      find(".nol-browser-toolbar-star").click();
+      await vi.waitFor(() => expect(isOpen()).toBe("true"));
+      await userEvent.keyboard("{Escape}");
+      await vi.waitFor(() => expect(isOpen()).toBe("false"));
+      await loadAsync("https://news.example/b");
+      find(".nol-browser-toolbar-star").click();
+      await vi.waitFor(() => expect(box()?.querySelector("input")?.value).toBe("Kept"));
+
+      runtime.bookmarks = Object.isNull(answer) ? [kept] : [kept, answer];
+      await fixture.componentInstance.bookmarks()?.readAsync();
+      const before: number = said.length;
+      adding.resolve(answer);
+      await vi.waitFor(() => expect(said.length).toBe(before + 1));
+      await fixture.whenStable();
+
+      expect([isOpen(), box()?.querySelector("input")?.value]).toEqual(["true", "Kept"]);
+    });
+
+  it("shows the bookmark of the page the star was pressed on, also when the tab went to another page before it was there", async () => {
+    await loadAsync("https://news.example/a");
+    const runtime: BookmarkAnswers = await keepAsync([new Bookmark(1, null, "Kept", "https://news.example/b", false)]);
+    const adding: PromiseWithResolvers<Bookmark | null> = Promise.withResolvers<Bookmark | null>();
+    fixture.componentInstance.addBookmark.set(() => adding.promise);
+    await fixture.whenStable();
+    find(".nol-browser-toolbar-star").click();
+    await loadAsync("https://news.example/b");
+
+    const added: Bookmark = new Bookmark(2, null, "Late", "https://news.example/a", false);
+    runtime.bookmarks = [...runtime.bookmarks, added];
+    await fixture.componentInstance.bookmarks()?.readAsync();
+    adding.resolve(added);
+
+    await vi.waitFor(() => expect(box()?.querySelector("input")?.value).toBe("Late"));
+  });
+
   it("shows the star only for a page on the web", async () => {
     await keepAsync();
     const shown = (): boolean => element.querySelector(".nol-browser-toolbar-star") !== null;

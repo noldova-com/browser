@@ -655,7 +655,7 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
 - **The star** stands at the end of the address field, before the shield, and is filled when the page is kept.
   A press on an empty one keeps the page under Bookmarks, with its title as the name, and opens a small box with its name, folder, Remove and Done.
   A press on a filled one opens the same box.
-  The box saves the name as it closes and the folder at once, and stays with its bookmark when the tab goes to another page.
+  The box saves the name as it closes and the folder at once, and stays with its bookmark when the tab goes to another page, or when an earlier press on the star is answered late.
   Where the toolbar is too narrow for the star, More has Add to bookmarks or Remove from bookmarks instead.
 - **What is one bookmark:** one address, the part after `#` included, so the star always speaks of one.
   A user name and a password in the address are never kept.
@@ -665,6 +665,8 @@ Only `http:` and `https:` pages have a star, and no agent can add, read or chang
   Open all in new tabs opens the pages that lie in the folder itself, and asks first above 10.
   The rows are one Tab stop with a tree's keys; F2 edits, Delete removes, and Alt with the up or down arrow moves a bookmark within its folder.
   A drag puts a bookmark before, after or into another row, and a search has no drag, since it doesn't show the order.
+  The page shows 500 rows at first, and more on Show more or when a bookmark that was saved or moved stands below them.
+  Saving a bookmark that the search doesn't show, such as a new folder, ends the search, so the page can go to its row.
   Removing a folder that isn't empty asks first and says how much goes with it.
   When another window changed what lies in it before the answer, nothing goes, and the question comes again with what lies in it now.
 - **Where they are:** in the module's own database, which `BookmarkStore` reads and writes, with the icons of the kept pages' sites in a table of their own.
