@@ -189,6 +189,29 @@ describe("WindowStart", () => {
     expect([context.opened.map(t => t.title), context.closed]).toEqual([["New tab"], [instance]]);
   });
 
+  it.each([["browser.history", "history", "browser.bookmarks", "bookmarks"], ["browser.bookmarks", "bookmarks", "browser.history", "history"]])(
+    "keeps %s, its %s closed and opened again by the person while the chosen page opens, and closes %s from last time", async (name, instance, other, untouched) => {
+      context.settings.set("browser.startTabs", "ChosenPage");
+      context.settings.set("browser.startPage", "example.com");
+      context.openLists.set(name, [instance]);
+      context.openLists.set(other, [untouched]);
+      const allowing = Promise.withResolvers<JsonValue>();
+      answerPutAway([], true);
+      const answered: WindowContext["answerRequest"] = context.answerRequest;
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? allowing.promise : answered(method, parameters);
+      const starting: Promise<void> = pages.start.startAsync();
+      await vi.waitFor(() => expect(requestsOf(BrowserMethods.allowTypedAddress)).toHaveLength(1));
+      context.closeByPerson(instance, name);
+      if (name === "browser.history")
+        pages.showHistory();
+      else
+        pages.showBookmarks();
+      allowing.resolve({ kind: "Allowed", origin: "https://example.com" });
+      await starting;
+
+      expect(context.closed).toEqual([untouched]);
+    });
+
   it("opens nothing more in a window that loads again with its tabs, and a tab in one without any", async () => {
     context.settings.set("browser.startTabs", "NewTab");
     context.openDocuments = ["own"];

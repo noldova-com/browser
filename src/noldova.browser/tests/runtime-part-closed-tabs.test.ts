@@ -213,6 +213,15 @@ describe("RuntimePart's closed tabs", () => {
       { instances: [], isStart: false }, { instances: [HELD], isStart: true }, { instances: [], isStart: true }, { instances: [], isStart: false }]);
   });
 
+  it("knows that a window without a page has started once it said so, so its next request is no start", async () => {
+    await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a")]);
+    const askAsync = (method: string, instances: readonly string[], key: string): Promise<JsonValue> => requestAsync(method, { instances }, ShellClients.mainProcess, key);
+    await askAsync(BrowserMethods.holdPages, [FIRST], "main");
+    await askAsync(BrowserMethods.holdPages, [], "window-2");
+
+    expect(await askAsync(BrowserMethods.putAwayPages, [], "window-2")).toEqual({ instances: [], isStart: false });
+  });
+
   it("keeps the tabs a window took up, as when it loads again, and drops one that closed", async () => {
     await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a"), new PageRecord(SECOND, "links", "https://example.com/b"), new PageRecord(HELD, "links", "https://example.com/c")]);
     await requestAsync(BrowserMethods.claimPage, { instance: FIRST });

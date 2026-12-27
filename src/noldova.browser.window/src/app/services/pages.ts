@@ -280,7 +280,7 @@ export class Pages {
       this.context.log(Resources.formatOpenPagesNotRead(error));
       return false;
     }
-    if (Object.isNull(open) || open.length === 0)
+    if (Object.isNull(open))
       return true;
     for (const instance of open) {
       if (open.length === 1 && !this.start.isOver() && this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabs)
@@ -289,6 +289,7 @@ export class Pages {
     }
     let held: HeldPages;
     try {
+      // Also without a page, so the runtime part knows that this window has started.
       held = PageAnswers.readHeldPages(await this.context.requestAsync(BrowserMethods.holdPages, new OpenPagesRequest([...open]).toJson()));
     }
     catch (error) {
