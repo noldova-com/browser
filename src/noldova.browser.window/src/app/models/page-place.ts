@@ -26,4 +26,8 @@ export class PagePlace {
     this.url = url;
     this.zoom = zoom;
   }
+
+  public get name(): string {
+    return String.isNullOrEmpty(this.title) ? this.url : this.title;
+  }
 }

@@ -12,11 +12,13 @@ import type { JsonValue } from "@noldova/context.json";
 import { WebViewDownloadState, WebViewEventKind, WebViewSleepAnswer } from "@noldova/desktop.protocol";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { FieldEdit } from "../../../src/app/models/field-edit.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { ViewFaviconEvent } from "../../../src/app/models/view-favicon-event.ts";
 import { ViewLoadFailureEvent } from "../../../src/app/models/view-load-failure-event.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { ViewZoomEvent } from "../../../src/app/models/view-zoom-event.ts";
+import type { EntrySuggester } from "../../../src/app/services/entry-suggester.ts";
 import { Pages } from "../../../src/app/services/pages.ts";
 import { DownloadValues } from "../../fixtures/download-values.fixture.ts";
 import { FakeWebView } from "../../fixtures/fake-web-views.fixture.ts";
@@ -213,7 +215,7 @@ describe("SleepingTabs", () => {
 
   it("keeps a tab awake while Noldova Desktop knows a reason, asks again a minute later, and logs a view that didn't answer", async () => {
     const tab: PaneTab = await openAsync();
-    viewOf(tab).awakeReason = WebViewSleepAnswer.Sound;
+    viewOf(tab).awakeReason = WebViewSleepAnswer.TypedText;
     await passAsync(HOUR);
     const before: readonly unknown[] = [asleep(), viewOf(tab).isClosed, dimmed()];
     viewOf(tab).awakeReason = null;
@@ -250,6 +252,7 @@ describe("SleepingTabs", () => {
     const tab: PaneTab | null = await pages.showAsync(instance);
     const offered: boolean = pages.sleeping.canSleep(instance);
     await pages.sleeping.sleepAsync(instance);
+    await passAsync(MINUTE);
 
     expect([tab?.view, offered, asleep(), dimmed()]).toEqual([null, false, [], []]);
   });
@@ -280,7 +283,65 @@ describe("SleepingTabs", () => {
     expect([atFirst, asking, row()]).toEqual([false, false, true]);
   });
 
+  it("counts a page that was heard as used, so a silent moment doesn't put its tab to sleep", async () => {
+    const tab: PaneTab = await openAsync();
+    viewOf(tab).awakeReason = WebViewSleepAnswer.Sound;
+    await passAsync(HOUR - MINUTE);
+    viewOf(tab).awakeReason = null;
+    await passAsync(MINUTE);
+    const early: readonly string[] = asleep();
+    viewOf(tab).awakeReason = WebViewSleepAnswer.Sound;
+    await passAsync(3 * HOUR);
+    viewOf(tab).awakeReason = null;
+    await passAsync(MINUTE);
+    const late: readonly string[] = asleep();
+    await passAsync(HOUR - 2 * MINUTE);
+    const before: readonly string[] = asleep();
+    await passAsync(MINUTE);
+
+    expect([early, late, before, asleep()]).toEqual([[], [], [], [tab.id]]);
+  });
+
+  it("asks a page that refuses to close again only once its time is over anew", async () => {
+    const tab: PaneTab = await openAsync();
+    const countAsks = (): number => viewOf(tab).calls.filter(t => t === "sleep").length;
+    viewOf(tab).awakeReason = WebViewSleepAnswer.RefusesToClose;
+    await passAsync(2 * HOUR - MINUTE);
+    const before: number = countAsks();
+    await passAsync(MINUTE);
+
+    expect([before, countAsks(), asleep()]).toEqual([1, 2, []]);
+  });
+
+  it("looks no more at a tab the person put to sleep before its time was over", async () => {
+    const tab: PaneTab = await openAsync();
+    const other: PaneTab = await openAsync();
+    await pages.sleeping.sleepAsync(tab.id);
+    await passAsync(HOUR - MINUTE);
+
+    expect([asleep(), viewOf(tab).calls.filter(t => t === "sleep" || t === "findAwakeReason")]).toEqual([[tab.id], ["sleep"]]);
+    expect(viewOf(other).isClosed).toBe(false);
+  });
+
+  it("offers a sleeping tab in the address field's list with its title and icon, and selects it there", async () => {
+    const tab: PaneTab = await openAsync();
+    viewOf(tab).emit(new ViewFaviconEvent(ICON));
+    const untitled: PaneTab = await openAsync();
+    viewOf(untitled).emit(new ViewStateEvent("https://garden.example.org/", "", false, false, false));
+    await passAsync(HOUR + MINUTE);
+    const typing: PaneTab = await openAsync("https://news.example.net/");
+    const suggester: EntrySuggester = pages.suggesterFor(typing);
+    suggester.type(new FieldEdit("docs", "insertText", "docs", false, true));
+    const offered: readonly unknown[] = suggester.rows().filter(t => t.value === tab.id).map(t => [t.choice.label.includes("Docs"), t.choice.image]);
+    pages.showTab(tab.id);
+    pages.showTab(untitled.id);
+
+    expect([asleep(), offered]).toEqual([[tab.id, untitled.id], [[true, ICON]]]);
+    expect(context.opened.slice(-2).map(t => [t.instance, t.title])).toEqual([[tab.id, "Docs"], [untitled.id, "https://garden.example.org/"]]);
+  });
+
   it("asks anew each second while a menu shows its row, and once more as it opens later", async () => {
+    context.settings.set("browser.tabSleep", false);
     const tab: PaneTab = await openAsync();
     const row: Signal<boolean> = computed(() => pages.sleeping.canSleep(tab.id));
     const readAsync = async (): Promise<boolean> => {

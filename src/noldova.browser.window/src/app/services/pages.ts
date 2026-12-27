@@ -35,6 +35,7 @@ import type { TargetRecipient } from "../models/target-recipient.ts";
 import type { TargetTab } from "../models/target-tab.ts";
 import { WindowTargets } from "./window-targets.ts";
 import type { AddressReading } from "../models/address-reading.ts";
+import { OpenTab } from "../models/open-tab.ts";
 import { OpenedPage } from "../models/opened-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
 import { PageCopy } from "../models/page-copy.ts";
@@ -472,7 +473,7 @@ export class Pages {
   }
 
   public suggesterFor(tab: PaneTab): EntrySuggester {
-    return new EntrySuggester(this.context, [new OpenTabs(() => [...this.shown.keys()].filter(t => t !== tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
+    return new EntrySuggester(this.context, [new OpenTabs(() => this.tabsBeside(tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
   }
 
   public findTab(view: string): PaneTab | null {
@@ -485,9 +486,9 @@ export class Pages {
   }
 
   public showTab(instance: string): void {
-    const shown: ShownPage | undefined = this.shownPage(instance);
-    if (!Object.isUndefined(shown))
-      this.context.openDocument(Resources.pageDocument, instance, shown.tab.title, Pages.pageOptions);
+    const title: string | undefined = this.shownPage(instance)?.tab.title ?? this.asleepPlace(instance)?.name;
+    if (!Object.isUndefined(title))
+      this.context.openDocument(Resources.pageDocument, instance, title, Pages.pageOptions);
   }
 
   // A tab of the person's own that came back without ever having gone anywhere; its page opens as the tab shows.
@@ -1281,7 +1282,7 @@ export class Pages {
 
   private forget(instance: string, isPersons: boolean = false): void {
     const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title
-      ?? (this.sleeping.instances().has(instance) ? this.pending.get(instance)?.title : null) ?? "";
+      ?? this.asleepPlace(instance)?.title ?? "";
     this.markElsewhere(instance, false);
     this.pending.delete(instance);
     this.images.delete(instance);
@@ -1324,6 +1325,16 @@ export class Pages {
   private isAgents(instance: string): boolean {
     return this.current().has(instance) || this.refused().has(instance) || this.sharing().has(instance) || !Object.isNull(this.targets.tabs().get(instance)?.recipient ?? null)
       || this.listings.isHeld(instance);
+  }
+
+  // What a sleeping tab opens again, or undefined for a tab that doesn't sleep.
+  private asleepPlace(instance: string): PagePlace | undefined {
+    return this.sleeping.instances().has(instance) ? this.pending.get(instance) : undefined;
+  }
+
+  private tabsBeside(tab: PaneTab): readonly OpenTab[] {
+    const asleep: readonly OpenTab[] = [...this.pending].filter(([t]) => !Object.isUndefined(this.asleepPlace(t))).map(([t, place]) => new OpenTab(t, place.url, place.title, place.image));
+    return [...asleep, ...[...this.shown.keys()].filter(t => t !== tab).map(t => new OpenTab(t.id, t.controller.status.url, t.controller.status.title, t.controller.favicon))];
   }
 
   // The tab waits as one that hasn't shown its page yet, with the address, the icon and the title it had. False when it closed meanwhile.

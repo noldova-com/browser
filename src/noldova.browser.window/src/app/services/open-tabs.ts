@@ -7,18 +7,18 @@
  */
 
 import type { ISiteSource } from "../interfaces/i-site-source.ts";
-import type { PaneTab } from "../models/pane-tab.ts";
+import type { OpenTab } from "../models/open-tab.ts";
 import { SuggestedSite } from "../models/suggested-site.ts";
 
-// The pages open in this window, the latest first.
+// The tabs open in this window, the latest first.
 export class OpenTabs implements ISiteSource {
-  private readonly read: () => readonly PaneTab[];
+  private readonly read: () => readonly OpenTab[];
 
-  public constructor(read: () => readonly PaneTab[]) {
+  public constructor(read: () => readonly OpenTab[]) {
     this.read = read;
   }
 
   public find(typed: string): readonly SuggestedSite[] {
-    return this.read().map(t => SuggestedSite.match(typed, t.controller.status.url, t.controller.status.title, t.id, false, t.controller.favicon)).filter(t => !Object.isNull(t)).reverse();
+    return this.read().map(t => SuggestedSite.match(typed, t.url, t.title, t.instance, false, t.image)).filter(t => !Object.isNull(t)).reverse();
   }
 }

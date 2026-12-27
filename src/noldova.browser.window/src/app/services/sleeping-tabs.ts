@@ -47,7 +47,7 @@ export class SleepingTabs {
     this.awakeSites = new SiteSetting(context, Resources.awakeSitesSetting, t => Resources.formatIgnoredAwakeSites(t));
   }
 
-  // The time a tab waits for starts when it was last in view, or when its page opened.
+  // The time a tab waits for starts when it was last in view, when its page opened, when it was last heard, or when its page last refused to close.
   public noteOpened(instance: string): void {
     this.lastInView.set(instance, Date.now());
     this.timer ??= setInterval(() => this.check(), Resources.sleepCheckInterval);
@@ -132,8 +132,20 @@ export class SleepingTabs {
       return;
     const latest: number = Date.now() - Number(this.context.readSetting(Resources.sleepAfterSetting)) * Resources.minute;
     for (const [instance, lastInView] of this.lastInView)
-      if (lastInView <= latest)
-        void this.sleepAsync(instance);
+      void (lastInView <= latest ? this.sleepAsync(instance) : this.listenAsync(instance));
+  }
+
+  // A page heard before its time is over counts as used, so a silent moment later, such as between two songs, doesn't end the music.
+  private async listenAsync(instance: string): Promise<void> {
+    const tab: PaneTab | undefined = this.openTabs().find(t => t.id === instance);
+    if (!Object.isUndefined(tab) && !Object.isNull(tab.view) && this.isFree(tab))
+      this.noteAnswer(tab, await SleepingTabs.findReasonAsync(tab.view));
+  }
+
+  // A page that refuses to close has run what it does then, such as saving a draft, so it isn't asked again each minute.
+  private noteAnswer(tab: PaneTab, answer: WebViewSleepAnswer | null): void {
+    if (answer === WebViewSleepAnswer.Sound || answer === WebViewSleepAnswer.RefusesToClose)
+      this.lastInView.set(tab.id, Date.now());
   }
 
   private isFree(tab: PaneTab): boolean {
@@ -148,7 +160,9 @@ export class SleepingTabs {
     const { url } = tab.controller.status;
     this.falling.add(tab);
     try {
-      if (await view.sleepAsync() === WebViewSleepAnswer.Asleep && this.putAway(tab, url))
+      const answer: WebViewSleepAnswer = await view.sleepAsync();
+      this.noteAnswer(tab, answer);
+      if (answer === WebViewSleepAnswer.Asleep && this.putAway(tab, url))
         this.current.set(new Set<string>([...this.current(), tab.id]));
     }
     catch (error) {
@@ -161,18 +175,18 @@ export class SleepingTabs {
 
   // An answer that comes after the tab closed says nothing of the one that may come back in its place.
   private async askAsync(tab: PaneTab, view: IWebViewHandle): Promise<void> {
-    const maySleep: boolean = await SleepingTabs.maySleepAsync(view);
+    const maySleep: boolean = Object.isNull(await SleepingTabs.findReasonAsync(view));
     if (this.openTabs().includes(tab))
       this.answer(tab.id, maySleep);
   }
 
   // A view that closed meanwhile can't sleep.
-  private static async maySleepAsync(view: IWebViewHandle): Promise<boolean> {
+  private static async findReasonAsync(view: IWebViewHandle): Promise<WebViewSleepAnswer | null> {
     try {
-      return Object.isNull(await view.findAwakeReasonAsync());
+      return await view.findAwakeReasonAsync();
     }
     catch {
-      return false;
+      return WebViewSleepAnswer.NoPage;
     }
   }
 
