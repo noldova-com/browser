@@ -15,6 +15,6 @@ import { PageAnswers } from "./page-answers.ts";
 export class PageTabKey {
   public static instanceOf(commandArguments: JsonValue): string | null {
     const key: JsonValue | undefined = PageAnswers.isObject(commandArguments) ? commandArguments[Resources.tabArgument] : undefined;
-    return Object.isString(key) && key.startsWith(Resources.pageTabKeyStart) ? key.slice(Resources.pageTabKeyStart.length) : null;
+    return Object.isString(key) && key.startsWith(Resources.pageTabPrefix) ? key.slice(Resources.pageTabPrefix.length) : null;
   }
 }

@@ -233,8 +233,6 @@ export class Resources {
   public static readonly sleepTabCommand: string = "browser.putTabToSleep";
   public static readonly sleepTabTitle: string = "Put to sleep";
   public static readonly sleepTabGlyph: IconName = "bedtime";
-  public static readonly tabArgument: string = "tab";
-  public static readonly pageTabKeyStart: string = "document/browser.page/";
   public static readonly askWhereToSaveSetting: string = "browser.askWhereToSave";
   public static readonly searchEngineSetting: string = "browser.searchEngine";
   public static readonly searchSuggestionsSetting: string = "browser.searchSuggestions";
