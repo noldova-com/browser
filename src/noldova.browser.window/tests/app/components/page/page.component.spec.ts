@@ -2188,6 +2188,24 @@ describe("PageComponent", () => {
     expect(inField.defaultPrevented).toBe(true);
   });
 
+  it("opens no developer tools from their key in the toolbar of a new tab without a page, and opens them once it has one", async () => {
+    const view: FakeWebView = await openNewPageAsync();
+    const isMac: boolean = navigator.platform.startsWith("Mac");
+    const key: KeyboardEventInit = isMac ? { key: "ˆ", code: "KeyI", metaKey: true, altKey: true } : { key: "F12", code: "F12" };
+    const toolCalls = (): readonly string[] => view.calls.filter(t => t.endsWith("DeveloperTools"));
+
+    const pressed: KeyboardEvent = press(field(), key);
+    await stableAsync();
+    const without: readonly string[] = toolCalls();
+    find(".tile").click();
+    await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
+    await stableAsync();
+    press(field(), key);
+    await vi.waitFor(() => expect(toolCalls()).toEqual(["openDeveloperTools"]));
+
+    expect([pressed.defaultPrevented, without]).toEqual([true, []]);
+  });
+
   it("shows the address of the link the person points at over the page's corner, and neither logs it nor sends it to the runtime part", async () => {
     const view: FakeWebView = await placeAsync();
     const [requests, logs] = [context.requests.length, context.logs.length];
