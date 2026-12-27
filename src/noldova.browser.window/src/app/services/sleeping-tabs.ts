@@ -76,7 +76,7 @@ export class SleepingTabs {
     this.renewal ??= setInterval(() => this.renew(), Resources.sleepRowInterval);
     if (!this.isFree(tab))
       return false;
-    void Promise.resolve().then(() => this.askAsync(tab.id, view));
+    void Promise.resolve().then(() => this.askAsync(tab, view));
     return this.answers().get(instance) === true;
   }
 
@@ -159,8 +159,11 @@ export class SleepingTabs {
     }
   }
 
-  private async askAsync(instance: string, view: IWebViewHandle): Promise<void> {
-    this.answer(instance, await SleepingTabs.maySleepAsync(view));
+  // An answer that comes after the tab closed says nothing of the one that may come back in its place.
+  private async askAsync(tab: PaneTab, view: IWebViewHandle): Promise<void> {
+    const maySleep: boolean = await SleepingTabs.maySleepAsync(view);
+    if (this.openTabs().includes(tab))
+      this.answer(tab.id, maySleep);
   }
 
   // A view that closed meanwhile can't sleep.
