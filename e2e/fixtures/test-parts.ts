@@ -61,6 +61,14 @@ export class TestParts {
     TestParts.expectSame(TestParts.NOT_SELECTED, "selected", dealt, selected);
   }
 
+  // Throws unless the listing of every test has each of the ids. One that failed only in a repetition has an id of its own there, so a run
+  // of the others would pass and leave that failure out.
+  public static expectKnown(listing: string, ids: ReadonlySet<string>): void {
+    const missing = ids.size - TestParts.listed(listing, ids).length;
+    if (missing > 0)
+      throw new Error(`${missing} of the last run's ${ids.size} failures can't be run again by themselves: they came in a repetition, or their tests are gone. Name the tests to run instead of --last-failed.`);
+  }
+
   // The lines of each group of projects' tests, in their order. Throws unless every line is in one group alone, so a project that no group
   // names, or two do, fails the run rather than leaves its tests out or runs them twice.
   public static grouped(lines: readonly string[], groups: readonly (readonly string[])[]): readonly (readonly string[])[] {

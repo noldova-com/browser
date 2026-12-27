@@ -112,6 +112,18 @@ describe("TestParts", () => {
     expect(TestParts.listed(TestListings.LISTING, new Set())).toEqual([]);
   });
 
+  it("refuses failures of which one isn't among the listed tests, as one of a repetition, also beside one that is", () => {
+    const first = "others: Private range";
+    const message = (missing: number, all: number): string => `${missing} of the last run's ${all} failures can't be run again by themselves`;
+
+    expect(() => TestParts.expectKnown(TestListings.LISTING, new Set([first, "others: Loopback, repeated"]))).toThrow(message(1, 2));
+    expect(() => TestParts.expectKnown(TestListings.LISTING, new Set(["others: Loopback, repeated"]))).toThrow(message(1, 1));
+    expect(() => {
+      TestParts.expectKnown(TestListings.LISTING, new Set([first]));
+      TestParts.expectKnown(TestListings.LISTING, new Set());
+    }).not.toThrow();
+  });
+
   it("deals the listed tests to the parts in turn, so a file's tests spread over every part", () => {
     expect([1, 2, 3, 4].map(t => TestListings.part(`--shard=${t}/4`).deal(TestListings.LISTING))).toEqual([
       ["[others] › agent-bar.spec.ts › the bar shows", "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()"],

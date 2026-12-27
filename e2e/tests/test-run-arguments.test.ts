@@ -29,7 +29,7 @@ describe("TestRunArguments", () => {
   });
 
   it("gives the caller's reporter to the runs and never to a listing", () => {
-    for (const reporter of [["--reporter=list"], ["--reporter", "list"]]) {
+    for (const reporter of [["--reporter=list"], ["--reporter", "list"], ["--add-reporter=list"], ["--add-reporter", "list"], ["--reporter=dot", "--add-reporter=list"]]) {
       const run = new TestRunArguments([...reporter, "focus.spec.ts"]);
 
       expect([run.forListing, run.forTogether, run.forAlone]).toEqual([["focus.spec.ts"], ["--workers", "2", ...reporter, "focus.spec.ts"], [...reporter, "focus.spec.ts", "--workers", "1"]]);
@@ -44,6 +44,13 @@ describe("TestRunArguments", () => {
     }
     for (const option of ["--list", "--help", "-h"])
       expect([new TestRunArguments([option]).isPassedOn, new TestRunArguments([option]).runsNothing]).toEqual([true, true]);
+  });
+
+  it("refuses a separator, after which its own number of workers would count for nothing, and another place for the results, in every kind of run", () => {
+    for (const [option, name] of [["--", "--"], ["--output=artifacts", "--output"], ["--output", "--output"], ["--last-failed-file=failures.json", "--last-failed-file"], ["--last-failed-file", "--last-failed-file"]] as const)
+      for (const kind of [[], ["--debug"], ["--shard=1/4"], ["--last-failed"]])
+        expect(() => new TestRunArguments([...kind, "--workers=2", "focus.spec.ts", option])).toThrow(`The end-to-end run takes no ${name}: `);
+    expect(new TestRunArguments(["--output-size"]).forListing).toEqual(["--output-size"]);
   });
 
   it("reads the part, and keeps the other arguments", () => {

@@ -28,20 +28,26 @@ class EndToEndRun {
   private static readonly FOCUS_FOLDER: string = path.join(TestAppLayout.REPORT_FOLDER, "foreground-focus");
   // Where Playwright keeps the ids of the tests that failed in a run with this report folder.
   private static readonly LAST_RUN: string = path.join("results", ".last-run.json");
+  // Names another place for that file, which would be one for both groups.
+  private static readonly LAST_RUN_VARIABLE: string = "PLAYWRIGHT_LAST_RUN_OUTPUT_FILE";
   private static readonly LISTING_BYTES: number = 64 * 1024 * 1024;
 
   public static async runAsync(args: readonly string[]): Promise<number> {
     const run = new TestRunArguments(args);
+    if (process.env[EndToEndRun.LAST_RUN_VARIABLE] !== undefined)
+      throw new Error(`The end-to-end run takes no ${EndToEndRun.LAST_RUN_VARIABLE}: each of its two groups keeps its own failures.`);
     if (run.isPassedOn) {
       if (!run.runsNothing)
         await EndToEndRun.forgetFailuresAsync(EndToEndRun.FOCUS_FOLDER);
       return EndToEndRun.test(run.forAlone);
     }
     const failed = run.isLastFailed ? await EndToEndRun.readFailuresAsync() : null;
+    if (failed !== null)
+      TestParts.expectKnown(EndToEndRun.list([]), failed);
     const listing = EndToEndRun.list(run.forListing);
     const lines = run.parts === null ? TestParts.listed(listing, failed) : run.parts.deal(listing);
     if (failed !== null && failed.size > 0 && lines.length === 0)
-      throw new Error("None of the tests that failed in the last run are among those the arguments name; one that failed only in a repetition isn't found again.");
+      throw new Error("None of the tests that failed in the last run are among those the arguments name.");
     const name = run.parts === null ? "all" : `part-${run.parts.part}-of-${run.parts.parts}`;
     const [together = [], alone = []] = TestParts.grouped(lines, [TestProjects.TOGETHER, TestProjects.ALONE]);
     console.log(`${name} runs ${lines.length} tests.`);

@@ -12,9 +12,11 @@ import { TestParts } from "./test-parts.ts";
 export class TestRunArguments {
   private static readonly PASSED_ON: RegExp = /^(?:--(?:list|ui|debug|test-list|help)(?:=|$)|-h$)/;
   private static readonly RUNS_NOTHING: RegExp = /^(?:--(?:list|help)|-h)$/;
+  // What would put the end-to-end run's own arguments, or the failures of its two groups, where neither is found again.
+  private static readonly REFUSED: RegExp = /^(?:--|--(?:output|last-failed-file)(?:=.*)?)$/s;
   private static readonly LAST_FAILED: string = "--last-failed";
   private static readonly REPEAT_EACH: string = "--repeat-each";
-  private static readonly REPORTER: string = "--reporter";
+  private static readonly REPORTERS: readonly string[] = ["--reporter", "--add-reporter"];
   private static readonly ONE_WORKER: readonly string[] = ["--workers", "1"];
   private static readonly TWO_WORKERS: readonly string[] = ["--workers", "2"];
 
@@ -25,6 +27,9 @@ export class TestRunArguments {
   public readonly isLastFailed: boolean;
 
   public constructor(args: readonly string[]) {
+    const refused = args.find(t => TestRunArguments.REFUSED.test(t));
+    if (refused !== undefined)
+      throw new Error(`The end-to-end run takes no ${refused.split("=", 1).join()}: it adds arguments of its own at the end, and keeps the results of its two groups in folders of its own.`);
     this.parts = TestParts.fromArguments(args);
     this.isLastFailed = args.includes(TestRunArguments.LAST_FAILED);
     this.rest = TestParts.withoutShard(args).filter(t => t !== TestRunArguments.LAST_FAILED);
@@ -43,7 +48,7 @@ export class TestRunArguments {
 
   // A listing is JSON with each test once, so it takes no other reporter and repeats nothing.
   public get forListing(): readonly string[] {
-    return [TestRunArguments.REPEAT_EACH, TestRunArguments.REPORTER].reduce(TestRunArguments.without, this.rest);
+    return [TestRunArguments.REPEAT_EACH, ...TestRunArguments.REPORTERS].reduce(TestRunArguments.without, this.rest);
   }
 
   public get forTogether(): readonly string[] {
