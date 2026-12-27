@@ -128,6 +128,27 @@ test.describe("the tabs at the start and the pages' zoom", () => {
     await expect(newTabs(app), "The window that loaded again opened one more tab.").toHaveCount(1);
   });
 
+  test("finds a tab from last time nobody looked at in the address field's list, and brings it forward in its place", async ({ app, servers }) => {
+    for (const title of OWN) {
+      const server = await servers.startAsync(`${title.toLowerCase()}.open.test`, { "/": `<!doctype html><title>${title}</title>` });
+      await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
+      await expect(tabOf(app, title), `The tab never showed ${title}.`).toHaveCount(1);
+    }
+    await tabOf(app, "Shop").click();
+    await app.restartAsync();
+    await expect(tabOf(app, "Shop"), "The tab didn't come back after the restart.").toHaveAttribute("aria-selected", "true");
+    await expect(tabOf(app, "Garden"), "The other tab didn't come back after the restart.").toHaveAttribute("aria-selected", "false");
+
+    await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).fill("garden");
+    const row: Locator = app.window.locator(".nol-browser-toolbar-suggestions [role=option]").filter({ hasText: "Open tab" });
+    await expect(row, "The address field doesn't offer the open tab.").toContainText("garden.open.test");
+    await row.click();
+
+    await expect(tabOf(app, "Garden"), "The tab didn't come forward.").toHaveAttribute("aria-selected", "true");
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The tab didn't load its page." }).toContain("Garden");
+    await expect(app.window.getByRole("tab"), "The page opened a second time.").toHaveCount(OWN.length);
+  });
+
   test("brings a tab opened behind back at its address, though nobody looked at it, after a restart, at a start with one new tab and once it closed", async ({ app, servers }) => {
     const server = await servers.startAsync("garden.open.test", {
       "/": "<!doctype html><title>Garden</title><body style=\"margin:0\"><a href=\"/roses\" style=\"display:inline-block;width:100px;height:40px\">Roses</a>"

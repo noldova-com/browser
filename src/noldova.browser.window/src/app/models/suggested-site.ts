@@ -44,6 +44,10 @@ export class SuggestedSite {
     return Resources.routePrefixes.some(t => hash.startsWith(t)) ? href : href.slice(0, href.length - hash.length);
   }
 
+  public withImage(image: string | null): SuggestedSite {
+    return new SuggestedSite(this.typed, this.url, this.title, this.instance, this.isBookmark, this.rank, image);
+  }
+
   // Null for a page that isn't on the web, or one that doesn't fit.
   public static match(typed: string, address: string, title: string, instance: string | null, isBookmark: boolean = false, image: string | null = null): SuggestedSite | null {
     const rank: number | null = SiteFit.rankOf(typed, address, title);
