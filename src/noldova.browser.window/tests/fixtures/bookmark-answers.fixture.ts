@@ -9,6 +9,7 @@
 import { Bookmark, BookmarkEditRequest, BookmarkFolderRequest, BookmarkListing, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BookmarkTree, BrowserMethods, type SiteIcon } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 
+import { MissingPartError } from "./missing-part.error.ts";
 import type { WindowContext } from "./window-context.fixture.ts";
 
 // Answers a window's requests about bookmarks as the runtime part does, from the ones it holds.
@@ -75,8 +76,10 @@ export class BookmarkAnswers {
     return bookmark.toJson();
   }
 
-  // What the person left alone keeps the value it has by now.
+  // What the person left alone keeps the value it has by now, so the window always tells how it knew the bookmark.
   private edit({ id, name, url, folder: wanted, isFavorite, known }: BookmarkEditRequest): void {
+    if (Object.isNull(known))
+      throw new MissingPartError("known bookmark");
     const kept: Bookmark = new BookmarkTree(this.bookmarks).find(id) ?? known;
     const folder: number | null = wanted === known.folder ? kept.folder : wanted;
     const edited: Bookmark = new Bookmark(id, folder, name === known.name ? kept.name : name, url === known.url ? kept.url : url, isFavorite === known.isFavorite ? kept.isFavorite : isFavorite);
