@@ -143,4 +143,26 @@ test.describe("the person's new tab page", () => {
     await app.restartAsync();
     expect(await closedAsync(app), "The closed tab was kept through the restart.").toEqual([]);
   });
+
+  test("opens a closed tab from a new tab between two others in that tab's place", async ({ app, servers }) => {
+    for (const title of ["Garden", "Shop"]) {
+      const server = await servers.startAsync(`${title.toLowerCase()}.open.test`, { "/": pageOf(title) });
+      await openAsync(app, server.url("/"), title);
+    }
+    await closeTabAsync(app, "Shop");
+    await expect.poll(() => closedAsync(app), { message: "The closed tab isn't on the list with its title." }).toEqual(["Shop"]);
+    await pressInFieldAsync(app, NEW_TAB_KEY);
+    const row = app.window.locator(NEW_TAB_PAGE).getByRole("region", { name: "Recently closed" }).getByRole("button");
+    await expect(row).toContainText(["Shop"]);
+    const bank = await servers.startAsync("bank.open.test", { "/": pageOf("Bank") });
+    await openAsync(app, bank.url("/"), "Bank");
+    const tabs = app.window.getByRole("tab", { name: /Garden|New tab|Shop|Bank/u });
+    await expect(tabs).toContainText(["Garden", "New tab", "Bank"]);
+
+    await tabOf(app, "New tab").click();
+    await row.click();
+
+    await expect(tabs, "The closed tab didn't come back in the new tab's place.").toContainText(["Garden", "Shop", "Bank"]);
+    await expect(tabs, "The new tab stayed open.").toHaveCount(3);
+  });
 });
