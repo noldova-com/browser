@@ -91,6 +91,8 @@ describe("PaneToolbarComponent in a very narrow pane", () => {
 
   async function sizeAsync(width: number, panelSize?: number): Promise<void> {
     fixture.componentInstance.width.set(AppearanceFixture.toPixels(width, panelSize));
+    // Without this, the sizes of a frame that is already being drawn can still be the old ones.
+    await fixture.whenStable();
     await vi.waitFor(() => expect(element.querySelector(".nol-browser-toolbar-narrow") !== null).toBe(width < 16));
     await new Promise<void>(resolve => {
       const observer: ResizeObserver = new ResizeObserver(() => {
