@@ -177,6 +177,21 @@ describe("TestParts", () => {
     ]);
   });
 
+  it("counts the build of Noldova Browser as time of the last part, which gets fewer others for it", () => {
+    const others = Array.from({ length: 14 }, (_, index) => TestListings.spec(`page ${index}`));
+    const pages = { title: "page.spec.ts", file: "page.spec.ts", specs: others };
+    const app = { title: "windows.spec.ts", file: "windows.spec.ts", specs: [TestListings.spec("window", TestProjects.BROWSER_APP)] };
+    const counts = (suites: readonly object[]): readonly number[] =>
+      [1, 2].map(t => TestParts.ofProjects(TestListings.part(`--shard=${t}/2`).deal(JSON.stringify({ suites })), [TestProjects.OTHERS]).length);
+
+    expect([counts([pages]), counts([pages, app])]).toEqual([[7, 7], [12, 2]]);
+  });
+
+  it("reads the spec file a line names, and refuses a line that names none", () => {
+    expect(TestParts.fileOf("[others] › page.spec.ts › group › one")).toBe("page.spec.ts");
+    expect(() => TestParts.fileOf("[others] page.spec.ts")).toThrow("The test list's line \"[others] page.spec.ts\" names no file.");
+  });
+
   it("keeps the lines of the named projects, in their order", () => {
     const lines = ["[foreground focus] › focus.spec.ts › one", "[others] › page.spec.ts › two", "[browser app] › windows.spec.ts › three",
       "[browser app in front] › windows.spec.ts › four"];

@@ -95,6 +95,14 @@ export class TestParts {
     return lines.filter(t => projects.some(project => t.startsWith(`[${project}]${TestParts.SEPARATOR}`)));
   }
 
+  // The spec file a line of a test list names. Throws when it names none, since every test would then count with the usual time.
+  public static fileOf(line: string): string {
+    const file = line.split(TestParts.SEPARATOR)[1];
+    if (file === undefined)
+      throw new Error(`The test list's line "${line}" names no file.`);
+    return file;
+  }
+
   // This part's lines of a test list, in the listing's order.
   public deal(listing: string): readonly string[] {
     const listed = TestParts.listed(listing);
@@ -114,7 +122,7 @@ export class TestParts {
 
   // The time the test adds to its part. One that runs alone counts twice, since of the others two run at a time.
   private static timeOf(line: string): number {
-    const time = TestTimes.of(line.split(TestParts.SEPARATOR)[1] ?? line);
+    const time = TestTimes.of(TestParts.fileOf(line));
     return TestParts.ofProjects([line], TestProjects.ALONE).length === 0 ? time : 2 * time;
   }
 
