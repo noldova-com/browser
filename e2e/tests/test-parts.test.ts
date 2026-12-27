@@ -11,6 +11,7 @@ import "@noldova/context.core";
 import { describe, expect, it } from "vitest";
 
 import { TestParts } from "../fixtures/test-parts.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 
 interface IListedTest {
   readonly projectName: string;
@@ -111,6 +112,28 @@ describe("TestParts", () => {
       "[others] › blocked-origins.spec.ts › blocked origins › Loopback, another port",
       "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()"
     ]);
+  });
+
+  it("deals every test over Noldova Browser to the last part, and fewer others there", () => {
+    const listing = JSON.stringify({
+      suites: [
+        { title: "windows.spec.ts", file: "windows.spec.ts", specs: ["one", "two"].map(t => TestListings.spec(t, TestProjects.BROWSER_APP)) },
+        { title: "page.spec.ts", file: "page.spec.ts", specs: ["a", "b", "c", "d", "e"].map(t => TestListings.spec(t)) }
+      ]
+    });
+
+    expect([1, 2, 3].map(t => TestListings.part(`--shard=${t}/3`).deal(listing))).toEqual([
+      ["[others] › page.spec.ts › a", "[others] › page.spec.ts › c", "[others] › page.spec.ts › e"],
+      ["[others] › page.spec.ts › b", "[others] › page.spec.ts › d"],
+      ["[browser app] › windows.spec.ts › one", "[browser app] › windows.spec.ts › two"]
+    ]);
+  });
+
+  it("keeps the lines of the named projects, in their order", () => {
+    const lines = ["[foreground focus] › focus.spec.ts › one", "[others] › page.spec.ts › two", "[browser app] › windows.spec.ts › three"];
+
+    expect(TestParts.ofProjects(lines, [TestProjects.BROWSER_APP, TestProjects.OTHERS])).toEqual(lines.slice(1));
+    expect(TestParts.ofProjects(lines, [TestProjects.FOREGROUND_FOCUS])).toEqual(lines.slice(0, 1));
   });
 
   it("gives each test to one part alone, and every test to some part", () => {

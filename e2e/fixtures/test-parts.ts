@@ -9,9 +9,12 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
+import { TestProjects } from "./test-projects.ts";
+
 // One part of the end-to-end run, as the shared workflow's `--shard=<part>/<parts>` names it. Playwright's own sharding hands each part a
 // run of whole spec files in their order, so a part that draws the slow files, such as the blocked-origin table, takes far longer than the
-// rest; this deals the listed tests to the parts in turn instead, so each part takes every parts-th test of each file.
+// rest; this deals each listed test to the part that has the fewest instead, so a file's tests spread over the parts. The tests over
+// Noldova Browser all go to the last part, so no other part builds that app.
 export class TestParts {
   private static readonly SHARD_OPTION: RegExp = /^--shard=(\d+)\/(\d+)$/;
   private static readonly SEPARATOR: string = " › ";
@@ -65,9 +68,22 @@ export class TestParts {
       throw new Error([TestParts.NOT_SELECTED, ...problems].join(TestParts.LINE_BREAK));
   }
 
-  // This part's lines of a test list: every parts-th test the listing lists, in its order, from this part's.
+  // The lines of the given projects' tests, in their order.
+  public static ofProjects(lines: readonly string[], projects: readonly string[]): readonly string[] {
+    return lines.filter(t => projects.some(project => t.startsWith(`[${project}]${TestParts.SEPARATOR}`)));
+  }
+
+  // This part's lines of a test list, in the listing's order.
   public deal(listing: string): readonly string[] {
-    return TestParts.listed(listing).filter((_, index) => index % this.parts === this.part - 1);
+    const listed = TestParts.listed(listing);
+    const overBrowserApp = new Set(TestParts.ofProjects(listed, [TestProjects.BROWSER_APP]));
+    const counts = Array.from({ length: this.parts }, (_, index) => index === this.parts - 1 ? overBrowserApp.size : 0);
+    return listed.filter(line => {
+      const part = overBrowserApp.has(line) ? this.parts - 1 : counts.indexOf(Math.min(...counts));
+      if (!overBrowserApp.has(line))
+        counts[part] = (counts[part] ?? 0) + 1;
+      return part === this.part - 1;
+    });
   }
 
   private static suiteTests(suite: JsonReader, file: string, titles: readonly string[]): readonly string[] {

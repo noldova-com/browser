@@ -11,6 +11,7 @@ import { expect } from "../fixtures/app-test.ts";
 import { browserAppTest as test } from "../fixtures/browser-app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
 import { OutsideSites } from "../fixtures/outside-sites.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const ROW = ".nol-browser-toolbar-suggestions [role=option]";
@@ -21,7 +22,7 @@ const SITES = "browser.readTypedSites";
 const FRAME = "https://duckduckgo.com/play";
 const LOOK_ALIKE = "https://www.gardens.open.test/";
 
-test.describe("the address field of a browser", () => {
+test.describe("the address field of a browser", { tag: TestProjects.BROWSER_APP_TAG }, () => {
   test.use({ expectedViolations: ["beds", "seeds", ""].map(t => `A view's request to ${FRONT_PAGE}${t} completed.`) });
 
   test("completes the first letters of a site the person went to, which Enter opens and Backspace leaves for a search, also right after a start", async ({ app }) => {
@@ -64,7 +65,7 @@ test.describe("the address field of a browser", () => {
   });
 });
 
-test.describe("the address field of a browser that completes a site known with www", () => {
+test.describe("the address field of a browser that completes a site known with www", { tag: TestProjects.BROWSER_APP_TAG }, () => {
   test.use({ expectedViolations: ["beds", ""].map(t => `A view's request to ${FRONT_PAGE}${t} completed.`) });
 
   test("opens the address the person knows, also once they take the completion with the right arrow", async ({ app }) => {
@@ -86,7 +87,7 @@ test.describe("the address field of a browser that completes a site known with w
   });
 });
 
-test.describe("the address field of a browser after a page sent the tab on", () => {
+test.describe("the address field of a browser after a page sent the tab on", { tag: TestProjects.BROWSER_APP_TAG }, () => {
   test.use({ expectedViolations: [FRONT_PAGE, FRAME, LOOK_ALIKE].map(t => `A view's request to ${t} completed.`) });
 
   test("doesn't complete the site that a frame of another site went to when the person pressed something in it", async ({ app }) => {

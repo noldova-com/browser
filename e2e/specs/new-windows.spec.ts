@@ -17,6 +17,7 @@ import { browserAppTest } from "../fixtures/browser-app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
 import { ReopenKey } from "../fixtures/reopen-key.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const WINDOW_ADDRESS = "desktop-window:";
@@ -69,7 +70,7 @@ async function openFromLauncherAsync(app: TestApp, beside: string): Promise<Page
   return window;
 }
 
-browserAppTest.describe("the windows of an app that is a browser", () => {
+browserAppTest.describe("the windows of an app that is a browser", { tag: TestProjects.BROWSER_APP_TAG }, () => {
   browserAppTest("a refused link from another program shows the address refusal in its own tab", async ({ app }) => {
     await expectNewTabAsync(app.window, "at startup");
     await app.launchAgainAsync("--open-web-link", "--", "http://0.0.0.0/");

@@ -13,6 +13,7 @@ import { browserAppTest } from "../fixtures/browser-app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const VIEW = ".nol-browser-page-view";
@@ -76,7 +77,7 @@ async function pressLinkBehindAsync(app: TestApp): Promise<void> {
   await app.window.mouse.click(box.x + 50, box.y + 20, { button: "middle" });
 }
 
-browserAppTest.describe("where the keyboard goes when the tab in front changes", () => {
+browserAppTest.describe("where the keyboard goes when the tab in front changes", { tag: TestProjects.BROWSER_APP_TAG }, () => {
   browserAppTest("the page has it after a click on its tab, the keys that switch tabs and the close of the tab beside it, however its address came", async ({ app, servers }) => {
     const server = await openTwoAsync(app, servers);
 

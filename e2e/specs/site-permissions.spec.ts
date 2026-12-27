@@ -15,6 +15,7 @@ import type { FixtureHalf, FixtureServer, FixtureServers } from "../fixtures/fix
 import { PersonAnswer } from "../fixtures/person-answer.ts";
 import { SharedAgent } from "../fixtures/shared-agent.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { WindowFront } from "../fixtures/window-front.ts";
 
 const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
@@ -138,7 +139,7 @@ class PhotosSite {
   }
 }
 
-browserAppTest("a link from another program opens once and asks again despite a saved camera Allow", async ({ app, servers }) => {
+browserAppTest("a link from another program opens once and asks again despite a saved camera Allow", { tag: TestProjects.BROWSER_APP_TAG }, async ({ app, servers }) => {
   const site = await PhotosSite.openAsync(app, servers, true);
   await site.pressAsync(50);
   await PersonAnswer.pressAsync(app, site.question, "Allow");

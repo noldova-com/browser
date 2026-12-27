@@ -18,6 +18,7 @@ import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
@@ -205,7 +206,7 @@ test.describe("Delete what sites saved…", () => {
   });
 });
 
-browserAppTest("Delete what sites saved… in Noldova Browser signs the person out, and the open tab, the history and the bookmark stay", async ({ app, servers }) => {
+browserAppTest("Delete what sites saved… in Noldova Browser signs the person out, and the open tab, the history and the bookmark stay", { tag: TestProjects.BROWSER_APP_TAG }, async ({ app, servers }) => {
   const garden = await startAsync(servers);
   const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
   await field.fill(garden.url("/"));

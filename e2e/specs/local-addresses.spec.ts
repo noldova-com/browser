@@ -15,6 +15,7 @@ import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import { KeptTabFiles } from "../fixtures/kept-tab-files.ts";
 import { SecretStorage } from "../fixtures/secret-storage.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const VIEW = ".nol-browser-page-view";
@@ -52,7 +53,7 @@ async function expectWaitingAsync(app: TestApp, router: FixtureServer): Promise<
     .toHaveText(`${router.origin} is on this computer or its network`);
 }
 
-browserAppTest.describe("an address on this computer in an app that is a browser", () => {
+browserAppTest.describe("an address on this computer in an app that is a browser", { tag: TestProjects.BROWSER_APP_TAG }, () => {
   browserAppTest.use({ secretStorage: SecretStorage.PRESENT });
 
   // One test, so only one part of a run builds the app.
