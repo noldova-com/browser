@@ -15,6 +15,7 @@ import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import { KeptTabFiles } from "../fixtures/kept-tab-files.ts";
 import { SecretStorage } from "../fixtures/secret-storage.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { ViewPlace } from "../fixtures/view-place.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const VIEW = ".nol-browser-page-view";
@@ -67,6 +68,7 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       const notice = app.window.locator("nol-browser-request-notice");
       await expect(notice.getByText(`${router.origin} is on this computer or its network, so a page can't open it. Type its address to open it.`), "The tab doesn't say why the link opened nothing.").toBeVisible();
       await expect(tabOf(app, SHOP), "The page didn't stay.").toHaveCount(1);
+      await ViewPlace.settleAsync(app, shop.url("/"));
       await app.window.locator(NOTICE_CLOSE).filter({ visible: true }).click();
       await expect(notice.getByText(router.origin), "The line didn't close.").toHaveCount(0);
       expect(router.requests, "The link reached the address on this computer.").toEqual([]);
