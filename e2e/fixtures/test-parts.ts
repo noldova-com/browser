@@ -10,11 +10,12 @@ import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
 import { TestProjects } from "./test-projects.ts";
+import { TestTimes } from "./test-times.ts";
 
 // One part of the end-to-end run, as the shared workflow's `--shard=<part>/<parts>` names it. Playwright's own sharding hands each part a
 // run of whole spec files in their order, so a part that draws the slow files, such as the blocked-origin table, takes far longer than the
-// rest; this deals each listed test to the part that has the fewest instead, so a file's tests spread over the parts. The tests over
-// Noldova Browser all go to the last part, so no other part builds that app.
+// rest; this deals each listed test, the slowest first, to the part whose tests take the least time so far, as TestTimes has it. The tests
+// over Noldova Browser all go to the last part, so no other part builds that app, and that part gets fewer others.
 export class TestParts {
   private static readonly SHARD_OPTION: RegExp = /^--shard=(\d+)\/(\d+)$/;
   private static readonly SEPARATOR: string = " › ";
@@ -94,17 +95,35 @@ export class TestParts {
     return lines.filter(t => projects.some(project => t.startsWith(`[${project}]${TestParts.SEPARATOR}`)));
   }
 
+  // The spec file a line of a test list names. Throws when it names none, since every test would then count with the usual time.
+  public static fileOf(line: string): string {
+    const file = line.split(TestParts.SEPARATOR)[1];
+    if (file === undefined)
+      throw new Error(`The test list's line "${line}" names no file.`);
+    return file;
+  }
+
   // This part's lines of a test list, in the listing's order.
   public deal(listing: string): readonly string[] {
     const listed = TestParts.listed(listing);
-    const overBrowserApp = new Set(TestParts.ofProjects(listed, TestProjects.OVER_BROWSER_APP));
-    const counts = Array.from({ length: this.parts }, (_, index) => index === this.parts - 1 ? overBrowserApp.size : 0);
-    return listed.filter(line => {
-      const part = overBrowserApp.has(line) ? this.parts - 1 : counts.indexOf(Math.min(...counts));
-      if (!overBrowserApp.has(line))
-        counts[part] = (counts[part] ?? 0) + 1;
-      return part === this.part - 1;
-    });
+    const overBrowserApp = TestParts.ofProjects(listed, TestProjects.OVER_BROWSER_APP);
+    const build = overBrowserApp.length === 0 ? 0 : TestTimes.BROWSER_APP_BUILD;
+    const times = Array.from({ length: this.parts }, (_, index) => index === this.parts - 1 ? overBrowserApp.reduce((sum, line) => sum + TestParts.timeOf(line), build) : 0);
+    const dealt = new Set(this.part === this.parts ? overBrowserApp : []);
+    const last = new Set(overBrowserApp);
+    for (const line of listed.filter(t => !last.has(t)).toSorted((first, second) => TestParts.timeOf(second) - TestParts.timeOf(first))) {
+      const part = times.indexOf(Math.min(...times));
+      times[part] = (times[part] ?? 0) + TestParts.timeOf(line);
+      if (part === this.part - 1)
+        dealt.add(line);
+    }
+    return listed.filter(t => dealt.has(t));
+  }
+
+  // The time the test adds to its part. One that runs alone counts twice, since of the others two run at a time.
+  private static timeOf(line: string): number {
+    const time = TestTimes.of(TestParts.fileOf(line));
+    return TestParts.ofProjects([line], TestProjects.ALONE).length === 0 ? time : 2 * time;
   }
 
   private static suiteTests(suite: JsonReader, file: string, titles: readonly string[], ids: ReadonlySet<string> | null): readonly string[] {

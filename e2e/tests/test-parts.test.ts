@@ -6,12 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { readdirSync } from "node:fs";
+
 import "@noldova/context.core";
 
 import { describe, expect, it } from "vitest";
 
 import { TestParts } from "../fixtures/test-parts.ts";
 import { TestProjects } from "../fixtures/test-projects.ts";
+import { TestTimes } from "../fixtures/test-times.ts";
 
 interface IListedTest {
   readonly projectName: string;
@@ -124,18 +127,39 @@ describe("TestParts", () => {
     }).not.toThrow();
   });
 
-  it("deals the listed tests to the parts in turn, so a file's tests spread over every part", () => {
+  it("deals each listed test to the part with the least time so far, where one that runs alone counts twice", () => {
     expect([1, 2, 3, 4].map(t => TestListings.part(`--shard=${t}/4`).deal(TestListings.LISTING))).toEqual([
-      ["[others] › agent-bar.spec.ts › the bar shows", "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()"],
-      ["[others] › blocked-origins.spec.ts › blocked origins › Loopback", "[foreground focus] › focus.spec.ts › keeps the focus"],
-      ["[others] › blocked-origins.spec.ts › blocked origins › Loopback, another port"],
-      ["[others] › blocked-origins.spec.ts › blocked origins › Private range"]
+      ["[foreground focus] › focus.spec.ts › keeps the focus"],
+      ["[others] › agent-bar.spec.ts › the bar shows", "[others] › blocked-origins.spec.ts › blocked origins › Private range"],
+      ["[others] › blocked-origins.spec.ts › blocked origins › Loopback", "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()"],
+      ["[others] › blocked-origins.spec.ts › blocked origins › Loopback, another port"]
     ]);
     expect(TestListings.part("--shard=1/2").deal(TestListings.LISTING)).toEqual([
-      "[others] › agent-bar.spec.ts › the bar shows",
       "[others] › blocked-origins.spec.ts › blocked origins › Loopback, another port",
-      "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()"
+      "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()",
+      "[foreground focus] › focus.spec.ts › keeps the focus"
     ]);
+  });
+
+  it("deals the tests of the slowest files first, and gives a part that has them fewer others", () => {
+    const listing = JSON.stringify({
+      suites: [
+        { title: "page.spec.ts", file: "page.spec.ts", specs: ["a", "b", "c", "d"].map(t => TestListings.spec(t)) },
+        { title: "kept-tabs.spec.ts", file: "kept-tabs.spec.ts", specs: [TestListings.spec("slow")] }
+      ]
+    });
+
+    expect([1, 2].map(t => TestListings.part(`--shard=${t}/2`).deal(listing))).toEqual([
+      ["[others] › page.spec.ts › d", "[others] › kept-tabs.spec.ts › slow"],
+      ["[others] › page.spec.ts › a", "[others] › page.spec.ts › b", "[others] › page.spec.ts › c"]
+    ]);
+  });
+
+  it("knows the time of spec files that exist alone", () => {
+    const specs = new Set(readdirSync(new URL("../specs", import.meta.url)));
+
+    expect([...TestTimes.BY_FILE.keys()].filter(t => !specs.has(t))).toEqual([]);
+    expect(["kept-tabs.spec.ts", "page.spec.ts"].map(t => TestTimes.of(t))).toEqual([11, 5]);
   });
 
   it("deals every test over Noldova Browser to the last part, and fewer others there", () => {
@@ -151,6 +175,21 @@ describe("TestParts", () => {
       ["[others] › page.spec.ts › b", "[others] › page.spec.ts › d"],
       ["[browser app] › windows.spec.ts › browser app test", "[browser app in front] › windows.spec.ts › browser app in front test"]
     ]);
+  });
+
+  it("counts the build of Noldova Browser as time of the last part, which gets fewer others for it", () => {
+    const others = Array.from({ length: 14 }, (_, index) => TestListings.spec(`page ${index}`));
+    const pages = { title: "page.spec.ts", file: "page.spec.ts", specs: others };
+    const app = { title: "windows.spec.ts", file: "windows.spec.ts", specs: [TestListings.spec("window", TestProjects.BROWSER_APP)] };
+    const counts = (suites: readonly object[]): readonly number[] =>
+      [1, 2].map(t => TestParts.ofProjects(TestListings.part(`--shard=${t}/2`).deal(JSON.stringify({ suites })), [TestProjects.OTHERS]).length);
+
+    expect([counts([pages]), counts([pages, app])]).toEqual([[7, 7], [12, 2]]);
+  });
+
+  it("reads the spec file a line names, and refuses a line that names none", () => {
+    expect(TestParts.fileOf("[others] › page.spec.ts › group › one")).toBe("page.spec.ts");
+    expect(() => TestParts.fileOf("[others] page.spec.ts")).toThrow("The test list's line \"[others] page.spec.ts\" names no file.");
   });
 
   it("keeps the lines of the named projects, in their order", () => {
