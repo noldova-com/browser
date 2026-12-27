@@ -507,6 +507,8 @@ Each test asserts that the view refuses with no prompt and no file left behind; 
 These are end-to-end workflows in [the fixture host app](#the-fixture-host-app).
 They need the operating system's foreground focus, which a platform can't isolate per process, so they run last, one at a time, as the organization's standard asks, and the README's Checks section lists them: each has the tag `@foreground-focus`, whose Playwright projects, "foreground focus" and, over Noldova Browser, "browser app in front", `e2e/run-tests.ts` runs with one worker after the run of the others has ended, so no other test holds the focus while one of these runs.
 A failure in the others doesn't skip them, and their report is in `_build/e2e/foreground-focus`.
+They keep to one worker whatever `--workers` or `-j` says, and `--last-failed` runs the failures of both groups again.
+A run that isn't a plain one, such as with `--debug`, `--ui` or `--test-list`, isn't split, so all of it has one worker.
 These tests need it:
 - `focus.spec.ts`: focus moving between the page and the window;
 - `keys.spec.ts`: the person's own keys reaching the window or the page;

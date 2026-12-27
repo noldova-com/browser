@@ -7,48 +7,76 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+
+import { JsonReader } from "@noldova/context.json";
 
 import { TestAppLayout } from "./fixtures/test-app-layout.ts";
 import { TestParts } from "./fixtures/test-parts.ts";
 import { TestProjects } from "./fixtures/test-projects.ts";
+import { TestRunArguments } from "./fixtures/test-run-arguments.ts";
 
 // Runs the end-to-end test with Playwright, passing its arguments on. It lists the tests, given `--shard=<part>/<parts>` takes this part's as
 // TestParts deals them, and runs them from test lists kept beside the reports, once Playwright lists exactly those tests from them: first
 // the tests that need no foreground focus, two at a time, then, also after a failure, the ones that need it, one at a time, with a report
-// of their own. Arguments that name a project or ask Playwright for something else than a plain run go to one run of it as they are.
+// of their own. Arguments that ask Playwright for something else than a plain run go to one run of it, with one worker.
 class EndToEndRun {
   private static readonly PLAYWRIGHT: string = fileURLToPath(new URL("../node_modules/playwright/cli.js", import.meta.url));
   private static readonly CONFIG: string = fileURLToPath(new URL("playwright.config.ts", import.meta.url));
-  private static readonly PASSED_ON: RegExp = /^--(?:project|list|ui|debug|test-list|repeat-each|help)(?:=|$)/;
-  private static readonly WORKERS: string = "2";
   private static readonly FOCUS_FOLDER: string = path.join(TestAppLayout.REPORT_FOLDER, "foreground-focus");
+  // Where Playwright keeps the ids of the tests that failed in a run with this report folder.
+  private static readonly LAST_RUN: string = path.join("results", ".last-run.json");
   private static readonly LISTING_BYTES: number = 64 * 1024 * 1024;
 
   public static async runAsync(args: readonly string[]): Promise<number> {
-    const parts = TestParts.fromArguments(args);
-    const rest = TestParts.withoutShard(args);
-    if (parts === null && rest.some(t => EndToEndRun.PASSED_ON.test(t)))
-      return EndToEndRun.test(rest);
-    const listing = EndToEndRun.list(rest);
-    const lines = parts === null ? TestParts.listed(listing) : parts.deal(listing);
-    const name = parts === null ? "all" : `part-${parts.part}-of-${parts.parts}`;
+    const run = new TestRunArguments(args);
+    if (run.isPassedOn) {
+      if (!run.runsNothing)
+        await EndToEndRun.forgetFailuresAsync(EndToEndRun.FOCUS_FOLDER);
+      return EndToEndRun.test(run.forAlone);
+    }
+    const failed = run.isLastFailed ? await EndToEndRun.readFailuresAsync() : null;
+    const listing = EndToEndRun.list(run.forListing);
+    const lines = run.parts === null ? TestParts.listed(listing, failed) : run.parts.deal(listing);
+    if (failed !== null && failed.size > 0 && lines.length === 0)
+      throw new Error("None of the tests that failed in the last run are among those the arguments name; one that failed only in a repetition isn't found again.");
+    const name = run.parts === null ? "all" : `part-${run.parts.part}-of-${run.parts.parts}`;
+    const [together = [], alone = []] = TestParts.grouped(lines, [TestProjects.TOGETHER, TestProjects.ALONE]);
     console.log(`${name} runs ${lines.length} tests.`);
-    const together = await EndToEndRun.runListAsync(name, TestParts.ofProjects(lines, TestProjects.TOGETHER), ["--workers", EndToEndRun.WORKERS, ...rest]);
-    const alone = await EndToEndRun.runListAsync(`${name}-foreground-focus`, TestParts.ofProjects(lines, TestProjects.ALONE), [...rest, "--workers", "1"], EndToEndRun.FOCUS_FOLDER);
-    return together === 0 ? alone : together;
+    const togetherEnd = await EndToEndRun.runListAsync(name, together, run.forListing, run.forTogether, TestAppLayout.REPORT_FOLDER);
+    const aloneEnd = await EndToEndRun.runListAsync(`${name}-foreground-focus`, alone, run.forListing, run.forAlone, EndToEndRun.FOCUS_FOLDER);
+    return togetherEnd === 0 ? aloneEnd : togetherEnd;
   }
 
-  private static async runListAsync(name: string, lines: readonly string[], args: readonly string[], report: string = TestAppLayout.REPORT_FOLDER): Promise<number> {
-    if (lines.length === 0)
+  // A group without a test forgets its failures of an earlier run, which the next --last-failed would take for this run's.
+  private static async runListAsync(name: string, lines: readonly string[], listArgs: readonly string[], args: readonly string[], report: string): Promise<number> {
+    if (lines.length === 0) {
+      await EndToEndRun.forgetFailuresAsync(report);
       return 0;
+    }
     const list = path.join(TestAppLayout.REPORT_FOLDER, `${name}.txt`);
     await mkdir(TestAppLayout.REPORT_FOLDER, { recursive: true });
     await writeFile(list, `${lines.join("\n")}\n`);
-    TestParts.expectSelected(lines, TestParts.listed(EndToEndRun.list(["--test-list", list, ...args])));
+    TestParts.expectSelected(lines, TestParts.listed(EndToEndRun.list(["--test-list", list, ...listArgs])));
     return EndToEndRun.test(["--test-list", list, ...args], report);
+  }
+
+  private static async readFailuresAsync(): Promise<ReadonlySet<string>> {
+    const kept = await Promise.all([TestAppLayout.REPORT_FOLDER, EndToEndRun.FOCUS_FOLDER].map(t => readFile(path.join(t, EndToEndRun.LAST_RUN), "utf8").catch((error: unknown) => {
+      if (error instanceof Error && "code" in error && error.code === "ENOENT")
+        return null;
+      throw error;
+    })));
+    const runs = kept.filter(t => t !== null);
+    if (runs.length === 0)
+      throw new Error("No earlier run left its failures, so --last-failed has nothing to go by.");
+    return new Set(runs.flatMap(t => JsonReader.parse(t).readStringArray("failedTests")));
+  }
+
+  private static forgetFailuresAsync(report: string): Promise<void> {
+    return rm(path.join(report, EndToEndRun.LAST_RUN), { force: true });
   }
 
   private static list(args: readonly string[]): string {

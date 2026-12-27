@@ -18,6 +18,7 @@ interface IListedTest {
 }
 
 interface IListedSpec {
+  readonly id: string;
   readonly title: string;
   readonly tests: readonly IListedTest[];
 }
@@ -54,7 +55,7 @@ class TestListings {
   });
 
   public static spec(title: string, project: string = "others"): IListedSpec {
-    return { title, tests: [{ projectName: project }] };
+    return { id: `${project}: ${title}`, title, tests: [{ projectName: project }] };
   }
 
   public static part(shard: string): TestParts {
@@ -100,6 +101,17 @@ describe("TestParts", () => {
     ]);
   });
 
+  it("lists only the tests whose ids it's given, in groups of tests too", () => {
+    const ids = new Set(["others: Private range", "others: back by the page's history.back()", "foreground focus: keeps the focus", "others: gone"]);
+
+    expect(TestParts.listed(TestListings.LISTING, ids)).toEqual([
+      "[others] › blocked-origins.spec.ts › blocked origins › Private range",
+      "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()",
+      "[foreground focus] › focus.spec.ts › keeps the focus"
+    ]);
+    expect(TestParts.listed(TestListings.LISTING, new Set())).toEqual([]);
+  });
+
   it("deals the listed tests to the parts in turn, so a file's tests spread over every part", () => {
     expect([1, 2, 3, 4].map(t => TestListings.part(`--shard=${t}/4`).deal(TestListings.LISTING))).toEqual([
       ["[others] › agent-bar.spec.ts › the bar shows", "[others] › blocked-origins.spec.ts › blocked origins › History entry no longer allowed › back by the page's history.back()"],
@@ -135,6 +147,23 @@ describe("TestParts", () => {
 
     expect(TestParts.ofProjects(lines, TestProjects.TOGETHER)).toEqual(lines.slice(1, 3));
     expect(TestParts.ofProjects(lines, TestProjects.ALONE)).toEqual([...lines.slice(0, 1), ...lines.slice(3)]);
+  });
+
+  it("puts each test in the group that holds its project", () => {
+    const lines = ["[foreground focus] › focus.spec.ts › one", "[others] › page.spec.ts › two", "[browser app] › windows.spec.ts › three",
+      "[browser app in front] › windows.spec.ts › four"];
+
+    expect(TestParts.grouped(lines, [TestProjects.TOGETHER, TestProjects.ALONE])).toEqual([lines.slice(1, 3), [...lines.slice(0, 1), ...lines.slice(3)]]);
+  });
+
+  it("refuses groups that leave a test's project out, or hold it twice", () => {
+    const lines = ["[others] › page.spec.ts › two", "[browser app in front] › windows.spec.ts › four"];
+    const refusal = "The groups of projects don't hold each of the run's tests once:\n";
+
+    expect(() => TestParts.grouped(lines, [TestProjects.TOGETHER, [TestProjects.FOREGROUND_FOCUS]]))
+      .toThrow(`${refusal}dealt but not grouped: [browser app in front] › windows.spec.ts › four`);
+    expect(() => TestParts.grouped(lines, [TestProjects.TOGETHER, [...TestProjects.ALONE, TestProjects.OTHERS]]))
+      .toThrow(`${refusal}grouped more than once: [others] › page.spec.ts › two`);
   });
 
   it("gives each test to one part alone, and every test to some part", () => {

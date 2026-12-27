@@ -20,6 +20,7 @@ export class TestParts {
   private static readonly SEPARATOR: string = " › ";
   private static readonly SEPARATOR_MARK: string = "›";
   private static readonly LINE_BREAK: string = "\n";
+  private static readonly NOT_GROUPED: string = "The groups of projects don't hold each of the run's tests once:";
   private static readonly NOT_SELECTED: string = "Playwright's test list for the part doesn't select exactly its dealt tests:";
 
   public readonly part: number;
@@ -48,24 +49,36 @@ export class TestParts {
   }
 
   // Each test of the JSON report `playwright test --list --reporter json` prints, as a line of a test list for Playwright's --test-list:
-  // its project, its file from the run's root and its titles, in the listing's order.
-  public static listed(listing: string): readonly string[] {
-    return JsonReader.parse(listing).readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, t.readString("file"), []));
+  // its project, its file from the run's root and its titles, in the listing's order. Given the ids of some tests, only theirs.
+  public static listed(listing: string, ids: ReadonlySet<string> | null = null): readonly string[] {
+    return JsonReader.parse(listing).readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, t.readString("file"), [], ids));
   }
 
   // Throws unless the tests Playwright selects from a part's test list are the part's dealt tests, each once. Playwright matches a line to
   // every test whose titles start with the line's, so a test sharing its title with a group would also select the group's tests, and a
   // line it reads differently from how it was written selects nothing.
   public static expectSelected(dealt: readonly string[], selected: readonly string[]): void {
+    TestParts.expectSame(TestParts.NOT_SELECTED, "selected", dealt, selected);
+  }
+
+  // The lines of each group of projects' tests, in their order. Throws unless every line is in one group alone, so a project that no group
+  // names, or two do, fails the run rather than leaves its tests out or runs them twice.
+  public static grouped(lines: readonly string[], groups: readonly (readonly string[])[]): readonly (readonly string[])[] {
+    const grouped = groups.map(t => TestParts.ofProjects(lines, t));
+    TestParts.expectSame(TestParts.NOT_GROUPED, "grouped", lines, grouped.flat());
+    return grouped;
+  }
+
+  private static expectSame(message: string, verb: string, dealt: readonly string[], selected: readonly string[]): void {
     const wanted = new Set(dealt);
     const chosen = new Set(selected);
     const problems = [
-      ...[...chosen].filter(t => selected.indexOf(t) !== selected.lastIndexOf(t)).map(t => `selected more than once: ${t}`),
-      ...[...chosen].filter(t => !wanted.has(t)).map(t => `selected but not dealt: ${t}`),
-      ...dealt.filter(t => !chosen.has(t)).map(t => `dealt but not selected: ${t}`)
+      ...[...chosen].filter(t => selected.indexOf(t) !== selected.lastIndexOf(t)).map(t => `${verb} more than once: ${t}`),
+      ...[...chosen].filter(t => !wanted.has(t)).map(t => `${verb} but not dealt: ${t}`),
+      ...dealt.filter(t => !chosen.has(t)).map(t => `dealt but not ${verb}: ${t}`)
     ];
     if (problems.length > 0)
-      throw new Error([TestParts.NOT_SELECTED, ...problems].join(TestParts.LINE_BREAK));
+      throw new Error([message, ...problems].join(TestParts.LINE_BREAK));
   }
 
   // The lines of the given projects' tests, in their order.
@@ -86,10 +99,10 @@ export class TestParts {
     });
   }
 
-  private static suiteTests(suite: JsonReader, file: string, titles: readonly string[]): readonly string[] {
-    const own = suite.readObjectArray("specs")
+  private static suiteTests(suite: JsonReader, file: string, titles: readonly string[], ids: ReadonlySet<string> | null): readonly string[] {
+    const own = suite.readObjectArray("specs").filter(t => ids === null || ids.has(t.readString("id")))
       .flatMap(spec => spec.readObjectArray("tests").map(test => TestParts.line(test.readString("projectName"), file, [...titles, spec.readString("title")])));
-    const nested = suite.hasField("suites") ? suite.readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, file, [...titles, t.readString("title")])) : [];
+    const nested = suite.hasField("suites") ? suite.readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, file, [...titles, t.readString("title")], ids)) : [];
     return [...own, ...nested];
   }
 
