@@ -12,11 +12,12 @@ Noldova Browser 0.0.3 has this version.
 
 - After a restart your tabs come back as you left them: with Back and Forward, the place you had scrolled to and the text you had typed (#672).
   What is kept for this is encrypted on your computer, and text on a page with a password, a card number or a one-time code isn't kept.
+  On a Linux computer without a keyring nothing is kept, so there your tabs come back at their addresses only.
 - A tab you haven't looked at for an hour goes to sleep and gives its memory back, and wakes up at the same place when you open it (#674).
-  A tab that plays sound, loads a file or holds text you typed stays awake. "Put to sleep" in a tab's menu does it at once, and Settings has the time, the sites that stay awake and a switch to turn it off.
+  A tab that plays sound, downloads or uploads a file or holds text you typed stays awake. "Put to sleep" in a tab's menu does it at once, and Settings has the time, the sites that stay awake and a switch to turn it off.
 - "Duplicate tab" in a tab's menu opens a copy beside it, with Back and Forward, the scroll position and the typed text (#665).
 - A tab you opened in the background and never looked at comes back after a restart too, and "Reopen closed tab" brings it back once you closed it (#672).
-- When you go to a tab, the keyboard is in its page, so Space and the arrow keys scroll at once (#664).
+- When you go to a tab, the keyboard is where you left it: in the page, so Space and the arrow keys scroll at once, or in the address bar if you were typing there (#664).
 - A page goes on playing and keeps its text when you move its tab to another place in the window (#664).
 
 **The address bar**
@@ -37,6 +38,7 @@ Noldova Browser 0.0.3 has this version.
 - On a Mac, Cmd and the mouse wheel zoom the page (#664).
 - Sites open faster when you come back to them, since their pictures and files stay on your computer, up to 250 MB (#616, #666).
 - Saving works in web editors where it did nothing before (#664).
+- A site that waited forever for its own background script now opens without it (#616).
 
 **Clear browsing data**
 
@@ -52,6 +54,8 @@ Noldova Browser 0.0.3 has this version.
 - A site's question for the camera, the microphone or what you copied can't be answered by a click that was meant for another window (#628).
 - The address bar has one thin line while you type, and its buttons' background no longer touches its edges (#621, #631).
 - A site can no longer put a number on the app's icon (#664).
+- Back is no longer active on a new tab's first page, where it led to an empty page (#616).
+- The label with a link's address no longer stays after the mouse left the link quickly (#664).
 
 **For an app that uses the module**
 
