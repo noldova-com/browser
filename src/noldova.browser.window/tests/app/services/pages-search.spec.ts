@@ -326,6 +326,22 @@ describe("Pages for a search", () => {
     expect([before, untouched, cleared, offered()]).toEqual([[icon], [icon], [null], [null]]);
   });
 
+  it("takes the icon also from the row of a tab that closed while the list is open, once icons are cleared", async () => {
+    const icon: string = "data:image/png;base64,iVBORw0KGgo=";
+    const other: PaneTab = await openAsync("https://moss.example/");
+    await vi.waitFor(() => expect(other.controller.status.url).toBe("https://moss.example/"));
+    viewOf(other).emit(new ViewFaviconEvent(icon));
+    const suggester: EntrySuggester = suggesterOf(await openAsync(null));
+    const offered = (): readonly unknown[] => suggester.rows().filter(t => t.value === other.id).map(t => t.choice.image);
+
+    suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
+    context.closeByPerson(other.id);
+    const closed: readonly unknown[] = offered();
+    context.emit(BrowserEvents.iconsCleared, "links");
+
+    expect([closed, offered()]).toEqual([[icon], [null]]);
+  });
+
   it("suggests a tab opened behind by its address, and one whose view closed while the tab stayed by its page, each once", async () => {
     const tab: PaneTab = await openAsync(null);
     const left: PaneTab = await openAsync("https://moss.example/");
