@@ -216,6 +216,8 @@ Its look follows the app's design, whose rules this section writes out.
   The buttons keep the kit's toolbar button colours, and the toolbar's own styles give the accent only to the address field while it has the focus.
   More's first item, Edit address, or the address key, shows the field across the row in place of the buttons.
   It stays until it loses the focus or Enter or Escape ends the edit; Enter and Escape move the focus back to More.
+  Where the narrow row has no room for all its buttons, as with Downloads and the shield there at 10rem, Forward goes into More, and Back too if that isn't enough, each as its own row after Edit address; Reload, Downloads, the shield, Pop-up blocked and More always stay, and a button that goes while it has the focus leaves it to Reload.
+  The toolbar takes the controls' own sizes for that, so it holds at each text size, and brings the buttons back once there is room.
   So the toolbar keeps one 2.5rem line down to the document's smallest width, 10rem, at any panel text size.
   Back and Forward stay focusable but unavailable without history there, Reload becomes Stop in the same place while the page loads, the page area is marked busy, and the page says politely, once each, that it is loading and that it has loaded, by its title or else its address, or that it stopped when the person pressed Stop; loads that follow each other quickly say only the last.
   The page creates the kit's live region when it first draws, so the first thing it says is spoken into a region a screen reader already follows.
@@ -237,7 +239,7 @@ Its look follows the app's design, whose rules this section writes out.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
 - **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu, each row with its glyph, in three groups parted by the kit's menu separator.
   A group's rows keep one order in every app and at every width; a row that doesn't apply is left out, and no group is ever without rows.
-  1. **This page:** Edit address, only in a narrow pane; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; and Add to bookmarks or Remove from bookmarks, only in a narrow pane.
+  1. **This page:** Edit address, only in a narrow pane; Back and Forward, each only while the toolbar has no room for its button; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; and Add to bookmarks or Remove from bookmarks, only in a narrow pane.
   2. **What the person saved:** Bookmarks, which opens the [Bookmarks page](#bookmarks), and History, which opens the [History page](#history).
   3. **The browser:** Clear browsing data…, and Settings, which opens Settings on the Browser page.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
