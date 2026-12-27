@@ -12,10 +12,10 @@ Browser shows web pages as documents in the window of an app built on Noldova De
 It has three parts:
 
 - **The pages:** documents in the app's window, where a person browses and watches what an agent does.
-- **The agent tools:** navigate, read, click, type, screenshot and console reading, which the module registers with Noldova Desktop's tool registry and the app serves to its agents.
+- **The agent tools:** navigate, read, click, type, press a key, take a screenshot, read the console, wait and list the tabs, which the module registers with Noldova Desktop's tool registry and the app serves to its agents.
 - **The permission requests:** each action that needs the person's approval raises a request through Noldova Desktop's permission contract.
 
-The runtime part registers the eight tools with Noldova Desktop's tool registry, and each that may change the page raises its requests through Noldova Desktop's permission contract, as [section 7](#7-agent-tools) says.
+The runtime part registers the nine tools with Noldova Desktop's tool registry, and each that may change the page raises its requests through Noldova Desktop's permission contract, as [section 7](#7-agent-tools) says.
 
 The module owns its actions and their risk levels.
 The app owns the permission card, its policy, the agents and how they reach the tools.
@@ -46,9 +46,9 @@ The module package keeps its sources in `src/noldova.browser/src` and its tests 
 
 | Package | Holds | Depends on today |
 |---|---|---|
-| `@noldova/browser.protocol` | The tool names, a model class for each message the two parts exchange, the requests, the answers, the activity and the shapes in them, each written by its `toJson` and read by its `fromJson`, which refuses a malformed one with a `JsonException` naming the field's path, and the rules both parts read alike: what kind of address a URL's host is, and which sites Sites on this computer or network names | as peers context's `@noldova/context.json`, which reads the messages, at `>=0.0.20 <0.1.0`, and `@noldova/context.exceptions`, whose `ArgumentException` its models throw, at `>=0.0.20 <0.1.0` |
-| `@noldova/browser` | The runtime part, `RuntimePart`, and what it runs each call through: the tool descriptors, the input checks, the permission gate, the risk classifier, the pane's queue, the allowlist of calls on the view, the results and failures, and each workspace's allowed origins, which it keeps in its database | `@noldova/browser.protocol` and `@noldova/browser.window` at its own version, 0.0.10, and as peers Noldova Desktop's protocol and runtime packages, at `module.json`'s `noldovaDesktop`, `>=0.0.43 <0.1.0`, and context's `@noldova/context.core`, whose type and absence checks on `Object` and `String` its runtime entry loads, and `@noldova/context.exceptions`, whose `Exception` its exceptions extend, at `>=0.0.20 <0.1.0`, and `@noldova/context.json`, whose `JsonException` it turns into a refused window request, at `>=0.0.20 <0.1.0` |
-| `@noldova/browser.window` | The window part, `windowPart`, with its page documents and the commands that open one, Noldova Desktop's in-app browser for links, the page's states, its controller, the reader of its views' events and the tracker of the place the page shows in | `@noldova/browser.protocol`, which the build adds at its own version from the part's imports, and, at exact versions, Noldova Desktop's protocol and window packages at 0.0.43, Angular at 22.3.3 and the UI kit at 0.0.71, and as peers context's `@noldova/context.core`, whose type and absence checks on `Object` and `String` its entry loads, and `@noldova/context.exceptions`, whose `Exception` its exceptions extend, at `>=0.0.20 <0.1.0`, and `@noldova/context.json`, which reads the protocol's messages, at `>=0.0.20 <0.1.0` |
+| `@noldova/browser.protocol` | The tool names, a model class for each message the two parts exchange, the requests, the answers, the activity and the shapes in them, each written by its `toJson` and read by its `fromJson`, which refuses a malformed one with a `JsonException` naming the field's path, and the rules both parts read alike: what kind of address a URL's host is, and which sites Sites on this computer or network names | as peers context's `@noldova/context.json`, which reads the messages, and `@noldova/context.exceptions`, whose `ArgumentException` its models throw, at the versions its `package.json` names |
+| `@noldova/browser` | The runtime part, `RuntimePart`, and what it runs each call through: the tool descriptors, the input checks, the permission gate, the risk classifier, the pane's queue, the allowlist of calls on the view, the results and failures, and each workspace's allowed origins, which it keeps in its database | `@noldova/browser.protocol` and `@noldova/browser.window` at its own version, `@ghostery/adblocker`, which matches requests against the filter lists, at an exact version, and as peers Noldova Desktop's protocol and runtime packages, at `module.json`'s `noldovaDesktop`, and context's `@noldova/context.core`, whose type and absence checks on `Object` and `String` its runtime entry loads, and `@noldova/context.exceptions`, whose `Exception` its exceptions extend, and `@noldova/context.json`, whose `JsonException` it turns into a refused window request, at the versions its `package.json` names |
+| `@noldova/browser.window` | The window part, `windowPart`, with its page documents and the commands that open one, Noldova Desktop's in-app browser for links, the page's states, its controller, the reader of its views' events and the tracker of the place the page shows in | `@noldova/browser.protocol`, which the build adds at its own version from the part's imports, and, at the exact versions its `package.json` names, Noldova Desktop's protocol and window packages, Angular with its CDK, the UI kit, rxjs and tslib, and as peers context's `@noldova/context.core`, whose type and absence checks on `Object` and `String` its entry loads, and `@noldova/context.exceptions`, whose `Exception` its exceptions extend, and `@noldova/context.json`, which reads the protocol's messages |
 
 - The module accepts a range of Noldova Desktop versions, `module.json`'s `noldovaDesktop`, as Noldova Desktop's MODULES.md says under "Noldova Desktop versions": from the version it builds and tests against, the root `package.json`'s exact pin, to the next minor below 1.0, or the next major from 1.0.
   Its package's peers on Noldova Desktop's packages take that range, and the window and protocol packages' are written at packing from the packages they import: Noldova Desktop's packages take `noldovaDesktop`, a peer the manifest already gives as a range keeps it, and an exact pin becomes, for context and the kit, the range from the pin to the next minor, and for Angular the range from the pin to the next major.
@@ -225,7 +225,7 @@ Its look follows the app's design, whose rules this section writes out.
   2. **What the person saved:** Bookmarks, which opens the [Bookmarks page](#bookmarks), and History, which opens the [History page](#history).
   3. **The browser:** Clear browsing data…, and Settings, which opens Settings on the Browser page.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
-  Copy address and Find on page are unavailable while there is no page, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
+  Copy address is unavailable while there is no page, Find on page unless a page loads or shows, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
   Clear browsing data… opens the window [Clear browsing data](#clearing-browsing-data) over the live page.
 - **Find bar:** a 2.5rem row under the toolbar, 0.375rem in from the document's sides, with the kit's text field, 20rem wide with a search glyph, then the count, then Previous match, Next match and Close find, the kit's toolbar buttons 0.125rem apart, each part 0.25rem after the last; it is a search region named Find on page, and it opens with the focus in its field.
@@ -259,7 +259,7 @@ Its look follows the app's design, whose rules this section writes out.
   Each action that starts a load takes the state away, so the focus moves first to the toolbar's Reload, or Stop in its place, as it does when the page loads another way.
   When Noldova Desktop gives the page no view, or closes its view, the page says "<app>'s browser can't show pages here", its controls are unavailable and it refuses to navigate.
 - **Notices:** when the host refuses something the page asked for, a one-line notice on the raised surface, its glyph in the warning colour, shows at the top of the page area, 0.25rem in from the document's sides, and the page's view sits 0.25rem under it, so nothing covers the page; it is announced politely, without taking focus.
-  It says the app's browser doesn't have what the page asked for yet, such as "Sign-in dialogs aren't available in this app's browser yet.", that the page can't [download files](#downloads) here, or why it didn't get a file or a folder, as [SECURITY-MODEL.md](SECURITY-MODEL.md#files-for-a-page) says, with Open in external browser; a refused address's notice has no action; a blocked pop-up shows no notice, only the toolbar's sign, as **New windows** says.
+  It says the app's browser doesn't have what the page asked for yet, such as "Sign-in dialogs aren't available in TeamRun's browser yet.", that the page can't [download files](#downloads) here, or why it didn't get a file or a folder, as [SECURITY-MODEL.md](SECURITY-MODEL.md#files-for-a-page) says, with Open in external browser; a refused address's notice has no action; a blocked pop-up shows no notice, only the toolbar's sign, as **New windows** says.
   When Noldova Desktop closes a [sign-in pop-up](SECURITY-MODEL.md#sign-in-pop-ups) that moved on to a site its tab doesn't allow, the notice of the tab that opened it names that site, by its origin only.
   For a public site it offers Allow, which adds the site to the workspace as typing its address does and leaves the tab where it is, so the person's next press opens the pop-up again; for any other address it says why the browser doesn't open it, with no action.
   The person can close this notice, and it has the same height with Allow and without it.
@@ -280,6 +280,7 @@ Its look follows the app's design, whose rules this section writes out.
   With changes the person hasn't saved it stays, and the call is refused with `browser.unsavedPdf` and Desktop's reason.
 - **Teammate's bar:** while an agent controls the page, a row between the toolbar and the page area names the agent, by the session's `agentName` or else "A teammate", and says it "is using this page", or "is waiting for your answer" while its permission card asks; the page's view sits under it, and the page says politely each change of what it says.
   The bar sits on the kit's hover-widget surface under an edge in the accent, its glyph in the accent, and keeps an edge and its glyph in forced colours; it stays while the module's own menu or dialog lies over the page, and goes when the control ends.
+  In a shared tab it stays until the person stops sharing: between calls it says "Shared with", the name and the site, with **Stop sharing**.
   The agent's control starts with its first call on the page and goes on between its calls, until it closes the page, the person takes over or stops it, or its session ends, so the page area moves only as control starts and ends, never as a call ends.
   The bar alone says who is using the page: the page's tab shows no sign of the control, so the tab keeps its look, its opener marker and its status while the control comes and goes.
   When the runtime starts again, the window part reads the controls again with `browser.readActivities`, since the events sent meanwhile are lost, and applies the events that arrive while it waits over the answer, so no bar stays up for a control of the run that ended.
@@ -389,7 +390,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - As a backstop, Noldova Desktop also checks every request on the pane's partition before it is sent, whatever its resource type, so a navigation no event reports is still refused.
 - A page's own requests, such as fetches, images and scripts, follow the same check for the addresses that are always refused or need an exact entry, as [the blocked origins](SECURITY-MODEL.md#blocked-origins) list them.
 - A refused URL becomes an event to the runtime part.
-  The runtime part may raise a permission request for it and, once allowed, adds the origin and navigates again.
+  An agent's navigation then ends with the refusal: the module asks the person for a new site before the load, never after a refusal.
 
 ### Searches
 
@@ -761,7 +762,9 @@ The module blocks ads and trackers on every page, the person's and the teammates
 - **The sites it is off on** are `browser.unblockedSites`, hosts separated by commas, read and checked as `browser.popupSites` is, each with its subdomains.
 - **The shield** stands in the address field's end on each page that has a site, named by the count of requests blocked since the page loaded; on the narrow row it is beside More.
   It opens Site details, which names the site, whether its address is HTTPS or HTTP, the count and the three hosts blocked most, and holds the switch Block ads and trackers, which changes `browser.unblockedSites` and loads the page again.
-  The shield is crossed on a site blocking is off on, says when there are no lists yet, and is hidden while Settings turns both blocking and [tracking protection](#tracking-protection) off.
+  It also holds the person's choices for Camera, Microphone and Read what you copied.
+  The shield is crossed on a site blocking is off on, and says when there are no lists yet.
+  While Settings turns both blocking and [tracking protection](#tracking-protection) off, it is named Site details on a page that can ask for the camera, the microphone or what the person copied, and hidden on any other.
   When Settings refuses the change, the page isn't loaded again and the tab's notice says nothing changed.
 - **The counts** reach the windows as `browser.pageBlocking`, a page's at most four times a second, and live only in the runtime part's memory, each naming the page's 50 most blocked hosts at most.
 - **The Filter lists page,** `browser.filterLists`, a page of its own in Settings, names the lists, says when they were updated and updates them at once.
@@ -1056,7 +1059,7 @@ A non-resumable tool changes the page, and its interruption is reported as [Erro
   A page that a teammate controls gets "no" at once, without a box.
   Noldova Desktop reports a box it didn't show as the refused request `box`, and Browser ignores it: a person who chose to see no more boxes of a page gets no notice in their place.
   **Not yet:** a tool's result doesn't say that a page asked.
-- **No script:** no tool runs script in the page, so no tool needs `Runtime.evaluate`; `Runtime.callFunctionOn` runs only the pinned functions the module ships, the page changes', the element facts and the wait's text check, in the module's own isolated worlds.
+- **No script:** no tool runs script in the page, so no tool needs `Runtime.evaluate`; `Runtime.callFunctionOn` runs only the six pinned functions the module ships, the page changes', the element facts, the page snapshot, the field selection, the focused element and the wait's text check, in the module's own isolated worlds.
 - **Results:** what a result may carry, how secret values are masked and how page content is marked untrusted are in [SECURITY-MODEL.md](SECURITY-MODEL.md#results-and-logs).
 
 ### Errors and interrupted actions
@@ -1086,6 +1089,9 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.innerElementRiskier` | `Refused` | The click would land on an element inside the referenced one that rates high, such as a submit button of a form with a secret field, while the referenced element didn't, so nothing was pressed; found after the pointer's move, so the call's result is always `OutcomeUncertain` with this code in its message |
 | `browser.pageNotShowing` | `Refused` | The page has no layout at the point, or none at all, so nothing was pressed; never a stale reference |
 | `browser.notVisible` | `Refused` | The clicked or captured element has no box on the page, a screenshot's area has no size, or the engine doesn't lay out the field `browser_type` types into |
+| `browser.viewClosed` | `Unavailable` | The page isn't open |
+| `browser.pageCrashed` | `Unavailable` | The page's process ended |
+| `browser.profileCleared` | `Unavailable` | The workspace's browsing data was cleared |
 | `browser.pageClosed` | `Unavailable` | The page's view closed while the call ran or waited; past the point of no return, the call's result is `OutcomeUncertain`, and its message says the page was closed |
 | `browser.pageLoading` | `Unavailable` | The page still waited for its next document 2 seconds before the call's deadline, so nothing was done; wait for it with `browser_wait_for` |
 | `browser.pagePdf` | `Refused` | The page is a PDF, which an agent can't read, capture, click or type in, so nothing was done; `browser_navigate` that lands on one succeeds and says so |
@@ -1097,7 +1103,6 @@ The module's own codes, each `browser.<name>` as Noldova Desktop writes them, wi
 | `browser.devicesInUse` | `Refused` | The person let the page use the camera or the microphone, so no agent acts there until the person loads it again |
 | `browser.unsavedPdf` | `Refused` | The page is a PDF with changes the person hasn't saved, or one that didn't say in time whether it has any, so Noldova Desktop kept the view from the agent; the message is Desktop's, and nothing was done |
 | `browser.pagePaused` | `Unavailable` | The person paused the page in the developer tools, so it takes no input until they let it go on; the message is Desktop's; past the point of no return, the call's result is `OutcomeUncertain` with this code in its message |
-| `browser.previewRefused` | `Refused` | The action is refused in the preview: a download, an upload, a new window, a site permission, an authentication prompt or a certificate error |
 | `browser.staleReference` | `Refused` | An element reference out of date, of another document or view, or whose element left the page, before any request; take a new snapshot |
 | `browser.unknownReference` | `Refused` | An element reference no snapshot of the session gave, such as one from another session, before any request; take a snapshot and use a reference from it |
 | `browser.staleCursor` | `Refused` | A console cursor later than any the session was given, such as another session's |
@@ -1144,12 +1149,12 @@ One place in the runtime part maps a call's progress onto its reason, so the cod
 
 ### Limitations
 
-- Content in a cross-origin frame runs in another process the module can't reach, so it can't be read or clicked by reference.
-  A click by coordinate still lands there.
+- Content in a cross-origin frame runs in another process the module can't reach, so an agent can't read its elements or click one by its reference.
+  A screenshot of the page still shows the frame; in a tab the person shared, the tool takes none while the page holds a frame from a site the person hasn't allowed there.
 
 ## 8. Buffers and limits
 
-All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists, the [history](#history) and the [bookmarks](#bookmarks) are the things kept on disk, with the pages open and the tab the last window closed with.
+All buffers live in the runtime part's memory and are dropped when the pane closes; the filter lists, the [history](#history), the [bookmarks](#bookmarks), the sites each workspace allows and the zoom of each site are the things kept on disk, with the pages open, the tabs an agent acted in and the tab the last window closed with; the closed tabs stay in memory until the runtime part stops.
 
 | What | Limit |
 |---|---|
@@ -1204,7 +1209,8 @@ A page with an opaque origin, such as a blank tab, a `data:` URL or an error pag
 ### The permission contract
 
 The module raises a request for every call through the call, `call.requestPermissionAsync(request)`, with the action, its subject, a title, its exact details, its risk level, whether it asks the person, the options it allows and the words of each Allow always and Take over it offers, `labels`, and waits for the `PermissionOutcome`; the session and the scope come from the call, and the request never rejects.
-A medium-risk action offers allow once, Allow always labelled "Allow for this chat", and deny; a navigation to a new origin labels its Allow always "Allow this site for the workspace".
+A medium-risk action offers allow once, Allow always labelled "Allow for this chat", and deny; in a shared tab it offers allow once and deny.
+A navigation to a new origin offers Allow always labelled "Allow this site for the workspace", deny and always deny, with no allow once; in a shared tab it offers allow once and deny.
 A high-risk action, which a kept answer never allows, raises the tool's action with `Secret` after it, such as `browser.typeSecret`, so no answer kept for a medium-risk call of the tool decides it.
 It offers allow once and deny, and Take over labelled "I'll type it myself" when the person can do it themself: typing into a secret field, or pressing any key there but Enter, unless the action submits the form.
 When the person takes the action over, the outcome is `TakenOver`: the call focuses the field again, since the page may have moved the focus while the person answered, ends its activity as handed over, and fails as `Denied` with `browser.handedOver`, so nothing it would have typed reaches the page.
@@ -1235,12 +1241,13 @@ Browser adds its rows to that menu's place, `desktop.page`, with four groups tha
 ### Hosting
 
 Noldova Desktop's runtime and window host the module's parts and give them their contexts: the window part, `windowPart`, keeps its context's web views while it is active, and the runtime part, `RuntimePart`, activates and deactivates with the module.
-The window part contributes the page document `browser.page`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage`, `browser.reopenClosedTab`, `browser.search` and those of the [right-click menu](#the-right-click-menu), and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, and the settings of section 6's [Links](#links), which `settings.json` declares and `module.json` lists.
+The window part contributes the documents `browser.page`, `browser.history` and `browser.bookmarks`, the commands `browser.openPage`, `browser.closePage`, `browser.newPage`, `browser.reopenClosedTab`, `browser.search`, `browser.showHistory`, `browser.showBookmarks`, `browser.shareTab`, `browser.stopSharingTab`, `browser.deleteSiteData`, `browser.makeDefault` and those of the [right-click menu](#the-right-click-menu), and the status-bar item `browser.agentPages`, in the `Muted` tone, which `module.json` declares, the settings page `browser.filterLists`, and the settings, which `settings.json` declares and `module.json` lists.
 It registers as the in-app browser of Noldova Desktop's open-link path, `registerInAppBrowser`, with `LinkPlace` from Noldova Desktop's window package and `LinkGesture` from the UI kit.
 The window part sends the runtime part its requests through its context's `requestAsync`, and the runtime part takes each with `registerMethod`, which `module.json` contributes, only from the app's main process for one of its windows, as [SECURITY-MODEL.md](SECURITY-MODEL.md#typed-addresses) says.
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.
 In an app that is a browser and has no agents, which it reads from `ProductInfo`, it keeps none for `links`, and a restored database marks no tab as one an agent acted in.
 It keeps each open page's record in the table `pages` that its migration `create-pages` makes, one row per page instance with its profile key and last address, and the migration `add-page-agent` adds the column `agent_name`, the agent whose call last acted on the page.
+Two more migrations add the columns `image` and `title`, the page's icon and title.
 The table `asking_pages`, which its migration `create-asking-pages` makes, keeps the instance of each tab where the person is asked again what a page may use, as [SECURITY-MODEL.md](SECURITY-MODEL.md#camera-microphone-and-what-you-copied) says.
 When it activates, it gives each view already open its workspace's origins, as it gives a view that opens later.
 
