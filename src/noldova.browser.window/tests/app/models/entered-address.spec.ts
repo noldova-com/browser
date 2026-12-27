@@ -50,6 +50,14 @@ describe("EnteredAddress", () => {
     expect(ends).toEqual([false, false, false, false, true]);
   });
 
+  it("lets the end of a new tab's first load pass once too, which leaves the tab empty", () => {
+    const first: PaneStatus = PaneStatus.empty.show(stateOf("about:blank", true));
+    const entered: EnteredAddress = new EnteredAddress(url, first, true);
+    const ends: readonly boolean[] = [first, PaneStatus.empty, first, PaneStatus.empty].map(t => entered.isOver(t, false));
+
+    expect(ends).toEqual([false, false, false, true]);
+  });
+
   it("has no end to let pass where the load before it had ended already", () => {
     const entered: EnteredAddress = new EnteredAddress(url, loaded, true);
     entered.isOver(loading, true);

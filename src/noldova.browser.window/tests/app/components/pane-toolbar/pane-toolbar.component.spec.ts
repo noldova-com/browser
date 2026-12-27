@@ -355,6 +355,66 @@ describe("PaneToolbarComponent", () => {
     expect([view.calls, said.map(t => t[0])]).toEqual([["stop"], ["Loading the page.", "Stopped loading the page.", "Loading the page.", "Page loaded."]]);
   });
 
+  it("says the load stopped when a new tab's first load ends without a page", async () => {
+    await showAsync(new ViewStateEvent("about:blank", "", true, false, false));
+    await showAsync(new ViewStateEvent("about:blank", "", false, false, false));
+
+    expect(said.map(t => t[0])).toEqual(["Loading the page.", "Stopped loading the page."]);
+  });
+
+  for (const from of ["about:blank", "https://one.example/"])
+    it(`keeps Stop and says nothing between a load and the one it led to, from ${from}, and says the stop once when the person presses it there`, async () => {
+      controller.onRefusedRedirect(() => true);
+      await showAsync(new ViewStateEvent(from, "", false, false, false));
+      await controller.navigateAsync("https://two.example/");
+      said.length = 0;
+      const leadAsync = async (): Promise<string | null> => {
+        await showAsync(new ViewStateEvent(from, "", true, false, false));
+        view.emit(new ViewRefusalEvent("https://www.two.example/", "https://www.two.example", true));
+        await showAsync(new ViewStateEvent(from, "", false, false, false));
+        return button("Reload", "Stop").getAttribute("aria-label");
+      };
+
+      const between: readonly unknown[] = [await leadAsync(), said.map(t => t[0])];
+      await showAsync(state("https://www.two.example/", true));
+      await showAsync(state("https://www.two.example/"));
+      const whole: readonly string[] = said.map(t => t[0]);
+      said.length = 0;
+      await showAsync(new ViewStateEvent(from, "", false, false, false));
+      await controller.navigateAsync("https://two.example/");
+      said.length = 0;
+      await leadAsync();
+      button("Reload", "Stop").click();
+      await showAsync(new ViewStateEvent(from, "", false, false, false));
+
+      expect([between, whole]).toEqual([["Stop", ["Loading the page."]], ["Loading the page.", "Page loaded."]]);
+      expect([said.map(t => t[0]), view.calls.at(-1), button("Reload", "Stop").getAttribute("aria-label")]).toEqual([["Loading the page.", "Stopped loading the page."], "stop", "Reload"]);
+    });
+
+  it("keeps Stop and says nothing between a load and the one it led to while the page before still loaded as the first one started, over two such steps", async () => {
+    for (const url of ["https://two.example/", "https://three.example/", "https://four.example/"])
+      views.script(url, { kind: "unheard" });
+    controller.onRefusedRedirect(() => true);
+    await showAsync(state("https://one.example/", true));
+    const waits: (string | null)[] = [];
+
+    await controller.navigateAsync("https://two.example/");
+    view.emit(new ViewRefusalEvent("https://three.example/", "https://three.example", true));
+    await showAsync(state("https://one.example/"));
+    waits.push(button("Reload", "Stop").getAttribute("aria-label"));
+    await controller.navigateAsync("https://three.example/");
+    await showAsync(state("https://one.example/", true));
+    view.emit(new ViewRefusalEvent("https://four.example/", "https://four.example", true));
+    await controller.navigateAsync("https://four.example/");
+    await showAsync(state("https://one.example/"));
+    waits.push(button("Reload", "Stop").getAttribute("aria-label"));
+    const between: readonly string[] = said.map(t => t[0]);
+    await showAsync(state("https://four.example/", true));
+    await showAsync(state("https://four.example/"));
+
+    expect([waits, between, said.map(t => t[0])]).toEqual([["Stop", "Stop"], ["Loading the page."], ["Loading the page.", "Page loaded."]]);
+  });
+
   it("says the page loaded when a Stop the person pressed failed, and hands the failure to the error handler", async () => {
     const failure = new Error("The bridge is gone.");
     await showAsync(state("https://one.example/", true));
@@ -1828,7 +1888,7 @@ describe("PaneToolbarComponent", () => {
     await sizeAsync(10);
     const mark: HTMLElement = find(".nol-browser-toolbar-popup-mark");
     const [box, more] = [mark.getBoundingClientRect(), button("More").getBoundingClientRect()];
-    const others = [button("Back"), button("Forward"), button("Reload", "Stop"), button("More")].map(t => t.getBoundingClientRect());
+    const others = [button("Back"), button("Reload", "Stop"), find(".nol-browser-toolbar-blocking-mark"), button("More")].map(t => t.getBoundingClientRect());
 
     expect([mark.getAttribute("aria-label"), element.querySelector(".nol-browser-toolbar-popup") === null, rem(more.left - box.right), others.some(t => overlaps(t, box))])
       .toEqual(["Pop-up blocked", true, 0.125, false]);

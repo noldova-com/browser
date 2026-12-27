@@ -19,11 +19,14 @@ export class DownloadRow {
   public readonly download: WebViewDownload;
   public readonly page: string | null;
   public readonly isOpenRefused: boolean;
+  // Whether the last try to show the file in its folder failed, as for one that was moved or deleted.
+  public readonly isNotShown: boolean;
 
-  public constructor(download: WebViewDownload, page: string | null, isOpenRefused: boolean = false) {
+  public constructor(download: WebViewDownload, page: string | null, isOpenRefused: boolean = false, isNotShown: boolean = false) {
     this.download = download;
     this.page = page;
     this.isOpenRefused = isOpenRefused;
+    this.isNotShown = isNotShown;
   }
 
   public get id(): string {
@@ -95,11 +98,15 @@ export class DownloadRow {
   }
 
   public with(download: WebViewDownload): DownloadRow {
-    return new DownloadRow(download, this.page, this.isOpenRefused);
+    return new DownloadRow(download, this.page, this.isOpenRefused, this.isNotShown);
   }
 
   public refuseOpen(): DownloadRow {
-    return new DownloadRow(this.download, this.page, true);
+    return new DownloadRow(this.download, this.page, true, this.isNotShown);
+  }
+
+  public noteShown(isShown: boolean): DownloadRow {
+    return new DownloadRow(this.download, this.page, this.isOpenRefused, !isShown);
   }
 
   // A page's own blob names the site that made it in its origin alone.

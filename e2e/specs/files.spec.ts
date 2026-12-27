@@ -14,6 +14,7 @@ import { FileChoices } from "../fixtures/file-choices.ts";
 import type { FixtureServers } from "../fixtures/fixture-servers.ts";
 import { SharedAgent } from "../fixtures/shared-agent.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { ViewPlace } from "../fixtures/view-place.ts";
 
 const VIEW = ".nol-browser-page-view";
 const NOTICE_MESSAGE = ".nol-browser-request-notice-message";
@@ -41,12 +42,14 @@ const PAGE = `<!doctype html><title>Files</title><body style="margin:0;height:30
 class FilesPage {
   private readonly app: TestApp;
   private readonly choices: FileChoices;
+  private readonly url: string;
 
   public readonly file: string;
   public readonly folder: string;
 
-  private constructor(app: TestApp, root: string) {
+  private constructor(app: TestApp, root: string, url: string) {
     this.app = app;
+    this.url = url;
     this.choices = new FileChoices(app.application);
     this.file = path.join(root, "one.txt");
     this.folder = path.join(root, "Trip");
@@ -54,7 +57,7 @@ class FilesPage {
 
   public static async openAsync(app: TestApp, servers: FixtureServers, root: string): Promise<FilesPage> {
     const server = await servers.startAsync("files.localhost", { "/": PAGE });
-    const page = new FilesPage(app, root);
+    const page = new FilesPage(app, root, server.url("/"));
     await mkdir(page.folder, { recursive: true });
     await writeFile(page.file, "one");
     await writeFile(path.join(page.folder, "plan.txt"), "plan");
@@ -86,6 +89,11 @@ class FilesPage {
 
   public async expectNoticeAsync(text: string): Promise<void> {
     await expect(this.app.window.locator(NOTICE_MESSAGE).filter({ visible: true }), "The pane didn't say why the page got nothing.").toHaveText(text);
+  }
+
+  public async closeNoticeAsync(): Promise<void> {
+    await ViewPlace.settleAsync(this.app, this.url);
+    await this.app.window.getByRole("button", { name: "Close", exact: true }).and(this.app.window.locator(NOTICE_CLOSE)).click();
   }
 
   // The agent the tab is shared with presses the page's button, so it uses the tab from then on.
@@ -146,7 +154,7 @@ test.describe("files a person gives a page", () => {
 
     await page.dropAsync(page.folder);
     await page.expectNoticeAsync(DROPPED_FOLDER);
-    await app.window.getByRole("button", { name: "Close", exact: true }).and(app.window.locator(NOTICE_CLOSE)).click();
+    await page.closeNoticeAsync();
 
     await page.expectNoNoticeAsync();
   });

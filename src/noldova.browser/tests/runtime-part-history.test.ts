@@ -17,6 +17,7 @@ import { RuntimePart } from "../src/runtime-part.ts";
 import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { DatabasePageStore } from "../src/services/database-page-store.ts";
+import { HistoryDatabase } from "../src/services/history-database.ts";
 import { History } from "../src/services/history.ts";
 import type { JsonValue } from "../src/types/json-value.ts";
 import { CodedError } from "./fixtures/coded-error.fixture.ts";
@@ -215,6 +216,72 @@ describe("RuntimePart's history", () => {
     expect([[...afterEntry].sort(), afterSite, afterAll, again]).toEqual([["https://one.example/a", "https://two.example/"], { hosts: ["two.example"] }, { hosts: [] }, { hosts: ["one.example"] }]);
     expect(await requestAsync(BrowserMethods.readTypedSites, null)).toEqual({ hosts: ["one.example", "two.example"] });
     expect(context.events.get(BrowserEvents.historyRemoved)).toEqual([null, null, null]);
+  });
+
+  it.each([
+    ["another page", BrowserMethods.removeVisit, "https://one.example/", ["https://two.example/step", "https://two.example/"]],
+    ["another site", BrowserMethods.removeSiteVisits, "one.example", ["https://two.example/step", "https://two.example/"]],
+    ["another page of its site", BrowserMethods.removeVisit, "https://two.example/", ["https://two.example/step", "https://one.example/"]],
+    ["the same page", BrowserMethods.removeVisit, "https://two.example/step", ["https://two.example/", "https://one.example/"]],
+    ["its site", BrowserMethods.removeSiteVisits, "two.example", ["https://one.example/"]]
+  ] as const)("adds the page a tab just went to within itself unless the person removes it meanwhile, when they remove %s", async (_, method, removed, left) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const url of ["https://one.example/", "https://two.example/step", "https://two.example/"])
+        load(url);
+      const { visits }: HistoryListing = await listAsync();
+      if (removed !== "https://two.example/step")
+        await requestAsync(BrowserMethods.removeVisit, { id: visits.find(t => t.url === "https://two.example/step")?.id ?? 0 });
+      surface.emitProtocolEvent("view-2", "Page.navigatedWithinDocument", { frameId: "main", url: "https://two.example/step", navigationType: "historyApi" });
+      await requestAsync(method, method === BrowserMethods.removeVisit ? { id: visits.find(t => t.url === removed)?.id ?? 0 } : { host: removed });
+      vi.advanceTimersByTime(2_000);
+
+      expect([...await urlsAsync()].sort()).toEqual([...left].sort());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    ["no visit that waited as they removed the page's entry of an earlier day", 3, false, false, ["https://two.example/"]],
+    ["a later visit to that page", 3, true, false, ["https://two.example/", "https://two.example/step"]],
+    ["a later visit to that page on the entry's own day, whose time is over too", 2, true, true, ["https://two.example/", "https://two.example/step"]]
+  ] as const)("keeps %s, when the history is busy until the visit's time is over", async (_, day, isAgain, isOver, left) => {
+    const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const openAsync = HistoryDatabase.openAsync.bind(HistoryDatabase);
+    const databases: HistoryDatabase[] = [];
+    const open = vi.spyOn(HistoryDatabase, "openAsync").mockImplementation(async (...args) => {
+      const database: HistoryDatabase = await openAsync(...args);
+      databases.push(database);
+      return database;
+    });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date(2026, 0, 2, 12) });
+    try {
+      for (const url of ["https://two.example/step", "https://two.example/"])
+        load(url);
+      const { visits }: HistoryListing = await listAsync();
+      vi.setSystemTime(new Date(2026, 0, day, 13));
+      const moveTo = (url: string): void => surface.emitProtocolEvent("view-2", "Page.navigatedWithinDocument", { frameId: "main", url, navigationType: "historyApi" });
+      moveTo("https://two.example/step");
+      for (const database of databases)
+        vi.spyOn(database.backgroundSaves, "readyAsync").mockImplementationOnce(() => held.promise);
+      const removing: Promise<JsonValue> = requestAsync(BrowserMethods.removeVisit, { id: visits.find(t => t.url === "https://two.example/step")?.id ?? 0 });
+      vi.advanceTimersByTime(2_000);
+      if (isAgain) {
+        moveTo("https://two.example/other");
+        moveTo("https://two.example/step");
+      }
+      if (isOver)
+        vi.advanceTimersByTime(2_000);
+      held.resolve();
+      await removing;
+      vi.advanceTimersByTime(2_000);
+
+      expect([databases.length, [...await urlsAsync()].sort()]).toEqual([1, left]);
+    } finally {
+      vi.useRealTimers();
+      open.mockRestore();
+    }
   });
 
   it("clears the person's own history, all of it with the icons or only since a time without them, and what the sites saved stays", async () => {

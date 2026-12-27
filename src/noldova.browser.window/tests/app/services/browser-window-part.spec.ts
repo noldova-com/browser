@@ -296,6 +296,7 @@ describe("BrowserWindowPart", () => {
     const part: BrowserWindowPart = new BrowserWindowPart();
     const context: WindowContext = new WindowContext();
     await part.activateAsync(context);
+    await vi.waitFor(() => expect(context.requests.some(t => t.method === BrowserMethods.holdPages)).toBe(true));
     context.openDocuments = ["0f8fad5b-d9cb-469f-a165-70867728950e"];
     const answer: Answer = context.answerRequest;
     context.answerRequest = async (method, parameters) => {
@@ -739,7 +740,7 @@ describe("BrowserWindowPart", () => {
     await browser.openAsync("https://example.com/docs");
 
     expect(places).toEqual([LinkPlace.InApp, LinkPlace.System, LinkPlace.System]);
-    expect([context.requests.at(-1)?.parameters, context.opened.map(t => t.title)]).toEqual([{ profileKey: "links", url: "https://example.com/docs" }, ["https://example.com/docs"]]);
+    expect([context.requests.find(t => t.method === BrowserMethods.allowTypedAddress)?.parameters, context.opened.map(t => t.title)]).toEqual([{ profileKey: "links", url: "https://example.com/docs" }, ["https://example.com/docs"]]);
   });
 
   it("closes its pages once it deactivates, so none can be reached, and has the window activate it again rather than continue", async () => {

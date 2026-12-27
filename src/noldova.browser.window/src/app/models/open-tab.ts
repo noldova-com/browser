@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// A tab open in this window, with a page or asleep, as the address field's list offers it.
+// A tab open in this window, whether it shows its page now or not, as the address field's list offers it.
 export class OpenTab {
   public readonly instance: string;
   public readonly url: string;

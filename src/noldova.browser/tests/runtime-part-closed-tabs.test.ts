@@ -204,6 +204,24 @@ describe("RuntimePart's closed tabs", () => {
     expect(marks()).toEqual([instance]);
   });
 
+  it("has each window that came back start by itself, whatever another one took up", async () => {
+    await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a"), new PageRecord(HELD, "links", "https://example.com/b")]);
+    const askAsync = (instances: readonly string[], key: string): Promise<JsonValue> => requestAsync(BrowserMethods.putAwayPages, { instances }, ShellClients.mainProcess, key);
+    await requestAsync(BrowserMethods.claimPage, { instance: FIRST }, ShellClients.mainProcess, "main");
+
+    expect([await askAsync([FIRST], "main"), await askAsync([HELD], "window-2"), await askAsync([], "window-3"), await askAsync([], "window-3")]).toEqual([
+      { instances: [], isStart: false }, { instances: [HELD], isStart: true }, { instances: [], isStart: true }, { instances: [], isStart: false }]);
+  });
+
+  it("knows that a window without a page has started once it said so, so its next request is no start", async () => {
+    await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a")]);
+    const askAsync = (method: string, instances: readonly string[], key: string): Promise<JsonValue> => requestAsync(method, { instances }, ShellClients.mainProcess, key);
+    await askAsync(BrowserMethods.holdPages, [FIRST], "main");
+    await askAsync(BrowserMethods.holdPages, [], "window-2");
+
+    expect(await askAsync(BrowserMethods.putAwayPages, [], "window-2")).toEqual({ instances: [], isStart: false });
+  });
+
   it("keeps the tabs a window took up, as when it loads again, and drops one that closed", async () => {
     await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a"), new PageRecord(SECOND, "links", "https://example.com/b"), new PageRecord(HELD, "links", "https://example.com/c")]);
     await requestAsync(BrowserMethods.claimPage, { instance: FIRST });
@@ -388,8 +406,8 @@ describe("RuntimePart's closed tabs", () => {
     expect(await listAsync()).toEqual(new ClosedPageListing([]));
   });
 
-  // Shows the page of the second tab, so the history has a visit of it.
-  async function visitAsync(): Promise<readonly HistoryVisit[]> {
+  // Shows the pages in the second tab, so the history has a visit of each.
+  async function visitAsync(urls: readonly string[] = ["https://example.com/b"]): Promise<readonly HistoryVisit[]> {
     await part.deactivateAsync();
     const surface: ScriptedViews = new ScriptedViews([]);
     surface.instances.set("view-1", SECOND);
@@ -400,8 +418,10 @@ describe("RuntimePart's closed tabs", () => {
     part = new RuntimePart();
     await part.activateAsync(context);
     surface.open("view-1", "links");
-    surface.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "main", url: "https://example.com/b", loaderId: "loader", navigationType: "differentDocument" });
-    surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url: "https://example.com/b" }, type: "Navigation" });
+    for (const url of urls) {
+      surface.emitProtocolEvent("view-1", "Page.frameStartedNavigating", { frameId: "main", url, loaderId: "loader", navigationType: "differentDocument" });
+      surface.emitProtocolEvent("view-1", "Page.frameNavigated", { frame: { id: "main", url }, type: "Navigation" });
+    }
     return readVisitsAsync();
   }
 
@@ -419,17 +439,22 @@ describe("RuntimePart's closed tabs", () => {
     expect([visits.length, (await listAsync()).pages.map(t => t.url)]).toEqual([1, ["https://example.com/a"]]);
   });
 
-  it("keeps a visit in the history while its closed tab stays on the disk, so removing it again takes both", async () => {
-    const id: number = (await visitAsync())[0]?.id ?? 0;
+  it.each([
+    ["the disk fails", new Error("disk I/O error")],
+    ["the database of the closed tabs is damaged", Object.assign(new Error("database disk image is malformed"), { errcode: 11 })],
+    ["something failed because that database is no database", new Error("not kept", { cause: Object.assign(new Error("file is not a database"), { errcode: 26 }) })]
+  ])("keeps a visit and every other one in the history while its closed tab stays on the disk since %s, so removing it again takes both", async (_, failure) => {
+    const id: number = (await visitAsync(["https://other.example/", "https://example.com/b"])).find(t => t.url === "https://example.com/b")?.id ?? 0;
     await closeLastAsync(SECOND, "https://example.com/b", null);
-    context.database.failNext("run", new Error("disk I/O error"));
-    await expect(requestAsync(BrowserMethods.removeVisit, { id })).rejects.toThrow("disk I/O error");
-    const left: readonly number[] = [(await readVisitsAsync()).length, (await listAsync()).pages.length];
+    context.database.failNext("run", failure);
+    await expect(requestAsync(BrowserMethods.removeVisit, { id })).rejects.toBe(failure);
+    const readAsync = async (): Promise<readonly unknown[]> => [(await readVisitsAsync()).map(t => t.url).sort(), (await listAsync()).pages.length];
+    const left: readonly unknown[] = await readAsync();
     await requestAsync(BrowserMethods.removeVisit, { id });
-    const removed: readonly number[] = [(await readVisitsAsync()).length, (await listAsync()).pages.length];
+    const removed: readonly unknown[] = await readAsync();
     await startAgainAsync([]);
 
-    expect([left, removed, await reopenLastAsync()]).toEqual([[1, 1], [0, 0], null]);
+    expect([left, removed, await reopenLastAsync()]).toEqual([[["https://example.com/b", "https://other.example/"], 1], [["https://other.example/"], 0], null]);
   });
 
   it("keeps the closed tabs of other sites, and all of them when a chat's data is cleared", async () => {

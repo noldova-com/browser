@@ -134,6 +134,38 @@ describe("Downloads", () => {
       ["This file can't be opened from here. Show it in its folder instead.", "The file couldn't be shown. It may have been moved or deleted."]]);
   });
 
+  it("notes on the row that its file couldn't be shown, until it is", async () => {
+    raise(DownloadValues.of(WebViewDownloadState.Completed, "a"), DownloadValues.of(WebViewDownloadState.Completed, "b"));
+    const noted: unknown[] = [];
+    for (const show of [() => Promise.resolve(false), () => Promise.reject(new TypeError("No.")), () => Promise.resolve(true)]) {
+      context.webViews.answer("showDownloadAsync", show);
+      await downloads.showInFolderAsync("a");
+      noted.push(downloads.rows().map(t => [t.id, t.isNotShown, t.canShowInFolder]));
+    }
+
+    expect(noted).toEqual([[["b", false, true], ["a", true, true]], [["b", false, true], ["a", true, true]], [["b", false, true], ["a", false, true]]]);
+  });
+
+  it.each([[true, false], [false, true]])("takes the later of two tries to show a file, whichever answer comes first, and another file's by itself", async (isFirst, isLater) => {
+    raise(DownloadValues.of(WebViewDownloadState.Completed, "a"), DownloadValues.of(WebViewDownloadState.Completed, "b"));
+    const noted: unknown[] = [];
+    for (const order of [[0, 1], [1, 0]]) {
+      const answers: PromiseWithResolvers<boolean>[] = [Promise.withResolvers<boolean>(), Promise.withResolvers<boolean>()];
+      const waiting: PromiseWithResolvers<boolean>[] = [...answers];
+      context.webViews.answer("showDownloadAsync", id => id === "b" ? Promise.resolve(false) : waiting.shift()?.promise ?? Promise.reject(new TypeError("No.")));
+      const tries: readonly Promise<void>[] = [downloads.showInFolderAsync("a"), downloads.showInFolderAsync("a")];
+      await downloads.showInFolderAsync("b");
+      for (const index of order) {
+        answers[index]?.resolve(index === 0 ? isFirst : isLater);
+        await tries[index];
+      }
+      noted.push([downloads.rows().map(t => [t.id, t.isNotShown]), downloads.takeAnnouncements().filter(t => t.startsWith("The file couldn't be shown.")).length]);
+    }
+
+    const expected: readonly unknown[] = [[["b", true], ["a", !isLater]], isLater ? 1 : 2];
+    expect(noted).toEqual([expected, expected]);
+  });
+
   it("clears the ended ones alone, and keeps one Noldova Desktop keeps", async () => {
     context.webViews.answer("removeDownloadAsync", id => Promise.resolve(id !== "kept"));
     raise(DownloadValues.of(WebViewDownloadState.Completed, "a"), DownloadValues.of(WebViewDownloadState.Cancelled, "kept"), DownloadValues.of(WebViewDownloadState.Progressing, "b"),

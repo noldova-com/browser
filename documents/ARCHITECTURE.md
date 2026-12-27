@@ -92,7 +92,7 @@ Its look follows the app's design, whose rules this section writes out.
   An `instance` already open on the same workspace brings that page forward as it is, without going to the address; one open on another workspace fails the run.
   Noldova Desktop keeps a document's instances to each window, so an `instance` this window doesn't hold is claimed first, with `browser.claimPage`, which checks and holds in one step: of two windows that claim a page at once only one has it, and one that another window has, shown or not, fails the run.
   The runtime part keeps, in memory, the window and connection that has each page: the one that claimed it, kept its record or reported it open, until that window forgets it, closes for good, or its connection goes; a window that shows or closes a page another window has changes neither its record nor who has it.
-  Each window reports the page tabs it has open, shown or not, with `browser.holdPages`, once its part activates and again when the runtime starts again, and the person's close of a tab, shown or not, forgets its page, through `onDocumentClosed`.
+  Each window reports the page tabs it has open, shown or not, or that it has none, with `browser.holdPages`, once its part activates and again when the runtime starts again, and the person's close of a tab, shown or not, forgets its page, through `onDocumentClosed`.
   Noldova Desktop's `onDocumentClosed` reports only the person's closes, never a deactivation, so only a tab the person closes forgets its record, and the window restores the others.
   A new runtime knows no window's pages until each reports them, so another window may claim one first: `browser.holdPages` answers the ones another window has, and this window closes their views and their tabs say so.
   An `instance` this window has open on another workspace, such as a tab it restored but hasn't shown, fails the run as one it shows does.
@@ -109,13 +109,15 @@ Its look follows the app's design, whose rules this section writes out.
   The command doesn't ask whether the person is using the page: the app decides when to run it.
 - **Title:** each page's instance is a new UUID unless the app picked one, and its tab is titled with its address, or "New tab" without one, until the page has a title; then the page's title, or its address while it has none.
   Noldova Desktop starts each new view at `about:blank`, titled with that address, and the window part may hear that start or not, so the pane's status counts `about:blank` as no address and that title as no title: the tab reads "New tab", the address field stays empty and the page's record keeps no address either way ([#61](https://github.com/noldova-com/browser/issues/61)).
+  When a tab's first load ends without a page, as after Stop, for a download or an answer without content, the tab is empty again, with its [new tab page](#new-tab-page).
+  While the tab goes on to an address its load led to, it still loads for the person: it isn't empty in between, its toolbar keeps Stop, and nothing is said until the load ends.
   Noldova Desktop's working mark, its spinner, shows on the tab while the page loads, and leaves when the load ends, fails, is refused or is stopped, so a failed or refused page shows its glyph alone.
   A page that can't be reached shows the `error` glyph before its title in the failure tone, and a refused page its `block` glyph in the tab's own colour, each with the state's heading as its description, such as "Can't reach docs.example.com"; the tab loses it once the page loads again, and a page that stopped working shows none.
   Otherwise Desktop draws the page's favicon rounded and 0.875rem square. The `public` glyph stands in for a missing icon and in forced colours.
   The window reads each restored tab's saved image through `browser.readPage` without loading the site. Attaching the view preserves the image. When a load fails on the same origin, the tab ignores the error page’s null `Favicon` and keeps the saved icon, including at offline startup. A successful load can replace or clear it.
   Changing origin clears the old image immediately.
   A command that brings a restored tab forward keeps its saved image, too. On a change of origin the tab drops the previous image immediately. Desktop reports the first icon of each document even when it matches the previous one, or sends null if there is none.
-- **Records:** the window part has the runtime part keep each open page's workspace, last address, optional PNG icon and, for a tab of the person's own, last title in the module's database, under its instance, with the request `browser.rememberPage`, when the page opens, for a tab opened behind already before the person first looks at it and its page loads, and each time its address, icon or kept title changes; `browser.forgetPage` deletes the record when the person closes the page's document, and a page closed while its tab still awaits its claim or its view opens no view and isn't remembered or counted for its agent again.
+- **Records:** the window part has the runtime part keep each open page's workspace, last address, optional PNG icon and, for a tab of the person's own, last title in the module's database, under its instance, with the request `browser.rememberPage`, when the page opens, for a tab opened behind and for the new tab of a start already before the person first looks at it and its page loads, and each time its address, icon or kept title changes; `browser.forgetPage` deletes the record when the person closes the page's document, and a page closed while its tab still awaits its claim or its view opens no view and isn't remembered or counted for its agent again.
   A failed request is logged and changes nothing on the page.
   The record also keeps the agent whose call last acted on the page, by the session's `agentName`, which the runtime part writes as each of an agent's calls starts acting; `browser.rememberPage` keeps it, an agent that acts before the page's record is written is written with the record, and a failed write is logged and the call goes on.
   A tab of the person's own that has shown no page yet stands in `UnseenTabs`, with whether a page opened it by itself, until its first page shows; a [closed tab](#new-tab-page) keeps that too.
@@ -214,6 +216,8 @@ Its look follows the app's design, whose rules this section writes out.
   The buttons keep the kit's toolbar button colours, and the toolbar's own styles give the accent only to the address field while it has the focus.
   More's first item, Edit address, or the address key, shows the field across the row in place of the buttons.
   It stays until it loses the focus or Enter or Escape ends the edit; Enter and Escape move the focus back to More.
+  Where the narrow row has no room for all its buttons, as with Downloads and the shield there at 10rem, Forward goes into More, and Back too if that isn't enough, each as its own row after Edit address; Reload, Downloads, the shield, Pop-up blocked and More always stay, and a button that goes while it has the focus leaves it to Reload.
+  The toolbar takes the controls' own sizes for that, so it holds at each text size, and brings the buttons back once there is room.
   So the toolbar keeps one 2.5rem line down to the document's smallest width, 10rem, at any panel text size.
   Back and Forward stay focusable but unavailable without history there, Reload becomes Stop in the same place while the page loads, the page area is marked busy, and the page says politely, once each, that it is loading and that it has loaded, by its title or else its address, or that it stopped when the person pressed Stop; loads that follow each other quickly say only the last.
   The page creates the kit's live region when it first draws, so the first thing it says is spoken into a region a screen reader already follows.
@@ -235,7 +239,7 @@ Its look follows the app's design, whose rules this section writes out.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
 - **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu, each row with its glyph, in three groups parted by the kit's menu separator.
   A group's rows keep one order in every app and at every width; a row that doesn't apply is left out, and no group is ever without rows.
-  1. **This page:** Edit address, only in a narrow pane; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; and Add to bookmarks or Remove from bookmarks, only in a narrow pane.
+  1. **This page:** Edit address, only in a narrow pane; Back and Forward, each only while the toolbar has no room for its button; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; and Add to bookmarks or Remove from bookmarks, only in a narrow pane.
   2. **What the person saved:** Bookmarks, which opens the [Bookmarks page](#bookmarks), and History, which opens the [History page](#history).
   3. **The browser:** Clear browsing data…, and Settings, which opens Settings on the Browser page.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
@@ -438,6 +442,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the bookmarks or the history opens as its typed address would, and an address stands once, as its open page first and then as its bookmark; the row starts with the host, since a page chooses its own title.
   Pages of the history with the same host and title, as a search's have, stand once, as the latest, and none stands there for the address that the first row opens.
   An open tab or a bookmark hides a page of the history only when it has the same address, whatever place in the page it's at, since the person can't reach the other page from the list otherwise.
+  A page is open also in a tab nobody looked at since the app started, in one opened behind and in one asleep: the list knows it by the address and the title the tab keeps, and choosing it brings the tab forward, which then loads its page.
+  The open list takes in a tab whose page the window reads only after the last edit, until the person chooses among the rows, and loses an icon as soon as it is cleared.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
 - **What a row shows:** the site's icon in front, from what the window has already: the open tab's, the bookmark's or the history's.
   No request goes out for one, and a row of a site without one keeps its symbol: a globe, a star or a clock.
@@ -572,6 +578,9 @@ A page of the person's own browsing, on the workspace `links`, downloads files; 
   Its buttons allow, cancel, pause and resume a download, open a finished file or show it in its folder, and open a failed one's page again; the icon button Clear the list takes the ended ones out of the list and leaves their files.
   It opens by itself for a download that waits, and leaves the focus where the person is; a click or Escape in the page closes it, as either does elsewhere in the window, and a navigation doesn't.
   Noldova Desktop never opens a program or a script, so after such a try the row offers only its folder.
+  When the file can't be shown in its folder, as after it was moved or deleted, the row says so in place of what it said before, such as its size and site, until showing it works.
+  A file that is kept where it was saved, as it couldn't be moved to its folder, still has that place named.
+  Of two tries at once, the later one's answer counts.
   A failure says the disk is full only when Noldova Desktop found it so, and "The download stopped." when nobody can say why.
   One that breaks off but can go on says "The download was interrupted.", or that the disk is full, with Resume beside it, and never "Paused", which only the person does.
 - **A question** opens the list by itself, once, in the tab whose page asks; its Download button does nothing for its first half second, so a press meant for the page starts nothing.
@@ -601,6 +610,8 @@ Only `http:` and `https:` pages count, those on this computer or its network tha
   | Only the part after `#` changes | Nothing, unless it starts with `#/` or `#!`, which some sites use as their path |
   | A load that fails or is refused, a download or an empty tab | Nothing |
   | The title changes later | The entry gets it |
+
+  When the person removes an entry or a site during those 2 seconds, the move adds nothing if it went to that page or site, and its entry otherwise.
 
 - **How it knows:** the engine says what kind each load is in `Page.frameStartedNavigating`, and that a page asked for one itself in `Page.frameRequestedNavigation`.
   It doesn't say so when a frame of another site sends the whole tab on, so a load that nothing says the person chose counts as a page's own.
@@ -678,9 +689,11 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
   In an app that is a browser itself, a window that starts without a tab opens a new one whatever the settings say, so also when `browser.lastTab` asks for none.
   The settings page shows the field for `browser.startPage` only while that choice is made, with `shownWhile`.
 - **One tab alone:** `WindowStart` opens it and puts the person's own tabs from last time among the [closed tabs](#new-tab-page), first to last, however many there are.
-  The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close with the app's start.
+  The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close.
+  With several windows from last time, each starts so by itself.
   - `browser.putAwayPages` names the window's open pages to the runtime part, which answers with the ones the window closes.
     Those are the pages of the person's own that `LastPages` read from the database as the runtime part started and no window has taken up since, so a window that loads again keeps its tabs and opens none, also when only the history or the bookmarks are open in it.
+    It also says whether this is the window's start: the first time since the runtime part started that the window, known by its key, asks, reports its pages or takes one up.
   - A page that came back with the layout waits for that answer before it claims its record, so none loads only to be closed.
     When the answer fails, the tabs from last time stay beside the new one.
   - The tab opens before the others close, so the window always has one, whatever `browser.lastTab` says.
@@ -748,7 +761,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
 - **Favorites:** the first 12 marked bookmarks in the order of the Bookmarks page, each with its site's icon and its name.
   A press opens one in the same tab as a typed address, and a middle, Ctrl or Cmd click opens it behind.
 - **Recently closed:** the last 8 tabs the person closed, each with its icon, title and host.
-  A press opens one again in the new tab's place.
+  A press opens one again in the new tab's place, also between two other tabs.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
 - **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart, but for the tab the [last window closed with](#tabs-at-the-start).

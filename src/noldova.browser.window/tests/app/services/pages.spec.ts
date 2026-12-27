@@ -258,8 +258,8 @@ describe("Pages", () => {
     await pages.reopenAsync("closed-1", empty);
     const shown: PaneTab = shownOf(await pages.showAsync(REOPENED.instance));
 
-    expect([requestsOf(BrowserMethods.reopenClosedPage), context.opened.at(-1)?.title, pages.isOwn(shown), context.closed, requestsOf(BrowserMethods.forgetPage)])
-      .toEqual([[{ instance: "closed-1" }], REOPENED.url, true, [empty.id], [{ instance: empty.id }]]);
+    expect([requestsOf(BrowserMethods.reopenClosedPage), context.opened.at(-1)?.title, context.opened.at(-1)?.after, pages.isOwn(shown), context.closed, requestsOf(BrowserMethods.forgetPage)])
+      .toEqual([[{ instance: "closed-1" }], REOPENED.url, empty.id, true, [empty.id], [{ instance: empty.id }]]);
     expect([context.titles.filter(t => t.instance === REOPENED.instance && !Object.isUndefined(t.update.image)).at(-1)?.update.image, requestsOf(BrowserMethods.allowTypedAddress)]).toEqual([REOPENED.image, []]);
   });
 
@@ -281,10 +281,18 @@ describe("Pages", () => {
     const used: PaneTab = await openAsync("https://docs.example.com/", "links");
     await vi.waitFor(() => expect(used.controller.status.state).not.toBe(PaneState.Empty));
     await pages.reopenAsync(null, used);
+    const besideUsed: readonly unknown[] = [context.opened.at(-1)?.instance, context.opened.at(-1)?.after];
+    const again: ClosedPage = new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", REOPENED.url, REOPENED.title, null);
+    const answer: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const answering: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage ? answer.promise : answering(method, parameters);
+    const reopening: Promise<void> = pages.reopenAsync(null, empty);
     pages.release(empty);
-    await pages.reopenAsync(null, empty);
+    answer.resolve(again.toJson());
+    await reopening;
 
     expect([whileGone, context.closed]).toEqual([1, []]);
+    expect([besideUsed, [context.opened.at(-1)?.instance, context.opened.at(-1)?.after]]).toEqual([[REOPENED.instance, null], [again.instance, null]]);
   });
 
   it("reads the closed tabs again when the one asked for is gone, so the window shows it no more", async () => {
@@ -1257,7 +1265,7 @@ describe("Pages", () => {
     expect([context.opened.map(t => t.instance).slice(0, 3), requestsOf(BrowserMethods.claimPage)]).toEqual([[picked, picked, picked], [{ instance: picked }]]);
   });
 
-  it("tells the runtime part the pages this window has open, shown or not, and nothing when it has none or Noldova Desktop lists none", async () => {
+  it("tells the runtime part the pages this window has open, shown or not, also that it has none, and nothing when Noldova Desktop lists none", async () => {
     const open: readonly string[] = ["3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", "0f8fad5b-d9cb-469f-a165-70867728950e"];
     context.openDocuments = open;
     await pages.reportOpenAsync();
@@ -1266,7 +1274,7 @@ describe("Pages", () => {
     context.openDocuments = null;
     await pages.reportOpenAsync();
 
-    expect(requestsOf(BrowserMethods.holdPages)).toEqual([{ instances: open }]);
+    expect(requestsOf(BrowserMethods.holdPages)).toEqual([{ instances: open }, { instances: [] }]);
   });
 
   it("logs a list of open pages Noldova Desktop can't give, and tells the runtime part nothing", async () => {
@@ -1397,7 +1405,7 @@ describe("Pages", () => {
     const whileLoading: number = context.titles.filter(t => !Object.isUndefined(t.update.title)).length;
     loading(view, "", false);
 
-    expect(whileLoading).toBe(1);
+    expect([whileLoading, tab.controller.status.state, tab.showsPage]).toEqual([1, PaneState.Empty, false]);
     expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)).toEqual(["http://first.example", "New tab"]);
   });
 
@@ -2568,6 +2576,36 @@ describe("Pages", () => {
       expect([typedAddresses().at(-1), requestsOf(BrowserMethods.endTypedRedirects)]).toEqual([{ profileKey: "workspace-1", url: "https://consent.example.net/" }, [{ instance: tab.id }]]);
       expect(viewOf(tab).calls).toEqual(["navigate https://example.com/", "navigate https://www.example.com/", "navigate https://consent.example.net/"]);
       expect([tab.controller.status.state, tab.controller.status.title, tab.controller.status.refusedOrigin, tab.controller.status.failureReason]).toEqual([PaneState.Loaded, "Consent", null, null]);
+    });
+
+    it("keeps the tab's working mark while the runtime part judges a redirect, also where the page before still loaded, and takes it once the person stops", async () => {
+      const judged = Promise.withResolvers<JsonValue>();
+      context.answerRequest = (method, parameters) => method === BrowserMethods.passTypedRedirect ? judged.promise : method === BrowserMethods.allowTypedAddress ? Promise.resolve(answer) : declared(method, parameters);
+      surface().script("https://example.com/", { kind: "unheard" });
+      const tab = await openAsync();
+      const tell = (isLoading: boolean): void => viewOf(tab).emit(new ViewStateEvent("https://docs.example.com/", "", isLoading, false, false));
+      tell(true);
+
+      await pages.goToAsync(tab, "example.com");
+      viewOf(tab).emit(new ViewRefusalEvent("https://www.example.com/", "https://www.example.com", true));
+      tell(false);
+      const waiting: readonly unknown[] = [context.working, tab.controller.isGoingOn];
+      await tab.controller.stopAsync();
+
+      expect([waiting, context.working, tab.controller.isGoingOn]).toEqual([[[tab.id], true], [], false]);
+    });
+
+    it("doesn't leave a new tab empty while it follows its first address's redirect", async () => {
+      surface().script("https://example.com/", { kind: "redirect", to: "https://www.example.com/", title: "", isRefused: true });
+      const tab = await openAsync();
+      const states: PaneState[] = [];
+      tab.controller.onChange(t => states.push(t.state));
+
+      await pages.goToAsync(tab, "example.com");
+      await vi.waitFor(() => expect(tab.controller.status.url).toBe("https://www.example.com/"));
+
+      expect(states).not.toContain(PaneState.Empty);
+      expect(states.filter(t => t === PaneState.Loading).length).toBeGreaterThan(0);
     });
 
     it.each([["before", false], ["after", true]])("follows the typed address's redirect where each navigation is answered before the view tells of its load, and the first load ends %s the next one starts", async (_when, isLate) => {

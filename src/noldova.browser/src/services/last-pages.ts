@@ -6,21 +6,24 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import type { RequestContext } from "@noldova/desktop.runtime";
+
 import { Resources } from "../resources.ts";
 import type { DatabasePageStore } from "./database-page-store.ts";
 
 // The person's own tabs from last time: those the database held as the runtime part started, until a window takes each up. A tab leaves for
-// good, so a window that loads again keeps the tabs it has.
+// good, so a window that loads again keeps the tabs it has. Each window starts once a run: it is known by its key, which it also keeps when it
+// closes and the person opens it again while the app runs.
 export class LastPages {
   private readonly waiting: Set<string>;
-  private isStart: boolean = true;
+  private readonly started: Set<string | null> = new Set<string | null>();
 
   public constructor(pages: DatabasePageStore) {
     this.waiting = new Set<string>(pages.readInstancesOf(Resources.linkProfile));
   }
 
-  public take(instances: readonly string[]): void {
-    this.isStart = false;
+  public take(instances: readonly string[], window: RequestContext): void {
+    this.started.add(window.windowKey);
     for (const instance of instances)
       this.waiting.delete(instance);
   }
@@ -29,10 +32,10 @@ export class LastPages {
     return this.waiting.has(instance);
   }
 
-  // True once, for the first window that asks before any took up a page.
-  public begin(): boolean {
-    const isStart: boolean = this.isStart;
-    this.isStart = false;
+  // True once for each window that asks before it took up a page.
+  public begin(window: RequestContext): boolean {
+    const isStart: boolean = !this.started.has(window.windowKey);
+    this.started.add(window.windowKey);
     return isStart;
   }
 }

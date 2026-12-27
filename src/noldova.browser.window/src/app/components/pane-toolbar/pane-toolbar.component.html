@@ -7,12 +7,16 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <span #unit class="nol-browser-toolbar-unit" aria-hidden="true"></span>
-<div class="nol-browser-toolbar-row" [class.nol-browser-toolbar-narrow]="isNarrow()" [class.nol-browser-toolbar-revealed]="isNarrow() && isRevealed()">
-  <div class="nol-browser-toolbar-buttons" nolToolbar [nolToolbarLabel]="resources.toolbarLabel">
-    <button nol-toolbar-button nolToolbarItem type="button" [label]="resources.back" [icon]="resources.backGlyph" [isUnavailable]="!status().canGoBack"
-      [nolTooltip]="resources.back" [nolTooltipSide]="below" (click)="goBack()"></button>
-    <button nol-toolbar-button nolToolbarItem type="button" [label]="resources.forward" [icon]="resources.forwardGlyph" [isUnavailable]="!status().canGoForward"
-      [nolTooltip]="resources.forward" [nolTooltipSide]="below" (click)="goForward()"></button>
+<div #row class="nol-browser-toolbar-row" [class.nol-browser-toolbar-narrow]="isNarrow()" [class.nol-browser-toolbar-revealed]="isNarrow() && isRevealed()">
+  <div #buttons class="nol-browser-toolbar-buttons" nolToolbar [nolToolbarLabel]="resources.toolbarLabel">
+    @if (movedCount() < 2) {
+      <button #back nol-toolbar-button nolToolbarItem type="button" [label]="resources.back" [icon]="resources.backGlyph" [isUnavailable]="!status().canGoBack"
+        [nolTooltip]="resources.back" [nolTooltipSide]="below" (click)="goBack()"></button>
+    }
+    @if (movedCount() < 1) {
+      <button #forward nol-toolbar-button nolToolbarItem type="button" [label]="resources.forward" [icon]="resources.forwardGlyph" [isUnavailable]="!status().canGoForward"
+        [nolTooltip]="resources.forward" [nolTooltipSide]="below" (click)="goForward()"></button>
+    }
     <button #reload nol-toolbar-button nolToolbarItem type="button" [label]="isLoading() ? resources.stop : resources.reload"
       [icon]="isLoading() ? resources.stopGlyph : resources.reloadGlyph" [isUnavailable]="!hasPage()" [nolTooltip]="isLoading() ? resources.stop : resources.reload"
       [nolTooltipSide]="below" (click)="reloadOrStop()"></button>
@@ -85,6 +89,12 @@ LICENSE file in the root directory of this source tree.
   <nol-menu class="nol-browser-toolbar-menu">
     @if (isNarrow()) {
       <button nol-menu-item [label]="resources.editAddress" [icon]="resources.editGlyph" (triggered)="focusAddress()"></button>
+    }
+    @if (movedCount() > 1) {
+      <button nol-menu-item [label]="resources.back" [icon]="resources.backGlyph" [disabled]="!status().canGoBack" (triggered)="goBack()"></button>
+    }
+    @if (movedCount() > 0) {
+      <button nol-menu-item [label]="resources.forward" [icon]="resources.forwardGlyph" [disabled]="!status().canGoForward" (triggered)="goForward()"></button>
     }
     <button nol-menu-item [label]="resources.copyAddress" [icon]="resources.copyGlyph" [disabled]="!hasPage()" (triggered)="copyAddress()"></button>
     @if (!isBrowserApp()) {

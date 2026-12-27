@@ -59,6 +59,10 @@ export class PaneToolbarComponent {
   private readonly announcer: Announcer = inject(Announcer);
   private readonly clipboard: ClipboardWriter = inject(ClipboardWriter);
   private readonly current: WritableSignal<PaneStatus> = signal(PaneStatus.unavailable);
+  private readonly row: Signal<ElementRef<HTMLElement>> = viewChild.required("row", { read: ElementRef<HTMLElement> });
+  private readonly buttons: Signal<ElementRef<HTMLElement>> = viewChild.required("buttons", { read: ElementRef<HTMLElement> });
+  private readonly back: Signal<ElementRef<HTMLElement> | undefined> = viewChild("back", { read: ElementRef<HTMLElement> });
+  private readonly forward: Signal<ElementRef<HTMLElement> | undefined> = viewChild("forward", { read: ElementRef<HTMLElement> });
   private readonly reload: Signal<ElementRef<HTMLElement>> = viewChild.required("reload", { read: ElementRef<HTMLElement> });
   private readonly field: Signal<ElementRef<HTMLInputElement>> = viewChild.required("addressField", { read: ElementRef<HTMLInputElement> });
   private readonly addressBox: Signal<ElementRef<HTMLElement>> = viewChild.required("addressBox", { read: ElementRef<HTMLElement> });
@@ -86,6 +90,8 @@ export class PaneToolbarComponent {
 
   protected readonly isNarrow: WritableSignal<boolean> = signal(false);
   protected readonly isRevealed: WritableSignal<boolean> = signal(false);
+  // How many of Forward and Back, in that order, stand in More, since the narrow row has no room for them.
+  protected readonly movedCount: WritableSignal<number> = signal(0);
   protected readonly isCompact: WritableSignal<boolean> = signal(false);
   protected readonly isEditing: WritableSignal<boolean> = signal(false);
   protected readonly resources: typeof Resources = Resources;
@@ -139,7 +145,7 @@ export class PaneToolbarComponent {
     const view: string | null = this.viewId();
     return Object.isNull(view) ? null : this.downloads()?.waitingIn(view) ?? null;
   });
-  protected readonly isLoading: Signal<boolean> = computed(() => this.status().state === PaneState.Loading);
+  protected readonly isLoading: Signal<boolean> = computed(() => this.status().state === PaneState.Loading || this.controller().isGoingOn);
   protected readonly hasPage: Signal<boolean> = computed(() => this.status().state !== PaneState.Empty && this.status().state !== PaneState.Unavailable);
   protected readonly isFindable: Signal<boolean> = computed(() => Resources.findableStates.includes(this.status().state));
   protected readonly isAvailable: Signal<boolean> = computed(() => this.status().state !== PaneState.Unavailable);
@@ -225,7 +231,11 @@ export class PaneToolbarComponent {
     });
     afterRenderEffect(() => {
       this.isInsecure();
+      this.isNarrow();
       this.isRevealed();
+      this.hasDownloads();
+      this.blockedSite();
+      this.popup();
       this.words();
       untracked(() => this.measure());
     });
@@ -266,8 +276,10 @@ export class PaneToolbarComponent {
       this.current.set(controller.status);
       this.standingStop = null;
       this.restore();
+      let wasGoingOn: boolean = untracked(() => controller.isGoingOn);
       onCleanup(controller.onChange(t => {
-        this.announceLoad(this.current(), t);
+        this.announceLoad(this.current(), t, wasGoingOn, controller.isGoingOn);
+        wasGoingOn = controller.isGoingOn;
         this.announcePopup(this.current(), t);
         if (t.state !== PaneState.Refused)
           this.isAnswerRefused.set(false);
@@ -630,12 +642,16 @@ export class PaneToolbarComponent {
       this.announcer.announce(Resources.formatPopupBlocked(Resources.hostOf(status.url)), AnnouncementPoliteness.Polite);
   }
 
-  private announceLoad(was: PaneStatus, status: PaneStatus): void {
-    if (status.state === PaneState.Loading && was.state !== PaneState.Loading) {
+  // A load that leads to another address goes on for the person until that one's page, so neither its end nor the next start is said.
+  private announceLoad(was: PaneStatus, status: PaneStatus, wasGoingOn: boolean, isGoingOn: boolean): void {
+    const wasLoading: boolean = wasGoingOn || was.state === PaneState.Loading;
+    if (isGoingOn)
+      return;
+    if (status.state === PaneState.Loading && !wasLoading) {
       this.standingStop = null;
       this.announcer.announce(Resources.loadStarted, AnnouncementPoliteness.Polite, { group: this.loadGroup });
-    } else if (status.state === PaneState.Loaded && was.state === PaneState.Loading) {
-      const message: string = !Object.isNull(this.standingStop) ? Resources.loadStopped : Resources.formatLoaded(String.isNullOrEmpty(status.title) ? status.url : status.title);
+    } else if ((status.state === PaneState.Loaded || status.state === PaneState.Empty) && wasLoading) {
+      const message: string = !Object.isNull(this.standingStop) || wasGoingOn || status.state === PaneState.Empty ? Resources.loadStopped : Resources.formatLoaded(String.isNullOrEmpty(status.title) ? status.url : status.title);
       this.standingStop = null;
       this.announcer.announce(message, AnnouncementPoliteness.Polite, { group: this.loadGroup });
     }
@@ -648,6 +664,31 @@ export class PaneToolbarComponent {
     this.listWidth.set(this.addressBox().nativeElement.getBoundingClientRect().width);
     this.isNarrow.set(this.host.getBoundingClientRect().width < Resources.narrowToolbarWidth * rem);
     this.isCompact.set(!Object.isUndefined(words) && (this.isCompact() ? place - words.scrollWidth - Resources.securityGap * rem : place) < Resources.minimumFieldWidth * rem);
+    // The field shows before the row is drawn as narrow, and while it takes the buttons' place, when there is nothing to measure.
+    if (!this.isNarrow())
+      this.moveButtons(0);
+    else if (this.addressBox().nativeElement.getClientRects().length === 0)
+      this.moveButtons(this.countLacking());
+  }
+
+  // The row's controls never shrink, so the ones that go into More are as many as its width lacks.
+  private countLacking(): number {
+    const row: HTMLElement = this.row().nativeElement;
+    const { columnGap, paddingInlineStart, paddingInlineEnd }: CSSStyleDeclaration = getComputedStyle(row);
+    const controls: readonly Element[] = [...row.children].filter(t => t.getClientRects().length > 0);
+    const widths: readonly number[] = controls.map(t => t.getBoundingClientRect().width + parseFloat(getComputedStyle(t).marginInlineEnd));
+    const step: number = this.reload().nativeElement.getBoundingClientRect().width + parseFloat(getComputedStyle(this.buttons().nativeElement).columnGap);
+    const taken: number = widths.reduce((sum, t) => sum + t, 0) + parseFloat(columnGap) * (controls.length - 1) + parseFloat(paddingInlineStart) + parseFloat(paddingInlineEnd);
+    const lacking: number = taken + step * this.movedCount() - row.getBoundingClientRect().width;
+    return Math.min(Math.max(Math.ceil((lacking - Resources.widthTolerance) / step), 0), Resources.movableButtons);
+  }
+
+  // A button that goes while it has the focus leaves it to Reload beside it.
+  private moveButtons(count: number): void {
+    const going: readonly (ElementRef<HTMLElement> | undefined)[] = [this.forward(), this.back()].slice(0, count);
+    if (going.some(t => !Object.isUndefined(t) && t.nativeElement === document.activeElement))
+      this.reload().nativeElement.focus();
+    this.movedCount.set(count);
   }
 
   private selectAddress(): void {

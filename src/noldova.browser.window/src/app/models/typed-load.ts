@@ -56,7 +56,7 @@ export class TypedLoad {
   }
 
   private static endsRefused(before: PaneStatus, status: PaneStatus): boolean {
-    return before.state === PaneState.Loading && status.state === PaneState.Loaded && status.url === before.url;
+    return before.state === PaneState.Loading && (status.state === PaneState.Loaded || status.state === PaneState.Empty) && status.url === before.url;
   }
 
   // An address that differs from the page's only in its part after the # may load nothing.

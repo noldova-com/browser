@@ -477,7 +477,7 @@ export declare class BrowserMethods {
 
   /**
    * The request that makes the page documents a window has open, shown or not, the window's, apart from those another window has.
-   * It carries an {@link OpenPagesRequest} and is answered with an {@link HeldPages}, which names the ones another window has.
+   * It carries an {@link OpenPagesRequest}, empty when the window has none, and is answered with an {@link HeldPages}, which names the ones another window has.
    *
    * @example
    * ```ts
@@ -3604,8 +3604,8 @@ export declare class PutAwayPages {
   public readonly instances: readonly string[];
 
   /**
-   * Whether no window had taken up a page or asked for this since the runtime part started, so this is the app's start and not a window
-   * that opened or loaded again later.
+   * Whether the window that asked hadn't reported its pages, taken one up or asked for this since the runtime part started, so this is that window's start
+   * and not one that loaded again, or that the person opened again while the app runs.
    */
   public readonly isStart: boolean;
 
@@ -3613,7 +3613,7 @@ export declare class PutAwayPages {
    * Creates the answer.
    *
    * @param instances The instances whose tabs the window closes; the answer keeps the array it is given.
-   * @param isStart Whether this is the app's start.
+   * @param isStart Whether this is the window's start.
    *
    * @example
    * ```ts

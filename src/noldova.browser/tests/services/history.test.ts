@@ -362,6 +362,18 @@ describe("History", () => {
     expect([told, await urlsAsync(), await history.readZoomsAsync("links")]).toEqual([[1, 3, 5, 7], [], new Map()]);
   });
 
+  it("saves no visit whose page the person removed while it waited for its turn, and tells of no change", async () => {
+    let isDropped: boolean = false;
+    history.add(visit("https://example.com/a"), true);
+    await urlsAsync();
+    const before: number = changes;
+    history.add(visit("https://example.com/b"), true, () => isDropped);
+    history.move(visit("https://example.com/a"), visit("https://example.com/c"), () => isDropped);
+    isDropped = true;
+
+    expect([await urlsAsync(), changes - before]).toEqual([["https://example.com/a"], 0]);
+  });
+
   it("has no zooms again from a page that went on without changing an entry", async () => {
     history.rememberZoom("links", "example.com", 1.25);
     history.add(visit("https://example.com/own"));

@@ -375,6 +375,8 @@ export class Resources {
   public static readonly copyGlyph: IconName = "content_copy";
   public static readonly editGlyph: IconName = "edit";
   public static readonly narrowToolbarWidth: number = 16;
+  public static readonly movableButtons: number = 2;
+  public static readonly widthTolerance: number = 0.5;
   public static readonly minimumFieldWidth: number = 2.5;
   public static readonly securityGap: number = 0.25;
   public static readonly externalGlyph: IconName = "open_in_new";
@@ -1029,7 +1031,9 @@ export class Resources {
   }
 
   public static formatDownloadDetail(row: DownloadRow): string {
-    const { received } = row.download;
+    const { received, failure, path } = row.download;
+    if (row.isNotShown)
+      return failure !== WebViewDownloadFailure.Kept || Object.isNull(path) ? Resources.downloadNotShown : `${Resources.downloadNotShown} It was kept in ${path}`;
     switch (row.state) {
       case WebViewDownloadState.Waiting:
         return Resources.formatDownloadQuestion(row, "this");

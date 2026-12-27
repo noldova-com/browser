@@ -68,8 +68,22 @@ export class WindowStart {
     await Promise.all([this.pages.reportOpenAsync(), this.pages.startTabs.startAsync()]);
   }
 
-  // The first tab opens before the others close, so the window never stands without one.
+  // The history or the bookmarks the person closes meanwhile may open again under the same name, and then they aren't from last time any more.
   private async beginAsync(choice: StartChoice): Promise<void> {
+    const closed: Set<string> = new Set<string>();
+    const stops: readonly (() => void)[] = [Resources.historyDocument, Resources.bookmarksDocument].map(t => this.context.onDocumentClosed(t, () => void closed.add(t)));
+    try {
+      await this.replaceAsync(choice, closed);
+    }
+    finally {
+      for (const stop of stops)
+        stop();
+    }
+  }
+
+  // The first tab opens before the others close, so the window never stands without one.
+  private async replaceAsync(choice: StartChoice, closed: ReadonlySet<string>): Promise<void> {
+    const lists: Map<string, readonly string[]> = new Map<string, readonly string[]>();
     let hasDocuments: boolean = false;
     let away: PutAwayPages | null = null;
     try {
@@ -80,6 +94,7 @@ export class WindowStart {
       ]);
       if (Object.isNull(open) || Object.isNull(history) || Object.isNull(bookmarks))
         return;
+      lists.set(Resources.historyDocument, history).set(Resources.bookmarksDocument, bookmarks);
       hasDocuments = open.length + history.length + bookmarks.length > 0;
       away = PageAnswers.readPutAwayPages(await this.context.requestAsync(BrowserMethods.putAwayPages, new OpenPagesRequest([...open]).toJson()));
     }
@@ -94,10 +109,11 @@ export class WindowStart {
       return;
     for (const instance of away.instances)
       this.pages.closeLast(instance);
-    if (away.isStart) {
-      this.context.closeDocument(Resources.historyDocument, Resources.historyInstance);
-      this.context.closeDocument(Resources.bookmarksDocument, Resources.bookmarksInstance);
-    }
+    if (!away.isStart)
+      return;
+    for (const [name, instances] of lists)
+      for (const instance of closed.has(name) ? [] : instances)
+        this.context.closeDocument(name, instance);
   }
 
   private async openAsync(choice: StartChoice): Promise<void> {

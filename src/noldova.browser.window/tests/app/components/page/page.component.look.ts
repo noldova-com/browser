@@ -10,6 +10,7 @@ import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonObject } from "@noldova/context.json";
+import { WebViewDownloadState } from "@noldova/desktop.protocol";
 import { type IWebViewFound, WindowPartTokens } from "@noldova/desktop.window";
 import { DefaultTheme, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -25,6 +26,7 @@ import { ViewRequestRefusalEvent } from "../../../../src/app/models/view-request
 import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
 import { ViewZoomEvent } from "../../../../src/app/models/view-zoom-event.ts";
 import { Pages } from "../../../../src/app/services/pages.ts";
+import { DownloadValues } from "../../../fixtures/download-values.fixture.ts";
 import { FakeWebView } from "../../../fixtures/fake-web-views.fixture.ts";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
@@ -134,6 +136,17 @@ describe("PageComponent in the design's look", () => {
     view.emit(new ViewStateEvent(address, "Plans and pricing", false, canGoBack, false));
   }
 
+  // Every control the narrow row can have, in the narrowest pane.
+  async function crowdAsync(view: FakeWebView): Promise<void> {
+    frame().style.width = "10rem";
+    loaded(view, "http://docs.example.com/pricing", true);
+    context.webViews.raiseDownload(DownloadValues.of(WebViewDownloadState.Completed));
+    context.emit(BrowserEvents.pageBlocking, { instance: fixture?.componentInstance.instance() ?? "", state: "On", count: 3, hosts: [], tracking: "On", isTrackingPending: false });
+    view.emit(new ViewNewWindowEvent("https://ads.example.com/", false, null));
+    await vi.waitFor(() => expect(document.querySelector(".nol-browser-toolbar-popup-mark")).not.toBeNull());
+    await fixture?.whenStable();
+  }
+
   function showPdf(view: FakeWebView): void {
     view.emit(new ViewStateEvent("https://docs.example.com/plan.pdf", "", true, true, false));
     view.emit(new ViewStateEvent("https://docs.example.com/plan.pdf", "plan.pdf", false, true, false, true));
@@ -195,6 +208,12 @@ describe("PageComponent in the design's look", () => {
       context.emit(BrowserEvents.pageBlocking, { instance: fixture?.componentInstance.instance() ?? "", state: "On", count: 3, hosts: [], tracking: "On", isTrackingPending: false });
       await fixture?.whenStable();
     }, Shot.Frame],
+    ["narrowest", view => crowdAsync(view), Shot.Frame],
+    ["narrowest-menu", async view => {
+      await crowdAsync(view);
+      await chooseAsync("More");
+      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]").length).toBeGreaterThan(9));
+    }, Shot.Whole],
     ["menu", async view => {
       loaded(view, "https://docs.example.com/pricing", true);
       await fixture?.whenStable();

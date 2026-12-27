@@ -6,8 +6,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, afterNextRender, computed, inject, input, output, viewChild } from "@angular/core";
-import type { Bookmark } from "@noldova/browser.protocol";
+import { Component, DestroyRef, ElementRef, ErrorHandler, Injector, type Signal, type WritableSignal, afterNextRender, computed, inject, input, output, signal, viewChild } from "@angular/core";
+import { Bookmark } from "@noldova/browser.protocol";
 import { ButtonComponent, ButtonVariant, CheckboxComponent, PopoverDirective, SelectComponent, type SelectOption, TextFieldComponent } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
@@ -30,11 +30,15 @@ export class BookmarkBoxComponent {
   private isRemoved: boolean = false;
   private isPressed: boolean = false;
   private moving: Promise<unknown> = Promise.resolve();
+  private marks: number = 0;
+  // The choice the person just made, until the bookmark is saved with it.
+  private readonly marked: WritableSignal<boolean | null> = signal(null);
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
   protected readonly nameId: string = `${Resources.bookmarkBoxId}${BookmarkBoxComponent.count++}`;
   protected readonly folders: Signal<readonly SelectOption[]> = computed(() => this.bookmarks().foldersFor(this.bookmark()));
+  protected readonly isFavorite: Signal<boolean> = computed(() => this.marked() ?? this.bookmark().isFavorite);
   protected readonly folder: Signal<string> = computed(() => String(this.bookmark().folder ?? Resources.topFolder));
 
   public readonly bookmarks = input.required<Bookmarks>();
@@ -70,7 +74,17 @@ export class BookmarkBoxComponent {
 
   protected mark(isFavorite: boolean): void {
     const { id }: Bookmark = this.bookmark();
-    this.change(() => this.editAsync(this.bookmarks(), id, t => t.name, () => isFavorite));
+    const mark: number = ++this.marks;
+    this.marked.set(isFavorite);
+    this.change(async () => {
+      try {
+        await this.markAsync(this.bookmarks(), id, isFavorite);
+      }
+      finally {
+        if (mark === this.marks)
+          this.marked.set(null);
+      }
+    });
   }
 
   protected remove(): void {
@@ -90,6 +104,15 @@ export class BookmarkBoxComponent {
       this.run(this.saveNameAsync(this.bookmarks(), id, typed));
   }
 
+  // A click always changes the choice, also when this window couldn't read the bookmarks since the one before it, so the bookmark is told as known with the other choice.
+  private async markAsync(bookmarks: Bookmarks, id: number, isFavorite: boolean): Promise<void> {
+    const kept: Bookmark | null = bookmarks.tree().find(id);
+    if (Object.isNull(kept))
+      return;
+    const { name, url, folder }: Bookmark = kept;
+    await bookmarks.editAsync(new Bookmark(id, folder, name, url, !isFavorite), name, url, folder, isFavorite);
+  }
+
   // An edit carries the bookmark as this window knows it, so each change waits for the one before it.
   private change(action: () => Promise<unknown>): void {
     this.moving = this.moving.then(action).catch((error: unknown) => this.errors.handleError(error));
@@ -97,14 +120,10 @@ export class BookmarkBoxComponent {
 
   private async saveNameAsync(bookmarks: Bookmarks, id: number, name: string): Promise<void> {
     await this.moving;
-    await this.editAsync(bookmarks, id, () => name, t => t.isFavorite);
-  }
-
-  // A bookmark that is gone has nothing to save.
-  private async editAsync(bookmarks: Bookmarks, id: number, nameOf: (kept: Bookmark) => string, isFavorite: (kept: Bookmark) => boolean): Promise<void> {
+    // A bookmark that is gone has nothing to save.
     const kept: Bookmark | null = bookmarks.tree().find(id);
     if (!Object.isNull(kept))
-      await bookmarks.editAsync(kept, nameOf(kept), kept.url, kept.folder, isFavorite(kept));
+      await bookmarks.editAsync(kept, name, kept.url, kept.folder, kept.isFavorite);
   }
 
   private run(action: Promise<unknown>): void {
