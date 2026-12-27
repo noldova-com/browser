@@ -453,10 +453,10 @@ export class RuntimePart implements IRuntimePart {
       // The icons and the ended downloads of the person's own tabs go with the whole history, and stay with a part of it, since neither has a time. A workspace has no
       // history, so there they go with what the sites saved. What the person answered the sites is theirs and goes only as a part of its own, with an answer for once.
       const clearing: BrowsingDataClearing = new BrowsingDataClearing(context);
-      const clearDataAsync = (request: BrowsingDataRequest, signal: AbortSignal): Promise<BrowsingDataLeft | null> => {
+      const clearDataAsync = (request: BrowsingDataRequest, window: number | null, signal: AbortSignal): Promise<BrowsingDataLeft | null> => {
         const { profileKey, part, since }: BrowsingDataRequest = request;
         const clearPartAsync = (): Promise<void> => part === BrowsingDataPart.History ? clearHistoryAsync(since) : context.webViews.clearProfileAsync(profileKey, [Resources.clearedKinds[part]]);
-        return clearing.runAsync(request, signal, clearPartAsync, async () => {
+        return clearing.runAsync(request, window, signal, clearPartAsync, async () => {
           if (Object.isNull(since) && part === (profileKey === Resources.linkProfile ? BrowsingDataPart.History : BrowsingDataPart.SiteData))
             clearIcons(profileKey);
           if (part === BrowsingDataPart.History)
@@ -467,7 +467,7 @@ export class RuntimePart implements IRuntimePart {
       };
       context.registerMethod(BrowserMethods.clearBrowsingData, {
         handleAsync: async t => {
-          const left: BrowsingDataLeft | null = await clearDataAsync(PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload), t.signal);
+          const left: BrowsingDataLeft | null = await clearDataAsync(PageRequests.readBrowsingData(RuntimePart.fromWindow(t).payload), t.window, t.signal);
           return left?.toJson() ?? null;
         }
       });
@@ -513,7 +513,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.clearHistory, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          await clearDataAsync(new BrowsingDataRequest(Resources.linkProfile, BrowsingDataPart.History), t.signal);
+          await clearDataAsync(new BrowsingDataRequest(Resources.linkProfile, BrowsingDataPart.History), t.window, t.signal);
           return null;
         }
       });

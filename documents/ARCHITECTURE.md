@@ -392,6 +392,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   For the saved pictures and files a later try of Cookies and sign-ins counts too once it has deleted them, also when what goes after them, such as a workspace's zoom levels, fails.
   Clear history… on the History page says it the same way once its tab or window has closed.
   The runtime part posts it: by itself for a closed window, whose requests Noldova Desktop ends, and with `browser.sayNotCleared` from a window whose tab closed.
+  A window says what failed only once all it asked for has ended, so when it closes before that, the runtime part also says what had failed for it until then.
   Your answers to sites are the kept answers and an answer for once that still counts; a question that is open ends without an answer.
   Cookies and sign-ins is all that sites saved: Noldova Desktop clears the key's partition, with what a restart keeps of its tabs' pages, and keeps the answers.
   The time counts for the history and the closed tabs. What a restart keeps of the tabs' pages has no time, so any of the history's choices removes all of it.

@@ -394,8 +394,9 @@ export declare class BrowserMethods {
   /**
    * The request that clears one part of a profile's browsing data, as {@link BrowsingDataPart} says.
    * It carries a {@link BrowsingDataRequest} and is answered with null once that part is cleared.
-   * When only something that goes after it wasn't, such as a workspace's zoom levels after what its sites saved, the answer is a {@link BrowsingDataLeft}: what
-   * the part takes along, the saved files here, is gone. It fails when anything else of the part wasn't cleared.
+   * For {@link BrowsingDataPart}'s `SiteData`, when only something that goes after what the sites saved wasn't cleared, such as a workspace's zoom levels, the
+   * answer is a {@link BrowsingDataLeft}: the saved files, which go with it, are gone. It fails when anything else wasn't cleared, and for every other part
+   * whenever something of it wasn't.
    *
    * @example
    * ```ts
