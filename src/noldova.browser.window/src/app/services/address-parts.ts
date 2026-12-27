@@ -29,8 +29,8 @@ export class AddressParts {
     return Resources.formatTooltipAddress(isSchemeApart ? `${new URL(address).origin}${part}` : part);
   }
 
+  // Reads the text, not the URL's own parts, which leave out a "?" or "#" that nothing follows.
   private static split(address: string): readonly string[] {
-    const url: URL | null = URL.parse(address);
-    return (Object.isNull(url) ? address : `${url.pathname}${url.search}${url.hash}`).split(Resources.addressPartPattern);
+    return (URL.parse(address)?.href ?? address).replace(Resources.addressHostPattern, "").split(Resources.addressPartPattern);
   }
 }

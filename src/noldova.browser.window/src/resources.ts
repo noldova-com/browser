@@ -166,6 +166,7 @@ export class Resources {
   public static readonly shownClosedPages: number = 8;
   // Stands for the start that addresses beside each other have in common.
   public static readonly leftOutPath: string = "/…";
+  public static readonly addressHostPattern: RegExp = /^[^/?#]*\/\/[^/?#]*/u;
   public static readonly addressPartPattern: RegExp = /(?=[/?&#])/u;
   public static readonly malformedClosedPages: string = "The runtime part's closed tabs aren't in the expected form.";
   public static readonly topFolder: string = "";

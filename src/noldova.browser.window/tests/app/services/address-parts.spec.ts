@@ -30,6 +30,10 @@ describe("AddressParts", () => {
       .toEqual([["/…/one", "/…/two"], ["/a/one", "/a/two"], ["/…?v=1", "/…?v=2"], ["/…&page=1", "/…&page=2"], ["/…#top", "/…#end"]]);
   });
 
+  it("tells an address from the same one with a lone ? or # at its end", () => {
+    expect([tellAll("/a", "/a#"), tellAll("/a", "/a?"), tellAll("/a?", "/a#", "/a?#")]).toEqual([["/a", "/a#"], ["/a", "/a?"], ["/a?", "/a#", "/a?#"]]);
+  });
+
   it("shows the scheme and the host where nothing else differs", () => {
     expect(tellAll("http://x.example/news/today", "https://x.example/news/today")).toEqual(["http://x.example/…/today", "https://x.example/…/today"]);
   });
