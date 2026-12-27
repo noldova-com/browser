@@ -15,6 +15,7 @@ import type { TestApp } from "../fixtures/test-app.ts";
 import { PopUp, PopUps } from "../fixtures/pop-ups.ts";
 import { TestCertificate } from "../fixtures/test-certificate.ts";
 import { ToolReply } from "../fixtures/tool-reply.ts";
+import { ViewPlace } from "../fixtures/view-place.ts";
 
 const AGENT = "Scout";
 const AGENT_BAR = "nol-browser-agent-bar";
@@ -248,6 +249,7 @@ test.describe("the person's own tabs", () => {
     expect(bank.requests, "The refused site's server received a request.").toEqual([]);
     // The line that says why the pop-up closed stands over the page and moves it down, so the press by place waits for it.
     await expect(app.window.locator(NOTICE_MESSAGE).filter({ visible: true })).toContainText(`A pop-up was closed because it went to ${bank.origin}.`);
+    await ViewPlace.settleAsync(app, shop.url("/#here"));
 
     await pressSignInAsync(app);
 
