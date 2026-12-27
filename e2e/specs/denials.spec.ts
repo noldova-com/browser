@@ -22,6 +22,7 @@ import { LiveFolder } from "../fixtures/live-folder.ts";
 import { PersonAnswer } from "../fixtures/person-answer.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { TestCertificate } from "../fixtures/test-certificate.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { type AppSurfaces, BluetoothChoice, ViewPage } from "../fixtures/view-pages.ts";
 
 interface IRefusedAsk {
@@ -179,7 +180,7 @@ test.describe("denied by default", () => {
     });
 
   for (const [device, constraint] of PERSON_ASKS)
-    test(`the ${device}`, async ({ app, servers }) => {
+    test(`the ${device}`, { tag: TestProjects.FOREGROUND_FOCUS_TAG }, async ({ app, servers }) => {
       await openAsync(app, servers);
       const before = await beforeAsync(app);
       const question = app.window.getByRole("group", { name: `wants to use your ${device}.` });

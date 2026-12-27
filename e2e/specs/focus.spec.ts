@@ -12,6 +12,7 @@ import { expect, test } from "../fixtures/app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
 const TITLE = "Docs";
@@ -121,7 +122,7 @@ async function clearFieldAsync(app: TestApp, docs: FixtureServer): Promise<void>
   await app.viewPages.runAtAsync(docs.url("/"), "document.getElementById(\"field\").value = \"\"; true");
 }
 
-test.describe("focus between the page and the pane", () => {
+test.describe("focus between the page and the pane", { tag: TestProjects.FOREGROUND_FOCUS_TAG }, () => {
   test("An address the person enters gives its page the focus, in a new tab and over another page, so Space scrolls it", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": longPageOf(TITLE), "/next": longPageOf("Next"), "/new": longPageOf("New") });
     await app.allowLocalSitesAsync([docs.origin]);

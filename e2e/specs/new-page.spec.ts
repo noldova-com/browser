@@ -13,6 +13,7 @@ import type { Locator } from "playwright/test";
 import { expect, test } from "../fixtures/app-test.ts";
 import type { FixtureServer } from "../fixtures/fixture-servers.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
 const PAGE_TITLE = "Docs";
@@ -62,7 +63,7 @@ async function newPageSessionsAsync(app: TestApp, docs: FixtureServer): Promise<
     .map(t => t.storagePath === null ? "" : `${path.basename(path.dirname(t.storagePath))}/${path.basename(t.storagePath)}`);
 }
 
-test.describe("new page", () => {
+test.describe("new page", { tag: TestProjects.FOREGROUND_FOCUS_TAG }, () => {
   test("the tab row's New tab button sits flush before the group's own buttons at their size, names its key, and opens an empty page at the row's end on the page's workspace, its address field focused", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": `<!doctype html><title>${PAGE_TITLE}</title><p>Docs fixture page</p>` });
     await openDocsAsync(app, docs);

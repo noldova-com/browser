@@ -9,14 +9,18 @@
 import "@noldova/context.core";
 import { JsonReader } from "@noldova/context.json";
 
+import { TestProjects } from "./test-projects.ts";
+
 // One part of the end-to-end run, as the shared workflow's `--shard=<part>/<parts>` names it. Playwright's own sharding hands each part a
 // run of whole spec files in their order, so a part that draws the slow files, such as the blocked-origin table, takes far longer than the
-// rest; this deals the listed tests to the parts in turn instead, so each part takes every parts-th test of each file.
+// rest; this deals each listed test to the part that has the fewest instead, so a file's tests spread over the parts. The tests over
+// Noldova Browser all go to the last part, so no other part builds that app.
 export class TestParts {
   private static readonly SHARD_OPTION: RegExp = /^--shard=(\d+)\/(\d+)$/;
   private static readonly SEPARATOR: string = " › ";
   private static readonly SEPARATOR_MARK: string = "›";
   private static readonly LINE_BREAK: string = "\n";
+  private static readonly NOT_GROUPED: string = "The groups of projects don't hold each of the run's tests once:";
   private static readonly NOT_SELECTED: string = "Playwright's test list for the part doesn't select exactly its dealt tests:";
 
   public readonly part: number;
@@ -45,35 +49,68 @@ export class TestParts {
   }
 
   // Each test of the JSON report `playwright test --list --reporter json` prints, as a line of a test list for Playwright's --test-list:
-  // its project, its file from the run's root and its titles, in the listing's order.
-  public static listed(listing: string): readonly string[] {
-    return JsonReader.parse(listing).readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, t.readString("file"), []));
+  // its project, its file from the run's root and its titles, in the listing's order. Given the ids of some tests, only theirs.
+  public static listed(listing: string, ids: ReadonlySet<string> | null = null): readonly string[] {
+    return JsonReader.parse(listing).readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, t.readString("file"), [], ids));
   }
 
   // Throws unless the tests Playwright selects from a part's test list are the part's dealt tests, each once. Playwright matches a line to
   // every test whose titles start with the line's, so a test sharing its title with a group would also select the group's tests, and a
   // line it reads differently from how it was written selects nothing.
   public static expectSelected(dealt: readonly string[], selected: readonly string[]): void {
+    TestParts.expectSame(TestParts.NOT_SELECTED, "selected", dealt, selected);
+  }
+
+  // Throws unless the listing of every test has each of the ids. One that failed only in a repetition has an id of its own there, so a run
+  // of the others would pass and leave that failure out.
+  public static expectKnown(listing: string, ids: ReadonlySet<string>): void {
+    const missing = ids.size - TestParts.listed(listing, ids).length;
+    if (missing > 0)
+      throw new Error(`${missing} of the last run's ${ids.size} failures can't be run again by themselves: they came in a repetition, or their tests are gone. Name the tests to run instead of --last-failed.`);
+  }
+
+  // The lines of each group of projects' tests, in their order. Throws unless every line is in one group alone, so a project that no group
+  // names, or two do, fails the run rather than leaves its tests out or runs them twice.
+  public static grouped(lines: readonly string[], groups: readonly (readonly string[])[]): readonly (readonly string[])[] {
+    const grouped = groups.map(t => TestParts.ofProjects(lines, t));
+    TestParts.expectSame(TestParts.NOT_GROUPED, "grouped", lines, grouped.flat());
+    return grouped;
+  }
+
+  private static expectSame(message: string, verb: string, dealt: readonly string[], selected: readonly string[]): void {
     const wanted = new Set(dealt);
     const chosen = new Set(selected);
     const problems = [
-      ...[...chosen].filter(t => selected.indexOf(t) !== selected.lastIndexOf(t)).map(t => `selected more than once: ${t}`),
-      ...[...chosen].filter(t => !wanted.has(t)).map(t => `selected but not dealt: ${t}`),
-      ...dealt.filter(t => !chosen.has(t)).map(t => `dealt but not selected: ${t}`)
+      ...[...chosen].filter(t => selected.indexOf(t) !== selected.lastIndexOf(t)).map(t => `${verb} more than once: ${t}`),
+      ...[...chosen].filter(t => !wanted.has(t)).map(t => `${verb} but not dealt: ${t}`),
+      ...dealt.filter(t => !chosen.has(t)).map(t => `dealt but not ${verb}: ${t}`)
     ];
     if (problems.length > 0)
-      throw new Error([TestParts.NOT_SELECTED, ...problems].join(TestParts.LINE_BREAK));
+      throw new Error([message, ...problems].join(TestParts.LINE_BREAK));
   }
 
-  // This part's lines of a test list: every parts-th test the listing lists, in its order, from this part's.
+  // The lines of the given projects' tests, in their order.
+  public static ofProjects(lines: readonly string[], projects: readonly string[]): readonly string[] {
+    return lines.filter(t => projects.some(project => t.startsWith(`[${project}]${TestParts.SEPARATOR}`)));
+  }
+
+  // This part's lines of a test list, in the listing's order.
   public deal(listing: string): readonly string[] {
-    return TestParts.listed(listing).filter((_, index) => index % this.parts === this.part - 1);
+    const listed = TestParts.listed(listing);
+    const overBrowserApp = new Set(TestParts.ofProjects(listed, TestProjects.OVER_BROWSER_APP));
+    const counts = Array.from({ length: this.parts }, (_, index) => index === this.parts - 1 ? overBrowserApp.size : 0);
+    return listed.filter(line => {
+      const part = overBrowserApp.has(line) ? this.parts - 1 : counts.indexOf(Math.min(...counts));
+      if (!overBrowserApp.has(line))
+        counts[part] = (counts[part] ?? 0) + 1;
+      return part === this.part - 1;
+    });
   }
 
-  private static suiteTests(suite: JsonReader, file: string, titles: readonly string[]): readonly string[] {
-    const own = suite.readObjectArray("specs")
+  private static suiteTests(suite: JsonReader, file: string, titles: readonly string[], ids: ReadonlySet<string> | null): readonly string[] {
+    const own = suite.readObjectArray("specs").filter(t => ids === null || ids.has(t.readString("id")))
       .flatMap(spec => spec.readObjectArray("tests").map(test => TestParts.line(test.readString("projectName"), file, [...titles, spec.readString("title")])));
-    const nested = suite.hasField("suites") ? suite.readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, file, [...titles, t.readString("title")])) : [];
+    const nested = suite.hasField("suites") ? suite.readObjectArray("suites").flatMap(t => TestParts.suiteTests(t, file, [...titles, t.readString("title")], ids)) : [];
     return [...own, ...nested];
   }
 

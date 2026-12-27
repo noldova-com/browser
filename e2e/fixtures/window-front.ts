@@ -6,7 +6,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type ElectronApplication, type Page, expect } from "playwright/test";
+import { type ElectronApplication, type Page, expect, test } from "playwright/test";
+
+import { TestProjects } from "./test-projects.ts";
 
 interface IFrontWindow {
   readonly id: number;
@@ -16,6 +18,7 @@ interface IFrontWindow {
 }
 
 // Whether the app's window is in front of the others, as the system counts it. Playwright's own presses reach a window wherever it is.
+// Another test's app takes the front as it starts, so a test that needs its window there has the tag TestProjects.FOREGROUND_FOCUS_TAG.
 export class WindowFront {
   private readonly application: ElectronApplication;
   private readonly window: Page;
@@ -27,6 +30,8 @@ export class WindowFront {
 
   // Brings the app's first window to the front, as a person's press on it does.
   public async bringAsync(): Promise<void> {
+    if (!TestProjects.ALONE.includes(test.info().project.name))
+      throw new Error(`A test that brings its window to the front needs the tag ${TestProjects.FOREGROUND_FOCUS_TAG}.`);
     await this.application.evaluate(({ app, BrowserWindow }): void => {
       const windows: IFrontWindow[] = BrowserWindow.getAllWindows();
       app.focus({ steal: true });

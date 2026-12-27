@@ -96,7 +96,8 @@ The required check, "All targets", fails unless both passed.
 
 The [end-to-end workflows](#end-to-end-workflows) run on every target the run builds, in four jobs per target, such as "Build and test / End-to-end test (Windows x64, 1 of 4)", and in six on macOS x64, each with an equal share of the tests.
 The shared workflow runs them with `npm run test:e2e:prepare` and then `npm run test:e2e -- --shard=<part>/<parts>`, on Linux under a virtual display and on Windows and macOS in the runner's own desktop session, and keeps each job's report, `_build/e2e`, when its tests fail.
-`e2e/run-tests.ts` makes the parts even: it lists the tests with `playwright test --list --reporter json` and deals them to the parts in turn, so each of four parts runs one in four of each spec file's tests, from the test list `_build/e2e/part-<part>-of-4.txt`, and fails the part unless `playwright test --list --test-list` on that list selects exactly those tests, each once, since Playwright matches a line to every test whose titles start with its own, rather than Playwright's own `--shard`, which gives each part a run of whole files in their order and gave part 1 the slow blocked-origin table and three other slow files: on macOS x64 its tests took 917 seconds against the other parts' 265 to 633, near its 1242-second limit on a slow runner ([#137](https://github.com/noldova-com/browser/issues/137)).
+`e2e/run-tests.ts` makes the parts even: it lists the tests with `playwright test --list --reporter json` and deals each to the part that has the fewest, so each of four parts runs about one in four of each spec file's tests, from the test list `_build/e2e/part-<part>-of-4.txt`, and fails the part unless `playwright test --list --test-list` on that list selects exactly those tests, each once, since Playwright matches a line to every test whose titles start with its own, rather than Playwright's own `--shard`, which gives each part a run of whole files in their order and gave part 1 the slow blocked-origin table and three other slow files: on macOS x64 its tests took 917 seconds against the other parts' 265 to 633, near its 1242-second limit on a slow runner ([#137](https://github.com/noldova-com/browser/issues/137)).
+The tests over Noldova Browser, which have the tag `@browser-app`, all go to the last part, so the other parts don't build that app ([#660](https://github.com/noldova-com/browser/issues/660)).
 Every job has the 30 minutes of `timeout-minutes`, and the test stops three minutes before that, so a hung test keeps its report. On Windows arm64, each part spends 441 to 510 seconds preparing the fixture host app and 182 to 201 building before any test runs, and its longest part's tests take 574 seconds; the preparation is what [desktop#197](https://github.com/noldova-com/desktop/issues/197) shortens; four parts keep that job within the limit, as they keep the others well inside it.
 macOS x64 has six, since its hosted Macs differ most in speed: with four, one part took between 12 and 27 minutes, and on the slowest Mac its tests ran past the 1,325 seconds left to them ([#456](https://github.com/noldova-com/browser/issues/456)).
 
@@ -228,11 +229,12 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
   The window's Settings button, which a test waits for before it starts, can be enabled before every window part has activated, so each runtime part holds an opening until its window part has subscribed and said so through `agent-double.listen` or `relay-double.listen`.
   `doubles.spec.ts` asks each double to open as soon as it takes the request, before the start check: the relay double's window part activates after the agent double's, so its test checks the gap, while the agent double's part is nearly always listening by then, so its test checks the wiring, its `listen` call and method.
   `e2e/tests/held-event.test.ts` checks the hold itself, in both doubles' copies, over Noldova Desktop's own event channel.
-- **`npm run test:e2e`** type-checks `e2e` and runs `e2e/specs` with Playwright through `e2e/run-tests.ts`, which passes its arguments on, turning `--shard=<part>/<parts>` into that part's test list, one test at a time, each test in an app of its own with new data and device folders, which it quits through Noldova Desktop's command line.
+- **`npm run test:e2e`** type-checks `e2e` and runs `e2e/specs` with Playwright through `e2e/run-tests.ts`, which passes its arguments on, turning `--shard=<part>/<parts>` into that part's test list, two test files at a time and the [serial tests](#serial-tests) after them, each test in an app of its own with new data and device folders, which it quits through Noldova Desktop's command line.
   The test in `local-addresses.spec.ts` starts Noldova Browser, the app in `app/`, instead: only an app that is a browser and has no agents opens an address on this computer for the person, and the fixture host app has the agent double.
   So does the one in `new-windows.spec.ts`, since the fixture host app isn't a browser, and its windows may start without a tab.
   So does the last test in `site-data.spec.ts`, which proves in both apps that the history and the bookmarks stay.
-  `e2e/fixtures/browser-app-build.ts` builds it in `_build/e2e-browser` from the parts in `_packages`, with the ad blocker off as in the fixture host app, once such a test starts, so only the parts of a run that have one build it.
+  `e2e/fixtures/browser-app-build.ts` builds it in `_build/e2e-browser` from the parts in `_packages`, with the ad blocker off as in the fixture host app, once such a test starts, so only the part of a run that has them builds it.
+  Each such test has the tag `@browser-app`, which puts it in the project "browser app", or "browser app in front" when it also needs the foreground focus, with one worker, since two workers would build the app in the same folder; the fixture refuses a test without the tag.
   Only the tests of one [refused call](#calls-on-the-view) each in `relay-refusals.spec.ts` share an app, with `e2e/fixtures/shared-app-test.ts`: a refused call changes nothing, which each of them checks, and the loopback guard still checks each test.
   After a failed test the next one starts a new app, which `shared-app.spec.ts` proves with a run of `e2e/failing`, where one test fails on purpose.
   The shared app quits after the last of its tests, with the same check that it quits cleanly and sends nothing as it does, so what any of them left behind still fails the run; the error names every test the app had, and the app's logs are in a folder of its own in `_build/e2e`.
@@ -504,14 +506,22 @@ Each test asserts that the view refuses with no prompt and no file left behind; 
 ## Serial tests
 
 These are end-to-end workflows in [the fixture host app](#the-fixture-host-app).
-They need the operating system's foreground focus, which a platform can't isolate per process, so they run last, one at a time, as the organization's standard asks, and the README's Checks section lists them: they form the run's last Playwright project, "foreground focus", after "others", and each part of the run has one worker, which runs the projects in turn and every test in turn, so no other test holds the focus while one of these runs. A failure in "others" doesn't skip them, since their project doesn't depend on it.
+They need the operating system's foreground focus, which a platform can't isolate per process, so they run last, one at a time, as the organization's standard asks, and the README's Checks section lists them: each has the tag `@foreground-focus`, whose Playwright projects, "foreground focus" and, over Noldova Browser, "browser app in front", `e2e/run-tests.ts` runs with one worker after the run of the others has ended, so no other test holds the focus while one of these runs.
+A failure in the others doesn't skip them, and their report is in `_build/e2e/foreground-focus`.
+They keep to one worker whatever `--workers` or `-j` says, and `--last-failed` runs the failures of both groups again.
+The run refuses `--`, `--output`, `--last-failed-file` and Playwright's variable for the last one, since each group keeps its results in a folder of its own; it also refuses `--last-failed` after a failure that came only in a repetition.
+A run that isn't a plain one, such as with `--debug`, `--ui` or `--test-list`, isn't split, so all of it has one worker.
 These tests need it:
 - `focus.spec.ts`: focus moving between the page and the window;
 - `keys.spec.ts`: the person's own keys reaching the window or the page;
-- `agent-input-focus.spec.ts`: the person typing in a field of the window while an agent types in the page.
+- `agent-input-focus.spec.ts`: the person typing in a field of the window while an agent types in the page;
+- `new-page.spec.ts`: a button's tooltip, which closes as another app's window comes to the front;
+- `site-permissions.spec.ts`, and the camera and the microphone in `denials.spec.ts`: the person's answer to a page's question, which takes no press until its window has been in front for a moment;
+- `link-label.spec.ts`, the drag in `bookmarks.spec.ts` and the removal of an entry in `history.spec.ts`: the mouse resting on a row or a link or holding a bookmark, which ends on Linux when another app's window opens, since the page then hears that the mouse left it.
 
 An agent's clicks and keys reach the page through the relay without the operating system's foreground focus, so `agent-tools.spec.ts` isn't on the list.
-A test that shows it needs the foreground focus, or the system clipboard, joins this list by name.
+The fixture that brings a window to the front refuses a test without the tag.
+A test that shows it needs the foreground focus joins this list by name and gets the tag, and so does a second test that needs the system clipboard; the one in `site-permissions.spec.ts` is the only one that writes to it.
 
 ## Slow runs
 

@@ -18,6 +18,7 @@ import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { LiveFolder } from "../fixtures/live-folder.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
@@ -170,7 +171,7 @@ test.describe("Delete what sites saved…", () => {
     // The list is a whole number of pixels wide and its field isn't, so their edges differ by half a pixel at most.
     const isOnLineAsync = async (part: Locator, line: readonly number[]): Promise<boolean> => (await edgesOf(part)).every((t, index) => Math.abs(t - (line[index] ?? Number.NaN)) <= 0.5);
     await field.waitFor();
-    await dialog.evaluate(t => Promise.all(t.getAnimations({ subtree: true }).map(u => u.finished)).then(() => undefined));
+    await dialog.evaluate(t => Promise.allSettled(t.getAnimations({ subtree: true }).map(u => u.finished)).then(() => undefined));
     const edges = await edgesOf(field);
     for (const time of ["Last hour", "Last day", "Last week", "All time"]) {
       await field.click();
@@ -205,7 +206,7 @@ test.describe("Delete what sites saved…", () => {
   });
 });
 
-browserAppTest("Delete what sites saved… in Noldova Browser signs the person out, and the open tab, the history and the bookmark stay", async ({ app, servers }) => {
+browserAppTest("Delete what sites saved… in Noldova Browser signs the person out, and the open tab, the history and the bookmark stay", { tag: TestProjects.BROWSER_APP_TAG }, async ({ app, servers }) => {
   const garden = await startAsync(servers);
   const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
   await field.fill(garden.url("/"));
