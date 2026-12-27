@@ -10,6 +10,7 @@ import { BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { EntryRow } from "../../../src/app/models/entry-row.ts";
 import { FieldEdit } from "../../../src/app/models/field-edit.ts";
 import { SuggestedSite } from "../../../src/app/models/suggested-site.ts";
 import { CompletableSites } from "../../../src/app/services/completable-sites.ts";
@@ -229,6 +230,25 @@ describe("EntrySuggester", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect([paused, rows().length]).toEqual([0, 1]);
+  });
+
+  it("knows every row the person can press since their last edit, also one that an answer replaced, and none from before it", async () => {
+    type("rust");
+    await vi.advanceTimersByTimeAsync(200);
+    phrases = () => Promise.resolve({ phrases: ["rusty"] });
+    type("rus");
+    const [search, lang]: readonly EntryRow[] = suggester.rows();
+    await vi.advanceTimersByTimeAsync(200);
+
+    const known: (string | undefined)[] = [search, lang].map(t => Object.isUndefined(t) ? undefined : suggester.rowOf(t.choice)?.value);
+    const shown: string[] = suggester.rows().map(t => t.value);
+    type("ru");
+    const afterTyping: (EntryRow | null)[] = [search, lang].map(t => Object.isUndefined(t) ? null : suggester.rowOf(t.choice));
+    const [last]: readonly EntryRow[] = suggester.rows();
+    suggester.close();
+
+    expect([known, shown, afterTyping]).toEqual([["rus", "rust lang"], ["rus", "rusty"], [null, null]]);
+    expect(Object.isUndefined(last) ? undefined : suggester.rowOf(last.choice)).toBeNull();
   });
 
   it("keeps the phrases that still fit until the engine answers, and drops an answer for older text", async () => {

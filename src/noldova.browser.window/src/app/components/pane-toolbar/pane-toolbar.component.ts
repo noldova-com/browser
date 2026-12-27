@@ -499,8 +499,8 @@ export class PaneToolbarComponent {
   }
 
   protected choose(choice: CompletionChoice): void {
-    const row: EntryRow | undefined = this.suggester()?.rows().find(t => t.choice === choice);
-    if (!Object.isUndefined(row))
+    const row: EntryRow | null = this.suggester()?.rowOf(choice) ?? null;
+    if (!Object.isNull(row))
       this.take(row);
   }
 

@@ -198,6 +198,17 @@ describe("PaneToolbarComponent's suggestions", () => {
     expect([fixture.componentInstance.events, document.activeElement === field()]).toEqual([["search node.js"], true]);
   });
 
+  it("chooses the pressed row when an answer renewed the rows before the toolbar rendered", async () => {
+    await typeAsync("nold");
+    const pressed: HTMLElement | undefined = options()[1];
+
+    fixture.componentInstance.suggester()?.findAgain();
+    pressed?.click();
+    await fixture.whenStable();
+
+    expect(fixture.componentInstance.events).toEqual(["tab tab-2"]);
+  });
+
   it("does nothing for a press on a row that typing replaced before the toolbar rendered", async () => {
     await typeAsync("node.js");
     const pressed: HTMLElement | undefined = options()[1];
