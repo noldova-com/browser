@@ -67,7 +67,7 @@ describe("ClosedTabs", () => {
     expect([tabs.find(null), tabs.find("last"), tabs.listing]).toEqual([first, null, new ClosedPageListing([first.page])]);
   });
 
-  it("clears only the tabs closed since a time", () => {
+  it("clears only the tabs closed since a time, also when an older one has the same address", () => {
     for (const closedAt of [1, 2, 3])
       tabs.add(tabOf(String(closedAt), "https://example.com/", closedAt));
     tabs.clear(4);
@@ -87,12 +87,13 @@ describe("ClosedTabs", () => {
     const toldOfSite: number = told;
     tabs.add(tabOf("d", "https://two.example/d"));
     tabs.add(tabOf("e", "https://two.example/#part"));
+    tabs.add(tabOf("f", "https://two.example/#part"));
     tabs.removePage("https://two.example/");
     const other: string = instances();
     tabs.clear(null);
     tabs.clear(null);
 
-    expect([left, toldOfSite, other, instances(), told]).toEqual(["b", 4, "d", "", 8]);
+    expect([left, toldOfSite, other, instances(), told]).toEqual(["b", 4, "d", "", 9]);
   });
 
   it("stays as it was, without a word, when what leaves it can't be settled, and removes it the next time", () => {

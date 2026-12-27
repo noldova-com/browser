@@ -9,6 +9,7 @@
 import type { Bookmark, BookmarkTree, ClosedPage } from "@noldova/browser.protocol";
 
 import { Resources } from "../../resources.ts";
+import { AddressParts } from "../services/address-parts.ts";
 
 // A favorite or a closed tab as the new tab page shows it. A page's name can be any text, so the tooltip always holds its address.
 export class NewPageEntry {
@@ -17,16 +18,23 @@ export class NewPageEntry {
   public readonly name: string;
   // Empty where it would only say the name again.
   public readonly host: string;
+  // What tells a closed tab from another with the same name and host, right after the host. Empty for every other.
+  public readonly part: string;
   public readonly image: string | null;
   public readonly tooltip: string;
 
-  private constructor(key: string, address: string, name: string, image: string | null, images: ReadonlyMap<string, string>) {
+  private readonly site: string;
+
+  private constructor(key: string, address: string, name: string, image: string | null, images: ReadonlyMap<string, string>, part: string = "") {
     const url: URL | null = URL.parse(address);
     const host: string = url?.host ?? "";
     const isNameless: boolean = String.isNullOrWhitespace(name);
     this.key = key;
     this.url = address;
-    this.host = isNameless || name.trim() === host ? "" : host;
+    this.site = host;
+    this.part = part;
+    // A part with a scheme has the host too.
+    this.host = isNameless || name.trim() === host || URL.canParse(part) ? "" : host;
     this.name = isNameless ? Object.isNull(url) ? address : Resources.formatSite(url, "") : name;
     this.image = !Object.isNull(image) && Resources.pageImagePattern.test(image) ? image : images.get(host) ?? null;
     this.tooltip = `${this.name}\n${Resources.formatTooltipAddress(address)}`;
@@ -38,7 +46,20 @@ export class NewPageEntry {
     return all.flatMap(t => t.isFavorite && !Object.isNull(t.url) ? [new NewPageEntry(String(t.id), t.url, t.name, null, images)] : []).slice(0, Resources.shownFavorites);
   }
 
+  // Each address once, at the place of its tab closed last.
   public static closed(pages: readonly ClosedPage[], images: ReadonlyMap<string, string>): readonly NewPageEntry[] {
-    return pages.slice(0, Resources.shownClosedPages).map(t => new NewPageEntry(t.instance, t.url, t.title, t.image, images));
+    const urls: readonly string[] = pages.map(t => t.url);
+    const shown: readonly ClosedPage[] = pages.filter((t, index) => urls.indexOf(t.url) === index).slice(0, Resources.shownClosedPages);
+    const all: readonly NewPageEntry[] = shown.map(t => new NewPageEntry(t.instance, t.url, t.title, t.image, images));
+    return shown.map(t => new NewPageEntry(t.instance, t.url, t.title, t.image, images, AddressParts.tell(t.url, NewPageEntry.alikeOf(t.url, all))));
+  }
+
+  private static alikeOf(address: string, all: readonly NewPageEntry[]): readonly string[] {
+    const own: readonly string[] = all.filter(t => t.url === address).map(t => t.look);
+    return all.filter(t => t.url !== address && own.includes(t.look)).map(t => t.url);
+  }
+
+  private get look(): string {
+    return `${this.name.trim()}\n${this.site}`;
   }
 }
