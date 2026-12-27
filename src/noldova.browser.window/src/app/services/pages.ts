@@ -864,11 +864,12 @@ export class Pages {
     // The runtime part has it no more, so what this window shows of it is out of date.
     if (Object.isNull(page))
       return await this.closedPages.readAsync();
-    this.openClosed(page);
-    if (Object.isNull(empty) || !this.shown.has(empty) || empty.controller.status.state !== PaneState.Empty)
+    const replaced: PaneTab | null = !Object.isNull(empty) && this.shown.has(empty) && empty.controller.status.state === PaneState.Empty ? empty : null;
+    this.openClosed(page, replaced?.id ?? null);
+    if (Object.isNull(replaced))
       return;
-    this.context.closeDocument(Resources.pageDocument, empty.id);
-    this.forget(empty.id);
+    this.context.closeDocument(Resources.pageDocument, replaced.id);
+    this.forget(replaced.id);
   }
 
   // Whether the tab shows a page, or has one to come back to.
@@ -940,11 +941,12 @@ export class Pages {
     return !Object.isNull(page);
   }
 
-  private openClosed(page: ClosedPage): void {
+  // Right beside the given tab, or after all others for null.
+  private openClosed(page: ClosedPage, beside: string | null = null): void {
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.browserName());
-      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true), page.instance, null, false);
+      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true), page.instance, null, false, beside);
       this.focusing.add(page.instance);
     }
     catch (error) {

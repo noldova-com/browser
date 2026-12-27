@@ -258,8 +258,8 @@ describe("Pages", () => {
     await pages.reopenAsync("closed-1", empty);
     const shown: PaneTab = shownOf(await pages.showAsync(REOPENED.instance));
 
-    expect([requestsOf(BrowserMethods.reopenClosedPage), context.opened.at(-1)?.title, pages.isOwn(shown), context.closed, requestsOf(BrowserMethods.forgetPage)])
-      .toEqual([[{ instance: "closed-1" }], REOPENED.url, true, [empty.id], [{ instance: empty.id }]]);
+    expect([requestsOf(BrowserMethods.reopenClosedPage), context.opened.at(-1)?.title, context.opened.at(-1)?.after, pages.isOwn(shown), context.closed, requestsOf(BrowserMethods.forgetPage)])
+      .toEqual([[{ instance: "closed-1" }], REOPENED.url, empty.id, true, [empty.id], [{ instance: empty.id }]]);
     expect([context.titles.filter(t => t.instance === REOPENED.instance && !Object.isUndefined(t.update.image)).at(-1)?.update.image, requestsOf(BrowserMethods.allowTypedAddress)]).toEqual([REOPENED.image, []]);
   });
 
@@ -281,10 +281,11 @@ describe("Pages", () => {
     const used: PaneTab = await openAsync("https://docs.example.com/", "links");
     await vi.waitFor(() => expect(used.controller.status.state).not.toBe(PaneState.Empty));
     await pages.reopenAsync(null, used);
+    const besideUsed: string | null | undefined = context.opened.at(-1)?.after;
     pages.release(empty);
     await pages.reopenAsync(null, empty);
 
-    expect([whileGone, context.closed]).toEqual([1, []]);
+    expect([whileGone, context.closed, besideUsed, context.opened.at(-1)?.after]).toEqual([1, [], null, null]);
   });
 
   it("reads the closed tabs again when the one asked for is gone, so the window shows it no more", async () => {
