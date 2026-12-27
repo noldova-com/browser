@@ -126,6 +126,8 @@ describe("BookmarksComponent", () => {
     runtime.bookmarks = Array.from({ length: 501 }, (_, index) => new Bookmark(index + 1001, null, "Page", `https://many.example/${index}`, false));
     await pages.bookmarks.readAsync();
     await openAsync();
+    // The rows scroll inside the page, as in the app. In a page taller than its window, a dialog that closes would leave an empty style on the body.
+    host().style.height = "40rem";
   }
 
   async function saveNameAsync(name: string): Promise<void> {
