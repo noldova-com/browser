@@ -79,8 +79,11 @@ export class BookmarkDialogComponent {
     }).finally(() => this.saving.set(false));
   }
 
+  // An address the person left alone isn't checked: the bookmark keeps the one another window gave it, and the old one may be another's by now.
   private findProblem(): string | null {
     const url: string = this.url().trim();
+    if (url === this.bookmark()?.url)
+      return null;
     if (!Resources.webSchemes.includes(URL.parse(url)?.protocol ?? ""))
       return Resources.bookmarkAddressNotWeb;
     const other: Bookmark | null = this.bookmarks().findPage(url);

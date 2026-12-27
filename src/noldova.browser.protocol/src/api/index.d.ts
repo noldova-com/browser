@@ -4299,7 +4299,7 @@ export declare class BookmarkRequest {
   public readonly id: number;
 
   /**
-   * The numbers of all that lay in the folder, in its folders too, as the person saw it, in any order; none for a page.
+   * The numbers of all that lay in the folder, in its folders too, as the person saw it, in any order; none for a page or when the request doesn't tell. A folder that holds others by then stays.
    */
   public readonly inside: readonly number[];
 
@@ -4307,7 +4307,7 @@ export declare class BookmarkRequest {
    * Creates the message.
    *
    * @param id The bookmark's number.
-   * @param inside The numbers of all that lay in the folder, in its folders too, as the person saw it; none for a page.
+   * @param inside The numbers of all that lay in the folder, in its folders too, as the person saw it; none by default, which removes a page or an empty folder.
    *
    * @example
    * ```ts
@@ -4316,10 +4316,10 @@ export declare class BookmarkRequest {
    * const message: BookmarkRequest = new BookmarkRequest(7, []);
    * ```
    */
-  public constructor(id: number, inside: readonly number[]);
+  public constructor(id: number, inside?: readonly number[]);
 
   /**
-   * Reads the message from its wire form, `{ id, inside }`.
+   * Reads the message from its wire form, `{ id, inside }`, where `inside` can be missing.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
@@ -4511,9 +4511,9 @@ export declare class BookmarkEditRequest {
   public readonly isFavorite: boolean;
 
   /**
-   * The bookmark as the person saw it when they began.
+   * The bookmark as the person saw it when they began, or null when the request doesn't tell. Then the bookmark gets every value, also over another window's change.
    */
-  public readonly known: Bookmark;
+  public readonly known: Bookmark | null;
 
   /**
    * Creates the message.
@@ -4523,7 +4523,7 @@ export declare class BookmarkEditRequest {
    * @param url The page's address, or null for a folder.
    * @param folder The folder it lies in from then on, or null for the top.
    * @param isFavorite Whether the new tab page shows it from then on; never for a folder.
-   * @param known The bookmark as the person saw it when they began.
+   * @param known The bookmark as the person saw it when they began; null by default.
    *
    * @example
    * ```ts
@@ -4533,10 +4533,10 @@ export declare class BookmarkEditRequest {
    * const message: BookmarkEditRequest = new BookmarkEditRequest(7, "Example", "https://example.com/a", null, false, known);
    * ```
    */
-  public constructor(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean, known: Bookmark);
+  public constructor(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean, known?: Bookmark | null);
 
   /**
-   * Reads the message from its wire form, `{ id, name, url, folder, isFavorite, known }`.
+   * Reads the message from its wire form, `{ id, name, url, folder, isFavorite, known }`, where `known` can be missing.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.

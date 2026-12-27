@@ -60,15 +60,16 @@ export class BookmarkStore {
   }
 
   // The address is null for a folder, which can't be a favorite. In another folder than its own it comes last. What is the same as in the
-  // bookmark the window knew was left alone, and keeps what another window gave it meanwhile.
-  public edit(id: number, name: string, address: string | null, folder: number | null, isFavorite: boolean, known: Bookmark): boolean {
+  // bookmark the window knew was left alone, and keeps what another window gave it meanwhile. When it isn't told, every value counts.
+  public edit(id: number, name: string, address: string | null, folder: number | null, isFavorite: boolean, known: Bookmark | null): boolean {
     const typed: URL | null = Object.isNull(address) ? null : BookmarkStore.urlOf(address);
     return this.database.transaction(() => {
       const tree: BookmarkTree = this.read();
       const bookmark: Bookmark | null = tree.find(id);
       if (Object.isNull(bookmark) || bookmark.isFolder !== Object.isNull(address) || Object.isNull(typed) !== Object.isNull(address) || (isFavorite && bookmark.isFolder))
         return false;
-      const edited: Bookmark = BookmarkStore.merge(bookmark, known, new Bookmark(id, folder, Visit.titleOf(name), typed?.href ?? null, isFavorite));
+      const wanted: Bookmark = new Bookmark(id, folder, Visit.titleOf(name), typed?.href ?? null, isFavorite);
+      const edited: Bookmark = Object.isNull(known) ? wanted : BookmarkStore.merge(bookmark, known, wanted);
       if (!Object.isNull(edited.url) && (tree.findPage(edited.url) ?? bookmark).id !== id)
         return false;
       if (edited.folder !== bookmark.folder) {
@@ -132,10 +133,11 @@ export class BookmarkStore {
     return new Bookmark(Number(lastInsertRowid), folder, title, url?.href ?? null, false);
   }
 
+  // A stored name can end in the space it was cut at, so both names are compared as they would be stored now.
   private static merge(kept: Bookmark, known: Bookmark, wanted: Bookmark): Bookmark {
     return new Bookmark(kept.id,
       wanted.folder === known.folder ? kept.folder : wanted.folder,
-      wanted.name === known.name ? kept.name : wanted.name,
+      wanted.name === Visit.titleOf(known.name) ? kept.name : wanted.name,
       wanted.url === known.url ? kept.url : wanted.url,
       wanted.isFavorite === known.isFavorite ? kept.isFavorite : wanted.isFavorite);
   }

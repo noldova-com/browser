@@ -168,6 +168,29 @@ describe("BookmarkStore", () => {
     expect([changed, store.read().find(page)]).toEqual([true, new Bookmark(page, folder, "mine", "https://example.com/mine", true)]);
   });
 
+  it("keeps the name another window gave a page or a folder whose name was cut at a space and left alone", () => {
+    const cut: string = `${"n".repeat(511)} `;
+    const page: number = addPage("a");
+    const folder: number = addFolder(`${cut}and more`);
+    edit(page, `${cut}and more`, "https://example.com/a", null, false);
+    const known: readonly Bookmark[] = store.read().bookmarks;
+    const names: readonly string[] = known.map(t => t.name);
+    edit(page, "theirs", "https://example.com/a", null, false);
+    edit(folder, "their folder", null, null, false);
+    const saved: readonly boolean[] = known.map(t => store.edit(t.id, t.name.trim(), t.url, t.folder, !t.isFolder, t));
+
+    expect([names, saved]).toEqual([[cut, cut], [true, true]]);
+    expect(store.read().bookmarks.map(t => [t.name, t.isFavorite])).toEqual([["theirs", true], ["their folder", false]]);
+  });
+
+  it("gives a bookmark every value when the request doesn't tell how the window knew it", () => {
+    const folder: number = addFolder("folder");
+    const page: number = addPage("a");
+    edit(page, "theirs", "https://example.com/theirs", folder, true);
+
+    expect([store.edit(page, "mine", "https://example.com/a", null, false, null), store.read().find(page)]).toEqual([true, new Bookmark(page, null, "mine", "https://example.com/a", false)]);
+  });
+
   it("removes no folder in which something else lies than the window knew, also one that was empty", () => {
     const outer: number = addFolder("outer");
     const page: number = addPage("a");

@@ -20,10 +20,10 @@ export class BookmarkEditRequest {
   public readonly url: string | null;
   public readonly folder: number | null;
   public readonly isFavorite: boolean;
-  // The bookmark as the person saw it, so what they left alone keeps what another window gave it.
-  public readonly known: Bookmark;
+  // The bookmark as the person saw it, so what they left alone keeps what another window gave it; null when the request doesn't tell, and then every value counts.
+  public readonly known: Bookmark | null;
 
-  public constructor(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean, known: Bookmark) {
+  public constructor(id: number, name: string, url: string | null, folder: number | null, isFavorite: boolean, known: Bookmark | null = null) {
     this.id = id;
     this.name = name;
     this.url = url;
@@ -35,15 +35,15 @@ export class BookmarkEditRequest {
   public static fromJson(value: unknown, path?: string): BookmarkEditRequest {
     const reader: JsonReader = JsonReader.fromValue(value, path);
     WireContract.requireKnownFields(reader, BookmarkEditRequest.FIELDS);
-    const known: JsonReader = reader.readObject(Resources.knownField);
+    const known: JsonReader | null = reader.hasField(Resources.knownField) ? reader.readObject(Resources.knownField) : null;
     return new BookmarkEditRequest(reader.readInteger(Resources.idField), reader.readString(Resources.nameField), reader.readNullableString(Resources.urlField),
-      reader.readNullableInteger(Resources.folderField), reader.readBoolean(Resources.isFavoriteField), Bookmark.fromJson(known.toJson(), known.path));
+      reader.readNullableInteger(Resources.folderField), reader.readBoolean(Resources.isFavoriteField), Object.isNull(known) ? null : Bookmark.fromJson(known.toJson(), known.path));
   }
 
   public toJson(): JsonObject {
     return {
       [Resources.idField]: this.id, [Resources.nameField]: this.name, [Resources.urlField]: this.url, [Resources.folderField]: this.folder, [Resources.isFavoriteField]: this.isFavorite,
-      [Resources.knownField]: this.known.toJson()
+      ...Object.isNull(this.known) ? {} : { [Resources.knownField]: this.known.toJson() }
     };
   }
 }

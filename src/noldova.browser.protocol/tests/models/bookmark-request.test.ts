@@ -19,6 +19,10 @@ describe("BookmarkRequest", () => {
     expect(message.toJson()).toEqual({ id: 7, inside: [8, 9] });
   });
 
+  it("counts as an empty folder's or a page's when it doesn't tell what lay in it", () => {
+    expect([BookmarkRequest.fromJson({ id: 7 }), new BookmarkRequest(7)].map(t => t.toJson())).toEqual([{ id: 7, inside: [] }, { id: 7, inside: [] }]);
+  });
+
   it.each([
     ["id", { id: "7" }],
     ["inside", { inside: null }],

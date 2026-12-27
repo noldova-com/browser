@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { JsonException } from "@noldova/context.json";
+import { JsonException, type JsonObject } from "@noldova/context.json";
 import { describe, expect, it } from "vitest";
 
 import { Bookmark } from "../../src/models/bookmark.ts";
@@ -20,6 +20,12 @@ describe("BookmarkEditRequest", () => {
 
     expect(message).toEqual(new BookmarkEditRequest(7, "Example", "https://example.com/a", 3, true, known));
     expect(message.toJson()).toEqual({ id: 7, name: "Example", url: "https://example.com/a", folder: 3, isFavorite: true, known: known.toJson() });
+  });
+
+  it("knows no bookmark when it doesn't tell one", () => {
+    const value: JsonObject = { id: 7, name: "Example", url: null, folder: null, isFavorite: false };
+
+    expect([BookmarkEditRequest.fromJson(value).known, new BookmarkEditRequest(7, "Example", null, null, false).toJson()]).toEqual([null, value]);
   });
 
   it.each([

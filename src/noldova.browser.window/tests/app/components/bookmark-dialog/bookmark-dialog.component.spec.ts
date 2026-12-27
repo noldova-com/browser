@@ -119,6 +119,18 @@ describe("BookmarkDialogComponent", () => {
     expect(bookmarks.tree().find(2)).toEqual(new Bookmark(2, null, "Better", "https://example.com/theirs", true));
   });
 
+  it("saves another name for a page whose old address another window gave to another page meanwhile", async () => {
+    await openAsync(2, 1);
+    type(".nol-browser-bookmark-name", "Better");
+    runtime.bookmarks = [...runtime.bookmarks.map(t => t.id === 2 ? new Bookmark(2, 1, "Page", "https://example.com/new", false) : t), new Bookmark(4, null, "Again", "https://example.com/a", false)];
+    await bookmarks.readAsync();
+    const problem: string | undefined = await saveAsync();
+    await vi.waitFor(() => expect(answers).toEqual([2]));
+
+    expect(problem).toBeUndefined();
+    expect([bookmarks.tree().find(2), bookmarks.tree().find(4)]).toEqual([new Bookmark(2, 1, "Better", "https://example.com/new", false), new Bookmark(4, null, "Again", "https://example.com/a", false)]);
+  });
+
   it("puts a page on the new tab page once it's saved, and has no such choice for a folder", async () => {
     await openAsync(2, 1);
     const box: HTMLInputElement = find<HTMLInputElement>(".favorite input");
