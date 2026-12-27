@@ -243,9 +243,10 @@ describe("RuntimePart's history", () => {
   });
 
   it.each([
-    ["no visit that waited as they removed the page's entry of an earlier day", false, ["https://two.example/"]],
-    ["a later visit to that page", true, ["https://two.example/", "https://two.example/step"]]
-  ] as const)("keeps %s, when the history is busy until the visit's time is over", async (_, isAgain, left) => {
+    ["no visit that waited as they removed the page's entry of an earlier day", 3, false, false, ["https://two.example/"]],
+    ["a later visit to that page", 3, true, false, ["https://two.example/", "https://two.example/step"]],
+    ["a later visit to that page on the entry's own day, whose time is over too", 2, true, true, ["https://two.example/", "https://two.example/step"]]
+  ] as const)("keeps %s, when the history is busy until the visit's time is over", async (_, day, isAgain, isOver, left) => {
     const held: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     const openAsync = HistoryDatabase.openAsync.bind(HistoryDatabase);
     const databases: HistoryDatabase[] = [];
@@ -259,7 +260,7 @@ describe("RuntimePart's history", () => {
       for (const url of ["https://two.example/step", "https://two.example/"])
         load(url);
       const { visits }: HistoryListing = await listAsync();
-      vi.setSystemTime(new Date(2026, 0, 3, 12));
+      vi.setSystemTime(new Date(2026, 0, day, 13));
       const moveTo = (url: string): void => surface.emitProtocolEvent("view-2", "Page.navigatedWithinDocument", { frameId: "main", url, navigationType: "historyApi" });
       moveTo("https://two.example/step");
       for (const database of databases)
@@ -270,6 +271,8 @@ describe("RuntimePart's history", () => {
         moveTo("https://two.example/other");
         moveTo("https://two.example/step");
       }
+      if (isOver)
+        vi.advanceTimersByTime(2_000);
       held.resolve();
       await removing;
       vi.advanceTimersByTime(2_000);

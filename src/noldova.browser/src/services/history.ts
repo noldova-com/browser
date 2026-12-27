@@ -81,18 +81,16 @@ export class History implements Disposable {
     return this.runAsync(store => store.suggest(typed));
   }
 
-  // The address of the visit, or null when it is gone already. The function hears it first, before the turn of any save that waits behind this.
-  public readUrlAsync(id: number, tell: (url: string | null) => void): Promise<string | null> {
-    return this.runAsync(store => {
+  // Each removal settles once no list shows what was removed. The file and its log lose it soon after, once for all removals close together.
+  // Answers with the address the visit had, or null when it was gone already. The function hears it before the visit goes, in the same turn, so a save
+  // that waits behind this one comes after both.
+  public removeAsync(id: number, prepare: (url: string | null) => void = () => undefined): Promise<string | null> {
+    return this.eraseAsync(store => {
       const url: string | null = store.readUrl(id);
-      tell(url);
+      prepare(url);
+      store.remove(id);
       return url;
     });
-  }
-
-  // Each removal settles once no list shows what was removed. The file and its log lose it soon after, once for all removals close together.
-  public removeAsync(id: number): Promise<void> {
-    return this.eraseAsync(store => store.remove(id));
   }
 
   // Whether the address field completes the site now decides if it is told to stop.

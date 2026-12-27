@@ -487,10 +487,11 @@ export class RuntimePart implements IRuntimePart {
           const { id }: VisitRequest = PageRequests.readVisit(RuntimePart.fromWindow(t).payload);
           // The closed tabs go first, while the visit can still say which: a removal that failed there is whole again when the person repeats it.
           const moves: readonly WaitingMove[] = visits.waitingMoves();
-          const url: string | null = await history.readUrlAsync(id, removed => moves.filter(m => m.visit.url === removed).forEach(m => m.drop()));
-          if (!Object.isNull(url))
-            closedTabs.removePage(url);
-          await history.removeAsync(id);
+          const url: string | null = await history.removeAsync(id, removed => {
+            moves.filter(m => m.visit.url === removed).forEach(m => m.drop());
+            if (!Object.isNull(removed))
+              closedTabs.removePage(removed);
+          });
           if (!Object.isNull(url))
             closedTabs.removePage(url);
           await keptTabs.settleAsync();
