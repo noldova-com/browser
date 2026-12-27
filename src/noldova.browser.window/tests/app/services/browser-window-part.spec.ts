@@ -666,6 +666,7 @@ describe("BrowserWindowPart", () => {
     const before: boolean = command.isEnabled(tab);
     await vi.waitFor(() => expect(command.isEnabled(tab)).toBe(true));
     expect([command.name, command.title, command.icon, before, command.isEnabled(other)]).toEqual(["browser.putTabToSleep", "Put to sleep", "bedtime", false, false]);
+    expect([command.isApplicable(tab), command.isApplicable(other)]).toEqual([true, false]);
     expect([await command.runAsync(other), view.isClosed, await command.runAsync(tab), view.isClosed]).toEqual([null, false, null, true]);
   });
 

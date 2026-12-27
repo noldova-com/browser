@@ -19,7 +19,7 @@ export class SleepingTabs {
   private readonly context: IWindowPartContext;
   private readonly openTabs: () => readonly PaneTab[];
   private readonly isInUse: (tab: PaneTab) => boolean;
-  private readonly putAway: (tab: PaneTab, url: string) => void;
+  private readonly putAway: (tab: PaneTab, url: string) => boolean;
   private readonly awakeSites: SiteSetting;
   // Runs only while a page is open.
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -37,8 +37,9 @@ export class SleepingTabs {
 
   public readonly instances: Signal<ReadonlySet<string>> = this.current.asReadonly();
 
-  // The second function tells whether something Browser itself knows of keeps a tab awake, and the third keeps a tab whose view sleeps until it shows again.
-  public constructor(context: IWindowPartContext, openTabs: () => readonly PaneTab[], isInUse: (tab: PaneTab) => boolean, putAway: (tab: PaneTab, url: string) => void) {
+  // The second function tells whether something Browser itself knows of keeps a tab awake, and the third keeps a tab whose view sleeps until it shows again,
+  // unless the tab closed meanwhile.
+  public constructor(context: IWindowPartContext, openTabs: () => readonly PaneTab[], isInUse: (tab: PaneTab) => boolean, putAway: (tab: PaneTab, url: string) => boolean) {
     this.context = context;
     this.openTabs = openTabs;
     this.isInUse = isInUse;
@@ -68,13 +69,14 @@ export class SleepingTabs {
   // signal it read changes, also until the next time it opens, and most of what keeps a tab awake is none, so it asks anew each second while it shows.
   public canSleep(instance: string): boolean {
     const tab: PaneTab | undefined = this.openTabs().find(t => t.id === instance);
-    if (Object.isUndefined(tab))
+    if (Object.isUndefined(tab) || Object.isNull(tab.view))
       return false;
+    const { view }: PaneTab = tab;
     this.round();
     this.renewal ??= setInterval(() => this.renew(), Resources.sleepRowInterval);
     if (!this.isFree(tab))
       return false;
-    void Promise.resolve().then(() => this.askAsync(tab));
+    void Promise.resolve().then(() => this.askAsync(tab.id, view));
     return this.answers().get(instance) === true;
   }
 
@@ -135,7 +137,7 @@ export class SleepingTabs {
   }
 
   private isFree(tab: PaneTab): boolean {
-    return !Object.isNull(tab.view) && !this.isInView(tab.id) && !this.falling.has(tab) && !this.isInUse(tab) && !this.awakeSites.read().matches(tab.controller.status.url);
+    return !this.isInView(tab.id) && !this.falling.has(tab) && !this.isInUse(tab) && !this.awakeSites.read().matches(tab.controller.status.url);
   }
 
   // Noldova Desktop looks at the page itself once more as it ends it, and leaves it as it is when anything speaks against that.
@@ -146,10 +148,8 @@ export class SleepingTabs {
     const { url } = tab.controller.status;
     this.falling.add(tab);
     try {
-      if (await view.sleepAsync() === WebViewSleepAnswer.Asleep && this.openTabs().includes(tab)) {
+      if (await view.sleepAsync() === WebViewSleepAnswer.Asleep && this.putAway(tab, url))
         this.current.set(new Set<string>([...this.current(), tab.id]));
-        this.putAway(tab, url);
-      }
     }
     catch (error) {
       this.context.log(Resources.formatTabNotAsleep(error));
@@ -159,10 +159,8 @@ export class SleepingTabs {
     }
   }
 
-  private async askAsync(tab: PaneTab): Promise<void> {
-    const { view }: PaneTab = tab;
-    if (!Object.isNull(view))
-      this.answer(tab.id, await SleepingTabs.maySleepAsync(view));
+  private async askAsync(instance: string, view: IWebViewHandle): Promise<void> {
+    this.answer(instance, await SleepingTabs.maySleepAsync(view));
   }
 
   // A view that closed meanwhile can't sleep.

@@ -1326,11 +1326,11 @@ export class Pages {
       || this.listings.isHeld(instance);
   }
 
-  // The tab waits as one that hasn't shown its page yet, with the address, the icon and the title it had.
-  private putAway(tab: PaneTab, url: string): void {
+  // The tab waits as one that hasn't shown its page yet, with the address, the icon and the title it had. False when it closed meanwhile.
+  private putAway(tab: PaneTab, url: string): boolean {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (Object.isUndefined(place))
-      return;
+      return false;
     const asleep: PagePlace = new PagePlace(place.profileKey, url, place.image, place.title, true, tab.controller.ownZoom);
     this.release(tab);
     // The view ended before the tab let go of it, so the tab no longer says that it has a page.
@@ -1338,6 +1338,7 @@ export class Pages {
     this.pending.set(tab.id, asleep);
     this.trackImage(tab.id, asleep);
     this.context.updateDocument(Resources.pageDocument, tab.id, { dimmed: Resources.asleep });
+    return true;
   }
 
   private markElsewhere(instance: string, isElsewhere: boolean): void {

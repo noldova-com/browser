@@ -244,6 +244,30 @@ describe("SleepingTabs", () => {
     expect([asleep(), pages.sleeping.canSleep(tab.id)]).toEqual([[tab.id], false]);
   });
 
+  it("offers no sleep for a tab whose view didn't open, and leaves it as it is", async () => {
+    context.views.refuseNextOpen(new Error("No views here."));
+    const instance: string = pages.open("links", DOCS);
+    const tab: PaneTab | null = await pages.showAsync(instance);
+    const offered: boolean = pages.sleeping.canSleep(instance);
+    await pages.sleeping.sleepAsync(instance);
+
+    expect([tab?.view, offered, asleep(), dimmed()]).toEqual([null, false, [], []]);
+  });
+
+  it("asks Noldova Desktop again for a tab that closed and came back", async () => {
+    const tab: PaneTab = await openAsync();
+    const before: readonly boolean[] = await maySleepAsync(tab);
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage
+      ? Promise.resolve({ instance: tab.id, url: DOCS, title: "Docs", image: null }) : declared(method, parameters);
+    context.closeByPerson(tab.id);
+    await pages.reopenAsync(tab.id);
+    const next: PaneTab = await showAsync(tab.id);
+    viewOf(next).emit(new ViewStateEvent(DOCS, "Docs", false, false, false));
+
+    expect([before, await maySleepAsync(next)]).toEqual([[false, true], [false, true]]);
+  });
+
   it("offers the row in a menu that opened while the tab was still in view", async () => {
     const tab: PaneTab = await openAsync();
     pages.sleeping.noteView(tab.id, true);
