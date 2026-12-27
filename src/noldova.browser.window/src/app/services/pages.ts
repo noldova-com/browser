@@ -113,6 +113,8 @@ export class Pages {
   private readonly copies: Map<string, PageCopy> = new Map<string, PageCopy>();
   // The tabs that show nothing now and have a page to come back to: restored ones, and those whose view closed while the tab stayed.
   private readonly unshown: Map<string, PagePlace> = new Map<string, PagePlace>();
+  // The address field's list of each tab with a view.
+  private readonly suggesters: Map<PaneTab, EntrySuggester> = new Map<PaneTab, EntrySuggester>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
@@ -197,6 +199,8 @@ export class Pages {
       for (const place of this.unshown.values())
         if (place.profileKey === profile)
           place.image = null;
+      for (const suggester of this.suggesters.values())
+        suggester.clearImages(profile === Resources.linkProfile);
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
     this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZooms());
@@ -505,7 +509,9 @@ export class Pages {
   }
 
   public suggesterFor(tab: PaneTab): EntrySuggester {
-    return new EntrySuggester(this.context, [new OpenTabs(() => this.tabsBeside(tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
+    const suggester: EntrySuggester = new EntrySuggester(this.context, [new OpenTabs(() => this.tabsBeside(tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
+    this.suggesters.set(tab, suggester);
+    return suggester;
   }
 
   public findTab(view: string): PaneTab | null {
@@ -1295,6 +1301,7 @@ export class Pages {
       if (tab.id !== instance)
         continue;
       this.shown.delete(tab);
+      this.suggesters.delete(tab);
       this.noteShown();
       held.stop();
       this.stopFirstLoad(tab);
@@ -1308,6 +1315,7 @@ export class Pages {
     if (Object.isUndefined(held))
       return;
     this.shown.delete(tab);
+    this.suggesters.delete(tab);
     this.noteShown();
     this.lastAsked.delete(tab.id);
     held.stop();
@@ -1739,6 +1747,8 @@ export class Pages {
       const isCleared: boolean = showing.clearedProfiles.has(record.profileKey);
       const place: PagePlace = new PagePlace(record.profileKey, record.url, isCleared ? null : record.image, record.title);
       this.noteUnshown(instance, place);
+      for (const suggester of this.suggesters.values())
+        suggester.findAgain();
       if (isCleared)
         return;
       if (!Object.isUndefined(record.image)) {

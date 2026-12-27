@@ -8,7 +8,7 @@
 
 import { BrowserEvents, BrowserMethods } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { EntryAnswer } from "../../../src/app/enums/entry-answer.ts";
@@ -51,8 +51,15 @@ describe("Pages for a search", () => {
     return context.requests.filter(t => t.method === method).map(t => t.parameters);
   }
 
-  function labelOf(tab: PaneTab): string | undefined {
+  // No toolbar closes it here, and its last edit still waits to ask for visits.
+  function suggesterOf(tab: PaneTab): EntrySuggester {
     const suggester: EntrySuggester = pages.suggesterFor(tab);
+    onTestFinished(() => suggester.close());
+    return suggester;
+  }
+
+  function labelOf(tab: PaneTab): string | undefined {
+    const suggester: EntrySuggester = suggesterOf(tab);
     suggester.type(new FieldEdit("rust", "insertText", "rust", false, true));
     return suggester.rows()[0]?.choice.label;
   }
@@ -216,7 +223,7 @@ describe("Pages for a search", () => {
     await vi.waitFor(() => expect(pages.completableSites.hosts).toEqual(["garden.test"]));
 
     sites = () => new Promise<JsonValue>(() => undefined);
-    const suggester: EntrySuggester = pages.suggesterFor(await openAsync(null));
+    const suggester: EntrySuggester = suggesterOf(await openAsync(null));
     suggester.begin();
     suggester.type(new FieldEdit("gar", "insertText", "gar", false, true));
     const completion: string | null = suggester.completion;
@@ -235,7 +242,7 @@ describe("Pages for a search", () => {
       answers.push(answer);
       return answer.promise;
     };
-    const suggester: EntrySuggester = pages.suggesterFor(await openAsync(null));
+    const suggester: EntrySuggester = suggesterOf(await openAsync(null));
     const type = (text: string): string | null => {
       suggester.type(new FieldEdit(text, "insertText", text.slice(-1), false, true));
       return suggester.completion;
@@ -259,7 +266,7 @@ describe("Pages for a search", () => {
     const tab: PaneTab = await openAsync(null);
     const other: PaneTab = await openAsync(null);
     await other.controller.navigateAsync("https://rust-lang.org/");
-    const suggester: EntrySuggester = pages.suggesterFor(tab);
+    const suggester: EntrySuggester = suggesterOf(tab);
     suggester.type(new FieldEdit("rust", "insertText", "rust", false, true));
 
     pages.showTab(other.id);
@@ -269,31 +276,33 @@ describe("Pages for a search", () => {
     expect([context.opened.length, context.opened.at(-1)?.instance]).toEqual([3, other.id]);
   });
 
-  it("suggests a tab from last time nobody looked at yet, by its title and with its icon until the icons are cleared, and brings it forward", async () => {
+  it("adds a tab from last time to the open list once its page is read, with its icon until the icons are cleared, and brings it forward", async () => {
     const restored: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
     const icon: string = "data:image/png;base64,iVBORw0KGgo=";
+    const reading: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     const answered: WindowContext["answerRequest"] = context.answerRequest;
-    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
-      ? Promise.resolve({ instance: restored, profileKey: "links", url: "https://garden.example/", title: "Rust and moss", image: icon }) : answered(method, parameters);
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readPage ? reading.promise : answered(method, parameters);
     const tab: PaneTab = await openAsync(null);
     context.openDocuments = [tab.id, restored];
-    await pages.reportOpenAsync();
-    const suggester: EntrySuggester = pages.suggesterFor(tab);
-    const offered = (): readonly unknown[] => {
-      suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
-      return suggester.rows().filter(t => t.value === restored).map(t => [t.kind, t.choice.image]);
-    };
+    const reported: Promise<boolean> = pages.reportOpenAsync();
+    const suggester: EntrySuggester = suggesterOf(tab);
+    const offered = (): readonly unknown[] => suggester.rows().filter(t => t.value === restored).map(t => [t.kind, t.choice.image]);
 
-    const before: readonly unknown[] = offered();
+    suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
+    const early: readonly unknown[] = offered();
+    reading.resolve({ instance: restored, profileKey: "links", url: "https://garden.example/", title: "Rust and moss", image: icon });
+    await reported;
+    const read: readonly unknown[] = offered();
     context.emit(BrowserEvents.iconsCleared, "workspace-1");
     const other: readonly unknown[] = offered();
     context.emit(BrowserEvents.iconsCleared, "links");
     const cleared: readonly unknown[] = offered();
     pages.showTab(restored);
 
-    expect([before, other, cleared]).toEqual([[[EntryRowKind.Tab, icon]], [[EntryRowKind.Tab, icon]], [[EntryRowKind.Tab, null]]]);
+    expect([early, read, other, cleared]).toEqual([[], [[EntryRowKind.Tab, icon]], [[EntryRowKind.Tab, icon]], [[EntryRowKind.Tab, null]]]);
     expect([context.opened.at(-1)?.instance, context.opened.at(-1)?.title]).toEqual([restored, "Rust and moss"]);
     context.closeByPerson(restored);
+    suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
     expect(offered()).toEqual([]);
   });
 
@@ -302,7 +311,7 @@ describe("Pages for a search", () => {
     const left: PaneTab = await openAsync("https://moss.example/");
     const behind: string = pages.open("links", "https://garden.example/moss", null, tab, true);
     pages.release(left);
-    const suggester: EntrySuggester = pages.suggesterFor(tab);
+    const suggester: EntrySuggester = suggesterOf(tab);
 
     suggester.type(new FieldEdit("moss", "insertText", "moss", false, true));
     const waiting: readonly string[] = suggester.rows().filter(t => t.kind === EntryRowKind.Tab).map(t => t.value);

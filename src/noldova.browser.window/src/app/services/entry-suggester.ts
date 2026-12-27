@@ -45,6 +45,10 @@ export class EntrySuggester {
   private timer: ReturnType<typeof setTimeout> | undefined = undefined;
   private visitTimer: ReturnType<typeof setTimeout> | undefined = undefined;
   private serial: number = 0;
+  // Whether the person chose among the rows since their last edit.
+  private isChosen: boolean = false;
+  // How often the history's icons were cleared, so an answer from before brings none back.
+  private clearings: number = 0;
 
   public readonly rows: Signal<readonly EntryRow[]> = computed(() => {
     const own: readonly EntryRow[] = [...this.own().map(t => t.withImage(this.imageOf(this.addressOf(t)))),
@@ -108,7 +112,24 @@ export class EntrySuggester {
     if (count === 0)
       return;
     this.stopAsking();
+    this.isChosen = true;
     this.current.update(t => t < 0 && step < 0 ? count - 1 : (t + step + count) % count);
+  }
+
+  // The window knows an open tab only now, as at a start, when each tab's page is read on its own.
+  public findAgain(): void {
+    if (this.own().length > 0 && !this.isChosen)
+      this.known.set(this.findKnown());
+  }
+
+  // The rows stay as they are, also the chosen one, and only lose what was cleared.
+  public clearImages(isHistory: boolean): void {
+    const images: ReadonlyMap<string, string | null> = new Map<string, string | null>(this.findKnown().map(t => [t.instance ?? t.url.href, t.image]));
+    this.known.update(t => t.map(u => u.withImage(images.get(u.instance ?? u.url.href) ?? null)));
+    if (!isHistory)
+      return;
+    this.clearings++;
+    this.visits.update(t => t.map(u => u.withImage(null)));
   }
 
   // The field holds something else now, such as the page's address or what the person chose from the list, which isn't theirs to send.
@@ -149,9 +170,12 @@ export class EntrySuggester {
     return this.phrases().map(t => EntryRow.phrase(t, engine, opensTab));
   }
 
-  private suggest(canComplete: boolean): void {
+  private findKnown(): readonly SuggestedSite[] {
     const words: string = this.typed.trim();
-    const known: readonly SuggestedSite[] = String.isNullOrEmpty(words) ? [] : EntrySuggester.order(this.sources.flatMap(t => t.find(words)));
+    return String.isNullOrEmpty(words) ? [] : EntrySuggester.order(this.sources.flatMap(t => t.find(words)));
+  }
+
+  private suggest(canComplete: boolean): void {
     const completed: SiteCompletion | null = canComplete ? this.complete() : null;
     const typed: EntryReading = EntryReader.read(this.typed, this.localOrigins);
     const site: SiteCompletion | null = completed ?? this.accepted;
@@ -161,10 +185,11 @@ export class EntrySuggester {
       ...entered.kind === EntryKind.Address ? [Object.isNull(completed) ? EntryRow.address(entered.text, site?.address) : EntryRow.completion(this.typed, completed)] : [],
       ...typed.canSearch ? [EntryRow.search(typed.text, this.engine, this.searchesBeside())] : []
     ]);
-    this.known.set(known);
+    this.known.set(this.findKnown());
+    this.isChosen = false;
     this.current.set(entered.kind === EntryKind.Refused ? -1 : 0);
     this.askLater();
-    this.findVisitsLater(words);
+    this.findVisitsLater(this.typed.trim());
   }
 
   // An address stands once, as the first given, and for equal ranks the first given come first. A page of the history stands neither beside another
@@ -213,9 +238,10 @@ export class EntrySuggester {
   }
 
   private async findVisitsAsync(words: string, serial: number): Promise<void> {
+    const clearings: number = this.clearings;
     try {
       const { visits, icons } = PageAnswers.readHistoryListing(await this.context.requestAsync(BrowserMethods.suggestVisits, new HistoryRequest(words, null).toJson()));
-      const images: ReadonlyMap<string, string> = new Map<string, string>(icons.filter(t => Resources.pageImagePattern.test(t.image)).map(t => [t.host, t.image]));
+      const images: ReadonlyMap<string, string> = new Map<string, string>(icons.filter(t => clearings === this.clearings && Resources.pageImagePattern.test(t.image)).map(t => [t.host, t.image]));
       if (serial === this.serial)
         this.visits.set(visits.map(t => SuggestedSite.match(words, t.url, t.title, null, false, images.get(URL.parse(t.url)?.host ?? "") ?? null)).filter(t => !Object.isNull(t)));
     }
