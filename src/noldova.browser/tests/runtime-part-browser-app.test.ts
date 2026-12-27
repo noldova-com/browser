@@ -74,7 +74,7 @@ describe("RuntimePart in an app that is a browser", () => {
       expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url })).toMatchObject({ kind: "Refused" });
     expect(await requestAsync(BrowserMethods.allowTypedAddress, request)).toMatchObject({ kind: "Refused" });
     expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [] });
-    for (const url of [request.url, "file:///second.HTM", "file:///third.xhtml"])
+    for (const url of [request.url, request.url + "#section%2Fpart", "file:///second.HTM", "file:///third.xhtml"])
       expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url })).toMatchObject({ kind: "Allowed" });
     expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [OWN], held: [], opened: [] });
   });

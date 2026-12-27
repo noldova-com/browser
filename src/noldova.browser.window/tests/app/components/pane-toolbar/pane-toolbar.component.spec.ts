@@ -520,8 +520,8 @@ describe("PaneToolbarComponent", () => {
   });
 
   it("shows just the decoded name of a saved page in the address field and its label", async () => {
-    await showAsync(state("file:///A%20page%23one.html"));
-    expect([field().value, field().getAttribute("aria-label")]).toEqual(["A page#one.html", "A page#one.html"]);
+    await showAsync(state("file:///A%20page%23one.html#section"));
+    expect([field().value, field().getAttribute("aria-label")]).toEqual(["A page#one.html#section", "A page#one.html#section"]);
     expect(element.querySelector(".nol-browser-toolbar-security")).toBeNull();
   });
 

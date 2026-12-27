@@ -70,7 +70,8 @@ The first check that fails refuses the request.
 
 ### Saved web pages
 
-A saved web page can load the file itself and only pictures and styles from its own sibling `<name>_files` folder, with no scripts or fonts.
+From this computer, a saved web page can load only the file itself and pictures and styles from its own sibling `<name>_files` folder.
+It can load pictures and styles from the web as other pages do. Scripts and fonts stay blocked.
 Desktop handles a file the person opens from the system or chooses in its dialog separately from ordinary URL requests.
 Browser receives only a display address with the file name and a tab instance.
 Typing the display address, copying the tab or reopening a closed tab gives no access to the file.

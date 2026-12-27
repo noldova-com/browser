@@ -166,6 +166,14 @@ describe("PageStateComponent", () => {
     expect(view.calls).toEqual([]);
   });
 
+  it("offers a new tab when choosing the file would leave other history behind", async () => {
+    const address = "file:///Trip.html#section";
+    for (const back of [true, false]) {
+      await showAsync(new ViewStateEvent(address, "Trip", false, back, !back), new ViewLoadFailureEvent(address, -6, "ERR_FILE_ACCESS_DENIED"));
+      expect(shown()).toEqual(["file_open", "Trip.html", ["Choose the file again to open it in a new tab."], ["Choose file…"]]);
+    }
+  });
+
   it("names only the saved file when it cannot open and lets the person retry", async () => {
     for (const [encoded, name] of [["My%20page.html", "My page.html"], ["100%.htm", "100%.htm"]]) {
       await showAsync(new ViewLoadFailureEvent(`file:///private/folder/${encoded}`, -6, "ERR_FILE_NOT_FOUND"));

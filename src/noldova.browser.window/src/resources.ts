@@ -722,8 +722,9 @@ export class Resources {
         const address = URL.parse(status.url);
         if (address?.protocol === Resources.fileProtocol) {
           if (status.failureReason === Resources.closedFile)
-            return new PageStateText("file_open", Resources.displayAddress(status.url) || "This file", "Choose the file again to open it here.");
-          return new PageStateText("file_open", "Can't open this file", `${Resources.displayAddress(status.url)} — The file is missing or can't be read.`);
+            return new PageStateText("file_open", Resources.displayAddress(status.url, false) || "This file",
+              status.canGoBack || status.canGoForward ? "Choose the file again to open it in a new tab." : "Choose the file again to open it here.");
+          return new PageStateText("file_open", "Can't open this file", `${Resources.displayAddress(status.url, false)} — The file is missing or can't be read.`);
         }
         const reason: string = `${status.failureReason}`;
         if (platform === Resources.macPlatform && !Object.isNull(appName) && Resources.isUnreachableDevice(status.url, reason))
@@ -824,13 +825,14 @@ export class Resources {
     return `calc(${pixels}px - var(--nol-browser-pointer-offset))`;
   }
 
-  public static displayAddress(url: string): string {
+  public static displayAddress(url: string, includeSection: boolean = true): string {
     const address = URL.parse(url);
     if (address?.protocol !== Resources.fileProtocol)
       return url;
     const name = Resources.readFileName(address.pathname.slice(address.pathname.lastIndexOf("/") + 1)).replace(/[\p{Cc}\p{Bidi_Control}]/gu, "");
     const letters = [...name];
-    return letters.length <= 100 ? name : letters.slice(0, 80).join("") + "…" + letters.slice(-19).join("");
+    const label = letters.length <= 100 ? name : letters.slice(0, 80).join("") + "…" + letters.slice(-19).join("");
+    return includeSection ? label + address.hash : label;
   }
 
   public static formatTabTitle(url: string): string {

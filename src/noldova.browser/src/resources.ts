@@ -389,7 +389,7 @@ export class Resources {
   public static readonly noContentQuads: string = "Could not compute content quads.";
   public static readonly secureScheme: string = "https:";
   public static readonly webSchemes: readonly string[] = ["http:", "https:"];
-  public static readonly savedPagePattern: RegExp = /^file:\/\/\/(?!\/|.*%(?:00|2f|5c))[^/?#\\]+\.(?:html?|xhtml)$/iu;
+  public static readonly savedPagePattern: RegExp = /^file:\/\/\/(?!\/|[^#]*%(?:00|2f|5c))[^/?#\\]+\.(?:html?|xhtml)(?:#.*)?$/iu;
   public static readonly wildcardPattern: RegExp = /[*%]/u;
   // A host that is an address number, as a parsed URL writes it.
   public static readonly addressNumberPattern: RegExp = /^(?:\[|[\d.]+$)/u;
