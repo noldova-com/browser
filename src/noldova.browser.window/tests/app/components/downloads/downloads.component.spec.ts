@@ -135,6 +135,21 @@ describe("DownloadsComponent", () => {
       .toEqual([["Resume: report.pdf", "Cancel: report.pdf"], "error", "The download was interrupted. 12 of 48 MB"]);
   });
 
+  it("says on the row that a file is gone after Show in folder, and still offers it, until the file is shown", async () => {
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Completed));
+    const said: unknown[] = [];
+    for (const isShown of [false, true]) {
+      context.webViews.answer("showDownloadAsync", () => Promise.resolve(isShown));
+      press("Show in folder: report.pdf");
+      await vi.waitFor(() => expect(downloads.rows()[0]?.isNotShown).toBe(!isShown));
+      await fixture.whenStable();
+      said.push([element.querySelector(".detail")?.textContent, labels()]);
+    }
+
+    const offered: readonly string[] = ["Open: report.pdf", "Show in folder: report.pdf"];
+    expect(said).toEqual([["The file couldn't be shown. It may have been moved or deleted.", offered], [expect.stringMatching(/^48 MB, /u), offered]]);
+  });
+
   it("does what the person presses, and names the page to open again", async () => {
     const pages: string[] = [];
     fixture.componentInstance.pageOpened.subscribe(t => pages.push(t));
