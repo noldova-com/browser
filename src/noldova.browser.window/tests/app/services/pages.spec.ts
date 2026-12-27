@@ -1265,7 +1265,7 @@ describe("Pages", () => {
     expect([context.opened.map(t => t.instance).slice(0, 3), requestsOf(BrowserMethods.claimPage)]).toEqual([[picked, picked, picked], [{ instance: picked }]]);
   });
 
-  it("tells the runtime part the pages this window has open, shown or not, and nothing when it has none or Noldova Desktop lists none", async () => {
+  it("tells the runtime part the pages this window has open, shown or not, also that it has none, and nothing when Noldova Desktop lists none", async () => {
     const open: readonly string[] = ["3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", "0f8fad5b-d9cb-469f-a165-70867728950e"];
     context.openDocuments = open;
     await pages.reportOpenAsync();
@@ -1274,7 +1274,7 @@ describe("Pages", () => {
     context.openDocuments = null;
     await pages.reportOpenAsync();
 
-    expect(requestsOf(BrowserMethods.holdPages)).toEqual([{ instances: open }]);
+    expect(requestsOf(BrowserMethods.holdPages)).toEqual([{ instances: open }, { instances: [] }]);
   });
 
   it("logs a list of open pages Noldova Desktop can't give, and tells the runtime part nothing", async () => {

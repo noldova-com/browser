@@ -92,7 +92,7 @@ Its look follows the app's design, whose rules this section writes out.
   An `instance` already open on the same workspace brings that page forward as it is, without going to the address; one open on another workspace fails the run.
   Noldova Desktop keeps a document's instances to each window, so an `instance` this window doesn't hold is claimed first, with `browser.claimPage`, which checks and holds in one step: of two windows that claim a page at once only one has it, and one that another window has, shown or not, fails the run.
   The runtime part keeps, in memory, the window and connection that has each page: the one that claimed it, kept its record or reported it open, until that window forgets it, closes for good, or its connection goes; a window that shows or closes a page another window has changes neither its record nor who has it.
-  Each window reports the page tabs it has open, shown or not, with `browser.holdPages`, once its part activates and again when the runtime starts again, and the person's close of a tab, shown or not, forgets its page, through `onDocumentClosed`.
+  Each window reports the page tabs it has open, shown or not, or that it has none, with `browser.holdPages`, once its part activates and again when the runtime starts again, and the person's close of a tab, shown or not, forgets its page, through `onDocumentClosed`.
   Noldova Desktop's `onDocumentClosed` reports only the person's closes, never a deactivation, so only a tab the person closes forgets its record, and the window restores the others.
   A new runtime knows no window's pages until each reports them, so another window may claim one first: `browser.holdPages` answers the ones another window has, and this window closes their views and their tabs say so.
   An `instance` this window has open on another workspace, such as a tab it restored but hasn't shown, fails the run as one it shows does.
@@ -680,9 +680,11 @@ The window's layout brings the tabs from last time back, and `StartTabs` adds a 
   In an app that is a browser itself, a window that starts without a tab opens a new one whatever the settings say, so also when `browser.lastTab` asks for none.
   The settings page shows the field for `browser.startPage` only while that choice is made, with `shownWhile`.
 - **One tab alone:** `WindowStart` opens it and puts the person's own tabs from last time among the [closed tabs](#new-tab-page), first to last, however many there are.
-  The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close with the app's start.
+  The tabs of an app's workspaces stay, as those of a chat or a teammate, and the history and the bookmarks close.
+  With several windows from last time, each starts so by itself.
   - `browser.putAwayPages` names the window's open pages to the runtime part, which answers with the ones the window closes.
     Those are the pages of the person's own that `LastPages` read from the database as the runtime part started and no window has taken up since, so a window that loads again keeps its tabs and opens none, also when only the history or the bookmarks are open in it.
+    It also says whether this is the window's start: the first time since the runtime part started that the window, known by its key, asks, reports its pages or takes one up.
   - A page that came back with the layout waits for that answer before it claims its record, so none loads only to be closed.
     When the answer fails, the tabs from last time stay beside the new one.
   - The tab opens before the others close, so the window always has one, whatever `browser.lastTab` says.

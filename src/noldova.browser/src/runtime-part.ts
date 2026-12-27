@@ -326,7 +326,7 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const instance: string = PageRequests.readPage(RuntimePart.fromWindow(t).payload).instance;
           const { isClaimed, isHere } = holders.claim(instance, t);
-          lastPages.take([instance]);
+          lastPages.take([instance], t);
           if (isClaimed)
             lastTab.drop();
           const record: PageRecord | null = isClaimed ? pages.read(instance) : null;
@@ -345,13 +345,13 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.putAwayPages, {
         handleAsync: t => RuntimePart.answer(() => {
           const { instances }: OpenPagesRequest = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload);
-          const isStart: boolean = lastPages.begin();
+          const isStart: boolean = lastPages.begin(t);
           const records: readonly PageRecord[] = instances.filter(u => lastPages.isWaiting(u)).map(u => pages.read(u)).filter(u => !Object.isNull(u));
           const away: readonly string[] = records.map(u => u.instance);
           closedTabs.putAway(records.filter(u => RuntimePart.isListable(u)).map(u => closedTabOf(u, "")));
           for (const instance of away)
             forget(instance);
-          lastPages.take(away);
+          lastPages.take(away, t);
           if (away.length > 0 && away.length === instances.length)
             settle();
           return new PutAwayPages(away, isStart).toJson();
@@ -361,7 +361,7 @@ export class RuntimePart implements IRuntimePart {
         handleAsync: t => RuntimePart.answer(() => {
           const instances: readonly string[] = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload).instances;
           const held: readonly string[] = instances.filter(u => holders.claim(u, t).isClaimed);
-          lastPages.take(instances);
+          lastPages.take(instances, t);
           void keptTabs.settleAsync();
           if (held.length > 0)
             lastTab.drop();
