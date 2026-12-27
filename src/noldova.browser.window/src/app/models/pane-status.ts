@@ -86,8 +86,21 @@ export class PaneStatus {
     if (state.isLoading)
       return new PaneStatus(PaneState.Loading, address, title, state.canGoBack, state.canGoForward, null, null, this.loadRequest(), this.loadTarget(), this.loadAddress(),
         this.loadPopup());
+    // The first load ended without a page, as a stopped one, a download's or an answer without content does, so the tab is as empty as before it.
+    if (this.state === PaneState.Loading && String.isNullOrEmpty(address) && !state.canGoBack)
+      return new PaneStatus(PaneState.Empty, "", "", false, state.canGoForward, null, null, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup);
     return new PaneStatus(this.state === PaneState.Loading ? PaneState.Loaded : this.state, address, title, state.canGoBack, state.canGoForward, this.failureReason,
       this.refusedOrigin, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup, this.replaced, false, this.refusalCause);
+  }
+
+  // The end of a load that led to another address isn't the end for the person while Pages goes on there, so the tab isn't empty meanwhile.
+  public passOn(): PaneStatus {
+    return this.state === PaneState.Empty ? this.withState(PaneState.Loaded) : this;
+  }
+
+  // Once nobody goes on there, a tab that still has no page is empty after all.
+  public settle(): PaneStatus {
+    return this.state === PaneState.Loaded && String.isNullOrEmpty(this.url) && !this.canGoBack ? this.withState(PaneState.Empty) : this;
   }
 
   public fail(failure: ViewLoadFailureEvent): PaneStatus {
@@ -179,6 +192,10 @@ export class PaneStatus {
 
   public offerPopup(popup: PopupOffer): PaneStatus {
     return this.withPopup(popup);
+  }
+
+  private withState(state: PaneState): PaneStatus {
+    return new PaneStatus(state, this.url, this.title, this.canGoBack, this.canGoForward, null, null, this.refusedRequest, this.refusedTarget, this.refusedAddress, this.popup);
   }
 
   private withPopup(popup: PopupOffer | null): PaneStatus {

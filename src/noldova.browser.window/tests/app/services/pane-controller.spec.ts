@@ -477,6 +477,66 @@ describe("PaneController", () => {
     expect([controller.status.state, controller.status.failureReason]).toEqual([PaneState.Failed, "ERR_NAME_NOT_RESOLVED"]);
   });
 
+  it.each([["the redirect is left", false], ["the person stops", true]])("isn't empty while a listener goes on where its first address leads, and is once %s", async (_when, isStopped) => {
+    const { surface, controller } = open();
+    surface.script("https://old.example/", { kind: "redirect", to: "https://new.example/", title: "", isRefused: true });
+    const states: string[] = [];
+    controller.onChange(t => states.push(t.state));
+    controller.onRefusedRedirect(() => true);
+
+    await controller.navigateAsync("https://old.example/");
+    const between: readonly string[] = [...states];
+    if (isStopped)
+      await controller.stopAsync();
+    else
+      controller.leaveRedirect();
+    controller.leaveRedirect();
+
+    expect([between, states]).toEqual([[PaneState.Loading, PaneState.Loaded], [PaneState.Loading, PaneState.Loaded, PaneState.Empty]]);
+  });
+
+  it("isn't empty when the load that led on ends only after the next one started, and is when the next one brings no page", async () => {
+    const { surface, view, controller } = open();
+    surface.script("https://new.example/", { kind: "unheard" });
+    controller.onRefusedRedirect(() => true);
+    const states: string[] = [];
+    controller.onChange(t => states.push(t.state));
+    const tell = (isLoading: boolean): void => view.emit(new ViewStateEvent("about:blank", "", isLoading, false, false));
+
+    tell(true);
+    view.emit(new ViewRefusalEvent("https://new.example/", "https://new.example", true));
+    await controller.navigateAsync("https://new.example/");
+    for (const isLoading of [false, true, false])
+      tell(isLoading);
+
+    expect(states).toEqual([PaneState.Loading, PaneState.Loaded, PaneState.Loading, PaneState.Empty]);
+  });
+
+  it("is empty at the end of its first load when the redirect was left before that end came", () => {
+    const { view, controller } = open();
+    controller.onRefusedRedirect(() => true);
+
+    view.emit(new ViewStateEvent("about:blank", "", true, false, false));
+    view.emit(new ViewRefusalEvent("https://new.example/", "https://new.example", true));
+    controller.leaveRedirect();
+    view.emit(new ViewStateEvent("about:blank", "", false, false, false));
+
+    expect(controller.status.state).toBe(PaneState.Empty);
+  });
+
+  it("tells of no change when a redirect is left once the pane closed", async () => {
+    const { surface, controller } = open();
+    surface.script("https://old.example/", { kind: "redirect", to: "https://new.example/", title: "", isRefused: true });
+    controller.onRefusedRedirect(() => true);
+    await controller.navigateAsync("https://old.example/");
+    controller.close();
+    const last: PaneStatus = controller.status;
+
+    controller.leaveRedirect();
+
+    expect(controller.status).toBe(last);
+  });
+
   it("asks its listeners about a refused navigation the person's click started first, and shows no refusal for one a listener takes on", () => {
     const { view, controller } = open();
     const asked: string[] = [];

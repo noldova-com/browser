@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
+import { BookmarkListing, ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
@@ -51,6 +51,10 @@ async function closedAsync(app: TestApp): Promise<readonly string[]> {
   return ClosedPageListing.fromJson(await app.requestAsync("browser.readClosedPages", null)).pages.map(t => t.title);
 }
 
+async function favoritesAsync(app: TestApp): Promise<readonly boolean[]> {
+  return BookmarkListing.fromJson(await app.requestAsync("browser.readBookmarks", null)).bookmarks.map(t => t.isFavorite);
+}
+
 test.describe("the person's new tab page", () => {
   test("shows a page marked in the star's box, also after a restart, and opens it in the same tab", async ({ app, servers }) => {
     const garden = await servers.startAsync("garden.open.test", { "/": pageOf("Garden") });
@@ -61,10 +65,13 @@ test.describe("the person's new tab page", () => {
     const words = box.getByText("Show on the new tab page", { exact: true });
     await words.click();
     await expect(choice, "A click on the words didn't turn the choice on.").toBeChecked();
+    await expect.poll(() => favoritesAsync(app), { message: "The first choice wasn't kept." }).toEqual([true]);
     await words.click();
     await expect(choice, "A click on the words didn't turn the choice off.").not.toBeChecked();
+    await expect.poll(() => favoritesAsync(app), { message: "The second choice wasn't kept." }).toEqual([false]);
     await choice.click();
-    await expect(choice, "The choice wasn't kept.").toBeChecked();
+    await expect.poll(() => favoritesAsync(app), { message: "The last choice wasn't kept." }).toEqual([true]);
+    await expect(choice, "The box doesn't show the kept choice.").toBeChecked();
     await box.getByRole("button", { name: "Done", exact: true }).click();
     await expect(box).toHaveCount(0);
 
@@ -80,6 +87,41 @@ test.describe("the person's new tab page", () => {
     await expect.poll(() => titlesAsync(app), { message: "The favorite didn't open." }).toEqual(["Garden", "Garden"]);
     await expect(app.window.getByRole("tab")).toHaveCount(tabs);
     await expect(app.window.locator(NEW_TAB_PAGE)).toHaveCount(0);
+  });
+
+  test("comes back when the first load of a new tab is stopped or brings no page", async ({ app, servers }) => {
+    const garden = await servers.startAsync("garden.open.test", { "/": pageOf("Garden"), "/slow": pageOf("Slow") });
+    garden.serve("/nothing", "", {}, 204);
+    const shop = await servers.startAsync("shop.open.test", { "/": pageOf("Shop") });
+    await openAsync(app, shop.url("/"), "Shop");
+    await openAsync(app, garden.url("/"), "Garden");
+    await closeTabAsync(app, "Shop");
+    await tabOf(app, "Garden").click();
+    await pressInFieldAsync(app, NEW_TAB_KEY);
+    const page = app.window.locator(NEW_TAB_PAGE);
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await expect(page).toBeVisible();
+    const release = garden.hold("/slow");
+
+    await field.fill(garden.url("/slow"));
+    await field.press("Enter");
+    await expect.poll(() => garden.pagePaths, { message: "The slow page was never asked for." }).toContain("/slow");
+    await expect(page, "The new tab page stayed while the page loads.").toHaveCount(0);
+    await app.window.getByRole("button", { name: "Stop", exact: true }).filter({ visible: true }).click();
+
+    await expect(page, "The new tab page didn't come back after Stop.").toBeVisible();
+    release();
+    const answer = garden.hold("/nothing");
+    await field.fill(garden.url("/nothing"));
+    await field.press("Enter");
+    await expect.poll(() => garden.pagePaths, { message: "The address without a page was never asked for." }).toContain("/nothing");
+    await expect(page, "The new tab page stayed while the address without a page loads.").toHaveCount(0);
+    answer();
+    await expect(page, "The new tab page didn't come back after an answer without a page.").toBeVisible();
+    await field.fill(garden.url("/"));
+    await field.press("Enter");
+    await expect.poll(() => titlesAsync(app), { message: "The tab didn't open the next address." }).toEqual(["Garden", "Garden"]);
+    await expect(page).toHaveCount(0);
   });
 
   test("lists tabs closed behind another one by their titles", async ({ app, servers }) => {

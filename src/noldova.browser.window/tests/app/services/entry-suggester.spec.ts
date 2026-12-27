@@ -370,6 +370,67 @@ describe("EntrySuggester", () => {
     expect([last, rows().at(-1), images().at(-1)]).toEqual([[["git.test \u00b7 Git", "History"], kept], ["gitea.test \u00b7 Gitea", "History"], null]);
   });
 
+  it("takes in a tab known only after the edit, until the person chooses among the rows or the list closes", () => {
+    type("rust");
+    open = [["https://a.test/", "Rust"]];
+    suggester.findAgain();
+    const late: readonly unknown[] = [suggester.rows().map(t => t.value), suggester.active()];
+    suggester.move(1);
+    open = [["https://b.test/", "Rust"], ["https://a.test/", "Rust"]];
+    suggester.findAgain();
+    const chosen: readonly unknown[] = [suggester.rows().map(t => t.value), suggester.active()];
+    type("rus");
+    suggester.close();
+    suggester.findAgain();
+
+    expect([late, chosen, suggester.rows()]).toEqual([[["rust", "tab-0"], 0], [["rust", "tab-0"], 1], []]);
+  });
+
+  it("takes cleared icons from the rows and leaves the chosen one, and the history's go with its own icons, also from an answer still to come", async () => {
+    const [tab, kept]: [string, string] = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="];
+    hosts = [];
+    suggester = new EntrySuggester(context, [{ find: typed => [SuggestedSite.match(typed, "https://github.com/", "GitHub", "tab-1", false, tab)].filter(t => !Object.isNull(t)) }], () => false,
+      new CompletableSites(context));
+    const listing: JsonValue = { visits: [{ id: 1, url: "https://git.test/", title: "Git", visitedAt: 5 }], icons: [{ host: "git.test", image: kept }], hasMore: false };
+    visits = () => Promise.resolve(listing);
+    type("git");
+    await vi.advanceTimersByTimeAsync(50);
+    suggester.move(1);
+    const before: readonly unknown[] = [images(), suggester.active()];
+    suggester.clearImages(() => false, false);
+    const untouched: readonly unknown[] = [images(), suggester.active()];
+    suggester.clearImages(t => t === "tab-1", false);
+    const other: readonly unknown[] = [images(), suggester.active()];
+    suggester.clearImages(() => true, true);
+    const cleared: readonly unknown[] = [images(), suggester.active()];
+    const late: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    visits = () => late.promise;
+    type("gi");
+    await vi.advanceTimersByTimeAsync(50);
+    suggester.clearImages(() => true, true);
+    late.resolve(listing);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect([before, untouched, other, cleared]).toEqual([[[null, tab, kept], 1], [[null, tab, kept], 1], [[null, null, kept], 1], [[null, null, null], 1]]);
+    expect(images()).toEqual([null, null, null]);
+  });
+
+  it("leaves a chosen bookmark its own icon in a clear, also once a tab with its address is known", () => {
+    const [own, other]: [string, string] = ["data:image/png;base64,AA==", "data:image/png;base64,AQ=="];
+    const isTabKnown: { value: boolean } = { value: false };
+    hosts = [];
+    suggester = new EntrySuggester(context, [{ find: typed => (isTabKnown.value ? [SuggestedSite.match(typed, "https://git.test/", "Git", "tab-1", false, other)] : []).filter(t => !Object.isNull(t)) },
+      { find: typed => [SuggestedSite.match(typed, "https://git.test/", "Git", null, true, own)].filter(t => !Object.isNull(t)) }], () => false, new CompletableSites(context));
+    type("git");
+    suggester.move(1);
+    isTabKnown.value = true;
+    suggester.findAgain();
+
+    suggester.clearImages(() => true, true);
+
+    expect([rows()[suggester.active()], images()]).toEqual([["git.test \u00b7 Git", "Bookmark"], [null, own]]);
+  });
+
   it("marks the letters that fit in the address it completes, in a page's address and in its title", async () => {
     open = [["https://github.com/", "A git host"]];
     suggester.begin();

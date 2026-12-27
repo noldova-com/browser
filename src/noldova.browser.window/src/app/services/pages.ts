@@ -112,7 +112,9 @@ export class Pages {
   // The tabs that open as copies of others, until their first load.
   private readonly copies: Map<string, PageCopy> = new Map<string, PageCopy>();
   // The tabs that show nothing now and have a page to come back to: restored ones, and those whose view closed while the tab stayed.
-  private readonly unshown: Set<string> = new Set<string>();
+  private readonly unshown: Map<string, PagePlace> = new Map<string, PagePlace>();
+  // The address field's list of each tab with a view.
+  private readonly suggesters: Map<PaneTab, EntrySuggester> = new Map<PaneTab, EntrySuggester>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
   private readonly agentPages: AgentPages;
@@ -194,6 +196,11 @@ export class Pages {
         this.images.delete(instance);
         this.context.updateDocument(Resources.pageDocument, instance, { image: null });
       }
+      for (const place of this.unshown.values())
+        if (place.profileKey === profile)
+          place.image = null;
+      for (const suggester of this.suggesters.values())
+        suggester.clearImages(t => (this.knownPlace(t)?.profileKey ?? profile) === profile, profile === Resources.linkProfile);
     });
     this.stopDownloadChoice = context.onSettingChanged(Resources.askWhereToSaveSetting, () => this.applyDownloadChoice());
     this.stopZoom = context.onSettingChanged(Resources.pageZoomSetting, () => this.applyZooms());
@@ -428,7 +435,9 @@ export class Pages {
   }
 
   public openInitialTab(): string {
-    const instance = this.open(Resources.linkProfile, null);
+    const instance: string = this.open(Resources.linkProfile, null);
+    // The person may turn to another tab, or the app end, before this one shows, and the next start uses it again only by its record.
+    this.remember(instance, new PagePlace(Resources.linkProfile, ""), "");
     if (!this.start.isOver())
       this.startupTab = instance;
     return instance;
@@ -502,7 +511,9 @@ export class Pages {
   }
 
   public suggesterFor(tab: PaneTab): EntrySuggester {
-    return new EntrySuggester(this.context, [new OpenTabs(() => this.tabsBeside(tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
+    const suggester: EntrySuggester = new EntrySuggester(this.context, [new OpenTabs(() => this.tabsBeside(tab)), this.bookmarks], () => this.searchesBeside(tab), this.completableSites);
+    this.suggesters.set(tab, suggester);
+    return suggester;
   }
 
   public findTab(view: string): PaneTab | null {
@@ -515,7 +526,7 @@ export class Pages {
   }
 
   public showTab(instance: string): void {
-    const title: string | undefined = this.shownPage(instance)?.tab.title ?? this.asleepPlace(instance)?.name;
+    const title: string | undefined = this.shownPage(instance)?.tab.title ?? this.waitingPlaces().get(instance)?.name;
     if (!Object.isUndefined(title))
       this.context.openDocument(Resources.pageDocument, instance, title, Pages.pageOptions);
   }
@@ -1300,6 +1311,7 @@ export class Pages {
       if (tab.id !== instance)
         continue;
       this.shown.delete(tab);
+      this.suggesters.delete(tab);
       this.noteShown();
       held.stop();
       this.stopFirstLoad(tab);
@@ -1313,18 +1325,20 @@ export class Pages {
     if (Object.isUndefined(held))
       return;
     this.shown.delete(tab);
+    this.suggesters.delete(tab);
     this.noteShown();
     this.lastAsked.delete(tab.id);
     held.stop();
     this.stopFirstLoad(tab);
-    this.noteUnshown(tab.id, tab.controller.status.url);
+    const { url, title }: PaneStatus = tab.controller.status;
+    this.noteUnshown(tab.id, new PagePlace(held.place.profileKey, url, held.place.image, title));
   }
 
-  private noteUnshown(instance: string, url: string): void {
-    if (String.isNullOrEmpty(url))
+  private noteUnshown(instance: string, place: PagePlace): void {
+    if (String.isNullOrEmpty(place.url))
       this.unshown.delete(instance);
     else
-      this.unshown.add(instance);
+      this.unshown.set(instance, place);
   }
 
   private forget(instance: string, isPersons: boolean = false): void {
@@ -1380,9 +1394,21 @@ export class Pages {
     return this.sleeping.instances().has(instance) ? this.pending.get(instance) : undefined;
   }
 
+  // The open tabs that show no page now: those nobody looked at since the start, those opened behind and those asleep.
+  private waitingPlaces(): ReadonlyMap<string, PagePlace> {
+    const places: Map<string, PagePlace> = new Map<string, PagePlace>([...this.unshown, ...this.pending]);
+    for (const tab of this.shown.keys())
+      places.delete(tab.id);
+    return places;
+  }
+
+  private knownPlace(instance: string): PagePlace | undefined {
+    return [...this.shown].find(([t]) => t.id === instance)?.[1].place ?? this.waitingPlaces().get(instance);
+  }
+
   private tabsBeside(tab: PaneTab): readonly OpenTab[] {
-    const asleep: readonly OpenTab[] = [...this.pending].filter(([t]) => !Object.isUndefined(this.asleepPlace(t))).map(([t, place]) => new OpenTab(t, place.url, place.title, place.image));
-    return [...asleep, ...[...this.shown.keys()].filter(t => t !== tab).map(t => new OpenTab(t.id, t.controller.status.url, t.controller.status.title, t.controller.favicon))];
+    const waiting: readonly OpenTab[] = [...this.waitingPlaces()].map(([t, place]) => new OpenTab(t, place.url, place.title, place.image));
+    return [...waiting, ...[...this.shown].filter(([t]) => t !== tab).map(([t, { place }]) => new OpenTab(t.id, t.controller.status.url, t.controller.status.title, place.image))];
   }
 
   // The tab waits as one that hasn't shown its page yet, with the address, the icon and the title it had. False when it closed meanwhile.
@@ -1393,7 +1419,7 @@ export class Pages {
     const asleep: PagePlace = new PagePlace(place.profileKey, url, place.image, place.title, true, tab.controller.ownZoom);
     this.release(tab);
     // The view ended before the tab let go of it, so the tab no longer says that it has a page.
-    this.noteUnshown(tab.id, url);
+    this.noteUnshown(tab.id, asleep);
     this.pending.set(tab.id, asleep);
     this.trackImage(tab.id, asleep);
     this.context.updateDocument(Resources.pageDocument, tab.id, { dimmed: Resources.asleep });
@@ -1685,8 +1711,10 @@ export class Pages {
     const isListed: boolean = this.listed.delete(tab.id) || this.listings.isListed(tab.id);
     // The answer comes as the load starts, so the start address stays until the page has one of its own, or the load ends without one, as a
     // stopped one or a file's does. The view's own start at about:blank leaves the pane empty.
+    let isLoading: boolean = false;
     const unsubscribe: () => void = tab.controller.onChange(t => {
-      if (String.isNullOrEmpty(t.url) && (t.state === PaneState.Loading || t.state === PaneState.Empty))
+      isLoading ||= t.state === PaneState.Loading;
+      if (String.isNullOrEmpty(t.url) && (t.state === PaneState.Loading || (t.state === PaneState.Empty && !isLoading)))
         return;
       unsubscribe();
       tab.startAddress.set(null);
@@ -1732,11 +1760,15 @@ export class Pages {
       const record: PageRecord | null = await this.readAsync(instance);
       if (record?.instance !== instance || showing.isClosedMeanwhile || this.isClosed || this.holds(instance))
         return;
-      this.noteUnshown(instance, record.url);
-      if (showing.clearedProfiles.has(record.profileKey))
+      const isCleared: boolean = showing.clearedProfiles.has(record.profileKey);
+      const place: PagePlace = new PagePlace(record.profileKey, record.url, isCleared ? null : record.image, record.title);
+      this.noteUnshown(instance, place);
+      for (const suggester of this.suggesters.values())
+        suggester.findAgain();
+      if (isCleared)
         return;
       if (!Object.isUndefined(record.image)) {
-        this.trackImage(instance, new PagePlace(record.profileKey, record.url, record.image));
+        this.trackImage(instance, place);
         this.context.updateDocument(Resources.pageDocument, instance, { image: record.image });
       }
       // The layout kept the name the tab showed last, which is the refused address's when the app closed on a refusal; the tab holds the page before.
@@ -1820,9 +1852,10 @@ export class Pages {
         this.endTyping(tab, place);
       if (status.state === PaneState.Loading)
         this.dismissRefusal(tab.id);
-      if (status.state === PaneState.Loading && Object.isNull(clearWorking))
+      const isWorking: boolean = status.state === PaneState.Loading || tab.controller.isGoingOn;
+      if (isWorking && Object.isNull(clearWorking))
         clearWorking = this.context.markWorking(Resources.pageDocument, tab.id);
-      else if (status.state !== PaneState.Loading && !Object.isNull(clearWorking)) {
+      else if (!isWorking && !Object.isNull(clearWorking)) {
         clearWorking();
         clearWorking = null;
       }

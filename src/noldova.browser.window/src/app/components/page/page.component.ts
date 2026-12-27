@@ -120,7 +120,7 @@ export class PageComponent implements OnInit {
   protected readonly isLoading: Signal<boolean> = computed(() => {
     const tab = this.tab();
     this.version();
-    return tab?.controller.status.state === PaneState.Loading;
+    return tab?.controller.status.state === PaneState.Loading || tab?.controller.isGoingOn === true;
   });
   protected readonly openLink: (url: string) => Promise<void> = url => this.context.openLinkAsync(url, { place: LinkPlace.System });
   protected readonly addBookmark: () => Promise<Bookmark | null> = () => this.pages.bookmarkAsync(this.instance());
@@ -239,7 +239,7 @@ export class PageComponent implements OnInit {
         return;
       this.entered = null;
       onCleanup(tab.controller.onChange(t => {
-        this.entered?.follow(t.state);
+        this.entered?.follow(tab.controller.isGoingOn ? PaneState.Loading : t.state);
         this.version.update(u => u + 1);
       }));
       // This effect waits while Noldova Desktop hides the document, but the render effect that places the view doesn't and may have read

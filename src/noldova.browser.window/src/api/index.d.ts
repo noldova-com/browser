@@ -82,7 +82,7 @@ export declare type AddressRefusal = (typeof AddressRefusal)[keyof typeof Addres
  */
 export declare const PaneState: {
   /**
-   * Before the pane's first navigation, value `"Empty"`.
+   * Before the pane's first navigation, and again once its first load ends without a page, value `"Empty"`.
    */
   readonly Empty: "Empty";
 
@@ -1412,7 +1412,8 @@ export declare class PaneStatus {
    * @param keepsToList Whether the pane's page opens only its workspace's sites, which a refusal's {@link PaneStatus.refusalCause} depends on; `true` by default.
    * @returns The new status; this same status when the event changes nothing shown.
    * A `State` event gives its address, title and history; while loading it gives `Loading` and clears a failure, a refusal or a crash, unless a refusal holds the load, and once loading stops
-   * it turns `Loading` into `Loaded` and keeps any other state.
+   * it turns `Loading` into `Loaded` and keeps any other state. Where loading stops with no address, or at `about:blank`, and no page to go back to, as after a stopped first load, it turns
+   * `Loading` into `Empty` instead.
    * A `NavigationRefused` event refuses its origin, and when the pane isn't loading it holds the page's load: a loading `State` event at the page's address then keeps `Refused`
    * and the refused origin, so the load start and stop the view may still report show the refusal. The next `State` event ends the hold, and so does {@link PaneStatus.navigate}.
    * A refused request is kept in {@link PaneStatus.refusedRequest}, replacing the one before and any refused address, until a load starts or a load fails; a cleared profile changes nothing shown.
@@ -1428,6 +1429,7 @@ export declare class PaneStatus {
   /**
    * Gives the status after the page's state: its address, title and history; while loading it gives `Loading` and clears a failure, a refusal or a crash,
    * unless a refusal holds the load at the page's address, and once loading stops it turns `Loading` into `Loaded` and keeps any other state.
+   * Where loading stops with no address, or at `about:blank`, it turns `Loading` into `Empty` while there is no page to go back to, as after a stopped first load, and into `Loaded` otherwise.
    * A refused request, a refused address or a pop-up that came while `Loading` stays through the rest of that load; a load that starts after it clears it.
    *
    * @param state The page's state.
@@ -1440,6 +1442,32 @@ export declare class PaneStatus {
    * ```
    */
   public show(state: ViewStateEvent): PaneStatus;
+
+  /**
+   * Gives the status at the end of a load that led to another address, while the pane goes on there: `Loaded` in place of `Empty`, so the pane isn't empty in between.
+   *
+   * @returns The new status; this same status when it isn't `Empty`.
+   * @example
+   * ```ts
+   * import { PaneStatus } from "@noldova/browser.window";
+   *
+   * const between: PaneStatus = PaneStatus.empty.passOn();
+   * ```
+   */
+  public passOn(): PaneStatus;
+
+  /**
+   * Gives the status once nobody goes on to the address a load led to: `Empty` in place of `Loaded` where there is no address and no page to go back to.
+   *
+   * @returns The new status; this same status when it has a page, or another state.
+   * @example
+   * ```ts
+   * import { PaneStatus } from "@noldova/browser.window";
+   *
+   * const left: PaneStatus = PaneStatus.empty.passOn().settle();
+   * ```
+   */
+  public settle(): PaneStatus;
 
   /**
    * Gives the status after a load failed: `Failed`, with the failed address and the failure's description, and no refusal or pop-up, except a refused
@@ -1748,6 +1776,12 @@ export declare class PaneController {
    * so a computed value that reads it follows it.
    */
   public get loadingAddress(): string | null;
+
+  /**
+   * Whether the pane goes on to the address its load led to, between the end of that load and the start of the next one. The status is `Loaded` then, at the address of the
+   * page before, while for the person the pane still loads. It reads a signal, so a computed value that reads it follows it.
+   */
+  public get isGoingOn(): boolean;
 
   /**
    * Whether the page is a PDF that shows nothing, since an agent used the view when it loaded.
@@ -2169,7 +2203,7 @@ export declare class PaneController {
 
   /**
    * Ends the wait for the page of an entered address whose site led to another one, once nobody goes on there, so {@link PaneController.loadingAddress}
-   * is null again. Without such a wait nothing changes.
+   * is null again, and a pane that has no page is `Empty` again. Without such a wait nothing changes.
    *
    * @example
    * ```ts
