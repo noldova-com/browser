@@ -244,6 +244,24 @@ test.describe("the history of the person's own tabs", () => {
     expect(await saved.titlesAsync()).toEqual([]);
   });
 
+  test("keeps the page a tab just went to within itself when the person removes another entry", async ({ app, servers }) => {
+    const { garden, shop } = await VisitedSites.startAsync(servers);
+    const saved = new SavedHistory(app);
+    await openAsync(app, garden.url("/"), "Garden");
+    await typeAsync(app, shop.url("/"));
+    await showsAsync(app, "Shop");
+    await expect.poll(() => saved.titlesAsync()).toEqual(["Shop", "Garden"]);
+    await openHistoryAsync(app);
+    const titles = app.window.locator(HISTORY).locator(".title");
+    await expect(titles).toHaveText(["Shop", "Garden"]);
+    await titles.last().hover();
+
+    await app.viewPages.runAtAsync(shop.url("/"), "history.pushState(null, '', '/step'); document.title = 'Step'");
+    await app.window.locator(HISTORY).getByRole("button", { name: "Remove Garden from history" }).click();
+
+    await expect(titles, "The page the tab went to isn't in the history.").toHaveText(["Step", "Shop"]);
+  });
+
   test("Clear history takes the tab's icon and the ended download with it, and keeps the file", async ({ app, servers }) => {
     const garden = await servers.startAsync("garden.localhost", { "/": `<!doctype html><title>Garden</title><link rel="icon" href="/icon.svg"><body style="margin:0"><a href="/seeds" download="seeds.txt" style="${LINK_BOX}">Seeds</a>` });
     garden.serve("/icon.svg", ICON, { "content-type": "image/svg+xml" });

@@ -143,10 +143,11 @@ export class VisitWatch implements Disposable {
       this.history.writeIcon(host, image);
   }
 
-  // The person removed entries or turned the history off, so no move that still waits adds one.
-  public dropMoves(): void {
+  // The person removed entries or turned the history off, so no move that still waits adds one that went with them. A move to another page goes on.
+  public dropMoves(isRemoved: (visit: Visit) => boolean = () => true): void {
     for (const tab of this.tabs.values())
-      tab.stopWaiting();
+      if (!Object.isNull(tab.waitingVisit) && isRemoved(tab.waitingVisit))
+        tab.stopWaiting();
   }
 
   public [Symbol.dispose](): void {
@@ -250,7 +251,7 @@ export class VisitWatch implements Disposable {
       this.nameEntry(tab);
       return;
     }
-    tab.waitFor(Resources.moveSettleMilliseconds, () => {
+    tab.waitFor(visit, Resources.moveSettleMilliseconds, () => {
       const settled: Visit | null = Visit.read(url, Date.now());
       if (Object.isNull(settled) || this.openHoldCountOf(tab) !== holdCount)
         return;

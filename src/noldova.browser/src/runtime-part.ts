@@ -484,9 +484,9 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.removeVisit, {
         handleAsync: async t => {
           const { id }: VisitRequest = PageRequests.readVisit(RuntimePart.fromWindow(t).payload);
-          visits.dropMoves();
           // The closed tabs go first, while the visit can still say which: a removal that failed there is whole again when the person repeats it.
           const url: string | null = await history.readUrlAsync(id);
+          visits.dropMoves(v => v.url === url);
           if (!Object.isNull(url))
             closedTabs.removePage(url);
           await history.removeAsync(id);
@@ -499,7 +499,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.removeSiteVisits, {
         handleAsync: async t => {
           const { host }: SiteRequest = PageRequests.readSite(RuntimePart.fromWindow(t).payload);
-          visits.dropMoves();
+          visits.dropMoves(v => v.host === host);
           closedTabs.removeSite(host);
           await history.removeSiteAsync(host, (await origins.readHostsAsync(Resources.linkProfile)).includes(host));
           closedTabs.removeSite(host);

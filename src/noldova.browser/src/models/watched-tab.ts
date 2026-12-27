@@ -33,6 +33,8 @@ export class WatchedTab {
   public isSteppingInDocument: boolean = false;
   public title: string = "";
   public titledUrl: string | null = null;
+  // The visit that a move within the page adds once it settled.
+  public waitingVisit: Visit | null = null;
   private waiting: NodeJS.Timeout | null = null;
 
   public constructor(instance: string, isNew: boolean, isOpenedByPage: boolean, isRestored: boolean) {
@@ -49,8 +51,9 @@ export class WatchedTab {
     this.hasShown = true;
   }
 
-  public waitFor(milliseconds: number, act: () => void): void {
+  public waitFor(visit: Visit, milliseconds: number, act: () => void): void {
     this.stopWaiting();
+    this.waitingVisit = visit;
     this.waiting = setTimeout(act, milliseconds);
     this.waiting.unref();
   }
@@ -59,5 +62,6 @@ export class WatchedTab {
     if (!Object.isNull(this.waiting))
       clearTimeout(this.waiting);
     this.waiting = null;
+    this.waitingVisit = null;
   }
 }

@@ -217,6 +217,29 @@ describe("RuntimePart's history", () => {
     expect(context.events.get(BrowserEvents.historyRemoved)).toEqual([null, null, null]);
   });
 
+  it.each([
+    ["another page", BrowserMethods.removeVisit, "https://one.example/", ["https://two.example/step", "https://two.example/"]],
+    ["another site", BrowserMethods.removeSiteVisits, "one.example", ["https://two.example/step", "https://two.example/"]],
+    ["the same page", BrowserMethods.removeVisit, "https://two.example/step", ["https://two.example/", "https://one.example/"]],
+    ["its site", BrowserMethods.removeSiteVisits, "two.example", ["https://one.example/"]]
+  ] as const)("adds the page a tab just went to within itself unless the person removes it meanwhile, when they remove %s", async (_, method, removed, left) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      for (const url of ["https://one.example/", "https://two.example/step", "https://two.example/"])
+        load(url);
+      const { visits }: HistoryListing = await listAsync();
+      if (removed !== "https://two.example/step")
+        await requestAsync(BrowserMethods.removeVisit, { id: visits.find(t => t.url === "https://two.example/step")?.id ?? 0 });
+      surface.emitProtocolEvent("view-2", "Page.navigatedWithinDocument", { frameId: "main", url: "https://two.example/step", navigationType: "historyApi" });
+      await requestAsync(method, method === BrowserMethods.removeVisit ? { id: visits.find(t => t.url === removed)?.id ?? 0 } : { host: removed });
+      vi.advanceTimersByTime(2_000);
+
+      expect([...await urlsAsync()].sort()).toEqual([...left].sort());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("clears the person's own history, all of it with the icons or only since a time without them, and what the sites saved stays", async () => {
     await requestAsync(BrowserMethods.rememberPage, { instance: OWN, profileKey: "links", url: "https://example.com/a", image: ICON });
     load("https://example.com/a");
