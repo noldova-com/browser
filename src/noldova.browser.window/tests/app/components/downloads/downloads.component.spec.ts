@@ -15,6 +15,7 @@ import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } fr
 import { DownloadsComponent } from "../../../../src/app/components/downloads/downloads.component.ts";
 import { Downloads } from "../../../../src/app/services/downloads.ts";
 import { DownloadValues } from "../../../fixtures/download-values.fixture.ts";
+import { IconColorFixture } from "../../../fixtures/icon-color.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
 describe("DownloadsComponent", () => {
@@ -126,6 +127,14 @@ describe("DownloadsComponent", () => {
     expect(offered).toEqual([
       [["Pause: report.pdf", "Cancel: report.pdf"], "0.25"], [["Resume: report.pdf", "Cancel: report.pdf"], "0.25"], [["Cancel: report.pdf"], "0.5"],
       [["Open: report.pdf", "Show in folder: report.pdf"], null], [[], null], [["Open page again: report.pdf"], null]]);
+  });
+
+  it("draws a download's icon in the kit's icon color", async () => {
+    await raiseAsync(DownloadValues.of(WebViewDownloadState.Completed));
+    const icons: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".glyph")];
+
+    expect(icons).toHaveLength(1);
+    IconColorFixture.expectKitColor(...icons);
   });
 
   it("offers Resume beside a download that was interrupted, marked as a failed one", async () => {

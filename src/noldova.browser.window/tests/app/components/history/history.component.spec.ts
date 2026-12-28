@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HistoryComponent } from "../../../../src/app/components/history/history.component.ts";
 import { Pages } from "../../../../src/app/services/pages.ts";
 import { Resources } from "../../../../src/resources.ts";
+import { IconColorFixture } from "../../../fixtures/icon-color.fixture.ts";
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
@@ -120,6 +121,12 @@ describe("HistoryComponent", () => {
     expect([find(".host", row(1)).textContent, find<HTMLImageElement>("img", row(1)).getAttribute("src"), row(3).querySelector("img"), find(".time", row(1)).textContent])
       .toEqual(["garden.example", ICON, null, "12:00 AM"]);
     expect([row(1).getBoundingClientRect().height, removeButton(1).getAttribute("aria-label")]).toEqual([24, "Remove Roses from history"]);
+  });
+
+  it("draws the globe of a page without a picture in the kit's icon color", async () => {
+    await openAsync();
+
+    IconColorFixture.expectKitColor(find("span.image", row(3)));
   });
 
   it("shares one left and one right edge between the search and the rows, and another between the day's name and the icons", async () => {

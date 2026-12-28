@@ -688,7 +688,7 @@ describe("PageStateComponent", () => {
       expect([rem(mark.width), rem(mark.height), rem(heading.top - mark.bottom), rem(text.top - heading.bottom), rem(actions.top - text.bottom)]).toEqual([2.5, 2.5, 0.5, 0.5, 0.75]);
       expect([rem(text.width) <= 28, rem(second.left - first.right), Math.round(mark.left + mark.width / 2 - (box.left + box.width / 2))]).toEqual([true, 0.5, 0]);
       expect([box.width, box.height, rem(Number.parseFloat(getComputedStyle(host).paddingTop))]).toEqual([640, 400, 2]);
-      expect([getComputedStyle(host).backgroundColor, getComputedStyle(glyph).color, getComputedStyle(detail).color]).toEqual([panel.backgroundColor, panel.color, panel.color]);
+      expect([getComputedStyle(host).backgroundColor, getComputedStyle(glyph).color, getComputedStyle(detail).color]).toEqual([panel.backgroundColor, AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color"), panel.color]);
     });
   }
 });

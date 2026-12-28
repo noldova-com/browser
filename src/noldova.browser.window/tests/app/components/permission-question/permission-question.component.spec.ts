@@ -19,6 +19,7 @@ import { PagePermissions } from "../../../../src/app/services/page-permissions.t
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
 import { FakeWebView, FakeWebViews } from "../../../fixtures/fake-web-views.fixture.ts";
 import { HeardObserver } from "../../../fixtures/heard-observer.fixture.ts";
+import { IconColorFixture } from "../../../fixtures/icon-color.fixture.ts";
 
 // The tab the row is in, whose change detection rests while it is hidden, as Noldova Desktop does it.
 @Component({ imports: [PermissionQuestionComponent], template: "<nol-browser-permission-question [permissions]=\"permissions()\" />" })
@@ -130,6 +131,14 @@ describe("PermissionQuestionComponent", () => {
       ["content_paste", "photos.example.com wants to read what you copied.", ["Block", "Allow once", "Cancel"]]
     ]);
     expect(said).toEqual(rows.slice(1).map(t => t[1]));
+  });
+
+  it("draws what the site asks for in the kit's icon color", async () => {
+    await askAsync("1", ["Camera"]);
+    const icons: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-browser-permission-question-glyph")];
+
+    expect(icons).toHaveLength(1);
+    IconColorFixture.expectKitColor(...icons);
   });
 
   it("takes no press until the row was in view for half a second, and starts over for the next question", async () => {

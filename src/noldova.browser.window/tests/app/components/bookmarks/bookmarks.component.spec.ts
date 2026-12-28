@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BookmarksComponent } from "../../../../src/app/components/bookmarks/bookmarks.component.ts";
 import { Pages } from "../../../../src/app/services/pages.ts";
 import { BookmarkAnswers } from "../../../fixtures/bookmark-answers.fixture.ts";
+import { IconColorFixture } from "../../../fixtures/icon-color.fixture.ts";
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
@@ -187,6 +188,12 @@ describe("BookmarksComponent", () => {
     row(1).click();
     await fixture.whenStable();
     expect(shown()).toEqual(closed);
+  });
+
+  it("draws a folder and its arrow in the kit's icon color", async () => {
+    await openAsync();
+
+    IconColorFixture.expectKitColor(find(".arrow", row(1)), find(".image", row(1)));
   });
 
   it("opens a page on this computer or its network as the person's own choice, alone and with its folder, in an app that is a browser itself", async () => {

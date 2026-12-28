@@ -27,7 +27,7 @@
 .nol-browser-page-state-glyph {
   width: var(--nol-browser-state-glyph-size);
   height: var(--nol-browser-state-glyph-size);
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-browser-state-glyph-size);
 }
 
