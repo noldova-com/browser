@@ -157,6 +157,7 @@ interface IViewPageContents {
   getURL(): string;
   getTitle(): string;
   isLoading(): boolean;
+  reload(): void;
   readonly navigationHistory: IViewHistory;
   executeJavaScript(code: string, userGesture: boolean): Promise<unknown>;
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: readonly IWorldScript[]): Promise<unknown>;
@@ -383,6 +384,32 @@ export class ViewPages {
 
   public async releasePageEventsAsync(): Promise<void> {
     await this.application.evaluate(() => globalThis.noldovaReleaseViews?.());
+  }
+
+  // Has each open view count as loading from its next failed load until just after its next reload, as on a slow computer, where the person
+  // presses before the engine has loaded its own error page.
+  public async holdFailedLoadsAsync(): Promise<void> {
+    await this.application.evaluate(({ webContents }) => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
+      for (const view of views) {
+        const isLoading = view.isLoading.bind(view);
+        const reload = view.reload.bind(view);
+        let isHeld = false;
+        view.on("did-fail-load", () => {
+          isHeld = true;
+        });
+        Object.assign(view, {
+          isLoading: (): boolean => isHeld || isLoading(),
+          reload: (): void => {
+            reload();
+            // Noldova Desktop asks whether the page loads right after its reload, in the same step.
+            setImmediate(() => {
+              isHeld = false;
+            });
+          }
+        });
+      }
+    });
   }
 
   // How many views asked to turn their page events on since `holdPageEventsAsync`. Such a view is attached, so it goes to an address at once.

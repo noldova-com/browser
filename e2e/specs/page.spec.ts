@@ -294,6 +294,20 @@ test.describe("the pane", () => {
     expect(gone.methodLog.filter(t => t.endsWith("/order")), "The form wasn't sent once.").toEqual(["POST /order"]);
   });
 
+  test("asks before it sends a form again when Try again is pressed while the engine still loads its error page", async ({ app, servers }) => {
+    const gone = await servers.startAsync("gone.localhost", { "/order": PAGE("Ordered") });
+    const docs = await servers.startAsync("docs.localhost", { "/": FORM_PAGE(gone.url("/order")) });
+    await app.allowLocalSitesAsync([docs.origin, gone.origin]);
+    await openAsync(app, docs, "/", "Order");
+    await gone.closeAsync();
+    await app.viewPages.holdFailedLoadsAsync();
+    await app.viewPages.moveAtAsync(docs.url("/"), "document.forms[0].submit(); true");
+
+    await app.window.locator(STATE_ACTION).filter({ hasText: "Try again" }).click();
+
+    await expect(app.window.getByRole("heading", { name: "Send the form again?", exact: true }), "Try again didn't ask before it sends the form again.").toBeVisible();
+  });
+
   test("shows a navigation the base refused, naming its origin, and no view", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", { "/": PAGE("One") });
     const other = await servers.startAsync("other.localhost", { "/": PAGE("Other") });
