@@ -68,6 +68,19 @@ The address checks apply to every request the page makes, whatever its type: nav
 The navigation checks apply on top of them to every navigation of the page or of a subframe.
 The first check that fails refuses the request.
 
+### Saved web pages
+
+From this computer, a saved web page can load only the file itself and pictures and styles from its own sibling `<name>_files` folder.
+It can load pictures and styles from the web as other pages do.
+Scripts and fonts stay blocked.
+Desktop handles a file the person opens from the system or chooses in its dialog separately from ordinary URL requests.
+Browser receives only a display address with the file name and a tab instance.
+Typing the display address, copying the tab or reopening a closed tab gives no access to the file.
+Only the original saved tab can resume it from a protected session.
+Desktop checks the file again on each load and keeps its path out of Browser.
+Without protected storage the person chooses the file again after a restart.
+An agent cannot take control of a file tab.
+
 ### Address checks
 
 1. **Parsing:** the URL parses as a WHATWG URL and is at most 32,768 characters long.

@@ -36,6 +36,7 @@ import type { TargetRecipient } from "../models/target-recipient.ts";
 import type { TargetTab } from "../models/target-tab.ts";
 import { WindowTargets } from "./window-targets.ts";
 import type { AddressReading } from "../models/address-reading.ts";
+import { FileNotice } from "../models/file-notice.ts";
 import { OpenTab } from "../models/open-tab.ts";
 import { OpenedPage } from "../models/opened-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
@@ -103,6 +104,7 @@ export class Pages {
   // The empty tabs a start opened, which show no favorites.
   private readonly blank: Set<string> = new Set<string>();
   private startupTab: string | null = null;
+  private readonly replacements = new Map<string, FileNotice>();
   private readonly external: Map<string, AddressRefusal | null> = new Map<string, AddressRefusal | null>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
@@ -324,12 +326,25 @@ export class Pages {
     return this.arriveAsync(this.openCheckedLinkAsync(url, isBehind, isChosen));
   }
 
-  public openBrowserLinkAsync(address: string, isStartup: boolean = false): Promise<void> {
-    return this.arriveAsync(this.openExternalAsync(address, isStartup));
+  public openBrowserLinkAsync(address: string, isStartup: boolean = false, instance?: string): Promise<void> {
+    return this.arriveAsync(this.openExternalAsync(address, isStartup, instance));
   }
 
-  private async openExternalAsync(address: string, isStartup: boolean): Promise<void> {
-    const instance: string = crypto.randomUUID();
+  public async chooseFileAsync(tab: PaneTab): Promise<void> {
+    const status = tab.controller.status;
+    if (!this.context.isBrowserApp || !this.shown.has(tab) || this.isHeldByAgent(tab) || status.failureReason !== Resources.closedFile)
+      return;
+    const file = await tab.view?.chooseBrowserFileAsync?.();
+    if (Object.isNullOrUndefined(file) || this.isClosed)
+      return;
+    await this.arriveAsync(this.openExternalAsync(file.address, false, file.instance, new FileNotice(tab, status, file.address)));
+  }
+
+  private async openExternalAsync(address: string, isStartup: boolean, fileInstance?: string, notice?: FileNotice): Promise<void> {
+    const isFile = URL.parse(address)?.protocol === Resources.fileProtocol;
+    const instance = isFile ? fileInstance : crypto.randomUUID();
+    if (Object.isUndefined(instance))
+      return;
     const request = new TypedAddressRequest(Resources.linkProfile, address, instance);
     if (!this.context.isBrowserApp)
       return;
@@ -346,7 +361,10 @@ export class Pages {
     if (this.isClosed)
       return;
     this.external.set(instance, refusal);
-    this.open(Resources.linkProfile, Object.isNull(refusal) ? address : null, instance);
+    const beside = !Object.isUndefined(notice) && this.shown.has(notice.tab) && notice.tab.controller.status === notice.status;
+    if (beside && Object.isNull(refusal) && !notice.status.canGoBack && !notice.status.canGoForward)
+      this.replacements.set(instance, notice);
+    this.openAt(new PagePlace(Resources.linkProfile, Object.isNull(refusal) ? address : ""), instance, null, false, beside ? notice.tab.id : null);
     if (isStartup && !Object.isNull(this.startupTab))
       await this.closeUnusedAsync(this.startupTab);
   }
@@ -418,7 +436,7 @@ export class Pages {
     this.pending.set(instance, next);
     this.closed.delete(instance);
     try {
-      this.context.openDocument(Resources.pageDocument, instance, String.isNullOrEmpty(url) ? Resources.newTab : url,
+      this.context.openDocument(Resources.pageDocument, instance, Resources.formatTabTitle(url),
         Object.isNull(beside) ? this.documentOptions(opener, isBehind) : { ...Pages.pageOptions, after: beside });
     }
     catch (error) {
@@ -1380,6 +1398,7 @@ export class Pages {
     this.chosen.delete(instance);
     this.copies.delete(instance);
     this.external.delete(instance);
+    this.replacements.delete(instance);
     this.fileTabs.delete(instance);
     if (this.current().has(instance))
       this.closed.add(instance);
@@ -1774,7 +1793,7 @@ export class Pages {
   private startFirstAsync(tab: PaneTab, place: PagePlace, url: string): Promise<WebViewNavigation> {
     this.startingFirst = tab;
     try {
-      if (this.external.delete(tab.id))
+      if (this.external.delete(tab.id) || place.isRestored && place.profileKey === Resources.linkProfile && URL.parse(url)?.protocol === Resources.fileProtocol)
         return tab.controller.navigateAsync(url, false, true, true);
       const copy: PageCopy | undefined = this.copies.get(tab.id);
       if (this.copies.delete(tab.id) && !Object.isUndefined(copy))
@@ -1885,6 +1904,13 @@ export class Pages {
     this.renamers.add(rename);
     let was: PaneStatus = tab.controller.status;
     const stopStatus: () => void = tab.controller.onChange(status => {
+      const notice = this.replacements.get(tab.id);
+      if (!Object.isUndefined(notice) && status.state !== PaneState.Loading && status.state !== PaneState.Empty) {
+        this.replacements.delete(tab.id);
+        if (status.state === PaneState.Loaded && status.url === notice.address && this.shown.has(notice.tab)
+          && notice.tab.controller.status === notice.status && !notice.tab.hasDraft() && !this.isHeldByAgent(notice.tab))
+          this.closeLast(notice.tab.id);
+      }
       const entry: TypedEntry | undefined = this.entries.get(tab);
       if (status.state === PaneState.Loading && was.state !== PaneState.Loading && !Object.isUndefined(entry) && this.typing.get(tab)?.entry !== entry && !entry.noteLoad())
         this.leaveEntry(tab);
