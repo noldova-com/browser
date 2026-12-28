@@ -561,9 +561,30 @@ Each report names the machine's operating system and CPU.
 | Agent input to a hidden page | Windows and macOS, each in a signed-in desktop session | A click, typed text and a key sent while the page's tab is behind the chat each reach the page, as the fixture page records; the unit tests prove only what is sent |
 | A refused download never reaches the operating system | Windows, macOS and a Linux desktop session | No save dialog opens, no file comes into the downloads folder, and the module receives the refusal |
 
+## The package check
+
+A release that gives Noldova Desktop's `package-check` the command `node ../e2e/packaged/check-package.ts` runs it before it publishes, on the packages it built for Linux x64, Windows x64, macOS x64 and macOS ARM64, each in a job of its own on one of GitHub's machines.
+It installs the package as a person does and uses the app with the system's own mouse and keys.
+No test tool and no debugging port is attached, since an attached tool can hide a fault: every pop-up of the released 0.0.4 stayed empty, though every end-to-end test of pop-ups passed ([desktop#1670](https://github.com/noldova-com/desktop/issues/1670)).
+
+Each step has a name in the job's log and a picture of the screen in its evidence, which the job keeps with the app's log when a step fails:
+- the app starts: its window comes to the front and a first page shows, whose address is typed until the app asks for it, since a starting app loses keys. The first load it asks for has to show, not a later one;
+- a typed address opens, typed once, as in every step after it;
+- a link opens a new tab, and the page it was on is still behind it once that tab closes;
+- a file downloads;
+- Back shows the page before;
+- a sign-in in a pop-up reaches its page, which is in front again and takes a press: last, since a pop-up that fails stays in front and takes the keys of every step after it.
+
+The pages are the check's own, on a server in the job, with made-up data.
+What a page tells that server, or the downloaded file, proves a step; the check's pauses only leave the app time to take keys and presses, which nothing outside it tells.
+A step fails too when the app ends by itself, up to its last picture, and the check fails when the app still runs after it was killed.
+A step that fails holds the release, and nothing tries it again by itself.
+`e2e/tests/package-check.test.ts` runs the steps against a made-up app, which works or has one of the faults they must find.
+The check imports nothing but Node.js, since its job installs no packages, and refuses to run outside CI, since it installs the app and takes over the mouse.
+
 ## Fixed pauses and coverage exclusions
 
-No test file pauses for a fixed time; the specs of the window part that wait for animation frames are listed, with their reasons, in the README's [Checks](../README.md#fixed-pauses), and `denials.spec.ts` and `downloads.spec.ts` in `e2e/specs` wait for them too.
+No test file pauses for a fixed time; the package check, which isn't one, does, as the README's [Checks](../README.md#fixed-pauses) lists; the specs of the window part that wait for animation frames are listed, with their reasons, in the README's [Checks](../README.md#fixed-pauses), and `denials.spec.ts` and `downloads.spec.ts` in `e2e/specs` wait for them too.
 `npm test` first runs the pause check, `scripts/checks/pause-check.ts`, which reads every file under `src/*/tests/` and `src/*/*/tests/` and refuses these forms, comments included:
 - Playwright's `waitForTimeout`;
 - a promise that `setTimeout` or `setInterval` resolves;

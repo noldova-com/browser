@@ -90,6 +90,18 @@ These end-to-end tests need the operating system's foreground focus, so they run
 ### Fixed pauses
 
 No test waits a fixed time.
+[The package check](documents/TESTING.md#the-package-check), which a release runs on its finished package, does, since it sees the app only from outside, as a person does, and nothing there tells when the app takes the next key or press:
+
+| File | Pause | Why |
+|---|---|---|
+| `e2e/packaged/package-check.ts` | 1.5 s after a new tab, after each page that shows, after a page that comes back and before a second try's tab is closed | The tab or page has shown but may not take keys and presses yet. |
+| `e2e/packaged/package-check.ts` | 0.5 s after the keys that go to the address field, and before Enter | The field may still take the focus or the last letters. |
+| `e2e/packaged/input/linux.py` | 30 ms after each key and 50 ms after each step | The system drops or merges input that comes faster than hands give it. |
+| `e2e/packaged/input/mac.js` | 20 ms after each half of a key and 50 ms after each step | As on Linux. |
+| `e2e/packaged/input/windows.ps1` | 25 ms after each letter, 40 ms while a key is down and 50 ms after each step | As on Linux. |
+
+No step passes by a pause: each waits for what a page tells, up to its limit, and the 0.1 s and 0.5 s between two looks belong to those waits.
+
 Three specs of the window part wait for animation frames, on purpose:
 
 | File | Pause | Why |
