@@ -13,5 +13,6 @@ declare var noldovaViewLog: string[] | undefined;
 declare var noldovaViewFrameCommits: string[] | undefined;
 declare var noldovaViewChoosers: string[] | undefined;
 declare var noldovaHeldViews: number | undefined;
+declare var noldovaHeldReloads: (string | null)[] | undefined;
 declare var noldovaReleaseViews: (() => void) | undefined;
 declare var noldovaDownloadSessions: Set<object> | undefined;

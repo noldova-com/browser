@@ -386,30 +386,39 @@ export class ViewPages {
     await this.application.evaluate(() => globalThis.noldovaReleaseViews?.());
   }
 
-  // Has each open view count as loading from its next failed load until just after its next reload, as on a slow computer, where the person
-  // presses before the engine has loaded its own error page.
-  public async holdFailedLoadsAsync(): Promise<void> {
-    await this.application.evaluate(({ webContents }) => {
+  // Has each open view count as loading from when its page at the address fails to load until just after its next reload, as on a slow
+  // computer, where the person presses before the engine has loaded its own error page.
+  public async holdFailedLoadAsync(url: string): Promise<void> {
+    await this.application.evaluate(({ webContents }, address) => {
+      const reloads: (string | null)[] = [];
+      globalThis.noldovaHeldReloads = reloads;
       const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview");
       for (const view of views) {
         const isLoading = view.isLoading.bind(view);
         const reload = view.reload.bind(view);
-        let isHeld = false;
-        view.on("did-fail-load", () => {
-          isHeld = true;
+        let held: string | null = null;
+        view.on("did-fail-load", (_event, _code, _description, failed, isMainFrame) => {
+          if (isMainFrame && failed === address)
+            held = failed;
         });
         Object.assign(view, {
-          isLoading: (): boolean => isHeld || isLoading(),
+          isLoading: (): boolean => held !== null || isLoading(),
           reload: (): void => {
+            reloads.push(held);
             reload();
             // Noldova Desktop asks whether the page loads right after its reload, in the same step.
             setImmediate(() => {
-              isHeld = false;
+              held = null;
             });
           }
         });
       }
-    });
+    }, url);
+  }
+
+  // Each reload since `holdFailedLoadAsync`, by the address of the failed load it was held at, or null when none was held.
+  public heldReloadsAsync(): Promise<readonly (string | null)[]> {
+    return this.application.evaluate(() => globalThis.noldovaHeldReloads ?? []);
   }
 
   // How many views asked to turn their page events on since `holdPageEventsAsync`. Such a view is attached, so it goes to an address at once.
