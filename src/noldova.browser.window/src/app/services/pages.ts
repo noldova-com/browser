@@ -788,7 +788,7 @@ export class Pages {
       tab.controller.refuseRequest(RefusedRequest.UnblockedSites);
       return;
     }
-    await tab.controller.reloadAsync();
+    await this.reloadForSettingAsync(tab);
   }
 
   // The runtime part answers once the page's view has the choice, so the load after it goes by that.
@@ -803,7 +803,7 @@ export class Pages {
     }
     await this.context.requestAsync(BrowserMethods.readyPage, new PageRequest(tab.id).toJson())
       .catch((error: unknown) => this.context.log(Resources.formatTrackingNotReady(error)));
-    await tab.controller.reloadAsync();
+    await this.reloadForSettingAsync(tab);
   }
 
   public readPermissionsAsync(tab: PaneTab | null): Promise<readonly SiteDetail[]> {
@@ -826,7 +826,7 @@ export class Pages {
     }
     if (detail.setting !== WebViewPermissionSetting.Allow)
       tab.permissions.takeBack(detail.origin, detail.permission);
-    await tab.controller.reloadAsync();
+    await this.reloadForSettingAsync(tab);
   }
 
   public keepsAsking(tab: PaneTab): boolean {
@@ -1682,6 +1682,12 @@ export class Pages {
       this.context.closeDocument(Resources.pageDocument, tab.id);
       this.forget(tab.id);
     }
+  }
+
+  // A tab that waits for the person loaded nothing yet, so a changed setting has nothing to load again there, and only the person starts it.
+  private async reloadForSettingAsync(tab: PaneTab): Promise<void> {
+    if (!tab.controller.status.isWaiting)
+      await tab.controller.reloadAsync();
   }
 
   private goFirst(tab: PaneTab, place: PagePlace): void {

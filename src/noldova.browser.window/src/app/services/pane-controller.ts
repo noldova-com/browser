@@ -316,9 +316,11 @@ export class PaneController {
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.isBroughtBack = false;
     const opening: Promise<boolean> | null = this.current.isWaiting ? WaitingReloads.start(this) : null;
-    // Something newer that the person asked for meanwhile loads in place of the waiting address.
-    if (opening !== null && (!await opening || !this.current.isWaiting))
-      return new WebViewNavigation(WebViewNavigationKind.Started);
+    // Something newer that the person asked for meanwhile took this Reload's place, so it starts nothing.
+    if (opening !== null && (!await opening || !this.current.isWaiting)) {
+      this.requireView();
+      return new WebViewNavigation(WebViewNavigationKind.NoHistory);
+    }
     const resuming: Promise<void> | null = opening === null ? this.resume() : null;
     if (resuming !== null)
       await resuming;

@@ -9,7 +9,7 @@
 import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
-import type { WebViewNavigation } from "@noldova/desktop.protocol";
+import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { DocumentMarkerTone, DocumentTone, type StatusBarItemState } from "@noldova/desktop.window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -25,11 +25,13 @@ import { PageInAnotherWindowException } from "../../../src/app/exceptions/page-i
 import { PageOnOtherWorkspaceException } from "../../../src/app/exceptions/page-on-other-workspace.exception.ts";
 import { PageRecordAnswerMalformedException } from "../../../src/app/exceptions/page-record-answer-malformed.exception.ts";
 import { PagesInactiveException } from "../../../src/app/exceptions/pages-inactive.exception.ts";
+import { PaneUnavailableException } from "../../../src/app/exceptions/pane-unavailable.exception.ts";
 import { TypedAddressAnswerMalformedException } from "../../../src/app/exceptions/typed-address-answer-malformed.exception.ts";
 import { PaneStatus } from "../../../src/app/models/pane-status.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
 import { PopupOffer } from "../../../src/app/models/popup-offer.ts";
 import { RefusedPage } from "../../../src/app/models/refused-page.ts";
+import { SiteDetail } from "../../../src/app/models/site-detail.ts";
 import { ViewCrashEvent } from "../../../src/app/models/view-crash-event.ts";
 import { ViewFaviconEvent } from "../../../src/app/models/view-favicon-event.ts";
 import { ViewLoadFailureEvent } from "../../../src/app/models/view-load-failure-event.ts";
@@ -3438,7 +3440,7 @@ describe("Pages", () => {
       });
 
       it.each(["before", "after"])("gives way to an address entered after it, when the view is ready %s that address may open", async order => {
-        const reloading: Promise<unknown> = tab.controller.reloadAsync();
+        const reloading: Promise<WebViewNavigation> = tab.controller.reloadAsync();
         const entering: Promise<EntryAnswer> = pages.goToAsync(tab, TYPED);
         const answers: readonly (() => void)[] = [() => ready.resolve(null), () => entered.resolve({ kind: "Allowed", origin: "https://example.com" })];
         for (const answer of order === "before" ? answers : answers.toReversed()) {
@@ -3446,10 +3448,39 @@ describe("Pages", () => {
           await vi.advanceTimersByTimeAsync(0);
         }
         await vi.advanceTimersByTimeAsync(5_000);
-        await reloading;
 
+        expect((await reloading).kind).toBe("NoHistory");
         // The kept page is only offered, so that the tab's earlier pages are behind the entered one, and never opened as the person's.
         expect([await entering, viewOf(tab).calls, viewOf(tab).openedLocal, context.logs]).toEqual([EntryAnswer.Gone, [`navigate ${ROUTER}`, `navigate ${TYPED}`], [], []]);
+      });
+
+      it("says that it started nothing when the address entered after it is refused", async () => {
+        const reloading: Promise<WebViewNavigation> = tab.controller.reloadAsync();
+        const entering: Promise<EntryAnswer> = pages.goToAsync(tab, TYPED);
+        entered.resolve({ kind: "Refused", reason: "Local" });
+        ready.resolve(null);
+
+        expect([(await reloading).kind, await entering, viewOf(tab).calls]).toEqual(["NoHistory", EntryAnswer.Stayed, []]);
+      });
+
+      it.each<[string, () => Promise<void>]>([
+        ["a site's permission", () => pages.choosePermissionAsync(tab, new SiteDetail(new URL(ROUTER).origin, WebViewPermission.Camera, WebViewPermissionSetting.Block))],
+        ["blocking", () => pages.turnBlockingAsync(tab, false)],
+        ["cross-site tracking", () => pages.turnTrackingAsync(tab, false)]
+      ])("isn't pressed by a change of %s that is saved after a newer address was entered", async (_name, change) => {
+        const saved: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
+        context.webViews.answer("setPermissionAsync", () => saved.promise);
+        context.answer("writeSettingAsync", () => saved.promise.then(() => undefined));
+        const changing: Promise<void> = change();
+        const entering: Promise<EntryAnswer> = pages.goToAsync(tab, TYPED);
+        ready.resolve(null);
+        saved.resolve(true);
+        await changing;
+        const before: readonly string[] = [...viewOf(tab).calls];
+        entered.resolve({ kind: "Allowed", origin: "https://example.com" });
+
+        expect([before, await entering, viewOf(tab).calls, viewOf(tab).openedLocal])
+          .toEqual([[], EntryAnswer.Gone, [`navigate ${ROUTER}`, `navigate ${TYPED}`], []]);
       });
 
       it("takes the place of an address entered before it", async () => {
@@ -3478,12 +3509,31 @@ describe("Pages", () => {
           .toEqual([[], [`navigate ${ROUTER}`], [`navigate ${ROUTER}`], ["A page's view wasn't ready within 5 s, so it goes to its first address anyway."]]);
       });
 
+      it.each(["the view is ready", "the tab may go on"])("opens the address of a tab an agent acted in only after both answers, when %s first", async first => {
+        const resumed: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+        const answer: typeof context.answerRequest = context.answerRequest;
+        context.answerRequest = (method, parameters) => method === BrowserMethods.resumePage ? resumed.promise : answer(method, parameters);
+        context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [], asking: [] });
+        const answers: readonly PromiseWithResolvers<JsonValue>[] = first === "the view is ready" ? [ready, resumed] : [resumed, ready];
+
+        const reloading: Promise<unknown> = tab.controller.reloadAsync();
+        const calls: (readonly string[])[] = [];
+        for (const next of answers) {
+          next.resolve(null);
+          await vi.advanceTimersByTimeAsync(0);
+          calls.push([...viewOf(tab).calls]);
+        }
+        await reloading;
+
+        expect([calls, requestsOf(BrowserMethods.resumePage), context.logs]).toEqual([[[], [`navigate ${ROUTER}`]], [{ instance: tab.id }], []]);
+      });
+
       it("opens nothing in a tab that closes meanwhile", async () => {
         const reloading: Promise<unknown> = tab.controller.reloadAsync();
         pages.release(tab);
         ready.resolve(null);
-        await reloading;
 
+        await expect(reloading).rejects.toThrow(PaneUnavailableException);
         expect([viewOf(tab).calls, context.logs]).toEqual([["close"], []]);
       });
     });
