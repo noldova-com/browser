@@ -132,6 +132,16 @@ describe("WebViewEventReader", () => {
     ]);
   });
 
+  it("reads the form a page sends with a new window, and takes an event without it as one that sends none", () => {
+    const read = (form: string | undefined): ViewEvent | null => WebViewEventReader.read(event(WebViewEventKind.NewWindowRequested,
+      { address: "http://127.0.0.1:1455/", hadRecentInput: true, origin: "https://one.example", ...(Object.isUndefined(form) ? {} : { form }) }));
+
+    expect(["form-1", undefined].map(read)).toStrictEqual([
+      new ViewNewWindowEvent("http://127.0.0.1:1455/", true, "https://one.example", false, false, false, "form-1"),
+      new ViewNewWindowEvent("http://127.0.0.1:1455/", true, "https://one.example")
+    ]);
+  });
+
   it("reads whether the person's click on a link started a refused navigation, and takes an event without it as one that didn't", () => {
     const read = (fromPress: boolean | undefined): ViewEvent | null => WebViewEventReader.read(event(WebViewEventKind.NavigationRefused,
       { address: "https://refused.example/", origin: "https://refused.example", isRedirect: false, ...(Object.isUndefined(fromPress) ? {} : { fromPress }) }));
@@ -204,9 +214,10 @@ describe("WebViewEventReader", () => {
       malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, disposition: 1 }),
       malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, fromPress: "yes" }),
       malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, fromLink: 1 }),
+      malformed(WebViewEventKind.NewWindowRequested, { address: "https://two.example/", hadRecentInput: true, origin: null, form: 1 }),
       malformed(WebViewEventKind.Key, { name: 1 }),
       malformed(WebViewEventKind.History, { action: "Reload" }),
       malformed(WebViewEventKind.Zoom, { factor: "125%" })
-    ].map(t => WebViewEventReader.read(t))).toEqual([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]);
+    ].map(t => WebViewEventReader.read(t))).toEqual([null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null]);
   });
 });

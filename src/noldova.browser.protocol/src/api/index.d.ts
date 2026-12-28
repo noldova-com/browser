@@ -1019,6 +1019,11 @@ export declare class PageRecord {
   public readonly title?: string;
 
   /**
+   * Whether a page led the tab to its address on this computer or its network, not the person, so the tab comes back to it as a page's choice; absent when not.
+   */
+  public readonly isLed?: boolean;
+
+  /**
    * Creates the record.
    *
    * @param instance The page document's instance.
@@ -1026,6 +1031,7 @@ export declare class PageRecord {
    * @param url The address the page last showed, or empty before its first.
    * @param image The tab's PNG data URL, at most 21,870 characters.
    * @param title The title the tab last showed; an empty one counts as none.
+   * @param isLed Whether a page led the tab to its address on this computer or its network; false by default.
    *
    * @example
    * ```ts
@@ -1034,15 +1040,15 @@ export declare class PageRecord {
    * const record: PageRecord = new PageRecord("0f8fad5b-d9cb-469f-a165-70867728950e", "folder-1", "");
    * ```
    */
-  public constructor(instance: string, profileKey: string, url: string, image?: string, title?: string);
+  public constructor(instance: string, profileKey: string, url: string, image?: string, title?: string, isLed?: boolean);
 
   /**
-   * Reads the record from its wire form, `{ instance, profileKey, url, image?, title? }`.
+   * Reads the record from its wire form, `{ instance, profileKey, url, image?, title?, isLed? }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
    * @returns The record.
-   * @throws JsonException synchronously when the value isn't an object, a required field is missing, or a field is unknown or isn't a string,
+   * @throws JsonException synchronously when the value isn't an object, a required field is missing, or a field is unknown or has the wrong type,
    * with the path of the field.
    *
    * @example
@@ -4126,12 +4132,18 @@ export declare class ClosedPage {
   public readonly image: string | null;
 
   /**
+   * Whether a page led the tab to its address on this computer or its network, not the person, so the tab comes back to it as a page's choice.
+   */
+  public readonly isLed: boolean;
+
+  /**
    * Creates the message.
    *
    * @param instance The instance that names the closed tab in the list, or the new one it opens under.
    * @param url The page's address.
    * @param title The page's title, or an empty text without one.
    * @param image The page's icon as a data address, or null without one.
+   * @param isLed Whether a page led the tab to its address on this computer or its network; false by default.
    *
    * @example
    * ```ts
@@ -4140,10 +4152,10 @@ export declare class ClosedPage {
    * const message: ClosedPage = new ClosedPage("7c9e6679-7425-40de-944b-e07fc1f90ae7", "https://example.com/a", "Example", null);
    * ```
    */
-  public constructor(instance: string, url: string, title: string, image: string | null);
+  public constructor(instance: string, url: string, title: string, image: string | null, isLed?: boolean);
 
   /**
-   * Reads the message from its wire form, `{ instance, url, title, image }`.
+   * Reads the message from its wire form, `{ instance, url, title, image, isLed? }`.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.

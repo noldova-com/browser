@@ -22,6 +22,8 @@ export class DatabasePageStore {
 
   public static readonly titleMigration: Migration = { id: Resources.pageTitleMigrationId, statements: [Resources.addPageTitleColumn] };
 
+  public static readonly ledMigration: Migration = { id: Resources.pageLedMigrationId, statements: [Resources.addPageLedColumn] };
+
   private readonly database: IModuleDatabase;
   private readonly pendingAgents: Map<string, string> = new Map<string, string>();
 
@@ -36,7 +38,7 @@ export class DatabasePageStore {
     const image: unknown = row[Resources.imageColumn];
     const title: unknown = row[Resources.titleColumn];
     return new PageRecord(instance, String(row[Resources.profileKeyColumn]), String(row[Resources.urlColumn]), Object.isString(image) ? image : undefined,
-      Object.isString(title) ? title : undefined);
+      Object.isString(title) ? title : undefined, Number(row[Resources.ledColumn]) === 1);
   }
 
   // The instances of the workspace's pages.
@@ -46,7 +48,7 @@ export class DatabasePageStore {
 
   public write(record: PageRecord): void {
     this.database.run(Resources.writePageStatement, record.instance, record.profileKey, record.url, this.pendingAgents.get(record.instance) ?? null,
-      record.image ?? null, Object.isUndefined(record.title) ? null : Visit.titleOf(record.title));
+      record.image ?? null, Object.isUndefined(record.title) ? null : Visit.titleOf(record.title), Number(record.isLed === true));
     this.pendingAgents.delete(record.instance);
   }
 

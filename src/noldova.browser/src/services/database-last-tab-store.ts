@@ -24,6 +24,8 @@ export class DatabaseLastTabStore {
 
   public static readonly openerMigration: Migration = { id: Resources.lastTabOpenerMigrationId, statements: [Resources.addLastTabOpener] };
 
+  public static readonly ledMigration: Migration = { id: Resources.lastTabLedMigrationId, statements: [Resources.addLastTabLed] };
+
   private readonly database: IModuleDatabase;
 
   public constructor(database: IModuleDatabase) {
@@ -36,13 +38,15 @@ export class DatabaseLastTabStore {
     if (Object.isUndefined(row))
       return null;
     const image: unknown = row[Resources.imageColumn];
-    return new ClosedTab(new ClosedPage(randomUUID(), String(row[Resources.urlColumn]), String(row[Resources.titleColumn]), Object.isString(image) ? image : null),
+    return new ClosedTab(new ClosedPage(randomUUID(), String(row[Resources.urlColumn]), String(row[Resources.titleColumn]), Object.isString(image) ? image : null,
+      Number(row[Resources.ledColumn]) === 1),
       isRestored || Number(row[Resources.heldColumn]) === 1, isRestored || Number(row[Resources.askingColumn]) === 1, Number(row[Resources.closedAtColumn]),
       UnseenTabs.readOpener(row[Resources.openerColumn]));
   }
 
   public write(tab: ClosedTab): void {
-    this.database.run(Resources.writeLastTabStatement, tab.page.url, tab.page.title, tab.page.image, Number(tab.isHeld), Number(tab.isAsking), tab.closedAt, tab.unseenFrom);
+    this.database.run(Resources.writeLastTabStatement, tab.page.url, tab.page.title, tab.page.image, Number(tab.isHeld), Number(tab.isAsking), tab.closedAt, tab.unseenFrom,
+      Number(tab.page.isLed));
   }
 
   public delete(): void {

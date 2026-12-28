@@ -63,11 +63,11 @@ export class WebViewEventReader {
         return Object.isString(origin) ? new ViewRequestRefusalEvent(RefusedRequest.PopupSite, origin) : null;
       }
       case WebViewEventKind.NewWindowRequested: {
-        const { address, hadRecentInput, origin, disposition, fromPress, fromLink } = event.details;
+        const { address, hadRecentInput, origin, disposition, fromPress, fromLink, form } = event.details;
         return Object.isString(address) && Object.isBoolean(hadRecentInput) && (Object.isString(origin) || Object.isNull(origin))
           && (Object.isString(disposition) || Object.isUndefined(disposition)) && (Object.isBoolean(fromPress) || Object.isUndefined(fromPress))
-          && (Object.isBoolean(fromLink) || Object.isUndefined(fromLink))
-          ? new ViewNewWindowEvent(address, hadRecentInput, origin, disposition === Resources.backgroundTabDisposition, fromPress === true, fromLink === true)
+          && (Object.isBoolean(fromLink) || Object.isUndefined(fromLink)) && (Object.isString(form) || Object.isUndefined(form))
+          ? new ViewNewWindowEvent(address, hadRecentInput, origin, disposition === Resources.backgroundTabDisposition, fromPress === true, fromLink === true, form ?? null)
           : null;
       }
       case WebViewEventKind.Key: {

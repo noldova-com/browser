@@ -18,6 +18,7 @@ import { BrowserWindowException } from "../../src/app/exceptions/browser-window.
 import { PaneUnavailableException } from "../../src/app/exceptions/pane-unavailable.exception.ts";
 import { PaneStates } from "../../src/app/models/pane-states.ts";
 import { PaneStatus } from "../../src/app/models/pane-status.ts";
+import { PageLead } from "../../src/app/models/page-lead.ts";
 import { PopupOffer } from "../../src/app/models/popup-offer.ts";
 import { ViewCloseEvent } from "../../src/app/models/view-close-event.ts";
 import { ViewCrashEvent } from "../../src/app/models/view-crash-event.ts";
@@ -41,7 +42,7 @@ import { PlaceholderTracker } from "../../src/app/services/placeholder-tracker.t
 describe("@noldova/browser.window", () => {
   it("exports exactly its public values", () => {
     expect(Object.fromEntries(Object.entries(api))).toEqual({
-      AddressRefusal, BrowserWindowException, PaneController, PaneHearing, PaneState, PaneStates, PaneStatus, PaneUnavailableException, PlaceholderTracker, PopupOffer, RefusalCause, RefusedRequest,
+      AddressRefusal, BrowserWindowException, PageLead, PaneController, PaneHearing, PaneState, PaneStates, PaneStatus, PaneUnavailableException, PlaceholderTracker, PopupOffer, RefusalCause, RefusedRequest,
       ViewCloseEvent, ViewCrashEvent, ViewEvent, ViewEventKind, ViewFaviconEvent, ViewFilesEvent, ViewHistoryEvent, ViewKeyEvent, ViewLoadFailureEvent, ViewNewWindowEvent, ViewProfileClearedEvent,
       ViewRefusalEvent, ViewRequestRefusalEvent, ViewStateEvent, ViewZoomEvent, windowPart: expect.any(BrowserWindowPart)
     });

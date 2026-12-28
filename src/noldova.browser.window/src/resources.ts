@@ -647,7 +647,7 @@ export class Resources {
     [AddressRefusal.TooLong]: () => "This address is too long to open.",
     [AddressRefusal.Credentials]: t => `${t} doesn't open addresses with a user name or password.`,
     [AddressRefusal.Local]: t => `${t} opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.`,
-    [AddressRefusal.LocalFromPage]: (_browser, t) => `${t} is on this computer or its network, so a page can't open it. Type its address to open it.`,
+    [AddressRefusal.LocalFromPage]: (browser, t) => `${browser} didn't open ${t}, which is on this computer or its network.`,
     [AddressRefusal.NeverAllowed]: t => `${t} never opens this address.`,
     [AddressRefusal.Failed]: t => `${t} couldn't open this address. Try again.`,
     [AddressRefusal.ExternalLinkFailed]: () => Resources.externalLinkFailure,
@@ -745,7 +745,7 @@ export class Resources {
             Object.isNull(agentName) ? "This address isn't among the sites this workspace allows. Type it in the address field to open it."
               : `This tab is shared with ${Resources.formatSharedName(agentName)}, so it opens only the sites this workspace allows. Take over to open any site.`);
         if (isBrowserApp && Resources.isLocalAddress(`${status.refusedOrigin}`))
-          return new PageStateText("block", `${browser} didn't open ${status.refusedOrigin}`, "It is on this computer or its network, so a page can't open it. Type its address to open it.");
+          return new PageStateText("block", `${browser} didn't open ${status.refusedOrigin}`, "It is on this computer or its network.");
         if (isBrowserApp && isPublic && status.refusalCause === RefusalCause.Name)
           return new PageStateText("block", `${browser} can't open ${status.refusedOrigin}`,
             "The site's name wasn't found, or it leads to this computer or its network. To open a device on your network, type its number, such as 192.168.1.1.");
@@ -868,7 +868,7 @@ export class Resources {
     if (Resources.isPublicWebOrigin(origin))
       return `${closed} This ${isBrowserApp ? "tab" : "workspace"} doesn't allow that site yet. Allow it, then open the pop-up again.`;
     if (isBrowserApp && Resources.isLocalAddress(origin))
-      return `${closed} It is on this computer or its network, so a page can't open it.`;
+      return `${closed} It is on this computer or its network.`;
     return `${closed} ${isBrowserApp ? Resources.refusedAddresses[AddressRefusal.NeverAllowed](Resources.formatBrowserStart(browserName), origin)
       : `${Resources.formatBrowserStart(browserName)} doesn't open that address.`}`;
   }
