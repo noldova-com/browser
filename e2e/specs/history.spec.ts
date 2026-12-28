@@ -278,6 +278,7 @@ test.describe("the history of the person's own tabs", () => {
     // The file can be there before the window knows that the download ended, and a running one stays on the list. Only an ended one can be opened.
     await downloads.click();
     await expect(app.window.getByRole("button", { name: "Open: seeds.txt" }), "The ended download isn't on the list.").toBeVisible();
+    await expect(app.window.locator(".cdk-overlay-container nol-tooltip"), "A tooltip would take Escape before Downloads.").toHaveCount(0);
     await app.window.keyboard.press("Escape");
     await expect(app.window.locator("nol-browser-downloads"), "Escape left the list open.").toHaveCount(0);
 
