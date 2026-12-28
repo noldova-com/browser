@@ -713,7 +713,7 @@ describe("PageStateComponent", () => {
         const mark = glyph.getBoundingClientRect();
         expect([rem(title.top - mark.bottom), rem(text.top - title.bottom), rem(actions.top - text.bottom)]).toEqual([0.5, 0.5, 0.75]);
         for (const row of [mark, title, text, actions]) {
-          expect(Math.round(row.left + row.width / 2 - (box.left + box.width / 2))).toBe(0);
+          expect(Math.abs(row.left + row.width / 2 - (box.left + box.width / 2))).toBeLessThan(0.5);
           expect(rem(row.left - box.left)).toBeGreaterThanOrEqual(2);
         }
         expect(rem(box.bottom - actions.bottom)).toBeGreaterThanOrEqual(2);
