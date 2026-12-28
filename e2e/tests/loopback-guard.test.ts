@@ -18,6 +18,10 @@ import { ViewRequest } from "../fixtures/view-requests.ts";
 class RecordedRequests {
   public readonly pending: ViewRequest[] = [];
 
+  public async peekAsync(): Promise<readonly ViewRequest[]> {
+    return [...this.pending];
+  }
+
   public async takeAsync(): Promise<readonly ViewRequest[]> {
     return this.pending.splice(0);
   }
@@ -76,6 +80,24 @@ describe("LoopbackGuard", () => {
 
     expect(await guard.takeViolationsAsync()).toEqual(["The recording proxy received GET http://outside.example/pixel.png."]);
     expect(await guard.takeViolationsAsync()).toEqual([]);
+  });
+
+  it("lists the expected violations not recorded yet, each as often as it is missing, and takes nothing", async () => {
+    const { guard, requests, proxy: started } = await startAsync();
+    const received = "The recording proxy received GET http://outside.example/pixel.png.";
+    const ended = "A view's request to http://outside.example/pixel.png ended with net::ERR_EMPTY_RESPONSE.";
+    const expected = [received, received, ended, ended];
+    const end = new ViewRequest("http://outside.example/pixel.png", "net::ERR_EMPTY_RESPONSE");
+    const none = await guard.listMissingAsync(expected);
+    await sendThroughAsync(started);
+    await sendThroughAsync(started);
+    const onlyReceived = await guard.listMissingAsync(expected);
+    requests.pending.push(end, new ViewRequest("http://outside.example/other.png", null), new ViewRequest("http://outside.example/pixel.png", "net::ERR_BLOCKED_BY_CLIENT"));
+    const firstEnded = await guard.listMissingAsync(expected);
+    requests.pending.push(end);
+
+    expect([none, onlyReceived, firstEnded, await guard.listMissingAsync(expected)]).toEqual([expected, [ended, ended], [ended], []]);
+    expect((await guard.takeViolationsAsync()).length).toBe(5);
   });
 
   it("lets a peek at the recording proxy leave its records for the guard", async () => {
