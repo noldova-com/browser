@@ -3418,6 +3418,75 @@ describe("Pages", () => {
 
       expect([before, viewOf(tab).calls, viewOf(tab).openedLocal, context.logs]).toEqual([[], [`navigate ${ROUTER}`], [ROUTER], logs]);
     });
+
+    describe("a Reload whose view isn't ready yet", () => {
+      const TYPED: string = "https://example.com/docs";
+      let ready: PromiseWithResolvers<JsonValue>;
+      let entered: PromiseWithResolvers<JsonValue>;
+      let tab: PaneTab;
+
+      beforeEach(async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        ready = Promise.withResolvers<JsonValue>();
+        entered = Promise.withResolvers<JsonValue>();
+        context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise
+          : method === BrowserMethods.allowTypedAddress ? entered.promise : declared(method, parameters);
+        answerReopening(new ClosedPage(REOPENED.instance, ROUTER, "Router", null));
+        await pages.reopenAsync(null);
+        tab = shownOf(await pages.showAsync(lastOpened()));
+        place(tab);
+      });
+
+      it.each(["before", "after"])("gives way to an address entered after it, when the view is ready %s that address may open", async order => {
+        const reloading: Promise<unknown> = tab.controller.reloadAsync();
+        const entering: Promise<EntryAnswer> = pages.goToAsync(tab, TYPED);
+        const answers: readonly (() => void)[] = [() => ready.resolve(null), () => entered.resolve({ kind: "Allowed", origin: "https://example.com" })];
+        for (const answer of order === "before" ? answers : answers.toReversed()) {
+          answer();
+          await vi.advanceTimersByTimeAsync(0);
+        }
+        await vi.advanceTimersByTimeAsync(5_000);
+        await reloading;
+
+        // The kept page is only offered, so that the tab's earlier pages are behind the entered one, and never opened as the person's.
+        expect([await entering, viewOf(tab).calls, viewOf(tab).openedLocal, context.logs]).toEqual([EntryAnswer.Gone, [`navigate ${ROUTER}`, `navigate ${TYPED}`], [], []]);
+      });
+
+      it("takes the place of an address entered before it", async () => {
+        const entering: Promise<EntryAnswer> = pages.goToAsync(tab, TYPED);
+        const reloading: Promise<unknown> = tab.controller.reloadAsync();
+        ready.resolve(null);
+        await reloading;
+        entered.resolve({ kind: "Allowed", origin: "https://example.com" });
+        await entering;
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([viewOf(tab).calls, viewOf(tab).openedLocal]).toEqual([[`navigate ${ROUTER}`], [ROUTER]]);
+      });
+
+      it("opens the address after 5 s without an answer, and only once however late that comes or often the person presses", async () => {
+        void tab.controller.reloadAsync();
+        void tab.controller.reloadAsync();
+        await vi.advanceTimersByTimeAsync(4_999);
+        const before: readonly string[] = [...viewOf(tab).calls];
+        await vi.advanceTimersByTimeAsync(1);
+        const after: readonly string[] = [...viewOf(tab).calls];
+        ready.resolve(null);
+        await vi.advanceTimersByTimeAsync(5_000);
+
+        expect([before, after, viewOf(tab).calls, context.logs])
+          .toEqual([[], [`navigate ${ROUTER}`], [`navigate ${ROUTER}`], ["A page's view wasn't ready within 5 s, so it goes to its first address anyway."]]);
+      });
+
+      it("opens nothing in a tab that closes meanwhile", async () => {
+        const reloading: Promise<unknown> = tab.controller.reloadAsync();
+        pages.release(tab);
+        ready.resolve(null);
+        await reloading;
+
+        expect([viewOf(tab).calls, context.logs]).toEqual([["close"], []]);
+      });
+    });
   });
 
   describe("openLinkAsync", () => {

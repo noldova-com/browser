@@ -7,7 +7,7 @@
  */
 
 import { type WritableSignal, signal } from "@angular/core";
-import { type WebViewEvent, WebViewEventKind, WebViewNavigationKind, type WebViewNavigation, WebViewZooms } from "@noldova/desktop.protocol";
+import { type WebViewEvent, WebViewEventKind, WebViewNavigationKind, WebViewNavigation, WebViewZooms } from "@noldova/desktop.protocol";
 import type { IWebViewFound, IWebViewHandle, WebViewDismissal } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
@@ -34,6 +34,7 @@ import { NavigationStarts } from "./navigation-starts.ts";
 import { PagePermissions } from "./page-permissions.ts";
 import { PageSecurityKeys } from "./page-security-keys.ts";
 import { PaneHearing } from "./pane-hearing.ts";
+import { WaitingReloads } from "./waiting-reloads.ts";
 import { WebViewEventReader } from "./web-view-event-reader.ts";
 
 export class PaneController {
@@ -314,7 +315,11 @@ export class PaneController {
   // page there that crashed comes back as a page's choice.
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.isBroughtBack = false;
-    const resuming: Promise<void> | null = this.resume();
+    const opening: Promise<boolean> | null = this.current.isWaiting ? WaitingReloads.start(this) : null;
+    // Something newer that the person asked for meanwhile loads in place of the waiting address.
+    if (opening !== null && (!await opening || !this.current.isWaiting))
+      return new WebViewNavigation(WebViewNavigationKind.Started);
+    const resuming: Promise<void> | null = opening === null ? this.resume() : null;
     if (resuming !== null)
       await resuming;
     const address: string = this.current.url;
