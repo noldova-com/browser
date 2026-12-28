@@ -126,7 +126,7 @@ describe("HistoryComponent", () => {
   it("draws the globe of a page without a picture in the kit's icon color and size", async () => {
     await openAsync();
 
-    IconColorFixture.expectKitColor(find("span.image", row(3)));
+    await IconColorFixture.expectKitColorAsync(find("span.image", row(3)));
     IconColorFixture.expectKitSize(find("span.image", row(3)));
   });
 

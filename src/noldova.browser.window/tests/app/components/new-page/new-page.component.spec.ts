@@ -8,7 +8,7 @@
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
 import { Bookmark, BookmarkTree, ClosedPage } from "@noldova/browser.protocol";
-import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
+import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -101,7 +101,8 @@ describe("NewPageComponent", () => {
     const icons: readonly HTMLElement[] = [...host().querySelectorAll<HTMLElement>("span.image")];
 
     expect(icons).toHaveLength(2);
-    IconColorFixture.expectKitColor(...icons);
+    await PointerFixture.hoverAsync(button(".row", 1));
+    await IconColorFixture.expectKitColorAsync(...icons);
   });
 
   it("draws the globe in the kit's icon size in both lists of a narrow tab, and larger in a wide tab's tile", async () => {
