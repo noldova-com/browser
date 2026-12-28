@@ -258,39 +258,6 @@ describe("PaneController", () => {
     expect([isLed, view.openedLocal, view.led]).toEqual([false, new Array(2).fill("http://192.168.1.20/"), []]);
   });
 
-  it("keeps the person's address theirs when the page of the load before it shows only after it started, however that load began", async () => {
-    const TYPED: string = "http://192.168.1.20/";
-    const TOOL: string = "http://127.0.0.1:3000/signed-in";
-    const SITE: string = "https://one.example/";
-    const befores: readonly (readonly [string, (controller: PaneController) => Promise<unknown> | undefined])[] = [
-      [SITE, t => t.navigateAsync(SITE, true)],
-      [TOOL, t => {
-        t.waitForPerson(TOOL, "Tool", true);
-        return t.reloadAsync();
-      }],
-      [SITE, t => t.openCopyAsync(SITE, false, false)],
-      [SITE, t => {
-        t.bringBack(SITE);
-        return undefined;
-      }]
-    ];
-    const led: unknown[] = [];
-    for (const [late, begin] of befores) {
-      const surface: FakeWebViews = new FakeWebViews();
-      const view: FakeWebView = surface.open("links");
-      const controller: PaneController = new PaneController(view, undefined, undefined, undefined, t => [TYPED, TOOL].includes(t));
-      for (const url of [TYPED, TOOL, SITE])
-        surface.script(url, { kind: "unheard" });
-      await begin(controller);
-      await controller.navigateAsync(TYPED, true, true);
-      for (const address of [late, TYPED])
-        view.emit(new ViewStateEvent(address, address, true, false, false));
-      led.push(controller.isLed);
-    }
-
-    expect(led).toEqual([false, false, false, false]);
-  });
-
   it("opens a copy as a page's choice where a page led the first tab there, and brings it back as that after a crash", async () => {
     const { view, controller } = open();
     await controller.openCopyAsync("http://192.168.1.20/", false, false, new PageLead(null));

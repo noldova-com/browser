@@ -9,7 +9,6 @@
 import { Resources } from "../../resources.ts";
 import type { ChosenAddress } from "../models/chosen-address.ts";
 import type { PageLead } from "../models/page-lead.ts";
-import { StartedLoad } from "../models/started-load.ts";
 
 // Who chose the address on this computer or its network that a tab shows, the person or a page. The person's choice holds while the tab stays on
 // the origin they opened, but not for an address there that a page chose, which stays the page's until the person opens that very address.
@@ -25,9 +24,6 @@ export class AddressChoices {
   private shownLead: PageLead | null = null;
   // The address that is to open, until it shows or its load ended without it.
   private opening: ChosenAddress | null = null;
-  private loading: StartedLoad | null = null;
-  // The load the present one replaced. Its page may still show after that one started, which says nothing of where the present one leads.
-  private replaced: StartedLoad | null = null;
   // Whether the tab goes back or forward, which may lead to an address from before a restart, whose choice nobody knows anymore.
   private isStepping: boolean = false;
 
@@ -47,12 +43,6 @@ export class AddressChoices {
   public open(address: ChosenAddress | null): void {
     this.opening = address;
     this.isStepping = false;
-  }
-
-  public start(url: string, address: ChosenAddress | null): void {
-    this.open(address);
-    this.replaced = this.loading;
-    this.loading = new StartedLoad(url, address);
   }
 
   public step(): void {
@@ -77,12 +67,8 @@ export class AddressChoices {
   public show(address: string, isLoading: boolean): void {
     if (address === this.opening?.address)
       this.showOpened(this.opening);
-    else if (address !== this.shown && address !== Resources.blankPage) {
-      if (address === this.replaced?.address)
-        this.showReplaced(address, this.replaced.choice);
-      else
-        this.showOther(address);
-    }
+    else if (address !== this.shown && address !== Resources.blankPage)
+      this.showOther(address);
     if (!isLoading && this.opening?.isAnswered === true)
       this.opening = null;
   }
@@ -95,19 +81,7 @@ export class AddressChoices {
 
   private showOpened(opened: ChosenAddress): void {
     this.opening = null;
-    this.forgetLoads();
     this.set(opened.address, opened.isLed, opened.lead);
-  }
-
-  // The opened address is still to come.
-  private showReplaced(address: string, choice: ChosenAddress | null): void {
-    this.replaced = null;
-    this.set(address, choice?.isLed ?? true, choice?.lead ?? null);
-  }
-
-  private forgetLoads(): void {
-    this.loading = null;
-    this.replaced = null;
   }
 
   // The tab went on by itself or in its history: an address a site leads to on another origin is a page's choice, whoever chose it before.
@@ -115,16 +89,12 @@ export class AddressChoices {
     const origin: string | null = AddressChoices.originOf(address);
     const shownOrigin: string | null = AddressChoices.originOf(this.shown);
     let isLed: boolean = true;
-    this.forgetLoads();
     if (this.opening !== null && origin === this.opening.origin)
       isLed = this.opening.isLed || this.known.get(address) === true;
-    else {
-      if (origin === shownOrigin)
-        isLed = this.known.get(address) ?? (this.isStepping || this.isShownLed);
-      // The tab went past the opened address, or its load started and led here instead.
-      if (this.opening?.isAnswered === true || shownOrigin === this.opening?.origin)
-        this.opening = null;
-    }
+    else if (origin === shownOrigin)
+      isLed = this.known.get(address) ?? (this.isStepping || this.isShownLed);
+    else if (shownOrigin === this.opening?.origin)
+      this.opening = null;
     this.set(address, isLed, null);
   }
 
