@@ -18,13 +18,17 @@ interface IKeyAccounts {
   readonly accounts: readonly unknown[];
 }
 
+interface IKeyMessages {
+  on(event: "message", listener: (event: unknown, method: string, data: IKeyEvent) => void): void;
+}
+
+interface IKeySession {
+  prependListener(event: "select-webauthn-account", listener: (event: unknown, data: IKeyAccounts) => void): void;
+}
+
 interface IKeyContents {
-  readonly debugger: {
-    on(event: "message", listener: (event: unknown, method: string, data: IKeyEvent) => void): void;
-  };
-  readonly session: {
-    prependListener(event: "select-webauthn-account", listener: (event: unknown, data: IKeyAccounts) => void): void;
-  };
+  readonly debugger: IKeyMessages;
+  readonly session: IKeySession;
   getType(): string;
 }
 
