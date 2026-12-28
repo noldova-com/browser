@@ -231,6 +231,8 @@ export class FakeWebView implements IWebViewHandle {
   }
 
   public emit(event: ViewEvent): void {
+    if (event instanceof ViewZoomEvent)
+      this.factor = event.factor;
     const { kind, ...details } = event;
     this.send(new WebViewEvent(FakeWebView.MODULE, this.id, FakeWebView.KINDS[kind], FakeWebView.write(event, details)));
   }

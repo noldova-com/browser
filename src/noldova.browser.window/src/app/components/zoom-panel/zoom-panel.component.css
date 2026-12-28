@@ -1,0 +1,45 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-browser-zoom-panel-edge: var(--nol-space-2);
+  --nol-browser-zoom-panel-percent-width: 3.25em;
+
+  position: fixed;
+  inset: auto;
+  top: calc(anchor(top) + var(--nol-browser-zoom-panel-edge));
+  right: calc(anchor(right) + var(--nol-browser-zoom-panel-edge));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nol-space-1);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(anchor-size(width) - 2 * var(--nol-browser-zoom-panel-edge));
+  margin: 0;
+  padding: var(--nol-space-1);
+  overflow: visible;
+  border: var(--nol-border-width) solid var(--nol-menu-border);
+  border-radius: var(--nol-radius-large);
+  background: var(--nol-menu);
+  box-shadow: var(--nol-shadow-large);
+  color: var(--nol-menu-text);
+  font-size: var(--nol-text-panel);
+  line-height: var(--nol-line-panel);
+  user-select: none;
+}
+
+:host(:popover-open) {
+  display: flex;
+}
+
+/* Wider than the longest one at any text size, so nothing moves as the number changes. */
+.nol-browser-zoom-percent {
+  min-width: var(--nol-browser-zoom-panel-percent-width);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}

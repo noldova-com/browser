@@ -257,6 +257,37 @@ describe("PageComponent in the design's look", () => {
       await chooseAsync("More", "Zoom");
       await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-zoom-menu button[nol-menu-item]")).toHaveLength(3));
     }, Shot.Whole],
+    ["zoom-panel", async view => {
+      loaded(view, "https://docs.example.com/pricing", true);
+      await fixture?.whenStable();
+      view.emit(new ViewZoomEvent(1.25));
+      await vi.waitFor(() => expect(document.querySelector("nol-browser-zoom-panel")?.matches(":popover-open")).toBe(true));
+    }, Shot.Whole],
+    ["zoom-panel-default", async view => {
+      loaded(view, "https://docs.example.com/pricing", true);
+      await fixture?.whenStable();
+      view.emit(new ViewZoomEvent(1.1));
+      view.emit(new ViewZoomEvent(1));
+      await vi.waitFor(() => expect(document.querySelector("nol-browser-zoom-panel")?.matches(":popover-open")).toBe(true));
+    }, Shot.Whole],
+    ["zoom-panel-end", async view => {
+      loaded(view, "https://docs.example.com/pricing", true);
+      await fixture?.whenStable();
+      view.emit(new ViewZoomEvent(5));
+      await vi.waitFor(() => expect(document.querySelector("nol-browser-zoom-panel")?.matches(":popover-open")).toBe(true));
+    }, Shot.Whole],
+    ["zoom-panel-find", async view => {
+      await findAsync(view, "pricing", FakeWebView.found(2, 5), "2 of 5");
+      view.emit(new ViewZoomEvent(1.25));
+      await vi.waitFor(() => expect(document.querySelector("nol-browser-zoom-panel")?.matches(":popover-open")).toBe(true));
+    }, Shot.Whole],
+    ["zoom-panel-narrow", async view => {
+      frame().style.width = "10rem";
+      loaded(view, "https://docs.example.com/pricing", true);
+      await fixture?.whenStable();
+      view.emit(new ViewZoomEvent(1.25));
+      await vi.waitFor(() => expect(document.querySelector("nol-browser-zoom-panel")?.matches(":popover-open")).toBe(true));
+    }, Shot.Whole],
     ["clear", async view => {
       loaded(view, "https://docs.example.com/pricing", true);
       await fixture?.whenStable();

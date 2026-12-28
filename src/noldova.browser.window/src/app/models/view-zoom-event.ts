@@ -28,6 +28,6 @@ export class ViewZoomEvent extends ViewEvent {
   }
 
   public followIn(hearing: PaneHearing): void {
-    hearing.zoomTo(this.factor, this.isBySite);
+    hearing.hearZoom(this.factor, this.isBySite);
   }
 }

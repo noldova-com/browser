@@ -962,7 +962,7 @@ describe("PaneToolbarComponent", () => {
     ]);
   });
 
-  it("steps the page's zoom from Zoom's rows, shows the new zoom at Zoom and says it politely, a later step's message replacing an earlier one's", async () => {
+  it("steps the page's zoom from Zoom's rows and shows the new zoom at Zoom, which it leaves to the zoom panel to say", async () => {
     await loadAsync("https://one.example/");
     const shown: (string | undefined)[] = [];
 
@@ -973,13 +973,8 @@ describe("PaneToolbarComponent", () => {
       shown.push(await shownZoomAsync());
     }
 
-    await vi.waitFor(() => expect(said.length).toBe(6));
-    expect([shown, view.calls.filter(t => t.toLowerCase().includes("zoom")), said.slice(2), new Set(groups.slice(2)).size, groups[2] === groups[0], errors]).toEqual([
-      ["110%", "125%", "110%", "100%"],
-      ["zoomIn", "zoomIn", "zoomOut", "setZoom 1"],
-      [["Zoom 110%.", AnnouncementPoliteness.Polite], ["Zoom 125%.", AnnouncementPoliteness.Polite], ["Zoom 110%.", AnnouncementPoliteness.Polite], ["Zoom 100%.", AnnouncementPoliteness.Polite]],
-      1, false, []
-    ]);
+    expect([shown, view.calls.filter(t => t.toLowerCase().includes("zoom")), said.slice(2), errors])
+      .toEqual([["110%", "125%", "110%", "100%"], ["zoomIn", "zoomIn", "zoomOut", "setZoom 1"], [], []]);
   });
 
   it("opens Zoom's rows from the keyboard with the right arrow, and gives the focus back to More once one is chosen", async () => {

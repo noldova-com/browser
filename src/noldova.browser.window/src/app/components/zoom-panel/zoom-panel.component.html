@@ -1,0 +1,14 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<button nol-toolbar-button type="button" [label]="resources.zoomOut" [icon]="resources.zoomOutGlyph" [isUnavailable]="zoom() <= resources.leastZoom"
+  (click)="zoomOut()"></button>
+<span class="nol-browser-zoom-percent">{{ percent() }}</span>
+<button nol-toolbar-button type="button" [label]="resources.zoomIn" [icon]="resources.zoomInGlyph" [isUnavailable]="zoom() >= resources.greatestZoom"
+  (click)="zoomIn()"></button>
+<button nol-button type="button" [variant]="text" [attr.aria-disabled]="canReset() ? null : true" (click)="reset()">{{ resources.resetZoom }}</button>
