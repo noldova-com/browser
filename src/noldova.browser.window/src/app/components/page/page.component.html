@@ -34,7 +34,7 @@ LICENSE file in the root directory of this source tree.
       [isAgents]="activity() !== null" (focusLeaving)="focusToolbar()" (externalOpened)="openExternal($event)" (pdfAsked)="reloadPage()"
       (siteAllowed)="allowSite(tab, $event)" />
   }
-  <div #view class="nol-browser-page-view" [class.nol-browser-page-view-whole]="isBrowserApp" [style.anchor-name]="pageAnchor">
+  <div #view class="nol-browser-page-view" tabindex="-1" [class.nol-browser-page-view-whole]="isBrowserApp" [style.anchor-name]="pageAnchor">
     @if (isElsewhere()) {
       <nol-browser-page-state [isElsewhere]="true" (closed)="close()" />
     } @else if (isForgotten()) {

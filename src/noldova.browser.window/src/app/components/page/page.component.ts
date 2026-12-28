@@ -78,6 +78,8 @@ export class PageComponent implements OnInit {
   private trackedView: IWebViewHandle | null = null;
   private markLayer: MarkLayer | null = null;
   private isDestroyed: boolean = false;
+  // Whether the person pressed a key or the pointer since the tab opened. A menu that gives the focus back as it closes is none of that.
+  private hasInput: boolean = false;
   private entered: EnteredLoad | null = null;
   private readonly isMarked: Signal<boolean> = computed(() => !Object.isNull(this.mark()));
   private readonly zoom: WritableSignal<number> = signal(1);
@@ -187,8 +189,18 @@ export class PageComponent implements OnInit {
         this.pages.release(tab);
       this.pages.releaseAsleep(this.instance());
     });
+    const noteInput = (): void => {
+      this.hasInput = true;
+    };
+    for (const name of Resources.personInputEvents)
+      document.addEventListener(name, noteInput, true);
+    this.destroyRef.onDestroy(() => {
+      for (const name of Resources.personInputEvents)
+        document.removeEventListener(name, noteInput, true);
+    });
     effect(() => {
       const instance = this.instance();
+      this.hasInput = false;
       untracked(() => this.show(instance));
     });
     // A tab that slept opens its page again as it comes into view.
@@ -598,8 +610,15 @@ export class PageComponent implements OnInit {
       if (entered.isLoaded)
         this.entered = null;
     }
-    if (this.pages.takeFocus(this.instance()) || isEntered)
+    const isAsked: boolean = this.pages.takeFocus(this.instance());
+    if ((isAsked && !(this.hasInput && this.isFocusElsewhere())) || isEntered)
       this.webView()?.focus({ preventScroll: true });
+  }
+
+  // Before a new page shows, the focus rests nowhere, on the page's place or what holds it, or on Reload, which the page's state gives it to.
+  private isFocusElsewhere(): boolean {
+    const focused: Element | null = this.host.ownerDocument.activeElement;
+    return !Object.isNull(focused) && !focused.contains(this.view().nativeElement) && this.toolbar()?.holdsReload(focused) !== true;
   }
 
   // A page that took the focus and then can't open gives it to the address field, where the person corrects the address.

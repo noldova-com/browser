@@ -10,6 +10,7 @@ import { BookmarkListing, ClosedPageListing, HistoryListing } from "@noldova/bro
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 
 const AGENT = "Scout";
@@ -104,7 +105,7 @@ test.describe("the person's new tab page", () => {
     const release = garden.hold("/slow");
 
     await field.fill(garden.url("/slow"));
-    await field.press("Enter");
+    await EntryKey.pressAsync(app.window);
     await expect.poll(() => garden.pagePaths, { message: "The slow page was never asked for." }).toContain("/slow");
     await expect(page, "The new tab page stayed while the page loads.").toHaveCount(0);
     await app.window.getByRole("button", { name: "Stop", exact: true }).filter({ visible: true }).click();
@@ -113,13 +114,13 @@ test.describe("the person's new tab page", () => {
     release();
     const answer = garden.hold("/nothing");
     await field.fill(garden.url("/nothing"));
-    await field.press("Enter");
+    await EntryKey.pressAsync(app.window);
     await expect.poll(() => garden.pagePaths, { message: "The address without a page was never asked for." }).toContain("/nothing");
     await expect(page, "The new tab page stayed while the address without a page loads.").toHaveCount(0);
     answer();
     await expect(page, "The new tab page didn't come back after an answer without a page.").toBeVisible();
     await field.fill(garden.url("/"));
-    await field.press("Enter");
+    await EntryKey.pressAsync(app.window);
     await expect.poll(() => titlesAsync(app), { message: "The tab didn't open the next address." }).toEqual(["Garden", "Garden"]);
     await expect(page).toHaveCount(0);
   });

@@ -41,6 +41,7 @@ export class Resources {
   public static readonly goForwardCommand: string = "browser.goForward";
   public static readonly reloadCommand: string = "browser.reload";
   public static readonly findCommand: string = "browser.findOnPage";
+  public static readonly personInputEvents: readonly string[] = ["keydown", "pointerdown"];
   public static readonly goCommands: readonly string[] = [Resources.goBackCommand, Resources.goForwardCommand, Resources.reloadCommand, Resources.findCommand];
   public static readonly pageLinkGroup: string = "browser.pageLink";
   public static readonly pagePictureGroup: string = "browser.pagePicture";
