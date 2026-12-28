@@ -1692,7 +1692,8 @@ export class Pages {
   }
 
   // Loads the page again for a setting that changes now, once it is saved. A tab that waits for the person loaded nothing yet, so only they start it,
-  // and a page or an address that came meanwhile isn't the one the setting was changed on.
+  // and a site or an address that came meanwhile isn't the one the setting was changed on. Another page of the same site may have loaded without the
+  // setting, so it loads again too.
   private followSetting(tab: PaneTab): () => Promise<void> {
     const { url, isWaiting }: PaneStatus = tab.controller.status;
     const origin: string | undefined = Pages.originOf(url);

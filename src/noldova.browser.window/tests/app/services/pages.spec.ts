@@ -3490,6 +3490,16 @@ describe("Pages", () => {
           expect([await entering, viewOf(tab).calls.filter(t => t !== "mount"), viewOf(tab).openedLocal])
             .toEqual([EntryAnswer.Gone, [`navigate ${url}`, `navigate ${TYPED}`], []]);
         });
+
+      it.each(changes)("loads another page of the same site again once it is saved, since that may have loaded without it: %s", async (_name, change) => {
+        const tab: PaneTab = await placeAsync(NEWS);
+        const changing: Promise<void> = change(tab);
+        viewOf(tab).emit(new ViewStateEvent(`${NEWS}two`, "Two", false, false, false));
+        saved.resolve(true);
+        await changing;
+
+        expect(viewOf(tab).calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`, "reload"]);
+      });
     });
 
     describe("a Reload whose view isn't ready yet", () => {
