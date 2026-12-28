@@ -128,10 +128,10 @@
 .arrow,
 .image {
   flex: none;
-  width: 1rem;
-  height: 1rem;
-  color: var(--nol-text-muted);
-  font-size: 1rem;
+  width: var(--nol-icon);
+  height: var(--nol-icon);
+  color: var(--nol-icon-color);
+  font-size: var(--nol-icon);
   line-height: 1;
 }
 

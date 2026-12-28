@@ -14,6 +14,7 @@ import { userEvent } from "vitest/browser";
 
 import { NewPageComponent } from "../../../../src/app/components/new-page/new-page.component.ts";
 import { NewPageEntry } from "../../../../src/app/models/new-page-entry.ts";
+import { IconColorFixture } from "../../../fixtures/icon-color.fixture.ts";
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
 
 const ICON: string = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
@@ -93,6 +94,27 @@ describe("NewPageComponent", () => {
 
     expect([names, icons, host1, onlyClosed, buttons(".tile").length, buttons(".row").length, host().querySelectorAll("h2").length])
       .toEqual([["Favorites", "Recently closed"], [true, false, true, false], "c1.example", [0, 1, 1], 1, 0, 1]);
+  });
+
+  it("draws the globe of a page without a picture in the kit's icon color", async () => {
+    await showAsync(2, 2);
+    const icons: readonly HTMLElement[] = [...host().querySelectorAll<HTMLElement>("span.image")];
+
+    expect(icons).toHaveLength(2);
+    IconColorFixture.expectKitColor(...icons);
+  });
+
+  it("draws the globe in the kit's icon size in both lists of a narrow tab, and larger in a wide tab's tile", async () => {
+    await showAsync(2, 2);
+    const [tile, row]: readonly HTMLElement[] = [...host().querySelectorAll<HTMLElement>(".tile span.image, .row span.image")];
+    if (Object.isUndefined(tile) || Object.isUndefined(row))
+      throw new MissingPartError("span.image");
+    const wide: readonly string[] = [getComputedStyle(tile).width, getComputedStyle(tile).fontSize];
+    IconColorFixture.expectKitSize(row);
+    host().style.width = `${AppearanceFixture.toPixels(12)}px`;
+
+    IconColorFixture.expectKitSize(tile, row);
+    expect(wide).toEqual([`${AppearanceFixture.toPixels(1.5)}px`, `${AppearanceFixture.toPixels(1.5)}px`]);
   });
 
   it("starts the headings, the favorites' icons and names and the closed tabs' icons at one edge", async () => {

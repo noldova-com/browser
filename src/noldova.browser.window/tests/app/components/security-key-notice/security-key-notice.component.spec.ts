@@ -18,6 +18,7 @@ import { PageSecurityKeys } from "../../../../src/app/services/page-security-key
 import { PaneController } from "../../../../src/app/services/pane-controller.ts";
 import { FakeWebView, FakeWebViews } from "../../../fixtures/fake-web-views.fixture.ts";
 import { HeardObserver } from "../../../fixtures/heard-observer.fixture.ts";
+import { IconColorFixture } from "../../../fixtures/icon-color.fixture.ts";
 
 describe("SecurityKeyNoticeComponent", () => {
   let fixture: ComponentFixture<SecurityKeyNoticeComponent>;
@@ -91,6 +92,15 @@ describe("SecurityKeyNoticeComponent", () => {
       ["bank.example.org, on shop.example.com, asks for your security key. Plug it in and touch it.", ["Cancel"]]
     ]);
     expect(said).toEqual(rows.slice(1).map(t => t[0]));
+  });
+
+  it("draws its key in the kit's icon color", async () => {
+    await askAsync("1");
+    const icons: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-browser-security-key-glyph")];
+
+    expect(icons).toHaveLength(1);
+    IconColorFixture.expectKitColor(...icons);
+    IconColorFixture.expectKitSize(...icons);
   });
 
   it("starts the accounts' names where the sentence above them starts", async () => {

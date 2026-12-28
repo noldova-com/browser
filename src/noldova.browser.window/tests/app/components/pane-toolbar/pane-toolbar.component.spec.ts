@@ -28,6 +28,7 @@ import { BookmarkAnswers } from "../../../fixtures/bookmark-answers.fixture.ts";
 import { ContrastFixture } from "../../../fixtures/contrast.fixture.ts";
 import { FakeWebView, FakeWebViews, WebViewValues } from "../../../fixtures/fake-web-views.fixture.ts";
 import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts";
+import { IconColorFixture } from "../../../fixtures/icon-color.fixture.ts";
 import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
 
@@ -1160,6 +1161,23 @@ describe("PaneToolbarComponent", () => {
     await fixture.whenStable();
 
     expect([stopped, [fixture.componentInstance.left, field().value]]).toEqual([[1, "two.example"], [2, "https://one.example/"]]);
+  });
+
+  it("draws the lock in the kit's icon color and size", async () => {
+    await loadAsync("https://one.example/");
+    const lock: HTMLElement = find(".nol-browser-toolbar-address > .nol-browser-toolbar-glyph");
+
+    IconColorFixture.expectKitColor(lock);
+    IconColorFixture.expectKitSize(lock);
+  });
+
+  it("draws an http page's glyph in the kit's warning color, in the address and on the narrow row", async () => {
+    await loadAsync("http://plain.example/page");
+    IconColorFixture.expectColor("warning", find(".nol-browser-toolbar-security > .nol-browser-toolbar-glyph"));
+    AppearanceFixture.apply();
+    await sizeAsync(10);
+
+    IconColorFixture.expectColor("warning", find(".nol-browser-toolbar-mark"));
   });
 
   it("hides the lock beside typed text, an entered address and its refusal, and shows it again once Escape puts the page's address back", async () => {

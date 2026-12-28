@@ -27,7 +27,7 @@
 
 .nol-browser-permission-question-glyph {
   flex: none;
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
 }
 
 .nol-browser-permission-question-message {

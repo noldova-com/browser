@@ -44,7 +44,7 @@
   display: flex;
   align-items: center;
   height: var(--nol-browser-downloads-row);
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-icon);
 }
 

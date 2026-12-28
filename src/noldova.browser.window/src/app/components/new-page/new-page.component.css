@@ -80,7 +80,7 @@ button:focus-visible {
 
 .tile,
 .row {
-  --nol-browser-new-page-image: 1rem;
+  --nol-browser-new-page-image: var(--nol-icon);
 
   gap: var(--nol-space-2);
   height: var(--nol-browser-new-page-row);
@@ -92,7 +92,7 @@ button:focus-visible {
   flex: none;
   width: var(--nol-browser-new-page-image);
   height: var(--nol-browser-new-page-image);
-  color: var(--nol-text-muted);
+  color: var(--nol-icon-color);
   font-size: var(--nol-browser-new-page-image);
   line-height: 1;
 }
