@@ -80,7 +80,7 @@ describe("Pages' copies of tabs", () => {
 
     expect(context.opened.slice(1).map(t => [t.title, t.after, t.marker, t.activate])).toEqual([[URL_SHOWN, tab.id, null, undefined]]);
     expect(context.views.options.map(t => [t?.historyOf, t?.keepsFormText])).toEqual([[undefined, true], [viewOf(tab).id, true]]);
-    expect([pages.takeFocus(copy.id, false), viewOf(copy).keptAsking, viewOf(copy).openedLocal, viewOf(tab).calls]).toEqual([true, [], [], calls]);
+    expect([pages.takeFocus(copy.id), viewOf(copy).keptAsking, viewOf(copy).openedLocal, viewOf(tab).calls]).toEqual([true, [], [], calls]);
     expect(copy.id).not.toBe(tab.id);
   });
 

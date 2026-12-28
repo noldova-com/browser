@@ -61,7 +61,6 @@ import { DataClearing } from "./data-clearing.ts";
 import { Downloads } from "./downloads.ts";
 import { EntryReader } from "./entry-reader.ts";
 import { EntrySuggester } from "./entry-suggester.ts";
-import { FocusWishes } from "./focus-wishes.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { OpenTabs } from "./open-tabs.ts";
 import { PageAnswers } from "./page-answers.ts";
@@ -98,7 +97,8 @@ export class Pages {
   private readonly showing: Set<PageShowing> = new Set<PageShowing>();
   // The pages opened from a tab an agent acts on, until their first load, which the workspace's sites alone may take.
   private readonly listed: Set<string> = new Set<string>();
-  private readonly focusing: FocusWishes = new FocusWishes();
+  // The tabs the person opened with a search or from the closed ones, whose page takes the focus once its view shows.
+  private readonly focusing: Set<string> = new Set<string>();
   // The empty tabs a start opened, which show no favorites.
   private readonly blank: Set<string> = new Set<string>();
   private startupTab: string | null = null;
@@ -574,10 +574,9 @@ export class Pages {
     return instance;
   }
 
-  // Whether the page still has to take the focus for the person's search or for the closed tab they opened again. Elsewhere is a place the
-  // person can only have gone to since.
-  public takeFocus(instance: string, isElsewhere: boolean): boolean {
-    return this.focusing.take(instance, isElsewhere);
+  // Whether the page still has to take the focus for the person's search or for the closed tab they opened again.
+  public takeFocus(instance: string): boolean {
+    return this.focusing.delete(instance);
   }
 
   // Whether the page opened with an address, rather than for the person to type one.
@@ -1120,7 +1119,6 @@ export class Pages {
     this.stopClearing();
     this.images.clear();
     this.targets.close();
-    this.focusing.close();
     this.blockings.close();
     this.listings.close();
     this.siteZooms.close();

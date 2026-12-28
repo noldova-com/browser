@@ -266,11 +266,11 @@ describe("Pages", () => {
   it("has the page of a closed tab that opens again take the focus once, unless the person types in its address field by then", async () => {
     answerReopening(REOPENED);
     await pages.reopenAsync("closed-1");
-    const first: readonly boolean[] = [pages.takeFocus(REOPENED.instance, false), pages.takeFocus(REOPENED.instance, false)];
+    const first: readonly boolean[] = [pages.takeFocus(REOPENED.instance), pages.takeFocus(REOPENED.instance)];
     await pages.reopenAsync("closed-1");
     pages.keepFileTab(REOPENED.instance);
 
-    expect([first, pages.takeFocus(REOPENED.instance, false)]).toEqual([[true, false], false]);
+    expect([first, pages.takeFocus(REOPENED.instance)]).toEqual([[true, false], false]);
   });
 
   it("closes no tab for a closed one that is gone, nor one that has a page by now or closed meanwhile", async () => {
