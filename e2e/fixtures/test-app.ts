@@ -27,7 +27,7 @@ import { LaunchSetting, LaunchSettings } from "./launch-settings.ts";
 import { SecretStorage } from "./secret-storage.ts";
 import { TestAppLayout } from "./test-app-layout.ts";
 import { ViewPages } from "./view-pages.ts";
-import { type ViewRequest, ViewRequests } from "./view-requests.ts";
+import { type ViewRequestEnd, ViewRequests } from "./view-requests.ts";
 
 interface IDownloadSession {
   setDownloadPath(path: string): void;
@@ -161,7 +161,7 @@ export class TestApp {
   }
 
   private static async startAsync(layout: AppLayout, dataDirectory: string, deviceDirectory: string, settings: readonly LaunchSetting[], storage: SecretStorage,
-    carried: readonly ViewRequest[]): Promise<AppRun> {
+    carried: readonly ViewRequestEnd[]): Promise<AppRun> {
     const application = await new HangingStart().watchAsync(_electron.launch({
       executablePath: (await readFile(layout.executableRecord, "utf8")).trim(),
       args: [layout.developmentPackage, `--data-dir=${dataDirectory}`, `--device-dir=${deviceDirectory}`, ...settings.flatMap(t => t.arguments)],
