@@ -27,6 +27,10 @@ export class SystemInput {
     await this.sendAsync(`key,t,${SystemInput.MAIN}`);
   }
 
+  public async closeTabAsync(): Promise<void> {
+    await this.sendAsync(`key,w,${SystemInput.MAIN}`);
+  }
+
   public async addressFieldAsync(): Promise<void> {
     await this.sendAsync(`key,l,${SystemInput.MAIN}`);
   }

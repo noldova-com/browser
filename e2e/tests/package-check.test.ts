@@ -7,12 +7,25 @@
  */
 
 import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { type AppFault, PretendApp } from "../fixtures/pretend-app.ts";
 import { CheckSite } from "../packaged/check-site.ts";
+import { PackageCheck } from "../packaged/package-check.ts";
+
+// The check's pauses pass at once on a clock of their own, since the pretend app has told everything by the time an input returns.
+const clock = vi.hoisted(() => ({ now: 0 }));
+vi.mock("node:timers/promises", () => ({
+  setTimeout: (time: number): Promise<void> => {
+    clock.now += time;
+    return new Promise(resolve => setImmediate(resolve));
+  }
+}));
 
 describe("the package check", () => {
   let site: CheckSite;
@@ -36,15 +49,15 @@ describe("the package check", () => {
   });
 
   it("hears what a page tells, also the second time a page shows", async () => {
-    const second = site.waitAsync("first", "shown", 2);
+    const told = site.told;
     for (const x of [1, 2])
       await fetch(site.address("tell"), { method: "POST", body: JSON.stringify({ page: "first", kind: "shown", x, y: 3 }) });
 
-    expect([(await site.waitAsync("first", "shown")).x, (await second).x]).toEqual([1, 2]);
+    expect([(await site.waitAsync("first", "shown", told)).x, (await site.waitAsync("first", "shown", told + 1)).x]).toEqual([1, 2]);
   });
 
   it("stops waiting for a page after the given time, with what the server was asked for", async () => {
-    await expect(site.waitAsync("started", "shown", 1, 1)).rejects.toThrow("/started didn't tell \"shown\" within 0.001 s.");
+    await expect(site.waitAsync("started", "shown", 0, 1)).rejects.toThrow("/started didn't tell \"shown\" within 0.001 s.");
   });
 
   it("refuses to install the app and to take the mouse on a person's machine", async () => {
@@ -52,5 +65,51 @@ describe("the package check", () => {
     const run = promisify(execFile)(process.execPath, [path.join(import.meta.dirname, "..", "packaged", "check-package.ts")], { env: environment });
 
     await expect(run).rejects.toThrow("only on a CI machine that is thrown away");
+  });
+});
+
+describe("the steps of the package check", () => {
+  const FILE: string = "rose.txt";
+  let site: CheckSite;
+  let home: string;
+
+  beforeEach(async () => {
+    clock.now = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => clock.now);
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    home = await mkdtemp(path.join(tmpdir(), "package-check-"));
+    await mkdir(path.join(home, "Downloads"));
+    vi.stubEnv("HOME", home);
+    vi.stubEnv("USERPROFILE", home);
+    site = await CheckSite.startAsync(FILE);
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    await site.closeAsync();
+    await rm(home, { recursive: true });
+  });
+
+  async function checkAsync(fault: AppFault | null): Promise<readonly [readonly string[], number]> {
+    const app = new PretendApp(site, path.join(home, "Downloads"), FILE, fault);
+    return [await new PackageCheck(app, site, app, FILE, home).runAsync(), app.addresses];
+  }
+
+  it("pass in an app that works, which gets each address once", async () => {
+    expect(await checkAsync(null)).toEqual([[], 6]);
+  });
+
+  it("type the first address again only while the app hasn't asked for it", async () => {
+    expect(await checkAsync("first keys are lost")).toEqual([[], 7]);
+  });
+
+  it.each<[AppFault, readonly string[], number]>([
+    ["first load never shows", ["the app starts"], 1],
+    ["link replaces its tab", ["a link opens a new tab"], 6],
+    ["pop-up stays in front", ["a sign-in in a pop-up reaches its page"], 6],
+    ["ends with the last picture", ["a sign-in in a pop-up reaches its page"], 6]
+  ])("fail when the %s", async (fault, failed, addresses) => {
+    expect(await checkAsync(fault)).toEqual([failed, addresses]);
   });
 });

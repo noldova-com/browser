@@ -54,11 +54,24 @@ export class CheckSite {
     return `http://127.0.0.1:${address.port}/${page}`;
   }
 
-  // Waits for what a page tells, or fails with all that the pages told.
-  public async waitAsync(page: string, kind: string, count: number = 1, wait: number = CheckSite.WAIT): Promise<PageReport> {
+  // How much the pages told so far, so that a wait can ask for what comes after it.
+  public get told(): number {
+    return this.reports.length;
+  }
+
+  // Whether the app asks for the page within the time.
+  public async isAskedAsync(page: string, wait: number): Promise<boolean> {
+    const end = Date.now() + wait;
+    while (!this.requests.includes(`/${page}`) && Date.now() < end)
+      await pause(CheckSite.PAUSE);
+    return this.requests.includes(`/${page}`);
+  }
+
+  // Waits for what a page tells after the given count, or fails with all that the pages told.
+  public async waitAsync(page: string, kind: string, after: number = 0, wait: number = CheckSite.WAIT): Promise<PageReport> {
     const end = Date.now() + wait;
     while (Date.now() < end) {
-      const report = this.reports.filter(t => t.page === page && t.kind === kind)[count - 1];
+      const report = this.reports.slice(after).find(t => t.page === page && t.kind === kind);
       if (report !== undefined)
         return report;
       await pause(CheckSite.PAUSE);
@@ -101,7 +114,13 @@ const tell = kind => navigator.sendBeacon("/tell", JSON.stringify({ page: "${pag
 const tellShown = () => requestAnimationFrame(() => requestAnimationFrame(() => tell("shown")));
 addEventListener("pageshow", tellShown);
 document.addEventListener("visibilitychange", () => tell(document.visibilityState));
-addEventListener("message", t => { press.textContent = "Signed in as " + t.data; if (t.origin === location.origin && t.data === "Rose") tell("signed in"); });
+addEventListener("message", t => {
+  if (t.origin !== location.origin || t.data !== "Rose")
+    return;
+  press.textContent = "Signed in as " + t.data;
+  press.onclick = () => { tell("pressed"); return false; };
+  requestAnimationFrame(() => requestAnimationFrame(() => tell("signed in")));
+});
 </script>`;
   }
 }

@@ -13,9 +13,9 @@ import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
 import { CheckSite } from "./check-site.ts";
-import { InstalledApp } from "./installed-app.ts";
+import type { InstalledApp } from "./installed-app.ts";
 import type { PageReport } from "./page-report.ts";
-import { SystemInput } from "./system-input.ts";
+import type { SystemInput } from "./system-input.ts";
 
 // Uses the packaged app as a person does, in named steps. What a page told its server proves a step, never a wait alone.
 export class PackageCheck {
@@ -25,17 +25,17 @@ export class PackageCheck {
   private static readonly PAUSE: number = 500;
   // Nothing outside the app tells when a field or a new page takes keys and presses, so the check waits as a person would.
   private static readonly SETTLE: number = 1_500;
-  private readonly app: InstalledApp;
+  private readonly app: Pick<InstalledApp, "start" | "end">;
   private readonly site: CheckSite;
-  private readonly input: SystemInput;
+  private readonly input: Pick<SystemInput, keyof SystemInput>;
   private readonly evidence: string;
   private readonly fileName: string;
   private readonly failed: string[];
 
-  public constructor(app: InstalledApp, site: CheckSite, fileName: string, evidence: string) {
+  public constructor(app: Pick<InstalledApp, "start" | "end">, site: CheckSite, input: Pick<SystemInput, keyof SystemInput>, fileName: string, evidence: string) {
     this.app = app;
     this.site = site;
-    this.input = new SystemInput();
+    this.input = input;
     this.fileName = fileName;
     this.evidence = evidence;
     this.failed = [];
@@ -61,12 +61,17 @@ export class PackageCheck {
       await act();
     }
     catch (error) {
-      failure = `${error instanceof Error ? error.message : String(error)}${this.app.end === null ? "" : ` The app doesn't run: ${this.app.end}.`}`;
-      this.failed.push(name);
+      failure = error instanceof Error ? error.message : String(error);
     }
-    console.log(failure === null ? `Passed: ${name} (${((Date.now() - began) / 1000).toFixed(1)} s)` : `::error::Failed: ${name}. ${failure}`);
+    const seconds = ((Date.now() - began) / 1000).toFixed(1);
     await this.input.takePictureAsync(path.join(this.evidence, name.replaceAll(/[^a-z]+/giu, "-")))
       .catch((error: unknown) => console.log(`No picture of the screen: ${String(error)}`));
+    // Only now, so an app that ends while its picture is taken fails the step too.
+    if (this.app.end !== null)
+      failure = `${failure ?? "Its page told what it should."} The app doesn't run: ${this.app.end}.`;
+    if (failure !== null)
+      this.failed.push(name);
+    console.log(failure === null ? `Passed: ${name} (${seconds} s)` : `::error::Failed: ${name}. ${failure}`);
     return failure === null;
   }
 
@@ -83,20 +88,13 @@ export class PackageCheck {
     throw new Error(`Its window didn't come to the front; in front is ${front || "nothing"}.`);
   }
 
-  // The window comes to the front while the app still starts and loses keys, so an address is typed until its page shows.
-  // Every later step types once.
+  // The window comes to the front while the app still starts and loses keys, which nothing outside tells, so an address is typed until the app asks
+  // for its page. From then on that load has to show it. Every later step types once.
   private async openFirstAsync(end: number): Promise<void> {
-    for (;;) {
+    do
       await this.typeAddressAsync("started");
-      try {
-        await this.settleAsync(await this.site.waitAsync("started", "shown", 1, PackageCheck.FIRST_PAGE_WAIT));
-        return;
-      }
-      catch (error) {
-        if (Date.now() >= end || this.app.end !== null)
-          throw error;
-      }
-    }
+    while (!await this.site.isAskedAsync("started", PackageCheck.FIRST_PAGE_WAIT) && Date.now() < end && this.app.end === null);
+    await this.settleAsync(await this.site.waitAsync("started", "shown"));
   }
 
   private async openAsync(page: string): Promise<PageReport> {
@@ -121,14 +119,19 @@ export class PackageCheck {
 
   private async openLinkAsync(): Promise<void> {
     await this.input.pressAsync(await this.openAsync("links"));
-    await this.site.waitAsync("linked", "shown");
-    await this.site.waitAsync("links", "hidden");
+    await this.settleAsync(await this.site.waitAsync("linked", "shown"));
+    // Closing the new tab brings back the very page that was behind it. A link that took its place would leave none to come back.
+    const told = this.site.told;
+    await this.input.closeTabAsync();
+    await this.settleAsync(await this.site.waitAsync("links", "visible", told));
   }
 
   private async signInAsync(): Promise<void> {
     await this.input.pressAsync(await this.openAsync("signin"));
     await this.input.pressAsync(await this.settleAsync(await this.site.waitAsync("account", "shown")));
-    await this.site.waitAsync("signin", "signed in");
+    // The page's button is under the pop-up, so its press proves the pop-up closed and the page is back in front.
+    await this.input.pressAsync(await this.settleAsync(await this.site.waitAsync("signin", "signed in")));
+    await this.site.waitAsync("signin", "pressed");
   }
 
   private async downloadAsync(): Promise<void> {
@@ -148,7 +151,8 @@ export class PackageCheck {
   private async goBackAsync(): Promise<void> {
     await this.input.pressAsync(await this.openAsync("first"));
     await this.settleAsync(await this.site.waitAsync("second", "shown"));
+    const told = this.site.told;
     await this.input.backAsync();
-    await this.site.waitAsync("first", "shown", 2);
+    await this.site.waitAsync("first", "shown", told);
   }
 }

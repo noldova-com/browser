@@ -9,6 +9,7 @@
 import { CheckSite } from "./check-site.ts";
 import { InstalledApp } from "./installed-app.ts";
 import { PackageCheck } from "./package-check.ts";
+import { SystemInput } from "./system-input.ts";
 
 // The release's check of its finished package, which Noldova Desktop's check-package.yml runs in a job of its own. It runs before any install, so
 // these files import nothing but Node.js.
@@ -21,8 +22,8 @@ const fileName = `rose-${Date.now()}.txt`;
 const site = await CheckSite.startAsync(fileName);
 const app = await InstalledApp.installAsync(PACKAGE_FOLDER, PACKAGE_VERSION, PACKAGE_ARCHITECTURE);
 console.log(`Installed ${PACKAGE_VERSION}.`);
-const failed = await new PackageCheck(app, site, fileName, PACKAGE_EVIDENCE).runAsync();
-app.stop();
+const failed = await new PackageCheck(app, site, new SystemInput(), fileName, PACKAGE_EVIDENCE).runAsync();
+await app.stopAsync();
 await InstalledApp.keepLogsAsync(PACKAGE_EVIDENCE).catch((error: unknown) => console.log(`The app's log couldn't be kept: ${String(error)}`));
 await site.closeAsync();
 if (failed.length > 0)

@@ -7,6 +7,7 @@
  */
 
 import { type ChildProcess, execFile, spawn } from "node:child_process";
+import { once } from "node:events";
 import { cp, readdir, realpath } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -15,6 +16,7 @@ import { promisify } from "node:util";
 // The package of this system, installed as a person installs it and started with nothing attached.
 export class InstalledApp {
   private static readonly INSTALL_TIMEOUT: number = 120_000;
+  private static readonly STOP_TIMEOUT: number = 10_000;
   private static readonly DATA_FOLDER: string = path.join(homedir(), ".noldova");
   private readonly program: string;
   private process: ChildProcess | null;
@@ -54,8 +56,19 @@ export class InstalledApp {
     return exitCode === null && signalCode === null ? null : `it ended with ${exitCode ?? signalCode}`;
   }
 
-  public stop(): void {
-    this.process?.kill();
+  // Waits until the app has ended, so its log is whole.
+  public async stopAsync(): Promise<void> {
+    if (this.process === null || this.end !== null)
+      return;
+    const ended = once(this.process, "exit", { signal: AbortSignal.timeout(InstalledApp.STOP_TIMEOUT) });
+    this.process.kill();
+    try {
+      await ended;
+    }
+    catch (error) {
+      console.log(`The app didn't end within ${InstalledApp.STOP_TIMEOUT / 1000} s, so it is killed: ${String(error)}`);
+      this.process.kill("SIGKILL");
+    }
   }
 
   // The app keeps its log in its data folder, which has another name when an administrator runs it on Windows.
