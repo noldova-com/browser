@@ -14,6 +14,8 @@ import type { TestApp } from "../fixtures/test-app.ts";
 import { ViewPage } from "../fixtures/view-pages.ts";
 
 const VIEW = ".nol-browser-page-view";
+// How long the panel stays after the last step, in milliseconds.
+const STAY = 2_000;
 const MODIFIER = process.platform === "darwin" ? "meta" : "control";
 const PAGE = "<!doctype html><title>Docs</title><body style=\"margin:0;height:600px\"><p>Docs</p><script>window.keys = \"\"; addEventListener(\"keydown\", t => { window.keys += t.key; });</script>";
 
@@ -56,13 +58,36 @@ test.describe("the zoom panel", () => {
     await expect(panel(app), "The panel stayed after the last step.").toBeHidden();
   });
 
+  test("comes under a mouse that rests, zooms on by the wheel there, changes nothing without the modifier, and goes by itself", async ({ app, servers }) => {
+    const docs = await openAsync(app, servers);
+    await app.viewPages.pressAtAsync(docs.url("/"), "=", [MODIFIER]);
+    await expect(panel(app), "The panel didn't show the zoom.").toContainText("110%");
+    const box = await panel(app).boundingBox();
+    await expect(panel(app), "The panel stayed after the last step.").toBeHidden();
+    await app.window.mouse.move((box?.x ?? 0) + (box?.width ?? 0) / 2, (box?.y ?? 0) + (box?.height ?? 0) / 2);
+
+    await app.viewPages.pressAtAsync(docs.url("/"), "=", [MODIFIER]);
+    await expect(panel(app), "The panel didn't show the next zoom.").toContainText("125%");
+    await app.window.mouse.wheel(0, -100);
+    const key = process.platform === "darwin" ? "Meta" : "Control";
+    await app.window.keyboard.down(key);
+    await app.window.mouse.wheel(0, -100);
+    await expect(panel(app), "The wheel over the panel didn't zoom the page.").toContainText("150%");
+    await app.window.keyboard.up(key);
+
+    await expect(panel(app), "The panel stayed under a mouse that rests.").toBeHidden();
+  });
+
   test("closes at once from a click and from Escape in the page", async ({ app, servers }) => {
     const docs = await openAsync(app, servers);
+    // The panel never goes by itself here, so only what the test does next can close it.
+    await app.window.evaluate(time => {
+      const start = window.setTimeout.bind(window);
+      Object.assign(window, { setTimeout: (run: () => void, delay?: number) => delay === time ? 0 : start(run, delay) });
+    }, STAY);
     const shownAsync = async (zoom: string): Promise<void> => {
       await app.viewPages.pressAtAsync(docs.url("/"), "=", [MODIFIER]);
       await expect(panel(app), "The panel didn't show the zoom.").toContainText(zoom);
-      // The pointer on the panel keeps it, so only what the test does next can close it.
-      await panel(app).hover();
     };
 
     await shownAsync("110%");

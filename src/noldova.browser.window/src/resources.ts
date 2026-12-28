@@ -430,6 +430,8 @@ export class Resources {
   public static readonly zoomPanelId: string = "nol-browser-zoom-";
   public static readonly zoomPanelMilliseconds: number = 2_000;
   public static readonly zoomPauseMilliseconds: number = 500;
+  public static readonly zoomWheelPauseMilliseconds: number = 55;
+  public static readonly zoomWheelDistance: number = 100;
   public static readonly findOnPage: string = "Find on page";
   public static readonly findGlyph: IconName = "find_in_page";
   public static readonly findFieldGlyph: IconName = "search";

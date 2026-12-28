@@ -209,14 +209,16 @@ Its look follows the app's design, whose rules this section writes out.
   So the person can still reset such a site, after which it follows the setting again.
   The toolbar follows the view's `Zoom` event, so the percent follows the keys and the wheel too, and each tab shows its own page's zoom.
 - **Zoom panel:** each step the person zooms the page by, with the keys, the wheel or the browser's own controls, shows a small panel at the page's top right corner, `nol-browser-zoom-panel`: Zoom out, the zoom in percent, Zoom in, and Reset, each unavailable where More's Zoom has it unavailable.
-  It stays open from step to step, goes 2 seconds after the last one, and stays while the pointer or the keyboard's focus is on it.
+  It stays open from step to step, goes 2 seconds after the last one, and stays while the pointer or the keyboard's focus is on it; a pointer that rests where the panel comes is on it only once it moves.
+  The wheel over it, with Ctrl, or Cmd on macOS, zooms the page as beside it: `ZoomWheel` steps at once for a turn after 55 ms of quiet or the other way, and for each further 100 pixels.
   Escape and a click in the page close it at once, as the view's `watchDismissal` tells; so do another page, a reload, the tab going behind and full screen.
+  Escape on one of its buttons closes it alone: it stops no load, which the next Escape does.
   It is a manual popover, so it lies over the page and never takes the focus: a press on its buttons leaves the focus where it is, and the Tab key still reaches them.
-  The engine takes the focus off a page's view for a press outside it, so the panel gives it back as the press ends.
+  The engine takes the focus off a page's view for a press outside it, before the press ends or soon after, so the panel gives it back.
   When it closes with the focus in it, the page gets the focus, or Reload while no page shows.
   It lies in the page's own area, so Find on page, whose bar is above that area, and the panel don't cover each other, and each pane of a split view has its own.
   `PaneController.onPersonZoom` tells it of the person's steps alone: a site's remembered zoom, another tab's, a new one in Settings and a tab's from before it slept show nothing.
-  It says the person's zoom politely half a second after their last step, not each one of a row, those from the keys and the wheel too.
+  It says the person's zoom politely half a second after their last step, not each one of a row, those from the keys and the wheel too, and nothing of a page that went meanwhile.
   Its number is as wide as the widest zoom, so nothing moves from step to step, and it has no animation; in a pane too narrow for one row, Reset wraps under the rest.
 - **Toolbar:** a 2.5rem row, 0.375rem in from the document's sides, its controls 0.125rem apart: the UI kit's toolbar with Back, Forward and Reload, one tab stop with the arrow keys moving inside it, then the address field, then More.
   A tab that opens with an address shows it there from the start, without a word on its security, until its page says its own.

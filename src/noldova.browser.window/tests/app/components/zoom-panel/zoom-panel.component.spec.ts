@@ -67,6 +67,19 @@ describe("ZoomPanelComponent", () => {
     return ["Zoom out", "Zoom in"].map(t => button(t).getAttribute("aria-disabled"));
   }
 
+  // A move of 0 is the one the engine makes up as something comes under a mouse that rests.
+  function point(movementX: number): void {
+    panel.dispatchEvent(new PointerEvent("pointermove", { movementX }));
+  }
+
+  // The wheel with the platform's zoom modifier, or without one; a turn down is a positive distance.
+  function turnWheel(deltaY: number, isZoom: boolean = true): WheelEvent {
+    const isMac: boolean = navigator.platform.startsWith("Mac");
+    const turn: WheelEvent = new WheelEvent("wheel", { deltaY, ctrlKey: isZoom && !isMac, metaKey: isZoom && isMac, bubbles: true, cancelable: true });
+    find(".nol-browser-zoom-percent").dispatchEvent(turn);
+    return turn;
+  }
+
   async function zoomAsync(factor: number, isBySite: boolean = false): Promise<void> {
     view.emit(new ViewZoomEvent(factor, isBySite));
     await fixture.whenStable();
@@ -185,6 +198,18 @@ describe("ZoomPanelComponent", () => {
     expect([greatest, gone, again, percent(), unavailable()]).toEqual([["500%", [null, "true"]], false, true, "25%", ["true", null]]);
   });
 
+  it("says no zoom of a page that went before the steps paused, and the next step on the new page once", async () => {
+    await zoomAsync(1.5);
+    await loadAsync("https://two.example/");
+    await zoomAsync(1.25, true);
+    await passAsync(10_000);
+    const gone: number = said.length;
+    await zoomAsync(1.5);
+    await passAsync(10_000);
+
+    expect([gone, said.map(t => t[0])]).toEqual([0, ["Zoom 150%."]]);
+  });
+
   it("says no zoom of a page whose tab got another page before the steps paused", async () => {
     await zoomAsync(1.5);
     fixture.componentInstance.controller.set(new PaneController(new FakeWebViews().open("workspace-2")));
@@ -219,7 +244,7 @@ describe("ZoomPanelComponent", () => {
 
   it("stays while the pointer or the keyboard's focus is on it, and goes 2 seconds after they leave", async () => {
     const seen: boolean[] = [];
-    for (const [enter, leave] of [[(): void => void panel.dispatchEvent(new PointerEvent("pointerenter")), (): void => void panel.dispatchEvent(new PointerEvent("pointerleave"))],
+    for (const [enter, leave] of [[(): void => point(1), (): void => void panel.dispatchEvent(new PointerEvent("pointerleave"))],
       [(): void => button("Zoom in").focus(), (): void => button("Zoom in").blur()]] as const) {
       await zoomAsync(controller.zoom === 1.5 ? 1.75 : 1.5);
       enter();
@@ -237,6 +262,32 @@ describe("ZoomPanelComponent", () => {
     expect(seen).toEqual([true, true, false, true, true, false]);
   });
 
+  it("goes though the mouse rests where it came, and stays once the mouse moves there, also only up or down", async () => {
+    await zoomAsync(1.5);
+    point(0);
+    await fixture.whenStable();
+    await passAsync(2_000);
+    const rested: boolean = isShown();
+    await zoomAsync(1.75);
+    panel.dispatchEvent(new PointerEvent("pointermove", { movementY: -1 }));
+    await fixture.whenStable();
+    await passAsync(10_000);
+
+    expect([rested, isShown()]).toEqual([false, true]);
+  });
+
+  it("zooms the page by the wheel over it with the zoom's modifier, and leaves any other turn alone", async () => {
+    await zoomAsync(1.5);
+    const turns: boolean[] = [];
+    for (const [deltaY, isZoom] of [[-100, true], [-100, true], [100, true], [100, false], [-100, false], [0, true]] as const) {
+      turns.push(turnWheel(deltaY, isZoom).defaultPrevented);
+      await fixture.whenStable();
+    }
+
+    expect([turns, percent(), errors]).toEqual([[true, true, true, false, false, false], "175%", []]);
+    expect(view.calls.filter(t => t.toLowerCase().includes("zoom"))).toEqual(["zoomIn", "zoomIn", "zoomOut"]);
+  });
+
   it("leaves the focus where it is as it opens, as a button is pressed with the mouse and as it goes", async () => {
     find(".page").focus();
     await zoomAsync(1.5);
@@ -249,24 +300,71 @@ describe("ZoomPanelComponent", () => {
     expect([press.defaultPrevented, pressed, isShown(), document.activeElement, fixture.componentInstance.left]).toEqual([true, find(".page"), false, find(".page"), 0]);
   });
 
-  it("gives the page the focus the engine took off it for a press on the panel, wherever the press ends, and for no press elsewhere", async () => {
+  it("gives the page the focus the engine took off it for a press on the panel, before the press ends or after, wherever it ends, and for no press elsewhere", async () => {
     const seen: number[] = [];
-    const release = (): void => {
-      document.dispatchEvent(new MouseEvent("mouseup"));
-      seen.push(fixture.componentInstance.left);
+    const page: HTMLElement = find(".page");
+    const mouse = (type: string, target: EventTarget): void => void target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true }));
+    const see = (): void => void seen.push(fixture.componentInstance.left);
+    const loseAsync = async (): Promise<void> => {
+      page.blur();
+      window.dispatchEvent(new FocusEvent("focus"));
+      await passAsync(0);
     };
     await zoomAsync(1.5);
-    find(".page").focus();
-    find(".page").blur();
-    release();
-    button("Zoom in").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    release();
-    release();
-    find(".page").focus();
-    button("Zoom in").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
-    release();
 
-    expect(seen).toEqual([0, 1, 1, 1]);
+    page.focus();
+    await loseAsync();
+    mouse("mouseup", document);
+    see();
+    mouse("mousedown", button("Zoom in"));
+    see();
+    mouse("mouseup", document);
+    see();
+    page.focus();
+    mouse("mousedown", button("Zoom in"));
+    mouse("mouseup", button("Zoom in"));
+    see();
+    await loseAsync();
+    see();
+    page.focus();
+    button("Reset").focus();
+    window.dispatchEvent(new FocusEvent("focus"));
+    await passAsync(0);
+    see();
+    page.focus();
+    mouse("mousedown", page);
+    mouse("mouseup", page);
+    await loseAsync();
+    see();
+
+    expect(seen).toEqual([0, 0, 1, 1, 2, 2, 2]);
+  });
+
+  it("leaves the focus alone once it is gone, also after a press on it", async () => {
+    await zoomAsync(1.5);
+    find(".page").focus();
+    button("Zoom in").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    document.dispatchEvent(new MouseEvent("mouseup"));
+    await passAsync(2_000);
+    find(".page").blur();
+    window.dispatchEvent(new FocusEvent("focus"));
+    await passAsync(0);
+
+    expect([isShown(), fixture.componentInstance.left]).toEqual([false, 0]);
+  });
+
+  it("gives the focus nowhere once its tab is gone, for a press that ended after the panel had closed", async () => {
+    await zoomAsync(1.5);
+    find(".page").focus();
+    button("Zoom in").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    await passAsync(2_000);
+    document.dispatchEvent(new MouseEvent("mouseup"));
+    find(".page").blur();
+    window.dispatchEvent(new FocusEvent("focus"));
+    fixture.destroy();
+    vi.advanceTimersByTime(0);
+
+    expect([errors, fixture.componentInstance.left]).toEqual([[], 0]);
   });
 
   it("gives the focus nowhere as it goes with its tab", async () => {

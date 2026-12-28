@@ -14,7 +14,9 @@ import { AnnouncementPoliteness, Announcer, ButtonComponent, ButtonVariant, Tool
 import { Resources } from "../../../resources.ts";
 import { PaneState } from "../../enums/pane-state.ts";
 import type { PaneStatus } from "../../models/pane-status.ts";
+import { PageKeys } from "../../services/page-keys.ts";
 import type { PaneController } from "../../services/pane-controller.ts";
+import { ZoomWheel } from "../../services/zoom-wheel.ts";
 
 // The page's zoom over its top right corner, from each step the person zooms it by until a moment after the last. It is a popover, which shows over
 // the page and leaves the focus where it is, and says the zoom once the steps pause, whether or not the page shows.
@@ -29,12 +31,16 @@ import type { PaneController } from "../../services/pane-controller.ts";
     "role": "group",
     "[attr.aria-label]": "resources.zoom",
     "[style.position-anchor]": "anchor()",
-    "(mousedown)": "startPress($event)",
+    "(mousedown)": "$event.preventDefault()",
+    "(document:mousedown)": "startPress($event)",
     "(document:mouseup)": "endPress()",
-    "(pointerenter)": "isPointedAt.set(true)",
+    "(window:focus)": "noteWindowFocus()",
+    "(wheel)": "turnWheel($event)",
+    "(pointermove)": "noteMove($event)",
     "(pointerleave)": "isPointedAt.set(false)",
     "(focusin)": "isFocused.set(true)",
     "(focusout)": "isFocused.set(false)",
+    "(keydown.escape)": "leave($event)",
     "(document:keydown.escape)": "close()",
     "(document:fullscreenchange)": "close()"
   }
@@ -48,10 +54,15 @@ export class ZoomPanelComponent {
   private readonly group: string = `${Resources.zoomPanelId}${String(ZoomPanelComponent.count++)}`;
   private readonly isOpen: WritableSignal<boolean> = signal(false);
 
-  // Counts the person's steps on this page's controller, after each of which the panel stays its whole time again and the zoom waits its whole pause to be said.
+  // Counts the person's steps, after each of which the panel stays its whole time again.
   private readonly steps: WritableSignal<number> = signal(0);
 
+  // The zoom still to be said, which each step replaces and waits its whole pause for, also when it is the same again.
+  private readonly unsaid: WritableSignal<string | null> = signal<string | null>(null, { equal: () => false });
+  private readonly wheel: ZoomWheel = new ZoomWheel(PageKeys.platformOf(navigator.platform));
   private isPressed: boolean = false;
+  // Whether the last press was on the panel and has ended.
+  private isReleased: boolean = false;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly text: ButtonVariant = ButtonVariant.Text;
@@ -83,15 +94,14 @@ export class ZoomPanelComponent {
         controller.onPersonZoom(t => this.show(t)),
         controller.onChange(t => {
           if (t.url !== was.url || (t.state === PaneState.Loading && was.state !== PaneState.Loading))
-            this.close();
+            this.leavePage();
           was = t;
         })
       ];
       onCleanup(() => {
         for (const end of ends)
           end();
-        this.steps.set(0);
-        this.close();
+        this.leavePage();
       });
     });
     effect(() => {
@@ -103,9 +113,9 @@ export class ZoomPanelComponent {
         onCleanup(this.controller().watchDismissal(() => this.close()));
     });
     effect(onCleanup => {
-      if (this.steps() === 0)
+      const message: string | null = this.unsaid();
+      if (message === null)
         return;
-      const message: string = Resources.formatZoomed(untracked(() => this.zoom()));
       const timer: ReturnType<typeof setTimeout> = setTimeout(() => this.announcer.announce(message, AnnouncementPoliteness.Polite, { group: this.group }), Resources.zoomPauseMilliseconds);
       onCleanup(() => clearTimeout(timer));
     });
@@ -118,17 +128,48 @@ export class ZoomPanelComponent {
     });
   }
 
-  // A press on it leaves the focus where it is in the window. The engine still takes it off a page's view, to nowhere, before the press ends.
+  // A press on it leaves the focus where it is in the window. The engine still takes it off a page's view, to nowhere, before the press
+  // ends or soon after, and tells of it by the window's own focus alone: no element's focus or blur comes.
   protected startPress(event: MouseEvent): void {
-    event.preventDefault();
-    this.isPressed = true;
+    this.isReleased = false;
+    this.isPressed = event.target instanceof Node && this.element.contains(event.target);
   }
 
   protected endPress(): void {
-    const { activeElement, body }: Document = this.element.ownerDocument;
-    if (this.isPressed && activeElement === body)
-      this.focusLeaving.emit();
+    this.isReleased = this.isPressed;
     this.isPressed = false;
+    if (this.isReleased)
+      this.returnFocus();
+  }
+
+  // The engine is still moving the focus as it tells of it, and ignores a call to move it again until it is done.
+  protected noteWindowFocus(): void {
+    setTimeout(() => {
+      if (this.isReleased && !this.lifetime.destroyed)
+        this.returnFocus();
+    });
+  }
+
+  // The panel may come under a mouse that rests, which isn't on it until it moves.
+  protected noteMove(event: PointerEvent): void {
+    if (event.movementX !== 0 || event.movementY !== 0)
+      this.isPointedAt.set(true);
+  }
+
+  // The panel lies over the page, so the wheel zooms the page from there as it does beside the panel.
+  protected turnWheel(event: WheelEvent): void {
+    const step: number = this.wheel.turn(event);
+    if (step > 0)
+      this.zoomIn();
+    else if (step < 0)
+      this.zoomOut();
+  }
+
+  // The page's own Escape, which stops a load, is the next one.
+  protected leave(event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.close();
   }
 
   protected zoomIn(): void {
@@ -149,6 +190,7 @@ export class ZoomPanelComponent {
       return;
     const hadFocus: boolean = this.element.contains(this.element.ownerDocument.activeElement);
     this.isOpen.set(false);
+    this.isReleased = false;
     this.isPointedAt.set(false);
     this.isFocused.set(false);
     this.element.togglePopover(false);
@@ -156,9 +198,21 @@ export class ZoomPanelComponent {
       this.focusLeaving.emit();
   }
 
+  private returnFocus(): void {
+    const { activeElement, body }: Document = this.element.ownerDocument;
+    if (activeElement === body)
+      this.focusLeaving.emit();
+  }
+
+  private leavePage(): void {
+    this.unsaid.set(null);
+    this.close();
+  }
+
   private show(zoom: number): void {
     this.zoom.set(zoom);
     this.steps.update(t => t + 1);
+    this.unsaid.set(Resources.formatZoomed(zoom));
     if (!this.isPageShown())
       return;
     this.isOpen.set(true);

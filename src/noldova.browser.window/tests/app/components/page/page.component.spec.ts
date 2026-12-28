@@ -2194,6 +2194,25 @@ describe("PageComponent", () => {
     expect(document.activeElement).toBe(find("webview"));
   });
 
+  it("closes the zoom panel from Escape on its button and lets the page load on, which the next Escape stops", async () => {
+    const view: FakeWebView = await placeAsync();
+    view.emit(new ViewStateEvent("https://two.example/", "Two", true, true, false));
+    await stableAsync();
+    view.emit(new ViewZoomEvent(1.5));
+    const panel: HTMLElement = find("nol-browser-zoom-panel");
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(true));
+    const zoomIn: HTMLButtonElement | undefined = [...panel.querySelectorAll("button")].at(1);
+    zoomIn?.focus();
+
+    const first: KeyboardEvent = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    zoomIn?.dispatchEvent(first);
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(false));
+    const [stopped, focused]: [boolean, Element | null] = [view.calls.includes("stop"), document.activeElement];
+    press(button("Back"), { key: "Escape", code: "Escape" });
+
+    expect([first.defaultPrevented, stopped, focused, view.calls.includes("stop")]).toEqual([true, false, find("webview"), true]);
+  });
+
   it("gives the toolbar the focus the zoom panel held as its page goes under a state", async () => {
     const view: FakeWebView = await placeAsync();
     view.emit(new ViewZoomEvent(1.5));
