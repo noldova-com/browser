@@ -283,6 +283,12 @@ The end-to-end workflows run in a fixture host app in this repository: an app bu
 - Every fixture server listens on `127.0.0.1` on a port the system picks, and belongs to one test, or to the tests that share an app; the "Loopback range" row's server listens on `127.0.0.2` instead, on a platform that routes it.
 - A test that fails, or whose app doesn't start, attaches two logs to its report, each line with its time: `requests.log`, each fixture server's requests with the client's port and the `Sec-Fetch-*` and purpose headers that say what kind of request each is, and `views.log`, each view's creation, navigation starts, commits with their frame's process, failed loads, renderer's end and destruction, read from the main process before the app quits ([#37](https://github.com/noldova-com/browser/issues/37)).
   A check that fails after the app has quit, such as the loopback proxy's, attaches no `views.log`.
+- If the account choice test in `security-key.spec.ts` fails after recording starts, its trace includes `key-events.log`.
+  The engine and window each record events in order, with times in milliseconds.
+  In the engine log, `Accounts offered` before `Request started` means the account list arrived before the request notification.
+  The log gives the number of accounts and omits their names and identifiers.
+  The window records when the touch prompt or chooser appeared and when the notice disappeared.
+  The last line says whether the page was still waiting, received an account or reported an error.
 - On Linux and macOS a test that fails, or whose app doesn't start, first prints and attaches `machine.txt`, so a test that failed on a machine that became slow shows what took the machine: the load averages, the free memory, the swap, how long it takes to write 4 KB to the disk and sync it, and the ten busiest programs, each with its processor share and time, its age, its memory and its name, without its arguments or folder ([noldova-com/teamrun#2437](https://github.com/noldova-com/teamrun/issues/2437)).
   macOS gives a program's processor share over the last minute at most, and Linux over the program's whole life.
   Reading it stops after 10 seconds, and a listing that failed says why in its place.
