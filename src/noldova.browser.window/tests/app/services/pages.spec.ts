@@ -10,7 +10,7 @@ import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
 import type { WebViewNavigation } from "@noldova/desktop.protocol";
-import { DocumentMarkerTone, DocumentTone, type StatusBarItemState } from "@noldova/desktop.window";
+import { DocumentMarkerTone, DocumentTone, type IBrowserFile, type StatusBarItemState } from "@noldova/desktop.window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
@@ -147,6 +147,16 @@ describe("Pages", () => {
     return tab;
   }
 
+  it("does not ask for a file when the tab has no closed file notice", async () => {
+    const tab = await shownStartAsync();
+    const chooseBrowserFileAsync = vi.fn(async () => null);
+    Object.assign(viewOf(tab), { chooseBrowserFileAsync });
+
+    await pages.chooseFileAsync(tab);
+
+    expect(chooseBrowserFileAsync).not.toHaveBeenCalled();
+  });
+
   it.each(["opened", "cancelled", "failed", "history", "moved"])("replaces only the unchanged file notice after a successful choice (%s)", async outcome => {
     const tab = await shownStartAsync();
     const view = viewOf(tab);
@@ -155,7 +165,7 @@ describe("Pages", () => {
     view.emit(new ViewLoadFailureEvent(original, -6, "ERR_FILE_ACCESS_DENIED"));
     const address = "file:///Picked.html";
     const instance = crypto.randomUUID();
-    const choice = Promise.withResolvers<{ address: string; instance: string } | null>();
+    const choice = Promise.withResolvers<IBrowserFile | null>();
     Object.assign(view, { chooseBrowserFileAsync: () => choice.promise });
     const pending = pages.chooseFileAsync(tab);
     await pages.openBrowserLinkAsync("file:///Unrelated.html", false, crypto.randomUUID());

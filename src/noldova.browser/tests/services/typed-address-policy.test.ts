@@ -21,6 +21,11 @@ describe("TypedAddressPolicy", () => {
       expect(TypedAddressPolicy.judgeBrowserLink(`file:///${name}.html#day%2Fone`)).toMatchObject({ kind: "Refused" });
   });
 
+  it("requires the file name to be encoded as delivered by Desktop", () => {
+    expect(TypedAddressPolicy.judgeBrowserLink("file:///Trip notes.html")).toEqual({ kind: "Refused", reason: "NotWeb" });
+    expect(TypedAddressPolicy.judgeBrowserLink("file:///Trip%20notes.html")).toMatchObject({ kind: "Allowed" });
+  });
+
   it("allows a public web address with its origin, as the URL standard writes it", () => {
     expect([
       TypedAddressPolicy.judge("https://Example.COM:443/docs?q=1", []),

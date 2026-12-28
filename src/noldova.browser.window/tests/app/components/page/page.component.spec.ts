@@ -1605,6 +1605,23 @@ describe("PageComponent", () => {
     expect([entered, view.calls.filter(t => t === "reload" || t === "navigate https://three.example/"), field().value]).toEqual(["three.example", ["reload"], "https://two.example/"]);
   });
 
+  it("reports a failed file picker and leaves the file notice available", async () => {
+    context.answer("isBrowserApp", true);
+    const view = await openAsync();
+    const url = "file:///Trip.html";
+    view.emit(new ViewStateEvent(url, "", true, false, false));
+    view.emit(new ViewLoadFailureEvent(url, -6, "ERR_FILE_ACCESS_DENIED"));
+    await stableAsync();
+    const failure = new Error("Picker unavailable");
+    vi.spyOn(pages, "chooseFileAsync").mockRejectedValueOnce(failure);
+
+    stateAction("Choose file…").click();
+
+    await vi.waitFor(() => expectErrors([failure]));
+    expect(heading()).toBe("Trip.html");
+    expect(stateAction("Choose file…").disabled).toBe(false);
+  });
+
   it("names macOS' Local Network setting with the app's own name on a Mac when a device on the person's network can't be reached", async () => {
     const view: FakeWebView = await openAsync();
     const name: string = WindowContext.appName;
