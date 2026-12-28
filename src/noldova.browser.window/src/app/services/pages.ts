@@ -780,6 +780,7 @@ export class Pages {
 
   // The page loads again for the change to reach what it already loaded or left out.
   public async turnBlockingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
+    const reloadAsync: () => Promise<void> = this.followSetting(tab);
     try {
       await this.blockings.turnAsync(Resources.unblockedSitesSetting, tab.controller.status.url, isOn);
     }
@@ -788,11 +789,12 @@ export class Pages {
       tab.controller.refuseRequest(RefusedRequest.UnblockedSites);
       return;
     }
-    await this.reloadForSettingAsync(tab);
+    await reloadAsync();
   }
 
   // The runtime part answers once the page's view has the choice, so the load after it goes by that.
   public async turnTrackingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
+    const reloadAsync: () => Promise<void> = this.followSetting(tab);
     try {
       await this.blockings.turnAsync(Resources.trackingSitesSetting, tab.controller.status.url, isOn);
     }
@@ -803,7 +805,7 @@ export class Pages {
     }
     await this.context.requestAsync(BrowserMethods.readyPage, new PageRequest(tab.id).toJson())
       .catch((error: unknown) => this.context.log(Resources.formatTrackingNotReady(error)));
-    await this.reloadForSettingAsync(tab);
+    await reloadAsync();
   }
 
   public readPermissionsAsync(tab: PaneTab | null): Promise<readonly SiteDetail[]> {
@@ -817,6 +819,7 @@ export class Pages {
     const place: PagePlace | undefined = Object.isNull(tab) ? undefined : this.shown.get(tab)?.place;
     if (Object.isNull(tab) || Object.isUndefined(place) || this.isCalledOn(tab.id) || !Pages.shows(tab, detail.origin))
       return;
+    const reloadAsync: () => Promise<void> = this.followSetting(tab);
     const isKept: boolean = await this.sitePermissions.setAsync(place.profileKey, detail);
     if (!Pages.shows(tab, detail.origin))
       return;
@@ -826,7 +829,7 @@ export class Pages {
     }
     if (detail.setting !== WebViewPermissionSetting.Allow)
       tab.permissions.takeBack(detail.origin, detail.permission);
-    await this.reloadForSettingAsync(tab);
+    await reloadAsync();
   }
 
   public keepsAsking(tab: PaneTab): boolean {
@@ -1232,7 +1235,11 @@ export class Pages {
   }
 
   private static shows(tab: PaneTab, origin: string): boolean {
-    return URL.parse(tab.controller.status.url)?.origin === origin;
+    return Pages.originOf(tab.controller.status.url) === origin;
+  }
+
+  private static originOf(url: string): string | undefined {
+    return URL.parse(url)?.origin;
   }
 
   private static besideOf(commandArguments: JsonValue): string | null {
@@ -1684,10 +1691,17 @@ export class Pages {
     }
   }
 
-  // A tab that waits for the person loaded nothing yet, so a changed setting has nothing to load again there, and only the person starts it.
-  private async reloadForSettingAsync(tab: PaneTab): Promise<void> {
-    if (!tab.controller.status.isWaiting)
-      await tab.controller.reloadAsync();
+  // Loads the page again for a setting that changes now, once it is saved. A tab that waits for the person loaded nothing yet, so only they start it,
+  // and a page or an address that came meanwhile isn't the one the setting was changed on.
+  private followSetting(tab: PaneTab): () => Promise<void> {
+    const { url, isWaiting }: PaneStatus = tab.controller.status;
+    const origin: string | undefined = Pages.originOf(url);
+    const entry: TypedEntry | undefined = this.entries.get(tab);
+    return async () => {
+      const latest: TypedEntry | undefined = this.entries.get(tab);
+      if (!isWaiting && Pages.originOf(tab.controller.status.url) === origin && (Object.isUndefined(latest) || latest === entry))
+        await tab.controller.reloadAsync();
+    };
   }
 
   private goFirst(tab: PaneTab, place: PagePlace): void {

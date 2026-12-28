@@ -500,7 +500,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Noldova Desktop sends a view's `Opened` event before it answers the window's open, on the same connection, so the runtime part knows the view by then, and logs a page it finds no view for.
   The window part waits at most 5 seconds: with no answer by then, or a failed one, it logs that and sends the view to its address anyway, which the view may refuse, rather than leave the tab blank.
   A Reload that still waits gives way to an address the person enters after it, and takes the place of one entered before it.
-  A setting that changes in such a tab loads nothing there, since only the person starts it.
+  A site's setting that changes in such a tab loads nothing there, since only the person starts it.
+  In any other tab it loads the page again once it is saved, unless another page shows by then or the person entered an address meanwhile.
 - A tab of the person's own browsing, `links`, opens any public site, allowed or not, until an agent acts in it, as [SECURITY-MODEL.md](SECURITY-MODEL.md#the-persons-own-tabs) says: `WorkspaceOrigins` gives each view its origins together with whether it is open to any site.
   The tool kit closes a shared tab with `holdAsync` before an agent's call that can move it, and opens it with `releaseAsync` when `PageStops` frees it: at Take over, Stop teammate, Stop sharing or a share with another recipient. A share that ends without the person leaves the tab closed until `resumeAsync` hears their own next step there.
   `browser.listedPages` takes the tab off only once its view is open, so the bar shows Take over until then, and the person's own step in that moment waits for it.

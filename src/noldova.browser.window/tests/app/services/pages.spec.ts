@@ -3421,6 +3421,77 @@ describe("Pages", () => {
       expect([before, viewOf(tab).calls, viewOf(tab).openedLocal, context.logs]).toEqual([[], [`navigate ${ROUTER}`], [ROUTER], logs]);
     });
 
+    describe("a site's setting that is saved after a newer address was entered", () => {
+      const TYPED: string = "https://example.com/docs";
+      const NEWS: string = "https://news.example.com/";
+      let saved: PromiseWithResolvers<boolean>;
+      let entered: PromiseWithResolvers<JsonValue>;
+
+      beforeEach(() => {
+        saved = Promise.withResolvers<boolean>();
+        entered = Promise.withResolvers<JsonValue>();
+        context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? entered.promise : declared(method, parameters);
+      });
+
+      async function placeAsync(url: string): Promise<PaneTab> {
+        answerReopening(new ClosedPage(REOPENED.instance, ROUTER, "Router", null));
+        if (url === ROUTER)
+          await pages.reopenAsync(null);
+        const tab: PaneTab = url === ROUTER ? shownOf(await pages.showAsync(lastOpened())) : await openAsync(url, "links");
+        place(tab);
+        if (url !== ROUTER) {
+          await vi.waitFor(() => expect(viewOf(tab).calls).toContain(`navigate ${url}`));
+          viewOf(tab).emit(new ViewStateEvent(url, "News", false, false, false));
+        }
+        return tab;
+      }
+
+      function holdSettings(): void {
+        context.answer("writeSettingAsync", () => saved.promise.then(() => undefined));
+      }
+
+      const changes: readonly (readonly [string, (tab: PaneTab) => Promise<void>])[] = [
+        ["a permission", tab => {
+          context.webViews.answer("setPermissionAsync", () => saved.promise);
+          return pages.choosePermissionAsync(tab, new SiteDetail(new URL(tab.controller.status.url).origin, WebViewPermission.Camera, WebViewPermissionSetting.Block));
+        }],
+        ["blocking", tab => {
+          holdSettings();
+          return pages.turnBlockingAsync(tab, false);
+        }],
+        ["tracking", tab => {
+          holdSettings();
+          return pages.turnTrackingAsync(tab, false);
+        }],
+        ["tracking, saved but not yet in the view", tab => {
+          const answer: WindowContext["answerRequest"] = context.answerRequest;
+          context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? saved.promise.then(() => null) : answer(method, parameters);
+          return pages.turnTrackingAsync(tab, false);
+        }]
+      ];
+
+      it.each([ROUTER, NEWS].flatMap(url => changes.flatMap(([name, change]) => ["checked", "opened", "shown"].map(moment => [name, url, moment, change] as const))))(
+        "loads nothing again: %s on %s, saved before that address is %s", async (_name, url, moment, change) => {
+          const tab: PaneTab = await placeAsync(url);
+          const changing: Promise<void> = change(tab);
+          const entering: Promise<EntryAnswer> = pages.goToAsync(tab, TYPED);
+          const enterAsync = async (): Promise<void> => {
+            entered.resolve({ kind: "Allowed", origin: "https://example.com" });
+            await entering;
+          };
+          if (moment !== "checked")
+            await enterAsync();
+          if (moment === "shown")
+            viewOf(tab).emit(new ViewStateEvent(TYPED, "Docs", false, false, false));
+          saved.resolve(true);
+          await changing;
+          await enterAsync();
+
+          expect([await entering, viewOf(tab).calls.filter(t => t !== "mount"), viewOf(tab).openedLocal])
+            .toEqual([EntryAnswer.Gone, [`navigate ${url}`, `navigate ${TYPED}`], []]);
+        });
+    });
+
     describe("a Reload whose view isn't ready yet", () => {
       const TYPED: string = "https://example.com/docs";
       let ready: PromiseWithResolvers<JsonValue>;
@@ -3461,26 +3532,6 @@ describe("Pages", () => {
         ready.resolve(null);
 
         expect([(await reloading).kind, await entering, viewOf(tab).calls]).toEqual(["NoHistory", EntryAnswer.Stayed, []]);
-      });
-
-      it.each<[string, () => Promise<void>]>([
-        ["a site's permission", () => pages.choosePermissionAsync(tab, new SiteDetail(new URL(ROUTER).origin, WebViewPermission.Camera, WebViewPermissionSetting.Block))],
-        ["blocking", () => pages.turnBlockingAsync(tab, false)],
-        ["cross-site tracking", () => pages.turnTrackingAsync(tab, false)]
-      ])("isn't pressed by a change of %s that is saved after a newer address was entered", async (_name, change) => {
-        const saved: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
-        context.webViews.answer("setPermissionAsync", () => saved.promise);
-        context.answer("writeSettingAsync", () => saved.promise.then(() => undefined));
-        const changing: Promise<void> = change();
-        const entering: Promise<EntryAnswer> = pages.goToAsync(tab, TYPED);
-        ready.resolve(null);
-        saved.resolve(true);
-        await changing;
-        const before: readonly string[] = [...viewOf(tab).calls];
-        entered.resolve({ kind: "Allowed", origin: "https://example.com" });
-
-        expect([before, await entering, viewOf(tab).calls, viewOf(tab).openedLocal])
-          .toEqual([[], EntryAnswer.Gone, [`navigate ${ROUTER}`, `navigate ${TYPED}`], []]);
       });
 
       it("takes the place of an address entered before it", async () => {
