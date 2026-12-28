@@ -41,6 +41,7 @@ export class Resources {
   public static readonly goForwardCommand: string = "browser.goForward";
   public static readonly reloadCommand: string = "browser.reload";
   public static readonly findCommand: string = "browser.findOnPage";
+  public static readonly personInputEvents: readonly string[] = ["keydown", "pointerdown"];
   public static readonly goCommands: readonly string[] = [Resources.goBackCommand, Resources.goForwardCommand, Resources.reloadCommand, Resources.findCommand];
   public static readonly pageLinkGroup: string = "browser.pageLink";
   public static readonly pagePictureGroup: string = "browser.pagePicture";
@@ -276,7 +277,7 @@ export class Resources {
   public static readonly trackingMayBeOffDetail: string = "This page may have loaded without this. Reload it to be sure other sites' cookies are blocked here.";
   public static readonly trackingMayBeOnDetail: string = "This page may have loaded with this still on. Reload it to turn it off here.";
   public static readonly trackingNeedsReload: string = "Reload the page to apply your choice about cross-site tracking";
-  public static readonly blockingReloads: string = "Changing these settings reloads the page.";
+  public static readonly blockingReloads: string = "Changing these settings reloads the page if it's open.";
   public static readonly linkProfile: string = "links";
   public static readonly openPageArguments: string = "browser.openPage needs { profileKey?, url?, instance? }: a profile key of lowercase letters, digits and hyphens other than links, or none for the person's own browsing, the address as text, and the instance as a lowercase UUID, with a profile key.";
   public static readonly closePageArguments: string = "browser.closePage needs { profileKey, instance }: the profile key of the page's workspace, of lowercase letters, digits and hyphens other than links, and the page's instance as a lowercase UUID.";

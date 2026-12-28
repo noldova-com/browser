@@ -351,11 +351,16 @@ export class ViewPages {
     this.application = application;
   }
 
-  // Has each view that opens from now on turn its page events on only once it shows the address, as on a busy computer.
-  public async holdPageEventsAsync(url: string): Promise<void> {
+  // Has each view that opens from now on turn its page events on only once it shows the address or `releasePageEventsAsync` runs, as on a busy
+  // computer. With no address only the release ends it, and a view that has an address to open waits with that too.
+  public async holdPageEventsAsync(url: string | null): Promise<void> {
     await this.application.evaluate(({ app }, address) => {
+      const released = new Promise<void>(resolve => {
+        globalThis.noldovaReleaseViews = resolve;
+      });
       app.on("web-contents-created", (_event: unknown, contents: IViewPageContents) => {
         const shown = new Promise<void>(resolve => {
+          void released.then(resolve);
           contents.on("did-navigate", (_navigation, current) => {
             if (current === address)
               resolve();
@@ -374,6 +379,10 @@ export class ViewPages {
         });
       });
     }, url);
+  }
+
+  public async releasePageEventsAsync(): Promise<void> {
+    await this.application.evaluate(() => globalThis.noldovaReleaseViews?.());
   }
 
   // How many views asked to turn their page events on since `holdPageEventsAsync`. Such a view is attached, so it goes to an address at once.

@@ -351,6 +351,10 @@ export class PaneToolbarComponent {
     return !Object.isNull(focused) && [this.field(), this.reload(), this.moreButton()].some(t => t.nativeElement === focused);
   }
 
+  public holdsReload(element: Element): boolean {
+    return this.reload().nativeElement === element;
+  }
+
   public focusAddress(): void {
     this.measure();
     if (this.isNarrow() && !this.isRevealed()) {
