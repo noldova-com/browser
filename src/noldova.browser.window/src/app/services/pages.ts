@@ -72,6 +72,7 @@ import { SitePermissions } from "./site-permissions.ts";
 import { SiteZoomBook } from "./site-zoom-book.ts";
 import { SleepingTabs } from "./sleeping-tabs.ts";
 import { StartTabs } from "./start-tabs.ts";
+import { WaitingReloads } from "./waiting-reloads.ts";
 import { WindowStart } from "./window-start.ts";
 
 export class Pages {
@@ -607,6 +608,8 @@ export class Pages {
     if (Object.isUndefined(place) || tab.controller.status.state === PaneState.Unavailable)
       return EntryAnswer.Stayed;
     this.clearStartupTab(tab.id);
+    if (tab.controller.status.isWaiting)
+      this.stopFirstLoad(tab);
     const entry: TypedEntry = new TypedEntry();
     this.entries.set(tab, entry);
     let isAnswered: boolean = false;
@@ -795,6 +798,7 @@ export class Pages {
 
   // The page loads again for the change to reach what it already loaded or left out.
   public async turnBlockingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
+    const reloadAsync: () => Promise<void> = this.followSetting(tab);
     try {
       await this.blockings.turnAsync(Resources.unblockedSitesSetting, tab.controller.status.url, isOn);
     }
@@ -803,11 +807,12 @@ export class Pages {
       tab.controller.refuseRequest(RefusedRequest.UnblockedSites);
       return;
     }
-    await tab.controller.reloadAsync();
+    await reloadAsync();
   }
 
   // The runtime part answers once the page's view has the choice, so the load after it goes by that.
   public async turnTrackingAsync(tab: PaneTab, isOn: boolean): Promise<void> {
+    const reloadAsync: () => Promise<void> = this.followSetting(tab);
     try {
       await this.blockings.turnAsync(Resources.trackingSitesSetting, tab.controller.status.url, isOn);
     }
@@ -818,7 +823,7 @@ export class Pages {
     }
     await this.context.requestAsync(BrowserMethods.readyPage, new PageRequest(tab.id).toJson())
       .catch((error: unknown) => this.context.log(Resources.formatTrackingNotReady(error)));
-    await tab.controller.reloadAsync();
+    await reloadAsync();
   }
 
   public readPermissionsAsync(tab: PaneTab | null): Promise<readonly SiteDetail[]> {
@@ -832,6 +837,7 @@ export class Pages {
     const place: PagePlace | undefined = Object.isNull(tab) ? undefined : this.shown.get(tab)?.place;
     if (Object.isNull(tab) || Object.isUndefined(place) || this.isCalledOn(tab.id) || !Pages.shows(tab, detail.origin))
       return;
+    const reloadAsync: () => Promise<void> = this.followSetting(tab);
     const isKept: boolean = await this.sitePermissions.setAsync(place.profileKey, detail);
     if (!Pages.shows(tab, detail.origin))
       return;
@@ -841,7 +847,7 @@ export class Pages {
     }
     if (detail.setting !== WebViewPermissionSetting.Allow)
       tab.permissions.takeBack(detail.origin, detail.permission);
-    await tab.controller.reloadAsync();
+    await reloadAsync();
   }
 
   public keepsAsking(tab: PaneTab): boolean {
@@ -1247,7 +1253,11 @@ export class Pages {
   }
 
   private static shows(tab: PaneTab, origin: string): boolean {
-    return URL.parse(tab.controller.status.url)?.origin === origin;
+    return Pages.originOf(tab.controller.status.url) === origin;
+  }
+
+  private static originOf(url: string): string | undefined {
+    return URL.parse(url)?.origin;
   }
 
   private static besideOf(commandArguments: JsonValue): string | null {
@@ -1593,8 +1603,10 @@ export class Pages {
       this.external.delete(instance);
       tab.controller.refuseAddress(refusal);
     }
-    else if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
+    else if (place.isRestored && this.waitsForPerson(place.profileKey, place.url)) {
+      WaitingReloads.listen(tab.controller, () => this.readyReload(tab));
       tab.controller.waitForPerson(place.url, place.title, place.isLed);
+    }
     else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place);
     return tab;
@@ -1698,35 +1710,64 @@ export class Pages {
     }
   }
 
+  // Loads the page again for a setting that changes now, once it is saved. A tab that waits for the person loaded nothing yet, so only they start it,
+  // and a site or an address that came meanwhile isn't the one the setting was changed on. Another page of the same site may have loaded without the
+  // setting, so it loads again too.
+  private followSetting(tab: PaneTab): () => Promise<void> {
+    const { url, isWaiting }: PaneStatus = tab.controller.status;
+    const origin: string | undefined = Pages.originOf(url);
+    const entry: TypedEntry | undefined = this.entries.get(tab);
+    return async () => {
+      const latest: TypedEntry | undefined = this.entries.get(tab);
+      if (!isWaiting && Pages.originOf(tab.controller.status.url) === origin && (Object.isUndefined(latest) || latest === entry))
+        await tab.controller.reloadAsync();
+    };
+  }
+
   private goFirst(tab: PaneTab, place: PagePlace): void {
     const { url }: PagePlace = place;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const cancel = (): void => clearTimeout(timer);
+    tab.startAddress.set(url);
+    this.startReadyAsync(tab, null, () => this.loadFirstAsync(tab, place, url))
+      .catch((error: unknown) => {
+        tab.startAddress.set(null);
+        this.context.log(Resources.formatNotOpened(error));
+      });
+  }
+
+  // The Reload of a tab that waits for the person is its view's first load, and they may press it before the runtime part heard of the view. It
+  // takes the place of an address entered before it, and one entered after it takes its place.
+  private readyReload(tab: PaneTab): Promise<boolean> {
+    this.leaveEntry(tab);
+    return this.startReadyAsync(tab, this.listings.resume(tab.id), () => true).then(t => t === true);
+  }
+
+  // Starts the view's first load once the runtime part has given the view its workspace's origins, or didn't in time, unless something else took the
+  // load's place meanwhile, which answers null.
+  private startReadyAsync<T>(tab: PaneTab, resuming: Promise<void> | null, start: () => T | Promise<T>): Promise<T | null> {
+    this.firstLoads.get(tab)?.();
+    const over: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
+      this.context.log(Resources.notReadyInTime);
+      over.resolve();
+    }, Resources.readyPageLimitMilliseconds);
+    const cancel = (): void => {
+      clearTimeout(timer);
+      over.resolve();
+    };
     const isWaiting = (): boolean => this.firstLoads.get(tab) === cancel;
     this.firstLoads.set(tab, cancel);
-    tab.startAddress.set(url);
-    const late: Promise<void> = new Promise<void>(resolve => {
-      timer = setTimeout(() => {
-        this.context.log(Resources.notReadyInTime);
-        resolve();
-      }, Resources.readyPageLimitMilliseconds);
-    });
     const ready: Promise<void> = this.context.requestAsync(BrowserMethods.readyPage, new PageRequest(tab.id).toJson())
       .then(() => undefined, (error: unknown) => {
         if (isWaiting())
           this.context.log(Resources.formatNotReady(error));
       });
-    Promise.race([ready, late])
+    return Promise.race([Object.isNull(resuming) ? ready : Promise.all([resuming, ready]), over.promise])
       .then(() => {
         if (!isWaiting())
-          return undefined;
+          return null;
         cancel();
         this.firstLoads.delete(tab);
-        return this.loadFirstAsync(tab, place, url);
-      })
-      .catch((error: unknown) => {
-        tab.startAddress.set(null);
-        this.context.log(Resources.formatNotOpened(error));
+        return start();
       });
   }
 

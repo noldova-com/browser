@@ -2214,6 +2214,7 @@ export declare class PaneController {
    * A failed load that sent a form turns {@link PaneController.asksForm} on instead, since only the person may send the form again.
    *
    * @returns A promise of Noldova Desktop's answer, `Started` or `Refused` with the origin, which rejects when the view is closed or the pane has no view.
+   * It is `NoHistory` when a tab that waited for this reload got a newer address or reload before it opened, so this one started nothing.
    * @throws {@link PaneUnavailableException} As the rejection, when the pane has no view, the host closed its view, or the controller closed.
    * @example
    * ```ts

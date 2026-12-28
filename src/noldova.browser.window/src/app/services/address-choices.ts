@@ -91,13 +91,10 @@ export class AddressChoices {
     let isLed: boolean = true;
     if (this.opening !== null && origin === this.opening.origin)
       isLed = this.opening.isLed || this.known.get(address) === true;
-    else {
-      if (origin === shownOrigin)
-        isLed = this.known.get(address) ?? (this.isStepping || this.isShownLed);
-      // The tab went past the opened address, or its load started and led here instead.
-      if (this.opening?.isAnswered === true || shownOrigin === this.opening?.origin)
-        this.opening = null;
-    }
+    else if (origin === shownOrigin)
+      isLed = this.known.get(address) ?? (this.isStepping || this.isShownLed);
+    else if (shownOrigin === this.opening?.origin)
+      this.opening = null;
     this.set(address, isLed, null);
   }
 
