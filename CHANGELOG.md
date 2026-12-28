@@ -4,6 +4,41 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.31
+
+Noldova Browser 0.0.6 has this version.
+
+**Pop-up windows**
+
+- Pop-up windows now show their pages again (noldova-com/desktop#1670).
+  For example, when a site opens a separate window for you to sign in, the sign-in page appears there.
+
+**Saved web pages**
+
+- Open an HTML, HTM or XHTML file from the file manager, whether Browser is open or closed (#775).
+  The file opens in a new tab and the address field shows its name.
+  The tab shows the file name while the page loads, if it has no title or if it can't open.
+- A saved page can load pictures and styles from the web and from its own companion folder, such as `Trip_files` for `Trip.html`.
+  Scripts stay off, and websites can't open files on your computer.
+- The original tab can bring the file back after a restart when the session is protected.
+  In a copy of the tab or a tab from Recently closed, choose the file again to open it.
+- On Windows and Linux, a file you open from a terminal reaches the browser even when Browser is closed.
+  On Windows the window now appears when you start Browser from a console.
+
+**Tabs and navigation**
+
+- If you click in the address field while a reopened or duplicated tab loads, you can keep typing there (#761).
+  After a click in an empty tab, Ctrl+L and Ctrl+T work again, or Cmd+L and Cmd+T on macOS.
+- When a restored tab waits for you to reload an address on your computer or network, Reload works even if you press it as soon as the tab opens (#767).
+- On macOS a two-finger swipe goes back or forward when you lift your fingers.
+  Hold Cmd and turn the mouse wheel to zoom one step per notch, even when you turn it slowly.
+- Reload asks before sending a form again even after a failed load.
+
+**For an app that uses the module**
+
+- Browser needs Desktop in the range `>=0.0.95 <0.1.0` and pins `@noldova/ui.components.angular` to 0.0.138 (#775, #769).
+- The module declares `links` as its `savedPageProfile` for files opened by the person in a browser app (#775).
+
 ## 0.0.30
 
 Noldova Browser 0.0.5 has this version.
