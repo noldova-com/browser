@@ -240,12 +240,12 @@ export class PaneController {
     const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
     this.entered.set(entered);
     const chosen: ChosenAddress | null = ChosenAddress.of(url, opensLocal, lead);
-    this.choices.open(chosen);
+    const isOpening: boolean = url === this.kept;
+    if (!isOpening)
+      this.openKept(view);
+    this.choices.start(url, chosen);
     let isStarted: boolean = false;
     try {
-      const isOpening: boolean = url === this.kept;
-      if (!isOpening)
-        this.openKept(view);
       const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
         ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {},
         ...lead === null ? {} : { pageOrigin: lead.origin }, ...lead === null || lead.form === null ? {} : { form: lead.form } });
@@ -267,6 +267,7 @@ export class PaneController {
   private openKept(view: IWebViewHandle): void {
     if (this.kept === null)
       return;
+    this.choices.start(this.kept, null);
     view.navigateAsync(this.kept, { countsAsPress: false, keepsAsking: this.keepsAsking(), isOpening: true })
       .then(({ kind }) => {
         if (kind === WebViewNavigationKind.Started)
@@ -278,7 +279,7 @@ export class PaneController {
   // Loads the page of another tab's history that the view opened with a copy of, or the address when there is none to load.
   public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean, lead: PageLead | null = null): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.startNavigation();
-    this.choices.open(ChosenAddress.of(url, opensLocal, lead));
+    this.choices.start(url, ChosenAddress.of(url, opensLocal, lead));
     const given: WebViewNavigation = await view.navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {},
       ...lead === null ? {} : { pageOrigin: lead.origin } });
     if (given.kind === WebViewNavigationKind.Started)

@@ -119,6 +119,44 @@ describe("AddressChoices", () => {
       .toEqual([[true, false], [true, false], [true, false], [true, false]]);
   });
 
+  it("still waits for the opened address when the page of the load it replaced shows after it started, and knows who chose that one", () => {
+    const type = (before: ChosenAddress | string, ...addresses: readonly string[]): boolean[] => {
+      const choices: AddressChoices = create();
+      const [url, choice] = before instanceof ChosenAddress ? [before.address, before] as const : [before, null] as const;
+      choices.start(url, choice);
+      const typed: ChosenAddress = new ChosenAddress(ROUTER, null);
+      choices.start(ROUTER, typed);
+      choices.answer(typed, true);
+      return addresses.map(t => {
+        choices.show(t, true);
+        return choices.isLed;
+      });
+    };
+
+    expect([
+      type("https://one.example", SITE, ROUTER),
+      type(new ChosenAddress(SIGN_IN, new PageLead(null)), SIGN_IN, ROUTER),
+      type(new ChosenAddress(LED, new PageLead(null)), LED, ROUTER),
+      type(new ChosenAddress(LOGIN, null), LOGIN, ROUTER)
+    ]).toEqual([[true, false], [true, false], [true, false], [false, false]]);
+    // Any other site, or the same one a second time, is where the opened address led.
+    expect([type(SITE, SIGN_IN, ROUTER), type(SITE, SITE, SIGN_IN, SITE, ROUTER), type("no address", SITE, ROUTER)])
+      .toEqual([[true, true], [true, true, true, true], [true, true]]);
+  });
+
+  it("no longer waits for the page of a load whose page showed", () => {
+    const choices: AddressChoices = create();
+    const typed: ChosenAddress = new ChosenAddress(ROUTER, null);
+    choices.start(SITE, null);
+    show(choices, SITE, SIGN_IN);
+    choices.start(ROUTER, typed);
+    choices.answer(typed, true);
+    choices.show(SITE, true);
+    choices.show(ROUTER, true);
+
+    expect(choices.isLed).toBe(true);
+  });
+
   it("counts an address a step in the history leads to as a page's when nobody knows who chose it, and only that one", () => {
     const step = (isStarted: boolean, ...addresses: readonly string[]): boolean[] => {
       const choices: AddressChoices = create();
