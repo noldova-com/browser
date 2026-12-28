@@ -20,8 +20,9 @@ Noldova Browser 0.0.6 has this version.
   The tab shows the file name while the page loads, if it has no title or if it can't open.
 - A saved page can load pictures and styles from the web and from its own companion folder, such as `Trip_files` for `Trip.html`.
   Scripts stay off, and websites can't open files on your computer.
-- The original tab can bring the file back after a restart when the session is protected.
-  In a copy of the tab or a tab from Recently closed, choose the file again to open it.
+- When you restart Browser, the original tab can reopen the file.
+  If the system can't save or unlock your session, for example because your keyring is locked, choose the file again.
+  You'll also need to choose the file again in a copy of the tab or a tab from Recently closed.
 - On Windows and Linux, a file you open from a terminal reaches the browser even when Browser is closed.
   On Windows the window now appears when you start Browser from a console.
 
@@ -33,6 +34,9 @@ Noldova Browser 0.0.6 has this version.
 - On macOS a two-finger swipe goes back or forward when you lift your fingers.
   Hold Cmd and turn the mouse wheel to zoom one step per notch, even when you turn it slowly.
 - Reload asks before sending a form again even after a failed load.
+- If Browser is still looking up a site after Back, Forward or Reload, you can cancel the request by pressing Stop, entering another address or following a link (noldova-com/desktop#1650).
+- A new or reopened tab now shows its page even if Browser refuses another address while the tab opens (noldova-com/desktop#1662).
+- Content embedded from another site no longer stays blank if the browser engine takes too long to apply its settings (noldova-com/desktop#1656).
 
 **For an app that uses the module**
 
