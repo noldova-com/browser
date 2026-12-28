@@ -608,14 +608,16 @@ describe("PageComponent", () => {
     onTestFinished(() => void vi.restoreAllMocks());
     const added = vi.spyOn(document, "addEventListener");
     const removed = vi.spyOn(document, "removeEventListener");
-    const listenersOf = (calls: readonly (readonly unknown[])[]): readonly unknown[] => calls.filter(t => (t[0] === "keydown" || t[0] === "pointerdown") && t[2] === true).map(t => t[1]);
+    const listenersOf = (calls: readonly (readonly unknown[])[], name: string): ReadonlySet<unknown> => new Set(calls.filter(t => t[0] === name && t[2] === true).map(t => t[1]));
     await openAsync("https://one.example/");
-    const heard: readonly unknown[] = listenersOf(added.mock.calls);
+    const keys: ReadonlySet<unknown> = listenersOf(added.mock.calls, "keydown");
+    const presses: ReadonlySet<unknown> = listenersOf(added.mock.calls, "pointerdown");
 
     fixture?.destroy();
 
-    expect(heard.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(listenersOf(removed.mock.calls))).toEqual(new Set(heard));
+    expect([keys.size > 0, presses.size > 0]).toEqual([true, true]);
+    expect(listenersOf(removed.mock.calls, "keydown")).toEqual(keys);
+    expect(listenersOf(removed.mock.calls, "pointerdown")).toEqual(presses);
   });
 
   it("opens a closed tab again from its row in place of the new tab, and from its key in the page and in the toolbar", async () => {
