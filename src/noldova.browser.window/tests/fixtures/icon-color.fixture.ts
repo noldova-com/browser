@@ -10,12 +10,14 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { expect } from "vitest";
 
 export class IconColorFixture {
-  public static expectKitColor(...icons: readonly HTMLElement[]): void {
-    IconColorFixture.expectColor("icon-color", ...icons);
+  public static async expectKitColorAsync(...icons: readonly HTMLElement[]): Promise<void> {
+    await IconColorFixture.expectColorAsync("icon-color", ...icons);
   }
 
   // The icons have the named color of the kit in every theme and mode.
-  public static expectColor(name: string, ...icons: readonly HTMLElement[]): void {
+  // The pointer goes off the page first: an earlier test's can rest where the icon is now, and an icon in a button under it takes the text's color.
+  public static async expectColorAsync(name: string, ...icons: readonly HTMLElement[]): Promise<void> {
+    (await AppearanceFixture.parkPointerAsync()).remove();
     try {
       for (const theme of AppearanceFixture.themes)
         for (const mode of AppearanceFixture.modes) {

@@ -193,7 +193,7 @@ describe("BookmarksComponent", () => {
   it("draws a folder and its arrow in the kit's icon color and size", async () => {
     await openAsync();
 
-    IconColorFixture.expectKitColor(find(".arrow", row(1)), find(".image", row(1)));
+    await IconColorFixture.expectKitColorAsync(find(".arrow", row(1)), find(".image", row(1)));
     IconColorFixture.expectKitSize(find(".arrow", row(1)), find(".image", row(1)));
   });
 

@@ -134,7 +134,7 @@ describe("DownloadsComponent", () => {
     const icons: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".glyph")];
 
     expect(icons).toHaveLength(1);
-    IconColorFixture.expectKitColor(...icons);
+    await IconColorFixture.expectKitColorAsync(...icons);
   });
 
   it("draws a failed download's icon in the kit's error color", async () => {
@@ -142,7 +142,7 @@ describe("DownloadsComponent", () => {
     const icons: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".glyph")];
 
     expect(icons).toHaveLength(1);
-    IconColorFixture.expectColor("error", ...icons);
+    await IconColorFixture.expectColorAsync("error", ...icons);
   });
 
   it("offers Resume beside a download that was interrupted, marked as a failed one", async () => {

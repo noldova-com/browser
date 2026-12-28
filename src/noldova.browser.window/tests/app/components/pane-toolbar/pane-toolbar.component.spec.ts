@@ -1167,17 +1167,17 @@ describe("PaneToolbarComponent", () => {
     await loadAsync("https://one.example/");
     const lock: HTMLElement = find(".nol-browser-toolbar-address > .nol-browser-toolbar-glyph");
 
-    IconColorFixture.expectKitColor(lock);
+    await IconColorFixture.expectKitColorAsync(lock);
     IconColorFixture.expectKitSize(lock);
   });
 
   it("draws an http page's glyph in the kit's warning color, in the address and on the narrow row", async () => {
     await loadAsync("http://plain.example/page");
-    IconColorFixture.expectColor("warning", find(".nol-browser-toolbar-security > .nol-browser-toolbar-glyph"));
+    await IconColorFixture.expectColorAsync("warning", find(".nol-browser-toolbar-security > .nol-browser-toolbar-glyph"));
     AppearanceFixture.apply();
     await sizeAsync(10);
 
-    IconColorFixture.expectColor("warning", find(".nol-browser-toolbar-mark"));
+    await IconColorFixture.expectColorAsync("warning", find(".nol-browser-toolbar-mark"));
   });
 
   it("hides the lock beside typed text, an entered address and its refusal, and shows it again once Escape puts the page's address back", async () => {

@@ -99,7 +99,7 @@ describe("SecurityKeyNoticeComponent", () => {
     const icons: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".nol-browser-security-key-glyph")];
 
     expect(icons).toHaveLength(1);
-    IconColorFixture.expectKitColor(...icons);
+    await IconColorFixture.expectKitColorAsync(...icons);
     IconColorFixture.expectKitSize(...icons);
   });
 
