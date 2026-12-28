@@ -36,6 +36,7 @@ The runtime part's migrations make seven tables in the module's database:
 - `bookmarks` and `bookmark_icons`: the bookmarks with their folders, and the icon of each site kept there.
 
 The migration `add-page-title` adds the title of a tab of the person's own to `pages`.
+The migrations `add-page-led` and `add-last-tab-led` add `led` to `pages` and `last_tab`: whether a page led the tab to its address on this computer or its network, not the person.
 The history has a file of its own, `history.sqlite`, with the visits, their sites' icons, the names of the sites the person removed and the zoom of each site.
 
 ## Behaviour

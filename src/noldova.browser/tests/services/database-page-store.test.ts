@@ -14,7 +14,7 @@ import { DatabasePageStore } from "../../src/services/database-page-store.ts";
 import { SqliteModuleDatabase } from "../fixtures/desktop-fakes.fixture.ts";
 
 describe("DatabasePageStore", () => {
-  const migrations = [...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabasePageStore.titleMigration];
+  const migrations = [...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabasePageStore.titleMigration, DatabasePageStore.ledMigration];
   const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
 
   it("reads no record for an instance it never kept", () => {
@@ -68,6 +68,16 @@ describe("DatabasePageStore", () => {
     restored.write(new PageRecord(instance, "links", "https://other.example.com/"));
 
     expect([title, restored.read(instance)?.title]).toEqual([Visit.titleOf(`Docs ${"x".repeat(5_000)}`), undefined]);
+  });
+
+  it("restores whether a page led the tab to its address, and changes it with a later write", () => {
+    using database: SqliteModuleDatabase = new SqliteModuleDatabase(migrations);
+    const store: DatabasePageStore = new DatabasePageStore(database);
+    store.write(new PageRecord(instance, "links", "http://127.0.0.1:1455/", undefined, undefined, true));
+    const led: boolean | undefined = new DatabasePageStore(database).read(instance)?.isLed;
+    store.write(new PageRecord(instance, "links", "http://127.0.0.1:1455/"));
+
+    expect([led, store.read(instance)?.isLed]).toEqual([true, undefined]);
   });
 
   it("forgets a deleted instance and keeps the others, and deleting one it doesn't keep does nothing", () => {

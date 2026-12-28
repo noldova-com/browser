@@ -4,6 +4,62 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.30
+
+Noldova Browser 0.0.5 has this version.
+
+**Developer tools**
+
+- You can open a page's developer tools, in a window of their own: with F12, with Ctrl+Shift+I or, on a Mac, Cmd+Option+I, or with "Developer tools" in the More menu (#744).
+  "Inspect" in a page's right-click menu opens them at the place you clicked.
+  They stay open when the page reloads and close with their tab.
+
+**Signing in**
+
+- A sign-in that ends at a tool on your computer now works, such as one that a command-line tool starts and that comes back to `127.0.0.1` or `localhost` (#747).
+  It works in the same tab and in a new tab.
+- For this, a site can now lead a tab to `localhost` or an IP address on your computer or network, as in other browsers.
+  Everything else it asks for there stays blocked, unless you listed the address under "Sites on this computer or network", and a device's name, such as `nas`, still doesn't open (#747).
+- When a site waits for your security key on macOS or Linux, a notice above the page says so and lets you cancel or choose an account (#721).
+
+**Zoom**
+
+- While you zoom a page, a small panel at its top right corner shows the zoom, with buttons to zoom out, zoom in and reset it (#749).
+  It goes by itself two seconds after your last step, but stays while the mouse or the keyboard is on it.
+
+**Videos**
+
+- Point at a playing video and a button shows that moves it into the small window (#710).
+  A small video, or one whose site doesn't allow it, has no button.
+
+**Your tabs**
+
+- "Recently closed" shows each address once, and pages of one site with the same name show where they differ (#736).
+- In a very narrow window, your favorites on the new tab page are rows, so you can read their names (#731).
+- The page no longer stays empty now and then when a tab opens (desktop#1620).
+
+**The address bar and menus**
+
+- Clicking a row of the address bar's list opens it, also when new suggestions for the same text come in at that moment (#729).
+- Stop also ends an address you just entered whose site is still being looked for (desktop#1628).
+- A click in the page or on the window's title row closes an open menu (desktop#1629, desktop#1634).
+- The label with a link's address shows the right one after its link changed while the tab was in the background (#715).
+
+**Clear browsing data**
+
+- When something couldn't be cleared, the message names only what is really left (#716).
+
+**For an app that uses the module**
+
+- Browser needs Desktop in the range `>=0.0.92 <0.1.0`, and pins the UI kit, `@noldova/ui.components.angular`, to 0.0.137 (#747, #739).
+- In an app that is a web browser, a page can lead its own tab, a new tab or a pop-up to `localhost` or an IP address on the computer or its network.
+  In an app with agents nothing changes: such an address opens only where the setting "Sites on this computer or network" names it (#747).
+- `PageRecord` and `ClosedPage` have `isLed`: whether a page led the tab to its address there, not the person (#747).
+- `PaneController` has `isLed`, and takes the new `PageLead` where a page chose the address; `ViewNewWindowEvent` and `PopupOffer` have the `form` the page sends (#747).
+- `browser.clearBrowsingData` can answer with the new `BrowsingDataLeft`, which names what is left (#716).
+- `PaneController.toggleDeveloperToolsAsync()` opens and closes the page's developer tools (#744).
+- `PaneController.onPersonZoom` tells each zoom step of the person's own; `PaneHearing` has the new `onZoomLimit` and `hearZoom` (#749).
+
 ## 0.0.29
 
 Noldova Browser 0.0.4 has this version.

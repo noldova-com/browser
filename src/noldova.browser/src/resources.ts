@@ -590,11 +590,11 @@ export class Resources {
   public static readonly insertOriginStatement: string = "INSERT INTO allowed_origins (profile_key, origin, position) VALUES (?, ?, ?)";
   public static readonly pagesMigrationId: string = "create-pages";
   public static readonly createPagesTable: string = "CREATE TABLE pages (instance TEXT NOT NULL PRIMARY KEY, profile_key TEXT NOT NULL, url TEXT NOT NULL) STRICT";
-  public static readonly readPageStatement: string = "SELECT profile_key, url, image, title FROM pages WHERE instance = ?";
+  public static readonly readPageStatement: string = "SELECT profile_key, url, image, title, led FROM pages WHERE instance = ?";
   public static readonly profileKeyColumn: string = "profile_key";
   public static readonly urlColumn: string = "url";
-  public static readonly writePageStatement: string = "INSERT INTO pages (instance, profile_key, url, agent_name, image, title) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (instance) DO UPDATE SET "
-    + "profile_key = excluded.profile_key, url = excluded.url, image = excluded.image, title = excluded.title, agent_name = COALESCE(excluded.agent_name, pages.agent_name)";
+  public static readonly writePageStatement: string = "INSERT INTO pages (instance, profile_key, url, agent_name, image, title, led) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (instance) DO UPDATE SET "
+    + "profile_key = excluded.profile_key, url = excluded.url, image = excluded.image, title = excluded.title, led = excluded.led, agent_name = COALESCE(excluded.agent_name, pages.agent_name)";
   public static readonly clearImagesStatement: string = "UPDATE pages SET image = NULL WHERE profile_key = ? AND image IS NOT NULL";
   public static readonly readPagesOfStatement: string = "SELECT instance FROM pages WHERE profile_key = ? ORDER BY rowid";
   public static readonly deletePageStatement: string = "DELETE FROM pages WHERE instance = ?";
@@ -602,6 +602,10 @@ export class Resources {
   public static readonly addPageImageColumn: string = "ALTER TABLE pages ADD COLUMN image TEXT";
   public static readonly pageTitleMigrationId: string = "add-page-title";
   public static readonly addPageTitleColumn: string = "ALTER TABLE pages ADD COLUMN title TEXT";
+  public static readonly pageLedMigrationId: string = "add-page-led";
+  // Whether a page led the tab to its address on this computer or its network. Before this column only the person could open one.
+  public static readonly addPageLedColumn: string = "ALTER TABLE pages ADD COLUMN led INTEGER NOT NULL DEFAULT 0";
+  public static readonly ledColumn: string = "led";
   public static readonly imageColumn: string = "image";
   public static readonly pageAgentMigrationId: string = "add-page-agent";
   public static readonly addPageAgentColumn: string = "ALTER TABLE pages ADD COLUMN agent_name TEXT";
@@ -638,8 +642,10 @@ export class Resources {
   public static readonly lastTabOpenerMigrationId: string = "add-last-tab-opener";
   // Who opened a tab that showed no page yet, and null for one that did.
   public static readonly addLastTabOpener: string = "ALTER TABLE last_tab ADD COLUMN opener TEXT";
-  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at, opener FROM last_tab";
-  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at, opener) VALUES (1, ?, ?, ?, ?, ?, ?, ?)";
+  public static readonly lastTabLedMigrationId: string = "add-last-tab-led";
+  public static readonly addLastTabLed: string = "ALTER TABLE last_tab ADD COLUMN led INTEGER NOT NULL DEFAULT 0";
+  public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at, opener, led FROM last_tab";
+  public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at, opener, led) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)";
   public static readonly deleteLastTabStatement: string = "DELETE FROM last_tab";
   public static readonly heldColumn: string = "held";
   public static readonly askingColumn: string = "asking";

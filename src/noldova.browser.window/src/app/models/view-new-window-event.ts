@@ -19,8 +19,10 @@ export class ViewNewWindowEvent extends ViewEvent {
   public readonly isBackgroundTab: boolean;
   public readonly isFromPress: boolean;
   public readonly isFromLink: boolean;
+  public readonly form: string | null;
 
-  public constructor(address: string, hadRecentInput: boolean, origin: string | null, isBackgroundTab: boolean = false, isFromPress: boolean = false, isFromLink: boolean = false) {
+  public constructor(address: string, hadRecentInput: boolean, origin: string | null, isBackgroundTab: boolean = false, isFromPress: boolean = false, isFromLink: boolean = false,
+    form: string | null = null) {
     super();
     this.kind = ViewEventKind.NewWindowRequested;
     this.address = address;
@@ -29,6 +31,7 @@ export class ViewNewWindowEvent extends ViewEvent {
     this.isBackgroundTab = isBackgroundTab;
     this.isFromPress = isFromPress;
     this.isFromLink = isFromLink;
+    this.form = form;
   }
 
   public applyTo(status: PaneStatus): PaneStatus {

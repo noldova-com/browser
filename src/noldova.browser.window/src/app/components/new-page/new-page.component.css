@@ -98,7 +98,8 @@ button:focus-visible {
 }
 
 .name,
-.host {
+.host,
+.part {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -109,7 +110,7 @@ button:focus-visible {
   min-width: 0;
 }
 
-.host {
+.place {
   display: none;
   flex: none;
   max-width: 40%;
@@ -117,7 +118,24 @@ button:focus-visible {
   font-size: var(--nol-text-small);
 }
 
-/* Two tiles side by side need this much with their gap and the page's edges. In a narrower tab the favorites stand as rows, like the closed tabs, and both show only the name over the full width. */
+.place:has(.part) {
+  display: flex;
+  max-width: 50%;
+}
+
+/* A long host gives way first, since the part after it is what tells two rows apart. */
+.host {
+  display: none;
+  flex: 0 1000 auto;
+  min-width: 0;
+}
+
+.part {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* Two tiles side by side need this much with their gap and the page's edges. In a narrower tab the favorites stand as rows, like the closed tabs, and both show only the name over the full width, a closed tab also what tells it from another with the same name. */
 @container (width >= 14.125rem) {
   .tiles {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--nol-browser-new-page-tile)), 1fr));
@@ -134,6 +152,10 @@ button:focus-visible {
 
   .tile .name {
     max-width: 100%;
+  }
+
+  .place {
+    display: flex;
   }
 
   .host {

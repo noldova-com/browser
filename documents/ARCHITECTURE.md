@@ -160,7 +160,7 @@ Its look follows the app's design, whose rules this section writes out.
 - **Visibility:** Noldova Desktop hides the view while its document is inactive or out of place.
 - **Layering:** the page's view is an element of the window's page, so Noldova Desktop's menus, dialogs, cards and notifications, and the module's own menu and dialog, lie over the live page like over any other element, and the page under them stays live.
 - **Keys:** keys pressed in the page don't reach the window's key handling, so Noldova Desktop forwards the app's own shortcuts from the view.
-  The pane's own keys are declared in `webViews.json`'s `keys`, and Noldova Desktop sends the window part a `Key` event for each one pressed in the page: `reload` on Ctrl+R and F5, Cmd+R on macOS, `newPage` on Ctrl+T, `reopen` on Ctrl+Shift+T, `focusAddress` on Ctrl+L, `find` on Ctrl+F and `resetZoom` on Ctrl+0, Cmd on macOS.
+  The pane's own keys are declared in `webViews.json`'s `keys`, and Noldova Desktop sends the window part a `Key` event for each one pressed in the page: `reload` on Ctrl+R and F5, Cmd+R on macOS, `newPage` on Ctrl+T, `reopen` on Ctrl+Shift+T, `focusAddress` on Ctrl+L, `find` on Ctrl+F and `resetZoom` on Ctrl+0, Cmd on macOS, and `developerTools` on F12 and Ctrl+Shift+I, Cmd+Option+I on macOS.
   A declared key goes to the pane ahead of an app's shortcut on the same key while the page has the focus, since Noldova Desktop 0.0.3 ([desktop#44](https://github.com/noldova-com/desktop/issues/44)), so an app that binds Ctrl+L to a command keeps it outside the pane, and in the page Ctrl+L focuses the address field.
   `loadingKeys` declares `stop` on Escape, which Noldova Desktop sends only while the page loads, from the engine's start of a load to its end, and the window part stops the page as the toolbar's Stop does; the rest of the time Escape reaches the page, so a page's own use of it, such as closing its dialog, keeps working, except the first key pressed soon after the view takes the focus or right after Escape stopped a load, which Noldova Desktop 0.0.11 loses ([desktop#514](https://github.com/noldova-com/desktop/issues/514)).
   The limit: while anything in the view loads, an iframe included, Escape stops the load and never reaches the page, so a page's own dialog doesn't close on Escape until every frame has loaded, as Noldova Desktop sends a loading key whenever the view loads, before the page can take it ([desktop#516](https://github.com/noldova-com/desktop/issues/516)).
@@ -205,9 +205,21 @@ Its look follows the app's design, whose rules this section writes out.
   A workspace has no history, so there the zooms go with what its sites saved.
   A tab an agent acted in keeps a zoom of its own until the person takes it over, as it adds nothing to the history: it follows no site's, and a zoom the person gives it isn't remembered.
   The runtime part keeps the zooms, tells every window of a change with `browser.siteZoomsChanged`, which carries nothing, and answers a window's `browser.readSiteZooms`; the window part hands each view the list, so Noldova Desktop sets a page's zoom before it is drawn.
-  More's Zoom shows the page's zoom in percent at its end, with no submenu chevron, and opens Zoom in, Zoom out and Reset, which names the setting's zoom, such as Reset to 100%, each with its key, which call the view's zoom and say the new zoom politely; Zoom in is unavailable at 500%, Zoom out at 25%, and Reset at the setting's zoom unless the site has that one as its own.
+  More's Zoom shows the page's zoom in percent at its end, with no submenu chevron, and opens Zoom in, Zoom out and Reset, which names the setting's zoom, such as Reset to 100%, each with its key, which call the view's zoom; Zoom in is unavailable at 500%, Zoom out at 25%, and Reset at the setting's zoom unless the site has that one as its own.
   So the person can still reset such a site, after which it follows the setting again.
   The toolbar follows the view's `Zoom` event, so the percent follows the keys and the wheel too, and each tab shows its own page's zoom.
+- **Zoom panel:** each step the person zooms the page by, with the keys, the wheel or the browser's own controls, shows a small panel at the page's top right corner, `nol-browser-zoom-panel`: Zoom out, the zoom in percent, Zoom in, and Reset, each unavailable where More's Zoom has it unavailable.
+  It stays open from step to step, goes 2 seconds after the last one, and stays while the pointer or the keyboard's focus is on it; a pointer that rests where the panel comes is on it only once it moves.
+  The wheel over it, with Ctrl, or Cmd on macOS, zooms the page as beside it: `ZoomWheel` steps at once for a turn after 55 ms of quiet or the other way, and for each further 100 pixels.
+  Escape and a click in the page close it at once, as the view's `watchDismissal` tells; so do another page, a reload, the tab going behind and full screen.
+  Escape on one of its buttons closes it alone: it stops no load, which the next Escape does.
+  It is a manual popover, so it lies over the page and never takes the focus: a press on its buttons leaves the focus where it is, and the Tab key still reaches them.
+  The engine takes the focus off a page's view for a press outside it, before the press ends or soon after, so the panel gives it back.
+  When it closes with the focus in it, the page gets the focus, or Reload while no page shows.
+  It lies in the page's own area, so Find on page, whose bar is above that area, and the panel don't cover each other, and each pane of a split view has its own.
+  `PaneController.onPersonZoom` tells it of the person's steps alone: a site's remembered zoom, another tab's, a new one in Settings and a tab's from before it slept show nothing.
+  It says the person's zoom politely half a second after their last step, not each one of a row, those from the keys and the wheel too, and nothing of a page that went meanwhile.
+  Its number is as wide as the widest zoom, so nothing moves from step to step, and it has no animation; in a pane too narrow for one row, Reset wraps under the rest.
 - **Toolbar:** a 2.5rem row, 0.375rem in from the document's sides, its controls 0.125rem apart: the UI kit's toolbar with Back, Forward and Reload, one tab stop with the arrow keys moving inside it, then the address field, then More.
   A tab that opens with an address shows it there from the start, without a word on its security, until its page says its own.
   The address field shrinks beside the buttons down to 16rem wide, and below that, as at 200% zoom, it hides behind More, an `http:` page keeping "Not secure"'s glyph beside More.
@@ -240,11 +252,12 @@ Its look follows the app's design, whose rules this section writes out.
   A completed address shows its untyped rest selected: typing goes on over it, Tab and Right take it, and Backspace and Delete drop it.
 - **Menu:** More, the kit's toolbar button after the address field and its own tab stop, opens the kit's menu, each row with its glyph, in three groups parted by the kit's menu separator.
   A group's rows keep one order in every app and at every width; a row that doesn't apply is left out, and no group is ever without rows.
-  1. **This page:** Edit address, only in a narrow pane; Back and Forward, each only while the toolbar has no room for its button; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; and Add to bookmarks or Remove from bookmarks, only in a narrow pane.
+  1. **This page:** Edit address, only in a narrow pane; Back and Forward, each only while the toolbar has no room for its button; Copy address, which copies the page's URL and says so politely; Open in external browser, left out in a [browser app](#links), which opens an `http:` or `https:` page in the system's default browser through Noldova Desktop's `openLinkAsync`; Find on page, which shows the find key; Zoom; Add to bookmarks or Remove from bookmarks, only in a narrow pane; and Developer tools, which shows their key.
   2. **What the person saved:** Bookmarks, which opens the [Bookmarks page](#bookmarks), and History, which opens the [History page](#history).
   3. **The browser:** Clear browsing data…, and Settings, which opens Settings on the Browser page.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
-  Copy address is unavailable while there is no page, Find on page unless a page loads or shows, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
+  Developer tools, or their key, opens the page's developer tools in a window of their own, or closes them, as [the security model](SECURITY-MODEL.md#developer-tools) says.
+  Copy address and Developer tools are unavailable while there is no page, Find on page unless a page loads or shows, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
   Clear browsing data… opens the window [Clear browsing data](#clearing-browsing-data) over the live page.
 - **Find bar:** a 2.5rem row under the toolbar, 0.375rem in from the document's sides, with the kit's text field, 20rem wide with a search glyph, then the count, then Previous match, Next match and Close find, the kit's toolbar buttons 0.125rem apart, each part 0.25rem after the last; it is a search region named Find on page, and it opens with the focus in its field.
@@ -352,6 +365,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 | Find bar | `--nol-browser-find-height` | `2.5rem` | The find bar's row |
 | Find bar | `--nol-browser-find-width` | `20rem` | The find field's width, which shrinks in a narrower pane |
 | Find bar | `--nol-browser-find-button-gap` | `max(0.125rem, calc(24.5px - 1.5rem))` | The space between Previous match, Next match and Close find, which keeps their targets 24px apart |
+| Zoom panel | `--nol-browser-zoom-panel-edge` | `var(--nol-space-2)` | The panel's distance from the page's top and right edges |
+| Zoom panel | `--nol-browser-zoom-panel-percent-width` | `3.25em` | The number's place, wider than 500% at any text size, so the buttons stay in place |
 | Link's address | `--nol-browser-link-label-height` | `1.5rem` | The label |
 | Link's address | `--nol-browser-link-label-edge` | `0.375rem` | The label's distance from the page's left and bottom edges |
 | Link's address | `--nol-browser-link-label-end-edge` | `1rem` | The room the label leaves on the page's right side, where its scrollbar is |
@@ -496,7 +511,12 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - In an app that is a browser and has no agents, `isBrowserApp`, an address on this computer or its network opens in a tab of the person's own when they open it themself: typed, a bookmark, a visit of the history or a site of the new tab page.
   The window part says so with `opensLocal`, in `browser.allowTypedAddress` and then in Noldova Desktop's navigation. The runtime part allows the address and keeps it nowhere, and Noldova Desktop, which checks that the app has no agents, lets that load alone go there and gives the page its own origin.
   Only an IP address or a `localhost` name counts: a name that leads there is refused as elsewhere, and the page says that its number opens.
-  A page never opens such an address: a link the person presses, one they open in a new tab and a pop-up open nothing, and the tab's notice names the address's origin alone and says to type it; the person can close the notice, and it goes when another page loads. Neither does another app's link or the start page.
+  A page may lead its own tab there, or open a new tab or a pop-up there, as in other browsers, so a sign-in in the browser comes back to the tool that waits for it on this computer.
+  The window part gives Noldova Desktop the page's origin with a new tab's first address, `pageOrigin`, and the form the page sent, `form`, never `opensLocal`, so the request goes as another site's page's.
+  **A tab keeps who chose such an address, the person or a page**, however it comes back: after a crash, after a restart, from the closed tabs, in another window or as a copy. A tab at such an address never sleeps.
+  It is the person's only while the tab stays on the origin they opened there themself, and an address there that a page chose stays the page's through Back, Forward and Stop, until the person opens that very address. An address from before a restart that Back or Forward leads to counts as a page's choice too. Once it went on to another site, the way back there counts as a page's choice, also by the person's Back.
+  The tab's record, the closed tabs and the last window's tab hold a page's choice as `isLed`, and Reload then gives Noldova Desktop a `pageOrigin`: after a crash with the page and the form that led there while it is still that address, otherwise with none.
+  A name of the local network and a port of the app's own stay closed to a page. When the person presses a link to such a port, the tab's notice names the address's origin alone; the person can close the notice, and it goes when another page loads.
   A tab that comes back with such an address, after a restart or from the closed ones, loads nothing: it says where the address is and opens it on Reload, or on Enter in the address field.
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.
   Until its page arrives the address field shows the entered address, also while its site leads on to another one, and says nothing on its security: the lock and "Not secure" speak only of the page that shows.
@@ -772,7 +792,9 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
 - **Favorites:** the first 12 marked bookmarks in the order of the Bookmarks page, each with its site's icon and its name.
   They stand as tiles, and in a tab too narrow for two tiles side by side as rows, like the closed tabs.
   A press opens one in the same tab as a typed address, and a middle, Ctrl or Cmd click opens it behind.
-- **Recently closed:** the last 8 tabs the person closed, each with its icon, title and host.
+- **Recently closed:** the last 8 pages whose tabs the person closed, each with its icon, title and host.
+  An address stands there once, at the place of its tab closed last, while the key and the menu's row still open every closed tab.
+  Rows with the same title and host also show the shortest part of their addresses that differs, as `AddressParts` finds it, such as `/home` and `/explore`, in every width; what they all start with is "/…", and a long part is cut at its end.
   The host is left out where the title is missing or the same, and in a tab so narrow that the favorites stand as rows; the tooltip always has the address.
   A press opens one again in the new tab's place, also between two other tabs.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
@@ -788,6 +810,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   A tab that kept to the allowed origins because of an agent still does, as [SECURITY-MODEL.md](SECURITY-MODEL.md#closed-tabs) says.
   When the window can't open it, the window sends it back with `browser.rememberPage` and `browser.forgetPage`, which puts it on the list again.
 - **Clearing:** clearing the history empties the list, clearing its last hour, day or week takes off the tabs closed in that time, and removing a page or a site from the history takes its tabs off it.
+  A row whose address has an older closed tab left stays and stands for that one.
   A tab from the last time that a start puts away counts as closed at that start, so clearing the last hour soon after a start takes it off too.
 
 ### Ad blocking
@@ -1347,7 +1370,7 @@ The window part sends the runtime part its requests through its context's `reque
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.
 In an app that is a browser and has no agents, which it reads from `ProductInfo`, it keeps none for `links`, and a restored database marks no tab as one an agent acted in.
 It keeps each open page's record in the table `pages` that its migration `create-pages` makes, one row per page instance with its profile key and last address, and the migration `add-page-agent` adds the column `agent_name`, the agent whose call last acted on the page.
-Two more migrations add the columns `image` and `title`, the page's icon and title.
+Three more migrations add the columns `image` and `title`, the page's icon and title, and `led`, whether a page led the tab to its address on this computer or its network.
 The table `asking_pages`, which its migration `create-asking-pages` makes, keeps the instance of each tab where the person is asked again what a page may use, as [SECURITY-MODEL.md](SECURITY-MODEL.md#camera-microphone-and-what-you-copied) says.
 When it activates, it gives each view already open its workspace's origins, as it gives a view that opens later.
 

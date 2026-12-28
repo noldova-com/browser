@@ -14,6 +14,7 @@ describe("PopupOffer", () => {
   it("keeps the address asked for and the origin that asked", () => {
     const offer: PopupOffer = new PopupOffer("https://ads.example/", "https://one.example");
 
-    expect([offer.address, offer.origin]).toEqual(["https://ads.example/", "https://one.example"]);
+    expect([offer.address, offer.origin, offer.form]).toEqual(["https://ads.example/", "https://one.example", null]);
+    expect(new PopupOffer("http://127.0.0.1:1455/", null, "form-1").form).toBe("form-1");
   });
 });

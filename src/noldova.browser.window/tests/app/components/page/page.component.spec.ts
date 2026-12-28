@@ -386,7 +386,7 @@ describe("PageComponent", () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-security-key-notice", "nol-browser-request-notice", "div", "nol-browser-link-label"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-security-key-notice", "nol-browser-request-notice", "div", "nol-browser-zoom-panel", "nol-browser-link-label"]]);
   });
 
   it("keeps what the person chooses in Site details, and reports a choice that failed", async () => {
@@ -2176,6 +2176,86 @@ describe("PageComponent", () => {
     expect(inField.defaultPrevented).toBe(true);
   });
 
+  it("shows the person's zoom in a panel over the page's corner, under Find on page, and gives the page the focus as Escape closes the panel that holds it", async () => {
+    const view: FakeWebView = await placeAsync();
+    const panel: HTMLElement = find("nol-browser-zoom-panel");
+    press(field(), withMod("f", "KeyF"));
+    await vi.waitFor(() => expect(document.querySelector("nol-browser-find-bar")).not.toBeNull());
+
+    view.emit(new ViewZoomEvent(1.5));
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(true));
+    const [drawn, bar, area] = [panel, find("nol-browser-find-bar"), find(".nol-browser-page-view")].map(t => t.getBoundingClientRect());
+    const reset: HTMLButtonElement | undefined = [...panel.querySelectorAll("button")].at(-1);
+    reset?.focus();
+    reset?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(false));
+
+    expect([rem((drawn?.top ?? 0) - (area?.top ?? 0)), rem((area?.right ?? 0) - (drawn?.right ?? 0)), (drawn?.top ?? 0) >= (bar?.bottom ?? Infinity)]).toEqual([0.5, 0.5, true]);
+    expect(document.activeElement).toBe(find("webview"));
+  });
+
+  it("closes the zoom panel from Escape on its button and lets the page load on, which the next Escape stops", async () => {
+    const view: FakeWebView = await placeAsync();
+    view.emit(new ViewStateEvent("https://two.example/", "Two", true, true, false));
+    await stableAsync();
+    view.emit(new ViewZoomEvent(1.5));
+    const panel: HTMLElement = find("nol-browser-zoom-panel");
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(true));
+    const zoomIn: HTMLButtonElement | undefined = [...panel.querySelectorAll("button")].at(1);
+    zoomIn?.focus();
+
+    const first: KeyboardEvent = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    zoomIn?.dispatchEvent(first);
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(false));
+    const [stopped, focused]: [boolean, Element | null] = [view.calls.includes("stop"), document.activeElement];
+    press(button("Back"), { key: "Escape", code: "Escape" });
+
+    expect([first.defaultPrevented, stopped, focused, view.calls.includes("stop")]).toEqual([true, false, find("webview"), true]);
+  });
+
+  it("gives the toolbar the focus the zoom panel held as its page goes under a state", async () => {
+    const view: FakeWebView = await placeAsync();
+    view.emit(new ViewZoomEvent(1.5));
+    const panel: HTMLElement = find("nol-browser-zoom-panel");
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(true));
+    panel.querySelector("button")?.focus();
+
+    view.crash();
+    await vi.waitFor(() => expect(panel.matches(":popover-open")).toBe(false));
+
+    expect(document.activeElement).toBe(button("Reload"));
+  });
+
+  it("opens the page's developer tools from their key in the page, and closes them from it in the toolbar: F12 or Ctrl+Shift+I, Cmd+Option+I on macOS", async () => {
+    const isMac: boolean = navigator.platform.startsWith("Mac");
+    const view: FakeWebView = await placeAsync();
+    view.emitOther(WebViewEventKind.Key, { name: "developerTools" });
+    await vi.waitFor(() => expect(view.calls).toContain("openDeveloperTools"));
+
+    const inField: KeyboardEvent = press(field(), isMac ? { key: "ˆ", code: "KeyI", metaKey: true, altKey: true } : { key: "F12", code: "F12" });
+    await vi.waitFor(() => expect(view.calls).toContain("closeDeveloperTools"));
+
+    expect(inField.defaultPrevented).toBe(true);
+  });
+
+  it("opens no developer tools from their key in the toolbar of a new tab without a page, and opens them once it has one", async () => {
+    const view: FakeWebView = await openNewPageAsync();
+    const isMac: boolean = navigator.platform.startsWith("Mac");
+    const key: KeyboardEventInit = isMac ? { key: "ˆ", code: "KeyI", metaKey: true, altKey: true } : { key: "F12", code: "F12" };
+    const toolCalls = (): readonly string[] => view.calls.filter(t => t.endsWith("DeveloperTools"));
+
+    const pressed: KeyboardEvent = press(field(), key);
+    await stableAsync();
+    const without: readonly string[] = toolCalls();
+    find(".tile").click();
+    await vi.waitFor(() => expect(view.calls).toContain("navigate https://docs.example.com/"));
+    await stableAsync();
+    press(field(), key);
+    await vi.waitFor(() => expect(toolCalls()).toEqual(["openDeveloperTools"]));
+
+    expect([pressed.defaultPrevented, without]).toEqual([true, []]);
+  });
+
   it("shows the address of the link the person points at over the page's corner, and neither logs it nor sends it to the runtime part", async () => {
     const view: FakeWebView = await placeAsync();
     const [requests, logs] = [context.requests.length, context.logs.length];
@@ -2582,7 +2662,7 @@ describe("PageComponent colors", () => {
       await actAsync("Ended");
       button("More").click();
       await fixture?.whenStable();
-      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(8));
+      await vi.waitFor(() => expect(document.querySelectorAll(".nol-browser-toolbar-menu button[nol-menu-item]")).toHaveLength(9));
       pairs.push(new ContrastPair("Copy address in the menu", ContrastFixture.ofText(find(".nol-browser-toolbar-menu button[nol-menu-item] .nol-menu-item-label")), 4.5));
       pairs.push(new ContrastPair("Zoom's percent in the menu", ContrastFixture.ofText(within(menuItem("Zoom"), ".nol-menu-item-value")), 4.5));
       await userEvent.keyboard("{Escape}");

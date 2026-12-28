@@ -43,11 +43,12 @@ import { PaneToolbarComponent } from "../pane-toolbar/pane-toolbar.component.ts"
 import { PermissionQuestionComponent } from "../permission-question/permission-question.component.ts";
 import { RequestNoticeComponent } from "../request-notice/request-notice.component.ts";
 import { SecurityKeyNoticeComponent } from "../security-key-notice/security-key-notice.component.ts";
+import { ZoomPanelComponent } from "../zoom-panel/zoom-panel.component.ts";
 
 @Component({
   selector: "nol-browser-page",
   imports: [AgentBarComponent, FindBarComponent, LinkLabelComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent,
-    SecurityKeyNoticeComponent],
+    SecurityKeyNoticeComponent, ZoomPanelComponent],
   templateUrl: "./page.component.html",
   styleUrl: "./page.component.css",
   host: {
@@ -101,6 +102,7 @@ export class PageComponent implements OnInit {
     this.version();
     return !Object.isNull(tab) && !Object.isNull(tab.view) && (tab.showsPage || tab.controller.asksForm) && Object.isNull(this.refusal()) ? tab : null;
   });
+  protected readonly isPageShown: Signal<boolean> = computed(() => this.isShown() && !Object.isNull(this.placedTab()));
   protected readonly suggester: WritableSignal<EntrySuggester | null> = signal(null);
   protected readonly refusal: Signal<RefusedPage | null> = computed(() => this.pages.refusals().get(this.instance()) ?? null);
   // The address of a page that isn't there: the refused one, or the one the tab opens with, until its page says its own.
@@ -343,6 +345,14 @@ export class PageComponent implements OnInit {
     }
     else if (event.key === Resources.escapeKey && ![...this.host.querySelectorAll(Resources.inputSelector)].some(t => t === event.target) && this.toolbar()?.stopPage() === true)
       event.preventDefault();
+  }
+
+  protected focusPage(): void {
+    const view: HTMLElement | null = Object.isNull(this.placedTab()) ? null : this.webView();
+    if (Object.isNull(view))
+      this.focusToolbar();
+    else
+      view.focus({ preventScroll: true });
   }
 
   protected focusToolbar(): void {
@@ -626,6 +636,8 @@ export class PageComponent implements OnInit {
       this.openFind(tab);
     else if (name === Resources.resetZoomKey)
       this.toolbar()?.resetZoom();
+    else if (name === Resources.developerToolsKey)
+      this.toolbar()?.toggleDeveloperTools();
     else if (name === Resources.stopKey)
       this.toolbar()?.stopPage();
   }

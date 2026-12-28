@@ -40,6 +40,7 @@ import { OpenTab } from "../models/open-tab.ts";
 import { OpenedPage } from "../models/opened-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
 import { PageCopy } from "../models/page-copy.ts";
+import { PageLead } from "../models/page-lead.ts";
 import { PagePlace } from "../models/page-place.ts";
 import { PageShowing } from "../models/page-showing.ts";
 import type { PaneStatus } from "../models/pane-status.ts";
@@ -107,6 +108,8 @@ export class Pages {
   private readonly asked: Set<string> = new Set<string>();
   // The new tabs whose address on this computer or its network the person chose themself, until they go there.
   private readonly chosen: Set<string> = new Set<string>();
+  // What led each new tab a page opened to its address, until the tab first loads.
+  private readonly leads: Map<string, PageLead> = new Map<string, PageLead>();
   // The tabs that opened for the person's press on a link and haven't shown a page yet, by the page the press was on: one whose link is a file
   // closes again, unless the person typed in its address field.
   private readonly fileTabs: Map<string, string> = new Map<string, string>();
@@ -734,20 +737,21 @@ export class Pages {
   public openPressed(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (!Object.isUndefined(place))
-      this.openLinkTab(tab, place, url, true);
+      this.openLinkTab(tab, place, url, true, Pages.leadOf(tab));
   }
 
   // The page chose a picture's address and the person doesn't see it, so its site joins nothing.
   public openPicture(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (!Object.isUndefined(place))
-      this.openWindow(tab, place, url, true);
+      this.openWindow(tab, place, url, Pages.leadOf(tab), true);
   }
 
   public openPopup(tab: PaneTab, url: string): void {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
+    const { popup } = tab.controller.status;
     if (!Object.isUndefined(place))
-      this.openWindow(tab, place, url);
+      this.openWindow(tab, place, url, popup?.address === url ? new PageLead(popup.origin, popup.form) : Pages.leadOf(tab));
     tab.controller.dismissPopup();
   }
 
@@ -937,8 +941,8 @@ export class Pages {
     if (this.isClosed)
       throw new PagesInactiveException(this.browserName());
     this.copies.set(instance, copy);
-    // The person asks for the page here, as they did for the first tab's, also for one on this computer or its network.
-    if (!place.isRestored && this.waitsForPerson(place.profileKey, place.url))
+    // The person asks for the page here, as they did for the first tab's, also for one on this computer or its network, unless a page led the first tab there.
+    if (!place.isRestored && !place.isLed && this.waitsForPerson(place.profileKey, place.url))
       this.chosen.add(instance);
     try {
       this.openAt(place, instance, null, false, source);
@@ -984,12 +988,12 @@ export class Pages {
     try {
       if (this.isClosed)
         throw new PagesInactiveException(this.browserName());
-      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true), page.instance, null, false, beside);
+      this.openAt(new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true, null, page.isLed), page.instance, null, false, beside);
       this.focusing.add(page.instance);
     }
     catch (error) {
       // The runtime part has the tab as open by now, so it closes again, which puts it back into the list and drops its mark.
-      this.request(BrowserMethods.rememberPage, new PageRecord(page.instance, Resources.linkProfile, page.url, page.image ?? undefined).toJson(), Resources.formatNotKept);
+      this.request(BrowserMethods.rememberPage, new PageRecord(page.instance, Resources.linkProfile, page.url, page.image ?? undefined, undefined, page.isLed).toJson(), Resources.formatNotKept);
       this.request(BrowserMethods.forgetPage, new PageClosingRequest(page.instance, page.title).toJson(), Resources.formatNotKept);
       throw error;
     }
@@ -1380,6 +1384,7 @@ export class Pages {
     this.focusing.delete(instance);
     this.blank.delete(instance);
     this.asked.delete(instance);
+    this.leads.delete(instance);
     this.chosen.delete(instance);
     this.copies.delete(instance);
     this.external.delete(instance);
@@ -1562,7 +1567,7 @@ export class Pages {
     if (this.opening.get(instance) === opening)
       this.opening.delete(instance);
     const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance),
-      () => this.listings.keepsAsking(instance, place.profileKey));
+      () => this.listings.keepsAsking(instance, place.profileKey), t => this.waitsForPerson(place.profileKey, t));
     if (this.isClosed || isTaken || showing.isClosedMeanwhile) {
       tab.controller.close();
       if (isTaken && !showing.isClosedMeanwhile)
@@ -1589,7 +1594,7 @@ export class Pages {
       tab.controller.refuseAddress(refusal);
     }
     else if (place.isRestored && this.waitsForPerson(place.profileKey, place.url))
-      tab.controller.waitForPerson(place.url, place.title);
+      tab.controller.waitForPerson(place.url, place.title, place.isLed);
     else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
       this.goFirst(tab, place);
     return tab;
@@ -1636,7 +1641,7 @@ export class Pages {
   // Only the person's own tabs download files, and the runtime part may still refuse, as while an agent acts there.
   private viewOptions(profileKey: string, historyOf: string | null): IWebViewOpenOptions {
     const name: string = Resources.formatBrowserStart(this.browserName());
-    const history: IWebViewOpenOptions = Object.isNull(historyOf) ? { name, keepsFormText: true } : { name, keepsFormText: true, historyOf };
+    const history: IWebViewOpenOptions = { name, keepsFormText: true, developerTools: true, ...Object.isNull(historyOf) ? {} : { historyOf } };
     return profileKey === Resources.linkProfile ? { ...history, downloads: this.downloadChoice, downloadsWait: true, downloadsNeedPermit: true } : history;
   }
 
@@ -1751,11 +1756,13 @@ export class Pages {
         return tab.controller.navigateAsync(url, false, true, true);
       const copy: PageCopy | undefined = this.copies.get(tab.id);
       if (this.copies.delete(tab.id) && !Object.isUndefined(copy))
-        return tab.controller.openCopyAsync(url, this.chosen.delete(tab.id), copy.keepsAsking || this.listings.keepsAsking(tab.id, place.profileKey));
+        return tab.controller.openCopyAsync(url, this.chosen.delete(tab.id), copy.keepsAsking || this.listings.keepsAsking(tab.id, place.profileKey),
+          place.isLed ? new PageLead(null) : null);
       return tab.controller.navigateAsync(url, this.asked.delete(tab.id), this.chosen.delete(tab.id),
-        this.listings.keepsAsking(tab.id, place.profileKey));
+        this.listings.keepsAsking(tab.id, place.profileKey), null, this.leads.get(tab.id) ?? null);
     }
     finally {
+      this.leads.delete(tab.id);
       this.startingFirst = null;
     }
   }
@@ -1821,15 +1828,15 @@ export class Pages {
   // A tab whose address on this computer still waits for the person has a copy that waits too.
   private static placeNow({ tab, place }: ShownPage): PagePlace {
     const { url, title, isWaiting }: PaneStatus = tab.controller.status;
-    return new PagePlace(place.profileKey, url, place.image, title, isWaiting);
+    return new PagePlace(place.profileKey, url, place.image, title, isWaiting, null, tab.controller.isLed);
   }
 
   private static placeOf(record: PageRecord | null, showing: PageShowing): PagePlace | null {
-    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true);
+    return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true, null, record.isLed === true);
   }
 
-  private remember(instance: string, { profileKey, image, title }: PagePlace, url: string): void {
-    this.request(BrowserMethods.rememberPage, new PageRecord(instance, profileKey, url, image ?? undefined, title).toJson(), Resources.formatNotKept);
+  private remember(instance: string, { profileKey, image, title, isLed }: PagePlace, url: string): void {
+    this.request(BrowserMethods.rememberPage, new PageRecord(instance, profileKey, url, image ?? undefined, title, isLed).toJson(), Resources.formatNotKept);
   }
 
   private follow(tab: PaneTab, place: PagePlace): () => void {
@@ -1902,6 +1909,9 @@ export class Pages {
       const isRenamed: boolean = place.profileKey === Resources.linkProfile && place.title !== kept;
       if (isRenamed)
         place.title = kept;
+      const isLed: boolean = String.isNullOrEmpty(status.url) ? place.isLed : tab.controller.isLed;
+      const isLeadChanged: boolean = place.isLed !== isLed;
+      place.isLed = isLed;
       showStatus(status);
       if (isMoved) {
         if (!Object.isNull(place.image) && URL.parse(status.url)?.origin !== URL.parse(url)?.origin) {
@@ -1911,16 +1921,16 @@ export class Pages {
         url = status.url;
         remember();
       }
-      else if (isRenamed)
+      else if (isRenamed || isLeadChanged)
         remember();
     });
     const stopWindows: () => void = tab.controller.onNewWindow((event: ViewNewWindowEvent) => {
       if (event.isFromLink)
-        this.openLinkTab(tab, place, event.address, event.isBackgroundTab);
+        this.openLinkTab(tab, place, event.address, event.isBackgroundTab, new PageLead(event.origin));
       else if (event.isFromPress || this.popupSites.allows(tab.controller.status.url))
-        this.openWindow(tab, place, event.address, event.isBackgroundTab);
+        this.openWindow(tab, place, event.address, new PageLead(event.origin, event.form), event.isBackgroundTab);
       else
-        tab.controller.offerPopup(event.address, event.origin);
+        tab.controller.offerPopup(event.address, event.origin, event.form);
     });
     const stopRedirects: () => void = tab.controller.onRefusedRedirect(event => this.followRedirect(tab, place, event));
     const stopDevices: () => void = tab.permissions.onUsedChanged(() => this.showMarker(tab));
@@ -1953,7 +1963,7 @@ export class Pages {
     };
   }
 
-  // A page never opens an address on this computer or its network, neither by a link the person presses nor in a tab of its own.
+  // A page can lead its tab to an address on this computer or its network, so one that Noldova Desktop refused is never opened as the person's own.
   private refuseLocal(tab: PaneTab, place: PagePlace, url: string): boolean {
     if (!this.waitsForPerson(place.profileKey, url))
       return false;
@@ -1961,15 +1971,19 @@ export class Pages {
     return true;
   }
 
-  private openWindow(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean = false, isAsked: boolean = false): void {
-    if (this.refuseLocal(tab, place, url))
-      return;
+  // The page that is shown, for an address the person opens from its menu.
+  private static leadOf(tab: PaneTab): PageLead {
+    return new PageLead(URL.parse(tab.controller.status.url)?.origin ?? null);
+  }
+
+  // Noldova Desktop hears which page chose the address, so one on this computer or its network opens as other browsers open it for a page.
+  private openWindow(tab: PaneTab, place: PagePlace, url: string, lead: PageLead, isBehind: boolean = false, isAsked: boolean = false): void {
     const refuse = (error: unknown): void => {
       this.context.log(Resources.formatNewWindowNotOpened(error));
       tab.controller.refuseRequest(RefusedRequest.NewWindow, url);
     };
     if (place.profileKey === Resources.linkProfile) {
-      this.openFromAsync(tab, place, url, isBehind, isAsked).catch(refuse);
+      this.openFromAsync(tab, place, url, lead, isBehind, isAsked).catch(refuse);
       return;
     }
     try {
@@ -1987,24 +2001,25 @@ export class Pages {
 
   // The runtime part hears which of the person's tabs a new one comes from before it opens, since a tab an agent acts on opens only tabs that
   // keep to the workspace's sites too. When it doesn't take that, nothing opens.
-  private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, isAsked: boolean): Promise<void> {
+  private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, lead: PageLead, isBehind: boolean, isAsked: boolean): Promise<void> {
     const instance: string = crypto.randomUUID();
     await this.noteOpeningAsync(instance, tab.id, !isAsked);
     if (isAsked) {
       this.asked.add(instance);
       this.fileTabs.set(instance, tab.controller.status.url);
     }
-    this.open(place.profileKey, url, instance, tab, isBehind);
+    this.leads.set(instance, lead);
+    this.openAt(new PagePlace(place.profileKey, url, null, "", false, null, this.waitsForPerson(place.profileKey, url)), instance, tab, isBehind);
   }
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order
   // of the presses, and the press is their own next step in the tab.
-  private openLinkTab(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean): void {
+  private openLinkTab(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, lead: PageLead): void {
     this.linkTabs = this.linkTabs
       .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, url, null, true).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
       .then(() => this.listings.resume(tab.id))
-      .then(() => this.openWindow(tab, place, url, isBehind, true));
+      .then(() => this.openWindow(tab, place, url, lead, isBehind, true));
   }
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.

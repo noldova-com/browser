@@ -167,6 +167,10 @@ export class Resources {
   public static readonly duplicateGlyph: IconName = "tab_duplicate";
   public static readonly shownFavorites: number = 12;
   public static readonly shownClosedPages: number = 8;
+  // Stands for the start that addresses beside each other have in common.
+  public static readonly leftOutPath: string = "/…";
+  public static readonly addressHostPattern: RegExp = /^[^/?#]*\/\/[^/?#]*/u;
+  public static readonly addressPartPattern: RegExp = /(?=[/?&#])/u;
   public static readonly malformedClosedPages: string = "The runtime part's closed tabs aren't in the expected form.";
   public static readonly topFolder: string = "";
   public static readonly folderSeparator: string = " / ";
@@ -425,11 +429,19 @@ export class Resources {
   };
   public static readonly leastZoom: number = 0.25;
   public static readonly greatestZoom: number = 5;
-  public static readonly zoomGroup: string = "-zoom";
+  public static readonly resetZoom: string = "Reset";
+  public static readonly zoomPanelId: string = "nol-browser-zoom-";
+  public static readonly zoomPanelMilliseconds: number = 2_000;
+  public static readonly zoomPauseMilliseconds: number = 500;
+  public static readonly zoomWheelPauseMilliseconds: number = 55;
+  public static readonly zoomWheelDistance: number = 100;
   public static readonly findOnPage: string = "Find on page";
   public static readonly findGlyph: IconName = "find_in_page";
   public static readonly findFieldGlyph: IconName = "search";
   public static readonly findKeys: KeyShortcut = new KeyShortcut("Ctrl+F", "⌘F");
+  public static readonly developerTools: string = "Developer tools";
+  public static readonly developerToolsGlyph: IconName = "code";
+  public static readonly developerToolsKeys: KeyShortcut = new KeyShortcut("F12", "⌥⌘I");
   public static readonly findBarLabel: string = "Find on page";
   public static readonly findField: string = "Find";
   public static readonly previousMatch: string = "Previous match";
@@ -498,6 +510,10 @@ export class Resources {
   public static readonly reopenKey: string = "reopen";
   public static readonly resetZoomKey: string = "resetZoom";
   public static readonly resetZoomChord: string = "Mod+0";
+  public static readonly developerToolsKey: string = "developerTools";
+  public static readonly developerToolsFunctionKey: string = "F12";
+  public static readonly developerToolsChord: string = "Mod+Shift+I";
+  public static readonly developerToolsMacChord: string = "Mod+Alt+I";
   public static readonly reopenChord: string = "Mod+Shift+T";
   public static readonly focusAddressChord: string = "Mod+L";
   public static readonly findChord: string = "Mod+F";
@@ -640,7 +656,7 @@ export class Resources {
     [AddressRefusal.TooLong]: () => "This address is too long to open.",
     [AddressRefusal.Credentials]: t => `${t} doesn't open addresses with a user name or password.`,
     [AddressRefusal.Local]: t => `${t} opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.`,
-    [AddressRefusal.LocalFromPage]: (_browser, t) => `${t} is on this computer or its network, so a page can't open it. Type its address to open it.`,
+    [AddressRefusal.LocalFromPage]: (browser, t) => `${browser} didn't open ${t}, which is on this computer or its network.`,
     [AddressRefusal.NeverAllowed]: t => `${t} never opens this address.`,
     [AddressRefusal.Failed]: t => `${t} couldn't open this address. Try again.`,
     [AddressRefusal.ExternalLinkFailed]: () => Resources.externalLinkFailure,
@@ -745,7 +761,7 @@ export class Resources {
             Object.isNull(agentName) ? "This address isn't among the sites this workspace allows. Type it in the address field to open it."
               : `This tab is shared with ${Resources.formatSharedName(agentName)}, so it opens only the sites this workspace allows. Take over to open any site.`);
         if (isBrowserApp && Resources.isLocalAddress(`${status.refusedOrigin}`))
-          return new PageStateText("block", `${browser} didn't open ${status.refusedOrigin}`, "It is on this computer or its network, so a page can't open it. Type its address to open it.");
+          return new PageStateText("block", `${browser} didn't open ${status.refusedOrigin}`, "It is on this computer or its network.");
         if (isBrowserApp && isPublic && status.refusalCause === RefusalCause.Name)
           return new PageStateText("block", `${browser} can't open ${status.refusedOrigin}`,
             "The site's name wasn't found, or it leads to this computer or its network. To open a device on your network, type its number, such as 192.168.1.1.");
@@ -887,7 +903,7 @@ export class Resources {
     if (Resources.isPublicWebOrigin(origin))
       return `${closed} This ${isBrowserApp ? "tab" : "workspace"} doesn't allow that site yet. Allow it, then open the pop-up again.`;
     if (isBrowserApp && Resources.isLocalAddress(origin))
-      return `${closed} It is on this computer or its network, so a page can't open it.`;
+      return `${closed} It is on this computer or its network.`;
     return `${closed} ${isBrowserApp ? Resources.refusedAddresses[AddressRefusal.NeverAllowed](Resources.formatBrowserStart(browserName), origin)
       : `${Resources.formatBrowserStart(browserName)} doesn't open that address.`}`;
   }

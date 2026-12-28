@@ -147,21 +147,22 @@ describe("PageRows", () => {
     expect([page.context.links, page.context.linkPlaces]).toEqual([[LINK], [LinkPlace.System]]);
   });
 
-  it("opens no address on this computer or its network from a page's link in a browser, and the tab says so", async () => {
+  it("opens an address on this computer or its network from a page's link in a browser", async () => {
     const page: MenuPage = await MenuPage.openAsync(true);
 
     await page.pressAsync("browser.pageLink", 0, { link: "http://192.168.1.20/setup" });
-    await vi.waitFor(() => expect(page.tab.controller.status.refusedAddress).toBe("LocalFromPage"));
+    await vi.waitFor(() => expect(page.context.opened).toHaveLength(3));
 
-    expect([page.tab.controller.status.refusedTarget, page.context.opened.map(t => t.title)]).toEqual(["http://192.168.1.20", ["New tab", PAGE]]);
+    expect(page.tab.controller.status.refusedAddress).toBeNull();
   });
 
-  it("opens no picture from this computer or its network in a browser, and the tab says so", async () => {
+  it("opens a picture from this computer or its network in a browser", async () => {
     const page: MenuPage = await MenuPage.openAsync(true);
 
     await page.pressAsync("browser.pagePicture", 0, { media: "Image", mediaAddress: "http://192.168.1.20/camera.png" });
+    await vi.waitFor(() => expect(page.context.opened).toHaveLength(3));
 
-    expect([page.tab.controller.status.refusedAddress, page.context.opened.map(t => t.title)]).toEqual(["LocalFromPage", ["New tab", PAGE]]);
+    expect(page.tab.controller.status.refusedAddress).toBeNull();
   });
 
   it("opens nothing for a tab that was let go", async () => {

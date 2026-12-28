@@ -3271,22 +3271,149 @@ describe("Pages", () => {
       expect([requestsOf(BrowserMethods.allowTypedAddress), viewOf(tab).openedLocal]).toEqual([[{ profileKey: "links", url: ROUTER }], []]);
     });
 
-    it("stays closed to a page: a link the person presses, one they open in a new tab and a pop-up open nothing, and the notice names the site alone", async () => {
-      const notices: unknown[] = [];
-      const events: readonly (ViewRefusalEvent | ViewNewWindowEvent)[] = [
-        new ViewRefusalEvent(ROUTER, "http://192.168.1.20", false, true),
-        new ViewNewWindowEvent(ROUTER, true, null, true, true, true),
-        new ViewNewWindowEvent(ROUTER, false, null, false, true)
+    it("says why a page's own move there was refused, by the site alone", async () => {
+      const tab: PaneTab = await openAsync(null, "links");
+      const before: number = context.opened.length;
+      viewOf(tab).emit(new ViewRefusalEvent(ROUTER, "http://192.168.1.20", false, true));
+      await vi.waitFor(() => expect(tab.controller.status.refusedAddress).toBe(AddressRefusal.LocalFromPage));
+
+      expect([tab.controller.status.refusedTarget, viewOf(tab).calls, context.opened.length - before]).toEqual(["http://192.168.1.20", [], 0]);
+    });
+
+    it("opens in the new tab a page asks for, which Noldova Desktop hears was the page's choice, with the form it sends", async () => {
+      const led: unknown[] = [];
+      const events: readonly ViewNewWindowEvent[] = [
+        new ViewNewWindowEvent(ROUTER, true, "https://one.example", true, true, true),
+        new ViewNewWindowEvent(ROUTER, false, null, false, true, false, "form-1")
       ];
       for (const event of events) {
         const tab: PaneTab = await openAsync(null, "links");
         const before: number = context.opened.length;
         viewOf(tab).emit(event);
-        await vi.waitFor(() => expect(tab.controller.status.refusedAddress).toBe(AddressRefusal.LocalFromPage));
-        notices.push([tab.controller.status.refusedTarget, viewOf(tab).calls, context.opened.length - before]);
+        await vi.waitFor(() => expect(context.opened).toHaveLength(before + 1));
+        const opened: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+        place(opened);
+        await vi.waitFor(() => expect(viewOf(opened).led).toHaveLength(1));
+        led.push([...viewOf(opened).led, viewOf(opened).openedLocal, tab.controller.status.refusedAddress]);
       }
 
-      expect(notices).toEqual(new Array(3).fill(["http://192.168.1.20", [], 0]));
+      expect(led).toEqual([[[ROUTER, "https://one.example", null], [], null], [[ROUTER, null, "form-1"], [], null]]);
+    });
+
+    it("opens in the tab of a pop-up the person lets open, with the page that asked and its form", async () => {
+      const tab: PaneTab = await openAsync(null, "links");
+      const before: number = context.opened.length;
+      viewOf(tab).emit(new ViewNewWindowEvent(ROUTER, false, "https://one.example", false, false, false, "form-2"));
+      await vi.waitFor(() => expect(tab.controller.status.popup?.address).toBe(ROUTER));
+      pages.openPopup(tab, ROUTER);
+      await vi.waitFor(() => expect(context.opened).toHaveLength(before + 1));
+      const opened: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+      place(opened);
+
+      await vi.waitFor(() => expect(viewOf(opened).led).toEqual([[ROUTER, "https://one.example", "form-2"]]));
+    });
+
+    it("opens in the tab of a picture from the page's menu as the page's choice, also when the page has no address of its own", async () => {
+      const led: unknown[] = [];
+      for (const url of ["", "https://one.example/page"]) {
+        const tab: PaneTab = await openAsync(null, "links");
+        if (url !== "")
+          viewOf(tab).emit(new ViewStateEvent(url, "One", false, false, false));
+        const before: number = context.opened.length;
+        pages.openPicture(tab, ROUTER);
+        await vi.waitFor(() => expect(context.opened).toHaveLength(before + 1));
+        const opened: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+        place(opened);
+        await vi.waitFor(() => expect(viewOf(opened).led).toHaveLength(1));
+        led.push(...viewOf(opened).led);
+      }
+
+      expect(led).toEqual([[ROUTER, null, null], [ROUTER, "https://one.example", null]]);
+    });
+
+    it("comes back after a crash as a page's choice where a page led the tab there, and only in an app that is a browser", async () => {
+      const led: unknown[] = [];
+      for (const profileKey of ["links", "workspace-1"]) {
+        const tab: PaneTab = await openAsync(null, profileKey);
+        viewOf(tab).emit(new ViewStateEvent(ROUTER, "Router", false, false, false));
+        viewOf(tab).crash();
+        await tab.controller.reloadAsync();
+        led.push([viewOf(tab).calls.at(-1), viewOf(tab).led, viewOf(tab).openedLocal]);
+      }
+
+      expect(led).toEqual([[`navigate ${ROUTER}`, [[ROUTER, null, null]], []], [`navigate ${ROUTER}`, [], []]]);
+    });
+
+    it("comes back in every way as the person's or as a page's choice, whichever it was before", async () => {
+      const answers: Record<string, unknown> = {};
+      const last = (from: WindowContext): PageRecord => PageRecord.fromJson(from.requests.filter(t => t.method === BrowserMethods.rememberPage).at(-1)?.parameters);
+      const claimed = (into: WindowContext, record: PageRecord, isHere: boolean): void => {
+        const answer: WindowContext["answerRequest"] = into.answerRequest;
+        into.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+          ? Promise.resolve({ agentName: null, isClaimed: true, isHere, record: record.toJson() }) : answer(method, parameters);
+      };
+      const ways: Readonly<Record<string, (next: Pages, into: WindowContext, record: PageRecord) => Promise<string>>> = {
+        "after a restart": async (_next, into, record) => {
+          claimed(into, record, true);
+          return record.instance;
+        },
+        "in another window": async (_next, into, record) => {
+          claimed(into, record, false);
+          return record.instance;
+        },
+        "from the closed tabs": async (next, into, { url, isLed }) => {
+          const answer: WindowContext["answerRequest"] = into.answerRequest;
+          into.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage
+            ? Promise.resolve(new ClosedPage(REOPENED.instance, url, "Router", null, isLed).toJson()) : answer(method, parameters);
+          await next.reopenAsync(null);
+          return REOPENED.instance;
+        }
+      };
+      for (const isLed of [false, true]) {
+        const tab: PaneTab = await openAsync(null, "links");
+        if (isLed)
+          viewOf(tab).emit(new ViewStateEvent(ROUTER, "Router", false, false, false));
+        else
+          await pages.goToAsync(tab, ROUTER);
+        await vi.waitFor(() => expect(last(context).url).toBe(ROUTER));
+        for (const [name, bringAsync] of Object.entries(ways)) {
+          const into: WindowContext = new WindowContext();
+          into.answer("isBrowserApp", true);
+          const next: Pages = new Pages(into);
+          const back: PaneTab = shownOf(await next.showAsync(await bringAsync(next, into, last(context))));
+          const view: FakeWebView = present(into.views.views.find(t => t === back.view), "view of the tab that came back");
+          view.mount(document.createElement("div"));
+          const waits: boolean = back.controller.status.isWaiting;
+          await back.controller.reloadAsync();
+          answers[`${isLed ? "led" : "typed"}, ${name}`] = [waits, view.openedLocal, view.led, last(into).isLed === true];
+        }
+      }
+
+      const persons: unknown = [true, [ROUTER], [], false];
+      const led: unknown = [true, [], [[ROUTER, null, null]], true];
+      expect(answers).toEqual({
+        "typed, after a restart": persons,
+        "typed, in another window": persons,
+        "typed, from the closed tabs": persons,
+        "led, after a restart": led,
+        "led, in another window": led,
+        "led, from the closed tabs": led
+      });
+    });
+
+    it("keeps that a page chose the address before a tab opened behind shows, and that the person did once they enter it over the same page", async () => {
+      const tab: PaneTab = await openAsync(null, "links");
+      viewOf(tab).emit(new ViewNewWindowEvent(ROUTER, true, "https://one.example", true, true, true));
+      await vi.waitFor(() => expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toMatchObject({ url: ROUTER, isLed: true }));
+      const opened: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+      place(opened);
+      await vi.waitFor(() => expect(opened.controller.status.url).toBe(ROUTER));
+      const led: boolean = opened.controller.isLed;
+
+      await pages.goToAsync(opened, ROUTER);
+
+      await vi.waitFor(() => expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual({ instance: opened.id, profileKey: "links", url: ROUTER }));
+      expect([led, opened.controller.isLed]).toEqual([true, false]);
     });
 
     it("waits in a tab that comes back, restored or reopened, with its title, and opens on Reload", async () => {

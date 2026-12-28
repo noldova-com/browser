@@ -96,6 +96,8 @@ export class FakeWebView implements IWebViewHandle {
   public readonly asked: string[] = [];
   // The addresses on this computer or its network the person asked for themself.
   public readonly openedLocal: string[] = [];
+  // The addresses a page chose, with that page's origin and the form it sends.
+  public readonly led: (readonly [string, string | null, string | null])[] = [];
   // The addresses after which an earlier answer to what a page may use still doesn't count.
   public readonly keptAsking: string[] = [];
   // The addresses it went to as its opening, with which the view brings back the pages the tab had or loads the page of a copied history.
@@ -229,6 +231,8 @@ export class FakeWebView implements IWebViewHandle {
   }
 
   public emit(event: ViewEvent): void {
+    if (event instanceof ViewZoomEvent)
+      this.factor = event.factor;
     const { kind, ...details } = event;
     this.send(new WebViewEvent(FakeWebView.MODULE, this.id, FakeWebView.KINDS[kind], FakeWebView.write(event, details)));
   }
@@ -240,7 +244,8 @@ export class FakeWebView implements IWebViewHandle {
       return { ...details, request: Resources.refusedRequestNames[event.request] ?? null };
     if (event instanceof ViewNewWindowEvent)
       return { address: event.address, hadRecentInput: event.hadRecentInput, origin: event.origin,
-        disposition: event.isBackgroundTab ? Resources.backgroundTabDisposition : FakeWebView.FOREGROUND_TAB, fromPress: event.isFromPress, fromLink: event.isFromLink };
+        disposition: event.isBackgroundTab ? Resources.backgroundTabDisposition : FakeWebView.FOREGROUND_TAB, fromPress: event.isFromPress, fromLink: event.isFromLink,
+        ...Object.isNull(event.form) ? {} : { form: event.form } };
     if (event instanceof ViewFilesEvent)
       return { origin: FakeWebView.GIVEN_ORIGIN };
     if (event instanceof ViewRefusalEvent)
@@ -342,6 +347,8 @@ export class FakeWebView implements IWebViewHandle {
       this.asked.push(url);
     if (!Object.isUndefined(options) && "opensLocal" in options)
       this.openedLocal.push(url);
+    if (!Object.isUndefined(options?.pageOrigin))
+      this.led.push([url, options.pageOrigin, options.form ?? null]);
     if (options?.keepsAsking === true)
       this.keptAsking.push(url);
     if (options?.isOpening === true)

@@ -48,5 +48,8 @@ LICENSE file in the root directory of this source tree.
       }
     }
   </div>
+  @if (tab(); as tab) {
+    <nol-browser-zoom-panel [controller]="tab.controller" [isPageShown]="isPageShown()" [anchor]="pageAnchor" (focusLeaving)="focusPage()" />
+  }
   <nol-browser-link-label [view]="placedTab()?.view ?? null" [page]="view" [anchor]="pageAnchor" />
 </div>

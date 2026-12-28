@@ -17,7 +17,9 @@ import { PaneState } from "../enums/pane-state.ts";
 import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
 import { PaneUnavailableException } from "../exceptions/pane-unavailable.exception.ts";
+import { ChosenAddress } from "../models/chosen-address.ts";
 import { EnteredAddress } from "../models/entered-address.ts";
+import { PageLead } from "../models/page-lead.ts";
 import { PaneStatus } from "../models/pane-status.ts";
 import { PopupOffer } from "../models/popup-offer.ts";
 import type { ViewEvent } from "../models/view-event.ts";
@@ -27,6 +29,7 @@ import { ViewLoadFailureEvent } from "../models/view-load-failure-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { ViewStateEvent } from "../models/view-state-event.ts";
+import { AddressChoices } from "./address-choices.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
 import { PagePermissions } from "./page-permissions.ts";
 import { PageSecurityKeys } from "./page-security-keys.ts";
@@ -41,15 +44,21 @@ export class PaneController {
   private readonly keepsToList: () => boolean;
   private readonly resume: () => Promise<void> | null;
   private readonly keepsAsking: () => boolean;
+  // Whether an address is on this computer or its network and so opens only for the person or for a page that leads there.
+  private readonly isLocal: (address: string) => boolean;
   private current: PaneStatus;
   private isClosed: boolean = false;
   private zooms: WebViewZooms = new WebViewZooms(1);
+  // Counts the zooms the controller was given, so what reads whether a reset changes anything follows them.
+  private readonly zoomsGiven: WritableSignal<number> = signal(0);
   private isZoomed: boolean = false;
-  // The origin on this computer or its network the person last opened here, whose page they may bring back after it crashed.
-  private openedLocal: string | null = null;
+  private readonly choices: AddressChoices;
+  // Whether a page led the tab to the address it waits at for the person.
+  private waitsLed: boolean = false;
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
+  private readonly personZoomListeners: Set<(factor: number) => void> = new Set<(factor: number) => void>();
   private readonly permissions: PagePermissions;
   private readonly securityKeys: PageSecurityKeys;
   // The address the tab had before the app closed, until its view shows a page. The first navigation goes to it and brings back the tab's earlier pages with it.
@@ -66,13 +75,15 @@ export class PaneController {
   private leftUrl: string = "";
 
   public constructor(view: IWebViewHandle | null, keepsToList: () => boolean = () => true, resume: () => Promise<void> | null = () => null,
-    keepsAsking: () => boolean = () => false) {
+    keepsAsking: () => boolean = () => false, isLocal: (address: string) => boolean = () => false) {
     this.view = view;
     this.permissions = PagePermissions.of(this, view);
     this.securityKeys = PageSecurityKeys.of(this, view);
     this.keepsToList = keepsToList;
     this.resume = resume;
     this.keepsAsking = keepsAsking;
+    this.isLocal = isLocal;
+    this.choices = new AddressChoices(isLocal);
     this.current = view === null ? PaneStatus.unavailable : PaneStatus.empty;
     this.hearing = new PaneHearing(t => this.update(this.current.apply(t, this.keepsToList())));
     this.hearing.onZoom((factor, isBySite) => {
@@ -82,6 +93,11 @@ export class PaneController {
         return;
       this.isZoomed = true;
       this.tellSiteZoom(factor);
+      this.tellPersonZoom(factor);
+    });
+    this.hearing.onZoomLimit(t => {
+      if (!this.ownZooms.includes(t))
+        this.tellPersonZoom(t);
     });
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
       this.permissions.hear(t);
@@ -95,6 +111,11 @@ export class PaneController {
     return this.current;
   }
 
+  // Whether the tab shows, or waits at, an address on this computer or its network that a page led it to, not the person.
+  public get isLed(): boolean {
+    return this.current.isWaiting ? this.waitsLed : this.isLocal(this.current.url) && this.choices.isLed;
+  }
+
   public get zoom(): number {
     return this.hearing.zoom;
   }
@@ -105,7 +126,9 @@ export class PaneController {
   }
 
   // Whether a reset changes anything, now or once Settings has another zoom: the page's site may have a zoom of its own that equals the default one.
+  // It reads a signal, which follows the zooms the controller is given, not the page's own.
   public get canResetZoom(): boolean {
+    this.zoomsGiven();
     return this.zoom !== this.zooms.usual || this.zooms.hosts?.has(this.host) === true;
   }
 
@@ -158,6 +181,12 @@ export class PaneController {
     return this.hearing.onZoom(listener);
   }
 
+  // Each step the person zooms the page by, with the keys, the wheel or the browser's own controls, also one that changes nothing at the smallest or greatest zoom.
+  public onPersonZoom(listener: (factor: number) => void): () => void {
+    this.personZoomListeners.add(listener);
+    return () => this.personZoomListeners.delete(listener);
+  }
+
   // The person zoomed the site the page is of, or with no zoom reset it. Only a page whose site's zoom is remembered tells it.
   public onSiteZoom(listener: (host: string, zoom: number | null) => void): () => void {
     this.siteZoomListeners.add(listener);
@@ -202,22 +231,23 @@ export class PaneController {
   // Noldova Desktop opens an address on this computer or its network for this load alone, when the person asked for it themself.
   // The address the person entered shows while the one it leads to loads. One that a page led to doesn't, since that page is still the one shown.
   public async navigateAsync(url: string, isAsked: boolean = false, opensLocal: boolean = false, keepsAsking: boolean = false,
-    enteredAddress: string | null = null): Promise<WebViewNavigation> {
+    enteredAddress: string | null = null, lead: PageLead | null = null): Promise<WebViewNavigation> {
     if (isAsked)
       this.isBroughtBack = false;
-    if (opensLocal)
-      this.openedLocal = new URL(url).origin;
     const isPassing: boolean = this.entered()?.isPassing === true;
     const view: IWebViewHandle = this.startNavigation();
     const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
     this.entered.set(entered);
+    const chosen: ChosenAddress | null = ChosenAddress.of(url, opensLocal, lead);
+    this.choices.open(chosen);
     let isStarted: boolean = false;
     try {
       const isOpening: boolean = url === this.kept;
       if (!isOpening)
         this.openKept(view);
       const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
-        ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {} });
+        ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {},
+        ...lead === null ? {} : { pageOrigin: lead.origin }, ...lead === null || lead.form === null ? {} : { form: lead.form } });
       if (given.kind === WebViewNavigationKind.Started)
         this.kept = null;
       const answer: WebViewNavigation = this.followOpening(given, url, opensLocal && keepsAsking);
@@ -225,6 +255,7 @@ export class PaneController {
       return answer;
     }
     finally {
+      this.choices.answer(chosen, isStarted);
       if (entered !== null && this.entered() === entered && (!isStarted || entered.isOver(this.current, true)))
         this.entered.set(null);
     }
@@ -244,10 +275,11 @@ export class PaneController {
   }
 
   // Loads the page of another tab's history that the view opened with a copy of, or the address when there is none to load.
-  public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean): Promise<WebViewNavigation> {
-    if (opensLocal)
-      this.openedLocal = new URL(url).origin;
-    const given: WebViewNavigation = await this.startNavigation().navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {} });
+  public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean, lead: PageLead | null = null): Promise<WebViewNavigation> {
+    const view: IWebViewHandle = this.startNavigation();
+    this.choices.open(ChosenAddress.of(url, opensLocal, lead));
+    const given: WebViewNavigation = await view.navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {},
+      ...lead === null ? {} : { pageOrigin: lead.origin } });
     if (given.kind === WebViewNavigationKind.Started)
       this.kept = null;
     return this.followOpening(given, url, true);
@@ -261,8 +293,10 @@ export class PaneController {
     return this.followAnswer(answer, url);
   }
 
-  // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field.
-  public waitForPerson(url: string, title: string = ""): void {
+  // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field. Reload
+  // opens one a page led to as a page's choice again.
+  public waitForPerson(url: string, title: string = "", isLed: boolean = false): void {
+    this.waitsLed = isLed;
     if (!this.isClosed && this.current !== PaneStatus.unavailable)
       this.update(this.current.wait(url, title));
   }
@@ -272,19 +306,20 @@ export class PaneController {
     const resuming: Promise<void> | null = this.resumeInHistory();
     if (resuming !== null)
       await resuming;
-    return this.followHistory(await this.startNavigation().goBackAsync());
+    return this.stepAsync(t => t.goBackAsync());
   }
 
   public async goForwardAsync(): Promise<WebViewNavigation> {
     const resuming: Promise<void> | null = this.resumeInHistory();
     if (resuming !== null)
       await resuming;
-    return this.followHistory(await this.startNavigation().goForwardAsync());
+    return this.stepAsync(t => t.goForwardAsync());
   }
 
   // Noldova Desktop brings a crashed page back only by a navigation, and answers its reload with no history, as it does after a refused
   // navigation leaves the page crashed under the refusal; so a reload that finds no history loads the page's address again. The person asks for
-  // an address on this computer or its network by it only where the tab waits for that, or where the page they opened there crashed.
+  // an address on this computer or its network by it only where the tab waits for that, or where the page they opened there crashed. Any other
+  // page there that crashed comes back as a page's choice.
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.isBroughtBack = false;
     const resuming: Promise<void> | null = this.resume();
@@ -292,10 +327,12 @@ export class PaneController {
       await resuming;
     const address: string = this.current.url;
     if (this.current.isWaiting)
-      return this.navigateAsync(address, false, true, this.keepsAsking());
-    const isOpened: boolean = this.current.state === PaneState.Crashed && this.openedLocal !== null && URL.parse(address)?.origin === this.openedLocal;
+      return this.navigateAsync(address, false, !this.waitsLed, this.keepsAsking(), null, this.waitsLed ? new PageLead(null) : null);
+    const isCrashed: boolean = this.current.state === PaneState.Crashed;
+    const isPersons: boolean = isCrashed && !this.choices.isLed;
+    const lead: PageLead | null = !isCrashed || isPersons ? null : this.choices.lead ?? (this.isLocal(address) ? new PageLead(null) : null);
     const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
-    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isOpened, this.keepsAsking()) : answer;
+    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead) : answer;
   }
 
   // Asks once the view shows, and once for each question that couldn't.
@@ -321,6 +358,7 @@ export class PaneController {
   public async stopAsync(): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.requireView();
     this.entered.set(null);
+    this.choices.open(null);
     this.leaveRedirect();
     return this.followAnswer(await view.stopAsync(), null);
   }
@@ -354,9 +392,19 @@ export class PaneController {
   public async resetZoomAsync(): Promise<number> {
     const view: IWebViewHandle = this.requireView();
     this.isZoomed = false;
-    const zoom: Promise<number> = this.setOwnZoomAsync(view, this.zooms.usual);
+    const reset: Promise<number> = this.setOwnZoomAsync(view, this.zooms.usual);
     this.tellSiteZoom(this.zooms.usual);
+    const zoom: number = await reset;
+    this.tellPersonZoom(zoom);
     return zoom;
+  }
+
+  public async toggleDeveloperToolsAsync(): Promise<void> {
+    const view: IWebViewHandle = this.requireView();
+    if (view.hasDeveloperTools)
+      await view.closeDeveloperToolsAsync();
+    else
+      await view.openDeveloperToolsAsync();
   }
 
   public useZoomAsync(factor: number): Promise<void> {
@@ -368,6 +416,7 @@ export class PaneController {
   public async useZoomsAsync(zooms: WebViewZooms): Promise<void> {
     const before: WebViewZooms = this.zooms;
     this.zooms = zooms;
+    this.zoomsGiven.update(t => t + 1);
     if (zooms.hosts === null && before.hosts !== null)
       this.isZoomed = this.hearing.zoom !== before.usual;
     if (this.isClosed || this.view === null)
@@ -409,9 +458,9 @@ export class PaneController {
       this.update(this.current.refuseAddress(reason, origin));
   }
 
-  public offerPopup(address: string, origin: string | null): void {
+  public offerPopup(address: string, origin: string | null, form: string | null = null): void {
     if (!this.isClosed && this.current !== PaneStatus.unavailable)
-      this.update(this.current.offerPopup(new PopupOffer(address, origin)));
+      this.update(this.current.offerPopup(new PopupOffer(address, origin, form)));
   }
 
   public refuseRequest(request: RefusedRequest, target: string | null = null): void {
@@ -434,6 +483,7 @@ export class PaneController {
     this.unsubscribe();
     this.listeners.clear();
     this.siteZoomListeners.clear();
+    this.personZoomListeners.clear();
     NavigationStarts.forget(this);
     this.hearing.clear();
     this.view?.close();
@@ -461,6 +511,11 @@ export class PaneController {
   private get host(): string {
     const address: URL | null = URL.parse(this.current.url);
     return address !== null && Resources.siteProtocols.includes(address.protocol) ? address.hostname : "";
+  }
+
+  private tellPersonZoom(factor: number): void {
+    for (const listener of [...this.personZoomListeners])
+      listener(factor);
   }
 
   private tellSiteZoom(factor: number): void {
@@ -493,6 +548,14 @@ export class PaneController {
     }
   }
 
+  private async stepAsync(go: (view: IWebViewHandle) => Promise<WebViewNavigation>): Promise<WebViewNavigation> {
+    const view: IWebViewHandle = this.startNavigation();
+    this.choices.step();
+    const answer: WebViewNavigation = await go(view);
+    this.choices.answerStep(answer.kind === WebViewNavigationKind.Started);
+    return this.followHistory(answer);
+  }
+
   // Back and Forward are the person's own step in a tab an agent acted in, but not among the pages the tab came back with after a restart.
   private resumeInHistory(): Promise<void> | null {
     return this.isBroughtBack ? null : this.resume();
@@ -506,12 +569,15 @@ export class PaneController {
     return answer;
   }
 
-  // A redirect chose its address, not the person, so a page left there by a refused one isn't brought back as theirs.
   private follow(event: ViewEvent | null): void {
     if (event instanceof ViewRefusalEvent && event.isRedirect)
-      this.openedLocal = null;
+      this.choices.refuseRedirect();
     if (event instanceof ViewStateEvent && event.address !== Resources.blankPage)
       this.kept = null;
+    if (event instanceof ViewStateEvent)
+      this.choices.show(event.address, event.isLoading);
+    if (event instanceof ViewLoadFailureEvent)
+      this.choices.show(event.address, false);
     if (event !== null)
       event.followIn(this.hearing);
     // Pages goes on to where a refused redirect of an entered address leads, unless the refusal shows.
@@ -534,6 +600,7 @@ export class PaneController {
   private startNavigation(): IWebViewHandle {
     const view: IWebViewHandle = this.requireView();
     this.entered.set(null);
+    this.choices.open(null);
     if (!this.isPassedEndDue)
       this.leftUrl = this.current.url;
     this.followNavigation();

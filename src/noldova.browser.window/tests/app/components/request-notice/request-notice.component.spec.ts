@@ -172,7 +172,7 @@ describe("RequestNoticeComponent", () => {
     expect(shown()).toEqual(["block", `A pop-up was closed because it went to ${origin}. Fixture App's browser doesn't open that address.`, []]);
   });
 
-  it("names no workspace for a closed pop-up in an app that is a browser itself, and says why a page can't open a local address there", async () => {
+  it("names no workspace for a closed pop-up in an app that is a browser itself, and where a local address is", async () => {
     fixture.componentInstance.isBrowserApp.set(true);
     await loadAsync();
     fixture.componentInstance.browserName.set("Fixture Browser");
@@ -185,7 +185,7 @@ describe("RequestNoticeComponent", () => {
 
     expect(notices).toEqual([
       ["block", "A pop-up was closed because it went to https://sso.company.example. This tab doesn't allow that site yet. Allow it, then open the pop-up again.", ["Allow"]],
-      ["block", "A pop-up was closed because it went to http://192.168.1.20. It is on this computer or its network, so a page can't open it.", []],
+      ["block", "A pop-up was closed because it went to http://192.168.1.20. It is on this computer or its network.", []],
       ["block", "A pop-up was closed because it went to http://169.254.169.254. Fixture Browser never opens this address.", []],
       ["block", "A pop-up was closed because it went to a page Fixture Browser doesn't open.", []]
     ]);
@@ -266,7 +266,7 @@ describe("RequestNoticeComponent", () => {
       "Fixture App's browser doesn't open addresses with a user name or password.",
       "Fixture App's browser opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.",
       "Fixture App's browser never opens this address.",
-      "http://192.168.1.20 is on this computer or its network, so a page can't open it. Type its address to open it.",
+      "Fixture App's browser didn't open http://192.168.1.20, which is on this computer or its network.",
       "Fixture App's browser couldn't open this address. Try again.",
       "Browser couldn’t open the link from another program.",
       "Fixture App's browser couldn't start the search. Try again.",
@@ -473,7 +473,7 @@ describe("RequestNoticeComponent", () => {
     controller.refuseAddress(AddressRefusal.Credentials);
     await fixture.whenStable();
 
-    const line: string = "http://192.168.1.20 is on this computer or its network, so a page can't open it. Type its address to open it.";
+    const line: string = "Fixture App's browser didn't open http://192.168.1.20, which is on this computer or its network.";
     expect(lines).toEqual([[line, 1], [line, 1]]);
     expect([element.querySelectorAll(".nol-browser-request-notice-message").length, element.querySelectorAll(".nol-browser-request-notice-close").length]).toEqual([1, 0]);
   });

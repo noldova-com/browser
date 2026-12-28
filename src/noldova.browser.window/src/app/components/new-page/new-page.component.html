@@ -40,8 +40,15 @@ LICENSE file in the root directory of this source tree.
                 <span class="image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
               }
               <bdi class="name">{{ entry.name }}</bdi>
-              @if (entry.host; as site) {
-                <bdi class="host" dir="ltr">{{ site }}</bdi>
+              @if (entry.host + entry.part) {
+                <span class="place" dir="ltr">
+                  @if (entry.host; as site) {
+                    <bdi class="host">{{ site }}</bdi>
+                  }
+                  @if (entry.part; as part) {
+                    <bdi class="part">{{ part }}</bdi>
+                  }
+                </span>
               }
             </button>
           </li>

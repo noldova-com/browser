@@ -18,6 +18,7 @@ export { RefusedRequest } from "../app/enums/refused-request.ts";
 export { ViewEventKind } from "../app/enums/view-event-kind.ts";
 export { BrowserWindowException } from "../app/exceptions/browser-window.exception.ts";
 export { PaneUnavailableException } from "../app/exceptions/pane-unavailable.exception.ts";
+export { PageLead } from "../app/models/page-lead.ts";
 export { PaneStates } from "../app/models/pane-states.ts";
 export { PaneStatus } from "../app/models/pane-status.ts";
 export { PopupOffer } from "../app/models/popup-offer.ts";

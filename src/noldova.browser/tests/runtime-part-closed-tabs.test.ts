@@ -287,6 +287,27 @@ describe("RuntimePart's closed tabs", () => {
     expect(await reopenLastAsync()).toBeNull();
   });
 
+  it("keeps with a closed tab and with the last window's tab whether a page led it to its address", async () => {
+    const url: string = "http://127.0.0.1:1455/";
+    const reopened: (boolean | undefined)[] = [];
+    for (const [instance, isLed] of [[FIRST, true], [SECOND, false]] as const) {
+      await requestAsync(BrowserMethods.rememberPage, { instance, profileKey: "links", url, isLed });
+      await requestAsync(BrowserMethods.forgetPage, { instance, title: "Tool" });
+      reopened.push((await listAsync()).pages[0]?.isLed, ClosedPage.fromJson(await requestAsync(BrowserMethods.reopenClosedPage, { instance })).isLed);
+    }
+    const last: (boolean | undefined)[] = [];
+    for (const [instance, isLed] of [[UNKNOWN, true], [CHAT, false]] as const) {
+      await requestAsync(BrowserMethods.rememberPage, { instance, profileKey: "links", url, isLed });
+      await requestAsync(BrowserMethods.forgetPage, { instance, title: "Tool" });
+      await requestAsync(BrowserMethods.keepLastPage, { instance }, ShellClients.mainProcess, "main");
+      await context.close(closureOf(false));
+      await startAgainAsync([]);
+      last.push((await reopenLastAsync())?.isLed);
+    }
+
+    expect([reopened, last]).toEqual([[true, true, false, false], [true, false]]);
+  });
+
   it("gives the tab the last window closed with back to that window once it opens again in the same run, and to no other", async () => {
     await closeLastAsync(FIRST, "https://example.com/a", closureOf(false));
     const other: ClosedPage | null = await reopenLastAsync();

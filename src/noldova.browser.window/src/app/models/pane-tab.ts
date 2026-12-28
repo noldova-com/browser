@@ -32,10 +32,11 @@ export class PaneTab {
   // Whether the address field holds text the person typed and didn't enter, as the page component says.
   public hasDraft: () => boolean = () => false;
 
-  public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean) {
+  public constructor(id: string, view: IWebViewHandle | null, keepsToList?: () => boolean, resume?: () => Promise<void> | null, keepsAsking?: () => boolean,
+    isLocal?: (address: string) => boolean) {
     this.id = id;
     this.view = view;
-    this.controller = new PaneController(view, keepsToList, resume, keepsAsking);
+    this.controller = new PaneController(view, keepsToList, resume, keepsAsking, isLocal);
     this.permissions = PagePermissions.of(this.controller);
     this.securityKeys = PageSecurityKeys.of(this.controller);
   }

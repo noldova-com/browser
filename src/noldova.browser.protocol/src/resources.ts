@@ -119,6 +119,7 @@ export class Resources {
   public static readonly imagePattern: RegExp = /^data:image\/png;base64,iVBORw0KGgo(?:=|[A-Za-z0-9+/](?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?)$/u;
   public static readonly textField: string = "text";
   public static readonly titleField: string = "title";
+  public static readonly isLedField: string = "isLed";
   public static readonly titlesField: string = "titles";
   public static readonly updatedAtField: string = "updatedAt";
   public static readonly urlField: string = "url";

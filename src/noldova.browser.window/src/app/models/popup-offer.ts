@@ -9,9 +9,11 @@
 export class PopupOffer {
   public readonly address: string;
   public readonly origin: string | null;
+  public readonly form: string | null;
 
-  public constructor(address: string, origin: string | null) {
+  public constructor(address: string, origin: string | null, form: string | null = null) {
     this.address = address;
     this.origin = origin;
+    this.form = form;
   }
 }

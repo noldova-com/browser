@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PaneState } from "../../../src/app/enums/pane-state.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import { PaneUnavailableException } from "../../../src/app/exceptions/pane-unavailable.exception.ts";
+import { PageLead } from "../../../src/app/models/page-lead.ts";
 import { PaneStatus } from "../../../src/app/models/pane-status.ts";
 import { PopupOffer } from "../../../src/app/models/popup-offer.ts";
 import { ViewCloseEvent } from "../../../src/app/models/view-close-event.ts";
@@ -31,6 +32,7 @@ import { ViewFaviconEvent } from "../../../src/app/models/view-favicon-event.ts"
 import { ViewZoomEvent } from "../../../src/app/models/view-zoom-event.ts";
 import { NavigationStarts } from "../../../src/app/services/navigation-starts.ts";
 import { PaneController } from "../../../src/app/services/pane-controller.ts";
+import { Resources } from "../../../src/resources.ts";
 import { FakeWebView, FakeWebViews, WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
 
 describe("PaneController", () => {
@@ -244,6 +246,46 @@ describe("PaneController", () => {
     expect(asked).toEqual([[["https://one.example/"], ["https://one.example/"]], [["https://one.example/"], ["https://one.example/"]], [["https://one.example/"], []], [["https://one.example/"], []]]);
   });
 
+  it("opens the address a tab waits at on Reload as the person's, or as a page's choice where a page led the tab there, and says which", async () => {
+    const answers: unknown[] = [];
+    for (const isLed of [false, true]) {
+      const view: FakeWebView = new FakeWebViews().open("links");
+      const controller: PaneController = new PaneController(view, undefined, undefined, undefined, () => true);
+      controller.waitForPerson("http://192.168.1.20/", "Router", isLed);
+      const waiting: boolean = controller.isLed;
+      await controller.reloadAsync();
+      answers.push([waiting, controller.isLed, view.openedLocal, view.led]);
+    }
+
+    expect(answers).toEqual([[false, false, ["http://192.168.1.20/"], []], [true, true, [], [["http://192.168.1.20/", null, null]]]]);
+  });
+
+  it("keeps the person's address theirs after Reload in a tab that waited, whose new view tells its own start at about:blank first", async () => {
+    const surface: FakeWebViews = new FakeWebViews();
+    const view: FakeWebView = surface.open("links");
+    const controller: PaneController = new PaneController(view, undefined, undefined, undefined, t => t === "http://192.168.1.20/");
+    surface.script("http://192.168.1.20/", { kind: "unheard" });
+    controller.waitForPerson("http://192.168.1.20/", "Router");
+    await controller.reloadAsync();
+    for (const address of [Resources.blankPage, "http://192.168.1.20/"])
+      view.emit(new ViewStateEvent(address, address, true, false, false));
+    view.emit(new ViewStateEvent("http://192.168.1.20/", "Router", false, false, false));
+    const isLed: boolean = controller.isLed;
+    view.crash();
+    await controller.reloadAsync();
+
+    expect([isLed, view.openedLocal, view.led]).toEqual([false, new Array(2).fill("http://192.168.1.20/"), []]);
+  });
+
+  it("opens a copy as a page's choice where a page led the first tab there, and brings it back as that after a crash", async () => {
+    const { view, controller } = open();
+    await controller.openCopyAsync("http://192.168.1.20/", false, false, new PageLead(null));
+    view.crash();
+    await controller.reloadAsync();
+
+    expect([view.openings, view.openedLocal, view.led]).toEqual([["http://192.168.1.20/"], [], new Array(2).fill(["http://192.168.1.20/", null, null])]);
+  });
+
   it("waits for no person without a view, or once it closed", () => {
     const { controller } = open();
     const without: PaneController = new PaneController(null);
@@ -276,14 +318,163 @@ describe("PaneController", () => {
     expect([asked.view.openedLocal, unasked.view.openedLocal, redirected.view.openedLocal]).toEqual([["http://192.168.1.20/", "http://192.168.1.20/"], [], ["http://192.168.1.20/"]]);
   });
 
+  it("brings back a crashed page a page led the tab to as that page's choice again, never as the person's", async () => {
+    const { view, controller } = open();
+    await controller.navigateAsync("http://127.0.0.1:1455/", false, false, false, null, new PageLead("https://one.example", "form-1"));
+    view.crash();
+    await controller.reloadAsync();
+
+    expect([view.led, view.openedLocal]).toEqual([new Array(2).fill(["http://127.0.0.1:1455/", "https://one.example", "form-1"]), []]);
+  });
+
+  it("brings back a crashed page a page led to, or one the tab came back to, as a page's choice, and only the person's own opening as theirs", async () => {
+    const local: string = "http://127.0.0.1:1455/x";
+    const form: PageLead = new PageLead("https://one.example", "form-1");
+    const state = (view: FakeWebView, url: string): void => view.emit(new ViewStateEvent(url, "", false, false, false));
+    const cases: Readonly<Record<string, (controller: PaneController, view: FakeWebView, surface: FakeWebViews) => Promise<void>>> = {
+      "opened by the person": async t => void await t.navigateAsync(local, true, true),
+      "moved within by its own page": async (t, view) => {
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        state(view, local);
+      },
+      "led to in a new tab": async t => void await t.navigateAsync(local, false, false, false, null, form),
+      "led to, then gone back to after a typed address": async (t, view) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.navigateAsync("https://two.example/", true);
+        state(view, local);
+      },
+      "led to, then gone back to after a link": async (t, view) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        state(view, "https://two.example/");
+        state(view, local);
+      },
+      "led to, then moved within by its own page": async (t, view) => {
+        await t.navigateAsync("http://127.0.0.1:1455/", false, false, false, null, form);
+        state(view, local);
+      },
+      "opened by the person, then led to from another site": async (t, view) => {
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        state(view, "https://two.example/");
+        state(view, local);
+      },
+      "opened by the person, then led to that very address from another site": async (t, view) => {
+        await t.navigateAsync(local, true, true);
+        state(view, "https://two.example/");
+        state(view, local);
+      },
+      "opened by the person's Reload, then gone back to one from before the restart": async (t, view) => {
+        t.waitForPerson("http://127.0.0.1:1455/");
+        await t.reloadAsync();
+        const going: Promise<unknown> = t.goBackAsync();
+        state(view, local);
+        await going;
+      },
+      "opened by the person, then led to in the same tab": async t => {
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        await t.navigateAsync(local, false, false, false, null, form);
+      },
+      "led to by the tab's own page": async (t, view) => {
+        await t.navigateAsync("https://one.example/", true);
+        state(view, local);
+      },
+      "typed, but stopped before it came, then led to": async (t, view, surface) => {
+        await t.navigateAsync("https://one.example/", true);
+        surface.script(local, { kind: "awaited" });
+        await t.navigateAsync(local, true, true);
+        await t.stopAsync();
+        state(view, local);
+      },
+      "led to, then gone back to after another address of the site was typed": async (t, view) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        expect(t.isLed).toBe(false);
+        await t.goBackAsync();
+        expect(view.calls.at(-1)).toBe("back");
+      },
+      "led to, then gone forward to from an address of the site the person typed": async t => {
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.goBackAsync();
+        await t.reloadAsync();
+        await t.goForwardAsync();
+      },
+      "led to, then another address of the site typed, but stopped before it came": async (t, _, surface) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        surface.script("http://127.0.0.1:1455/", { kind: "awaited" });
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        await t.stopAsync();
+      },
+      "led to, then another address of the site typed, shown while it loaded, and stopped": async (t, view) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        await t.stopAsync();
+        state(view, local);
+      },
+      "led to, then typed itself": async t => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.navigateAsync(local, true, true);
+      },
+      "typed over a page's address, then gone back and forward to": async t => {
+        await t.navigateAsync("http://127.0.0.1:1455/", false, false, false, null, form);
+        await t.navigateAsync(local, true, true);
+        await t.goBackAsync();
+        expect(t.isLed).toBe(true);
+        await t.goForwardAsync();
+      },
+      "led on to by a sign-in's address": async (t, view) => {
+        await t.navigateAsync("https://sign-in.example/", false, false, false, null, form);
+        state(view, local);
+      }
+    };
+    const answers: Record<string, unknown> = {};
+    for (const [name, openAsync] of Object.entries(cases)) {
+      const surface: FakeWebViews = new FakeWebViews();
+      const view: FakeWebView = surface.open("links");
+      const controller: PaneController = new PaneController(view, undefined, undefined, undefined, t => t.startsWith("http://127.0.0.1:1455/"));
+      await openAsync(controller, view, surface);
+      const isLed: boolean = controller.isLed;
+      const before: readonly [number, number] = [view.openedLocal.length, view.led.length];
+      view.crash();
+      await controller.reloadAsync();
+      expect([name, view.calls.at(-1)]).toEqual([name, `navigate ${local}`]);
+      answers[name] = [isLed, view.openedLocal.slice(before[0]), view.led.slice(before[1])];
+    }
+
+    const persons: unknown = [false, [local], []];
+    const pages: unknown = [true, [], [[local, null, null]]];
+    expect(answers).toEqual({
+      "opened by the person": persons,
+      "moved within by its own page": persons,
+      "led to in a new tab": [true, [], [[local, "https://one.example", "form-1"]]],
+      "led to, then gone back to after a typed address": pages,
+      "led to, then gone back to after a link": pages,
+      "led to, then moved within by its own page": pages,
+      "opened by the person, then led to from another site": pages,
+      "opened by the person, then led to that very address from another site": pages,
+      "opened by the person's Reload, then gone back to one from before the restart": pages,
+      "opened by the person, then led to in the same tab": [true, [], [[local, "https://one.example", "form-1"]]],
+      "led to by the tab's own page": pages,
+      "typed, but stopped before it came, then led to": pages,
+      "led to, then gone back to after another address of the site was typed": pages,
+      "led to, then gone forward to from an address of the site the person typed": pages,
+      "led to, then another address of the site typed, but stopped before it came": [true, [], [[local, "https://one.example", "form-1"]]],
+      "led to, then another address of the site typed, shown while it loaded, and stopped": pages,
+      "led to, then typed itself": persons,
+      "typed over a page's address, then gone back and forward to": persons,
+      "led on to by a sign-in's address": pages
+    });
+  });
+
   it("gives a refused address on this computer or its network no way in by a reload", async () => {
-    const { surface, view, controller } = open();
+    const surface: FakeWebViews = new FakeWebViews();
+    const view: FakeWebView = surface.open("links");
+    const controller: PaneController = new PaneController(view, undefined, undefined, undefined, () => true);
     surface.script("http://192.168.1.20/", { kind: "refuse" });
     await controller.navigateAsync("http://192.168.1.20/");
 
     await controller.reloadAsync();
 
-    expect([controller.status.state, view.openedLocal]).toEqual([PaneState.Refused, []]);
+    expect([controller.status.state, view.openedLocal, view.led]).toEqual([PaneState.Refused, [], []]);
   });
 
   it("loads the page's address again on reload after a refused navigation left the page crashed under the refusal", async () => {
@@ -821,6 +1012,19 @@ describe("PaneController", () => {
     expect(statuses).toEqual([]);
   });
 
+  it("opens the view's developer tools, closes them while they are open, also when the person opened them from the page's menu, and changes no status", async () => {
+    const { controller, view } = open();
+    const statuses: PaneStatus[] = [];
+    controller.onChange(t => statuses.push(t));
+
+    await controller.toggleDeveloperToolsAsync();
+    await controller.toggleDeveloperToolsAsync();
+    view.hasDeveloperTools = true;
+    await controller.toggleDeveloperToolsAsync();
+
+    expect([view.calls, statuses]).toEqual([["openDeveloperTools", "closeDeveloperTools", "closeDeveloperTools"], []]);
+  });
+
   it("starts at 100% and steps the view's zoom in, out and back, telling each zoom listener once of each change, without a change of status", async () => {
     const { controller, view } = open();
     const statuses: PaneStatus[] = [];
@@ -902,7 +1106,7 @@ describe("PaneController", () => {
     view.emit(new ViewZoomEvent(2));
 
     expect([own, reset, view.zooms]).toEqual([1.5, 1.1, [zooms]]);
-    expect(zoomed).toEqual([["other.example", 1.25], ["other.example", null], ["other.example", 1.75], ["other.example", null]]);
+    expect(zoomed).toEqual([["other.example", 1.25], ["other.example", null], ["other.example", 1.25], ["other.example", null]]);
   });
 
   it("takes another default zoom alone, and keeps the zooms of sites", async () => {
@@ -984,6 +1188,46 @@ describe("PaneController", () => {
       .toEqual([FakeWebView.found(1, 3), FakeWebView.found(2, 3), FakeWebView.found(1, 3), ["find plan", "findNext", "findPrevious", "endFind"], []]);
   });
 
+  it("tells each step the person zooms by, also one that changes nothing at a limit, which it tells no site and no zoom listener, and no zoom it sets itself, until it stops or closes", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    const controller: PaneController = new PaneController(view);
+    const [steps, zooms, sites]: [number[], number[], unknown[]] = [[], [], []];
+    const stop: () => void = controller.onPersonZoom(t => steps.push(t));
+    controller.onZoom(t => zooms.push(t));
+    controller.onSiteZoom((host, zoom) => sites.push([host, zoom]));
+    view.emit(new ViewStateEvent("https://docs.example/", "Docs", false, false, false));
+    await controller.useZoomsAsync(new WebViewZooms(1.1, new Map([["docs.example", 1.5]])));
+    view.emit(new ViewZoomEvent(2, true));
+    view.emit(new ViewZoomEvent(2, true));
+    const before: readonly number[] = [...steps];
+
+    view.emit(new ViewZoomEvent(5));
+    view.emit(new ViewZoomEvent(5));
+    await controller.zoomOutAsync();
+    await controller.resetZoomAsync();
+    stop();
+    view.emit(new ViewZoomEvent(3));
+    controller.onPersonZoom(t => steps.push(t));
+    controller.close();
+    view.emit(new ViewZoomEvent(4));
+
+    expect([before, steps, zooms]).toEqual([[], [5, 5, 4, 1.1], [1.5, 2, 5, 4, 1.1, 3]]);
+    expect(sites).toEqual([["docs.example", 5], ["docs.example", 4], ["docs.example", null], ["docs.example", 3]]);
+  });
+
+  it("tells no step for a view's word of the zoom the controller itself sets, as it was already", async () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    const controller: PaneController = new PaneController(view);
+    const steps: number[] = [];
+    controller.onPersonZoom(t => steps.push(t));
+
+    const restoring: Promise<void> = controller.restoreZoomAsync(1);
+    view.emit(new ViewZoomEvent(1));
+    await restoring;
+
+    expect(steps).toEqual([]);
+  });
+
   it("follows the zoom the person sets by Noldova Desktop's keys or wheel through the view's Zoom event, until it closes", () => {
     const { controller, view } = open();
     const heard: number[] = [];
@@ -1025,6 +1269,7 @@ describe("PaneController", () => {
     await expect(controller.zoomInAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.zoomOutAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.resetZoomAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
+    await expect(controller.toggleDeveloperToolsAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findAsync("plan")).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findNextAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findPreviousAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
@@ -1045,6 +1290,7 @@ describe("PaneController", () => {
     await expect(controller.zoomInAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.zoomOutAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.resetZoomAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
+    await expect(controller.toggleDeveloperToolsAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findAsync("plan")).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findNextAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
     await expect(controller.findPreviousAsync()).rejects.toBeInstanceOf(PaneUnavailableException);
