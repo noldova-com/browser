@@ -12,8 +12,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
+import type { AppProcess } from "./app-process.ts";
 import { CheckSite } from "./check-site.ts";
-import type { InstalledApp } from "./installed-app.ts";
 import type { PageReport } from "./page-report.ts";
 import type { SystemInput } from "./system-input.ts";
 
@@ -25,14 +25,14 @@ export class PackageCheck {
   private static readonly PAUSE: number = 500;
   // Nothing outside the app tells when a field or a new page takes keys and presses, so the check waits as a person would.
   private static readonly SETTLE: number = 1_500;
-  private readonly app: Pick<InstalledApp, "start" | "end">;
+  private readonly app: Pick<AppProcess, "start" | "end">;
   private readonly site: CheckSite;
   private readonly input: Pick<SystemInput, keyof SystemInput>;
   private readonly evidence: string;
   private readonly fileName: string;
   private readonly failed: string[];
 
-  public constructor(app: Pick<InstalledApp, "start" | "end">, site: CheckSite, input: Pick<SystemInput, keyof SystemInput>, fileName: string, evidence: string) {
+  public constructor(app: Pick<AppProcess, "start" | "end">, site: CheckSite, input: Pick<SystemInput, keyof SystemInput>, fileName: string, evidence: string) {
     this.app = app;
     this.site = site;
     this.input = input;
@@ -89,12 +89,23 @@ export class PackageCheck {
   }
 
   // The window comes to the front while the app still starts and loses keys, which nothing outside tells, so an address is typed until the app asks
-  // for its page. From then on that load has to show it. Every later step types once.
+  // for its page. The first load it asks for has to show it, not a later one. Every later step types once.
   private async openFirstAsync(end: number): Promise<void> {
-    do
-      await this.typeAddressAsync("started");
-    while (!await this.site.isAskedAsync("started", PackageCheck.FIRST_PAGE_WAIT) && Date.now() < end && this.app.end === null);
-    await this.settleAsync(await this.site.waitAsync("started", "shown"));
+    let typed = 0;
+    let first: number | null = null;
+    while (first === null && (typed === 0 || Date.now() < end && this.app.end === null)) {
+      typed += 1;
+      await this.typeAddressAsync(`started/${typed}`);
+      first = await this.site.firstTryAsync("started", PackageCheck.FIRST_PAGE_WAIT);
+    }
+    if (first === null)
+      throw new Error(`It asked for no page, though its address was typed ${typed} times.`);
+    // A first load the app asks for only while its address is typed again has the next try's tab in front of it, and a page behind another draws nothing.
+    for (let tab = first; tab < typed; tab += 1) {
+      await pause(PackageCheck.SETTLE);
+      await this.input.closeTabAsync();
+    }
+    await this.settleAsync(await this.site.waitAsync(`started/${first}`, "shown"));
   }
 
   private async openAsync(page: string): Promise<PageReport> {

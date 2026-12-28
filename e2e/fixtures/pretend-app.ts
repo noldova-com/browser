@@ -12,7 +12,8 @@ import path from "node:path";
 import type { CheckSite } from "../packaged/check-site.ts";
 import type { PageReport } from "../packaged/page-report.ts";
 
-export type AppFault = "link replaces its tab" | "pop-up stays in front" | "first load never shows" | "first keys are lost" | "ends with the last picture";
+export type AppFault = "link replaces its tab" | "pop-up stays in front" | "first load never shows" | "first load is late" | "first load is late and never shows" |
+  "first keys are lost" | "no keys arrive" | "ends with the last picture";
 
 // An app that is a browser as far as the package check sees one: it takes the person's input and its pages tell the site, all before an input returns.
 export class PretendApp {
@@ -54,22 +55,29 @@ export class PretendApp {
   public async closeTabAsync(): Promise<void> {
     this.tabs.pop();
     await this.tellAsync(this.shown, "visible");
+    if (this.fault === "first load is late" && this.shown === "started/1")
+      await this.tellAsync(this.shown, "shown");
   }
 
   public addressFieldAsync(): Promise<void> {
     return Promise.resolve();
   }
 
-  public typeAsync(text: string): Promise<void> {
+  public async typeAsync(text: string): Promise<void> {
     this.typed = text;
-    return Promise.resolve();
+    if (this.entries === 1 && this.isFirstLate)
+      await fetch(this.site.address("started/1"));
   }
 
   public async enterAsync(): Promise<void> {
     this.entries += 1;
-    if (this.entries === 1 && this.fault === "first keys are lost")
+    if (this.fault === "no keys arrive" || this.entries === 1 && this.fault === "first keys are lost")
       return;
-    await this.loadAsync(path.posix.basename(this.typed), this.entries > 1 || this.fault !== "first load never shows");
+    const page = new URL(this.typed).pathname.slice(1);
+    if (this.entries === 1 && this.isFirstLate)
+      this.tabs[this.tabs.length - 1] = page;
+    else
+      await this.loadAsync(page, this.entries > 1 || this.fault !== "first load never shows");
   }
 
   public async backAsync(): Promise<void> {
@@ -108,6 +116,11 @@ export class PretendApp {
     if (this.fault === "ends with the last picture" && file.endsWith("a-sign-in-in-a-pop-up-reaches-its-page"))
       this.end = "it ended with SIGSEGV";
     return Promise.resolve();
+  }
+
+  // The app asks for its first page only while the next address is typed.
+  private get isFirstLate(): boolean {
+    return this.fault === "first load is late" || this.fault === "first load is late and never shows";
   }
 
   private get shown(): string {

@@ -22,8 +22,14 @@ const fileName = `rose-${Date.now()}.txt`;
 const site = await CheckSite.startAsync(fileName);
 const app = await InstalledApp.installAsync(PACKAGE_FOLDER, PACKAGE_VERSION, PACKAGE_ARCHITECTURE);
 console.log(`Installed ${PACKAGE_VERSION}.`);
-const failed = await new PackageCheck(app, site, new SystemInput(), fileName, PACKAGE_EVIDENCE).runAsync();
-await app.stopAsync();
+const failed = [...await new PackageCheck(app, site, new SystemInput(), fileName, PACKAGE_EVIDENCE).runAsync()];
+try {
+  await app.stopAsync();
+}
+catch (error) {
+  failed.push("the app ends");
+  console.log(`::error::Failed: the app ends. ${error instanceof Error ? error.message : String(error)}`);
+}
 await InstalledApp.keepLogsAsync(PACKAGE_EVIDENCE).catch((error: unknown) => console.log(`The app's log couldn't be kept: ${String(error)}`));
 await site.closeAsync();
 if (failed.length > 0)

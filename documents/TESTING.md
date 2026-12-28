@@ -568,7 +568,7 @@ It installs the package as a person does and uses the app with the system's own 
 No test tool and no debugging port is attached, since an attached tool can hide a fault: every pop-up of the released 0.0.4 stayed empty, though every end-to-end test of pop-ups passed ([desktop#1670](https://github.com/noldova-com/desktop/issues/1670)).
 
 Each step has a name in the job's log and a picture of the screen in its evidence, which the job keeps with the app's log when a step fails:
-- the app starts: its window comes to the front and a first page shows, whose address is typed until the app asks for it, since a starting app loses keys;
+- the app starts: its window comes to the front and a first page shows, whose address is typed until the app asks for it, since a starting app loses keys. The first load it asks for has to show, not a later one;
 - a typed address opens, typed once, as in every step after it;
 - a link opens a new tab, and the page it was on is still behind it once that tab closes;
 - a file downloads;
@@ -577,7 +577,7 @@ Each step has a name in the job's log and a picture of the screen in its evidenc
 
 The pages are the check's own, on a server in the job, with made-up data.
 What a page tells that server, or the downloaded file, proves a step; the check's pauses only leave the app time to take keys and presses, which nothing outside it tells.
-A step fails too when the app ends by itself, up to its last picture.
+A step fails too when the app ends by itself, up to its last picture, and the check fails when the app still runs after it was killed.
 A step that fails holds the release, and nothing tries it again by itself.
 `e2e/tests/package-check.test.ts` runs the steps against a made-up app, which works or has one of the faults they must find.
 The check imports nothing but Node.js, since its job installs no packages, and refuses to run outside CI, since it installs the app and takes over the mouse.

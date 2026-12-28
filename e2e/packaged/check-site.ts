@@ -59,12 +59,17 @@ export class CheckSite {
     return this.reports.length;
   }
 
-  // Whether the app asks for the page within the time.
-  public async isAskedAsync(page: string, wait: number): Promise<boolean> {
+  // Which try of a page's address, such as 2 of "started/2", the app asked for first, or null with none within the time.
+  public async firstTryAsync(page: string, wait: number): Promise<number | null> {
     const end = Date.now() + wait;
-    while (!this.requests.includes(`/${page}`) && Date.now() < end)
+    for (;;) {
+      const request = this.requests.find(t => t.startsWith(`/${page}/`));
+      if (request !== undefined)
+        return Number(request.slice(page.length + 2));
+      if (Date.now() >= end)
+        return null;
       await pause(CheckSite.PAUSE);
-    return this.requests.includes(`/${page}`);
+    }
   }
 
   // Waits for what a page tells after the given count, or fails with all that the pages told.
@@ -87,7 +92,9 @@ export class CheckSite {
   }
 
   private answer(request: IncomingMessage, response: ServerResponse): void {
-    const page = (request.url ?? "").slice(1);
+    const address = (request.url ?? "").slice(1);
+    // A page's address may end with the try that typed it.
+    const page = address.replace(/\/\d+$/u, "");
     if (page === "tell") {
       let text = "";
       request.setEncoding("utf8").on("data", (t: string) => text += t).on("end", () => {
@@ -96,7 +103,7 @@ export class CheckSite {
       });
       return;
     }
-    this.requests.push(`/${page}`);
+    this.requests.push(`/${address}`);
     if (page === "file")
       response.writeHead(200, { "content-type": "text/plain", "content-disposition": `attachment; filename="${this.fileName}"` }).end(CheckSite.FILE_TEXT);
     else if (Object.hasOwn(CheckSite.PRESSES, page))
@@ -109,7 +116,7 @@ export class CheckSite {
     return `<!doctype html><title>${page}</title><link rel="icon" href="data:,"><body style="margin:0">
 <a id="press" style="position:fixed;inset:0;background:#dde;font:40px sans-serif" ${CheckSite.PRESSES[page]}>${page}</a><script>
 const scale = navigator.platform.startsWith("Win") ? devicePixelRatio : 1;
-const tell = kind => navigator.sendBeacon("/tell", JSON.stringify({ page: "${page}", kind,
+const tell = kind => navigator.sendBeacon("/tell", JSON.stringify({ page: location.pathname.slice(1), kind,
   x: Math.round((screenX + outerWidth / 2) * scale), y: Math.round((screenY + outerHeight * 0.6) * scale) }));
 const tellShown = () => requestAnimationFrame(() => requestAnimationFrame(() => tell("shown")));
 addEventListener("pageshow", tellShown);

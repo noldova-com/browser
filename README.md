@@ -94,7 +94,7 @@ No test waits a fixed time.
 
 | File | Pause | Why |
 |---|---|---|
-| `e2e/packaged/package-check.ts` | 1.5 s after a new tab, after each page that shows and after a page that comes back | The tab or page has shown but may not take keys and presses yet. |
+| `e2e/packaged/package-check.ts` | 1.5 s after a new tab, after each page that shows, after a page that comes back and before a second try's tab is closed | The tab or page has shown but may not take keys and presses yet. |
 | `e2e/packaged/package-check.ts` | 0.5 s after the keys that go to the address field, and before Enter | The field may still take the focus or the last letters. |
 | `e2e/packaged/input/linux.py` | 30 ms after each key and 50 ms after each step | The system drops or merges input that comes faster than hands give it. |
 | `e2e/packaged/input/mac.js` | 20 ms after each half of a key and 50 ms after each step | As on Linux. |
