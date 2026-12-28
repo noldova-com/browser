@@ -494,7 +494,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 ### Typed addresses
 
 - A pane's workspace is its profile key: each workspace's allowed origins are the app's settings' origins and those the person allowed there, and the runtime part gives them to every view of that workspace, and to a view that opens before anything loads in it.
-  A view gets them on Noldova Desktop's `Opened` event, which reaches the runtime part in its own time, so before a new view goes to its first address, as a page another page opened or a restored page does, the window part asks `browser.readyPage` and waits for its answer; without it, the view would refuse that address.
+  A view gets them on Noldova Desktop's `Opened` event, which reaches the runtime part in its own time, so before a new view goes to its first address, as a page another page opened or a restored page does, or a tab that waits for the person's Reload once they press it, the window part asks `browser.readyPage` and waits for its answer; without it, the view would refuse that address.
   The answer comes once the view has them and its frame tree is read or refused.
   A read tree names the view's main frame, so the module follows that first load as [While a navigation is pending](#while-a-navigation-is-pending) says; with a refused or malformed one, it follows the view only once a commit or a later read names that frame.
   Noldova Desktop sends a view's `Opened` event before it answers the window's open, on the same connection, so the runtime part knows the view by then, and logs a page it finds no view for.

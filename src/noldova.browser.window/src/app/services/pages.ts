@@ -1547,7 +1547,7 @@ export class Pages {
     const isTaken: boolean = opening.isTaken;
     if (this.opening.get(instance) === opening)
       this.opening.delete(instance);
-    const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance),
+    const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance) ?? this.readyWaiting(tab),
       () => this.listings.keepsAsking(instance, place.profileKey), t => this.waitsForPerson(place.profileKey, t));
     if (this.isClosed || isTaken || showing.isClosedMeanwhile) {
       tab.controller.close();
@@ -1677,6 +1677,12 @@ export class Pages {
       this.context.closeDocument(Resources.pageDocument, tab.id);
       this.forget(tab.id);
     }
+  }
+
+  // The Reload of a tab that waits for the person is its view's first load, and they may press it before the runtime part heard of the view.
+  private readyWaiting(tab: PaneTab): Promise<void> | null {
+    return !tab.controller.status.isWaiting ? null : this.context.requestAsync(BrowserMethods.readyPage, new PageRequest(tab.id).toJson())
+      .then(() => undefined, (error: unknown) => this.context.log(Resources.formatNotReady(error)));
   }
 
   private goFirst(tab: PaneTab, place: PagePlace): void {

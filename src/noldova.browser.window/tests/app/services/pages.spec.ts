@@ -3398,6 +3398,26 @@ describe("Pages", () => {
       expect(waiting).toEqual([[true, "Router", []], [true, "Router", []]]);
       expect([viewOf(restored).calls, viewOf(restored).openedLocal]).toEqual([[`navigate ${ROUTER}`], [ROUTER]]);
     });
+
+    it.each([
+      ["answered", (t: PromiseWithResolvers<JsonValue>) => t.resolve(null), []],
+      ["failed", (t: PromiseWithResolvers<JsonValue>) => t.reject(new TypeError("The runtime part went away.")), ["A page's view wasn't ready before its first address: TypeError."]]
+    ])("loads a waiting tab on a Reload pressed before its view is ready only once the runtime part %s", async (_how, settle, logs) => {
+      const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise : declared(method, parameters);
+      answerReopening(new ClosedPage(REOPENED.instance, ROUTER, "Router", null));
+      await pages.reopenAsync(null);
+      const tab: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+      place(tab);
+
+      const reloading: Promise<unknown> = tab.controller.reloadAsync();
+      await vi.waitFor(() => expect(requestsOf(BrowserMethods.readyPage)).toEqual([{ instance: tab.id }]));
+      const before: readonly string[] = [...viewOf(tab).calls];
+      settle(ready);
+      await reloading;
+
+      expect([before, viewOf(tab).calls, viewOf(tab).openedLocal, context.logs]).toEqual([[], [`navigate ${ROUTER}`], [ROUTER], logs]);
+    });
   });
 
   describe("openLinkAsync", () => {
