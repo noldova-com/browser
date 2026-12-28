@@ -190,10 +190,11 @@ describe("BookmarksComponent", () => {
     expect(shown()).toEqual(closed);
   });
 
-  it("draws a folder and its arrow in the kit's icon color", async () => {
+  it("draws a folder and its arrow in the kit's icon color and size", async () => {
     await openAsync();
 
     IconColorFixture.expectKitColor(find(".arrow", row(1)), find(".image", row(1)));
+    IconColorFixture.expectKitSize(find(".arrow", row(1)), find(".image", row(1)));
   });
 
   it("opens a page on this computer or its network as the person's own choice, alone and with its folder, in an app that is a browser itself", async () => {

@@ -717,7 +717,7 @@ describe("PageStateComponent", () => {
           expect(rem(row.left - box.left)).toBeGreaterThanOrEqual(2);
         }
         expect(rem(box.bottom - actions.bottom)).toBeGreaterThanOrEqual(2);
-        expect(getComputedStyle(glyph).color).toBe(getComputedStyle(find(".panel")).color);
+        expect(getComputedStyle(glyph).color).toBe(AppearanceFixture.readColor(DefaultTheme.theme, mode, "icon-color"));
         expect(host.scrollWidth).toBe(host.clientWidth);
       });
     }

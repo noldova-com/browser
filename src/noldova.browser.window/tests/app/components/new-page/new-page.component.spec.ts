@@ -102,6 +102,7 @@ describe("NewPageComponent", () => {
 
     expect(icons).toHaveLength(2);
     IconColorFixture.expectKitColor(...icons);
+    IconColorFixture.expectKitSize(...icons.filter(t => t.closest(".row") !== null));
   });
 
   it("starts the headings, the favorites' icons and names and the closed tabs' icons at one edge", async () => {

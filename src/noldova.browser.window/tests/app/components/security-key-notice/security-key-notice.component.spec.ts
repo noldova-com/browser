@@ -100,6 +100,7 @@ describe("SecurityKeyNoticeComponent", () => {
 
     expect(icons).toHaveLength(1);
     IconColorFixture.expectKitColor(...icons);
+    IconColorFixture.expectKitSize(...icons);
   });
 
   it("starts the accounts' names where the sentence above them starts", async () => {

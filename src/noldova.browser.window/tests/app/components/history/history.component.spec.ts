@@ -123,10 +123,11 @@ describe("HistoryComponent", () => {
     expect([row(1).getBoundingClientRect().height, removeButton(1).getAttribute("aria-label")]).toEqual([24, "Remove Roses from history"]);
   });
 
-  it("draws the globe of a page without a picture in the kit's icon color", async () => {
+  it("draws the globe of a page without a picture in the kit's icon color and size", async () => {
     await openAsync();
 
     IconColorFixture.expectKitColor(find("span.image", row(3)));
+    IconColorFixture.expectKitSize(find("span.image", row(3)));
   });
 
   it("shares one left and one right edge between the search and the rows, and another between the day's name and the icons", async () => {

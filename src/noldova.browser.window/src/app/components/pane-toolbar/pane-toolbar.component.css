@@ -152,6 +152,10 @@
   font-size: var(--nol-icon);
 }
 
+.nol-browser-toolbar-address > .nol-browser-toolbar-glyph {
+  color: var(--nol-icon-color);
+}
+
 .nol-browser-toolbar-security {
   display: inline-flex;
   flex: none;

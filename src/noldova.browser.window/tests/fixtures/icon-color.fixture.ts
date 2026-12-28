@@ -22,4 +22,16 @@ export class IconColorFixture {
       AppearanceFixture.reset();
     }
   }
+
+  public static expectKitSize(...icons: readonly HTMLElement[]): void {
+    const style: CSSStyleDeclaration = document.documentElement.style;
+    const before: string = style.getPropertyValue("--nol-icon");
+    style.setProperty("--nol-icon", "23px");
+    try {
+      expect(icons.map(t => [getComputedStyle(t).width, getComputedStyle(t).fontSize])).toEqual(icons.map(() => ["23px", "23px"]));
+    }
+    finally {
+      style.setProperty("--nol-icon", before);
+    }
+  }
 }

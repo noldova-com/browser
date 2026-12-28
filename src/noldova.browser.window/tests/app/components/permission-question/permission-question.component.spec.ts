@@ -139,6 +139,7 @@ describe("PermissionQuestionComponent", () => {
 
     expect(icons).toHaveLength(1);
     IconColorFixture.expectKitColor(...icons);
+    IconColorFixture.expectKitSize(...icons);
   });
 
   it("takes no press until the row was in view for half a second, and starts over for the next question", async () => {
