@@ -145,7 +145,7 @@ export class ZoomPanelComponent {
   // The engine is still moving the focus as it tells of it, and ignores a call to move it again until it is done.
   protected noteWindowFocus(): void {
     setTimeout(() => {
-      if (this.isReleased && !this.lifetime.destroyed)
+      if (this.isReleased)
         this.returnFocus();
     });
   }
@@ -188,8 +188,10 @@ export class ZoomPanelComponent {
   protected close(): void {
     if (!untracked(() => this.isOpen()))
       return;
-    const hadFocus: boolean = this.element.contains(this.element.ownerDocument.activeElement);
+    const { activeElement, body }: Document = this.element.ownerDocument;
+    const hadFocus: boolean = this.element.contains(activeElement) || (this.isPressed && activeElement === body);
     this.isOpen.set(false);
+    this.isPressed = false;
     this.isReleased = false;
     this.isPointedAt.set(false);
     this.isFocused.set(false);

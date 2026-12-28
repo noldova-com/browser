@@ -353,11 +353,33 @@ describe("ZoomPanelComponent", () => {
     expect([isShown(), fixture.componentInstance.left]).toEqual([false, 0]);
   });
 
-  it("gives the focus nowhere once its tab is gone, for a press that ended after the panel had closed", async () => {
+  it("forgets a press once it closes, so neither its end nor a later focus of the window moves the focus", async () => {
     await zoomAsync(1.5);
     find(".page").focus();
     button("Zoom in").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     await passAsync(2_000);
+    find(".page").blur();
+    document.dispatchEvent(new MouseEvent("mouseup"));
+    window.dispatchEvent(new FocusEvent("focus"));
+    await passAsync(0);
+
+    expect([isShown(), fixture.componentInstance.left]).toEqual([false, 0]);
+  });
+
+  it("gives the page the focus the engine took off it as it closes during a press", async () => {
+    await zoomAsync(1.5);
+    find(".page").focus();
+    button("Zoom in").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    find(".page").blur();
+    await passAsync(2_000);
+
+    expect([isShown(), fixture.componentInstance.left]).toEqual([false, 1]);
+  });
+
+  it("gives the focus nowhere once its tab is gone, right after a press on it", async () => {
+    await zoomAsync(1.5);
+    find(".page").focus();
+    button("Zoom in").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
     document.dispatchEvent(new MouseEvent("mouseup"));
     find(".page").blur();
     window.dispatchEvent(new FocusEvent("focus"));
