@@ -151,8 +151,10 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       await expect.poll(() => tool.pagePaths.length, { message: "Reload didn't ask for the address after the restart." }).toBe(asked + 1);
       expect(cameFrom(tool), "The tab came back after the restart as the person's own.").toBe("cross-site");
 
-      for (const [title, server, site] of [[SIGNED_IN, tool, "cross-site"], [ROUTER, router, "none"]] as const) {
-        if (server === router)
+      // Each comes back twice, since a tab that came back by Reload is itself kept again.
+      const comings = [[SIGNED_IN, tool, "cross-site", false], [SIGNED_IN, tool, "cross-site", false], [ROUTER, router, "none", true], [ROUTER, router, "none", false]] as const;
+      for (const [title, server, site, isTyped] of comings) {
+        if (isTyped)
           await typeAsync(app, router.url("/"));
         await expect(tabOf(app, title), "The page didn't open.").toHaveCount(1);
         const before = server.pagePaths.length;

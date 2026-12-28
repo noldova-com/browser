@@ -499,7 +499,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A page may lead its own tab there, or open a new tab or a pop-up there, as in other browsers, so a sign-in in the browser comes back to the tool that waits for it on this computer.
   The window part gives Noldova Desktop the page's origin with a new tab's first address, `pageOrigin`, and the form the page sent, `form`, never `opensLocal`, so the request goes as another site's page's.
   **A tab keeps who chose such an address, the person or a page**, however it comes back: after a crash, after a restart, from the closed tabs, in another window or as a copy. A tab at such an address never sleeps.
-  It is the person's only while the tab stays on the origin they opened there themself. Once it went on to another site, the way back there counts as a page's choice, also by the person's Back.
+  It is the person's only while the tab stays on the origin they opened there themself, and an address there that a page chose stays the page's through Back, Forward and Stop, until the person opens that very address. An address from before a restart that Back or Forward leads to counts as a page's choice too. Once it went on to another site, the way back there counts as a page's choice, also by the person's Back.
   The tab's record, the closed tabs and the last window's tab hold a page's choice as `isLed`, and Reload then gives Noldova Desktop a `pageOrigin`: after a crash with the page and the form that led there while it is still that address, otherwise with none.
   A name of the local network and a port of the app's own stay closed to a page. When the person presses a link to such a port, the tab's notice names the address's origin alone; the person can close the notice, and it goes when another page loads.
   A tab that comes back with such an address, after a restart or from the closed ones, loads nothing: it says where the address is and opens it on Reload, or on Enter in the address field.
@@ -1348,7 +1348,7 @@ The window part sends the runtime part its requests through its context's `reque
 The runtime part keeps each workspace's origins in its database, in the table `allowed_origins` that its migration `create-allowed-origins` makes, one row for each origin in the order the person allowed them; a write replaces a workspace's rows in one transaction.
 In an app that is a browser and has no agents, which it reads from `ProductInfo`, it keeps none for `links`, and a restored database marks no tab as one an agent acted in.
 It keeps each open page's record in the table `pages` that its migration `create-pages` makes, one row per page instance with its profile key and last address, and the migration `add-page-agent` adds the column `agent_name`, the agent whose call last acted on the page.
-Two more migrations add the columns `image` and `title`, the page's icon and title.
+Three more migrations add the columns `image` and `title`, the page's icon and title, and `led`, whether a page led the tab to its address on this computer or its network.
 The table `asking_pages`, which its migration `create-asking-pages` makes, keeps the instance of each tab where the person is asked again what a page may use, as [SECURITY-MODEL.md](SECURITY-MODEL.md#camera-microphone-and-what-you-copied) says.
 When it activates, it gives each view already open its workspace's origins, as it gives a view that opens later.
 

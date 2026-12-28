@@ -32,6 +32,7 @@ import { ViewFaviconEvent } from "../../../src/app/models/view-favicon-event.ts"
 import { ViewZoomEvent } from "../../../src/app/models/view-zoom-event.ts";
 import { NavigationStarts } from "../../../src/app/services/navigation-starts.ts";
 import { PaneController } from "../../../src/app/services/pane-controller.ts";
+import { Resources } from "../../../src/resources.ts";
 import { FakeWebView, FakeWebViews, WebViewValues } from "../../fixtures/fake-web-views.fixture.ts";
 
 describe("PaneController", () => {
@@ -240,6 +241,23 @@ describe("PaneController", () => {
     expect(answers).toEqual([[false, false, ["http://192.168.1.20/"], []], [true, true, [], [["http://192.168.1.20/", null, null]]]]);
   });
 
+  it("keeps the person's address theirs after Reload in a tab that waited, whose new view tells its own start at about:blank first", async () => {
+    const surface: FakeWebViews = new FakeWebViews();
+    const view: FakeWebView = surface.open("links");
+    const controller: PaneController = new PaneController(view, undefined, undefined, undefined, t => t === "http://192.168.1.20/");
+    surface.script("http://192.168.1.20/", { kind: "unheard" });
+    controller.waitForPerson("http://192.168.1.20/", "Router");
+    await controller.reloadAsync();
+    for (const address of [Resources.blankPage, "http://192.168.1.20/"])
+      view.emit(new ViewStateEvent(address, address, true, false, false));
+    view.emit(new ViewStateEvent("http://192.168.1.20/", "Router", false, false, false));
+    const isLed: boolean = controller.isLed;
+    view.crash();
+    await controller.reloadAsync();
+
+    expect([isLed, view.openedLocal, view.led]).toEqual([false, new Array(2).fill("http://192.168.1.20/"), []]);
+  });
+
   it("opens a copy as a page's choice where a page led the first tab there, and brings it back as that after a crash", async () => {
     const { view, controller } = open();
     await controller.openCopyAsync("http://192.168.1.20/", false, false, new PageLead(null));
@@ -320,6 +338,18 @@ describe("PaneController", () => {
         state(view, "https://two.example/");
         state(view, local);
       },
+      "opened by the person, then led to that very address from another site": async (t, view) => {
+        await t.navigateAsync(local, true, true);
+        state(view, "https://two.example/");
+        state(view, local);
+      },
+      "opened by the person's Reload, then gone back to one from before the restart": async (t, view) => {
+        t.waitForPerson("http://127.0.0.1:1455/");
+        await t.reloadAsync();
+        const going: Promise<unknown> = t.goBackAsync();
+        state(view, local);
+        await going;
+      },
       "opened by the person, then led to in the same tab": async t => {
         await t.navigateAsync("http://127.0.0.1:1455/", true, true);
         await t.navigateAsync(local, false, false, false, null, form);
@@ -334,6 +364,43 @@ describe("PaneController", () => {
         await t.navigateAsync(local, true, true);
         await t.stopAsync();
         state(view, local);
+      },
+      "led to, then gone back to after another address of the site was typed": async (t, view) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        expect(t.isLed).toBe(false);
+        await t.goBackAsync();
+        expect(view.calls.at(-1)).toBe("back");
+      },
+      "led to, then gone forward to from an address of the site the person typed": async t => {
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.goBackAsync();
+        await t.reloadAsync();
+        await t.goForwardAsync();
+      },
+      "led to, then another address of the site typed, but stopped before it came": async (t, _, surface) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        surface.script("http://127.0.0.1:1455/", { kind: "awaited" });
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        await t.stopAsync();
+      },
+      "led to, then another address of the site typed, shown while it loaded, and stopped": async (t, view) => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.navigateAsync("http://127.0.0.1:1455/", true, true);
+        await t.stopAsync();
+        state(view, local);
+      },
+      "led to, then typed itself": async t => {
+        await t.navigateAsync(local, false, false, false, null, form);
+        await t.navigateAsync(local, true, true);
+      },
+      "typed over a page's address, then gone back and forward to": async t => {
+        await t.navigateAsync("http://127.0.0.1:1455/", false, false, false, null, form);
+        await t.navigateAsync(local, true, true);
+        await t.goBackAsync();
+        expect(t.isLed).toBe(true);
+        await t.goForwardAsync();
       },
       "led on to by a sign-in's address": async (t, view) => {
         await t.navigateAsync("https://sign-in.example/", false, false, false, null, form);
@@ -364,9 +431,17 @@ describe("PaneController", () => {
       "led to, then gone back to after a link": pages,
       "led to, then moved within by its own page": pages,
       "opened by the person, then led to from another site": pages,
+      "opened by the person, then led to that very address from another site": pages,
+      "opened by the person's Reload, then gone back to one from before the restart": pages,
       "opened by the person, then led to in the same tab": [true, [], [[local, "https://one.example", "form-1"]]],
       "led to by the tab's own page": pages,
       "typed, but stopped before it came, then led to": pages,
+      "led to, then gone back to after another address of the site was typed": pages,
+      "led to, then gone forward to from an address of the site the person typed": pages,
+      "led to, then another address of the site typed, but stopped before it came": [true, [], [[local, "https://one.example", "form-1"]]],
+      "led to, then another address of the site typed, shown while it loaded, and stopped": pages,
+      "led to, then typed itself": persons,
+      "typed over a page's address, then gone back and forward to": persons,
       "led on to by a sign-in's address": pages
     });
   });
