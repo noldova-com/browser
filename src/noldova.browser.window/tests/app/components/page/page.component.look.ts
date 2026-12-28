@@ -164,6 +164,8 @@ describe("PageComponent in the design's look", () => {
     ["loading", view => view.emit(new ViewStateEvent("https://docs.example.com/pricing", "", true, true, false)), Shot.Frame],
     ["loaded", view => loaded(view, "https://docs.example.com/pricing", true), Shot.Frame],
     ["not-secure", view => loaded(view, "http://intranet.example.org/wiki", false), Shot.Frame],
+    ["file-closed", view => view.emit(new ViewLoadFailureEvent("file:///Trip%20notes.html", -6, "ERR_FILE_ACCESS_DENIED")), Shot.Frame],
+    ["file-missing", view => view.emit(new ViewLoadFailureEvent("file:///Trip%20notes.html", -6, "ERR_FILE_NOT_FOUND")), Shot.Frame],
     ["failed", view => view.emit(new ViewLoadFailureEvent("https://docs.example.com/pricing", -105, "ERR_NAME_NOT_RESOLVED")), Shot.Frame],
     ["refused", view => {
       loaded(view, "https://docs.example.com/pricing", true);

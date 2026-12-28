@@ -48,7 +48,7 @@ export class PaneTab {
   // The name of the page the tab holds, also while a refusal is shown in its place.
   public get pageTitle(): string {
     const status = this.controller.status;
-    return !String.isNullOrEmpty(status.title) ? status.title : !String.isNullOrEmpty(status.url) ? status.url : Resources.newTab;
+    return !String.isNullOrEmpty(status.title) ? status.title : !String.isNullOrEmpty(status.url) ? Resources.displayAddress(status.url, false) : Resources.newTab;
   }
 
   public get settledTitle(): string | null {

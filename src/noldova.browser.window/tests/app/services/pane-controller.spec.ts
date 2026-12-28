@@ -160,6 +160,25 @@ describe("PaneController", () => {
     expect([view.openedLocal, view.keptAsking]).toEqual([["http://192.168.1.20/", "http://192.168.1.21/"], ["http://192.168.1.20/"]]);
   });
 
+  it("shows the file notice when Desktop cannot restore the saved file", async () => {
+    const { surface, controller } = open();
+    const url = "file:///Resume.html";
+    surface.script(url, { kind: "refuse" });
+    controller.bringBack(url);
+    await controller.navigateAsync(url, false, true, true);
+    expect(controller.status.state).toBe(PaneState.Failed);
+    expect(controller.status.url).toBe(url);
+    expect(controller.status.failureReason).toBe("ERR_FILE_ACCESS_DENIED");
+  });
+
+  it("keeps the name when a copy of a file tab has no access", async () => {
+    const { surface, controller } = open();
+    const url = "file:///Copy.html";
+    surface.script(url, { kind: "refuse" });
+    await controller.openCopyAsync(url, false, false);
+    expect(controller.status).toMatchObject({ state: PaneState.Failed, url, failureReason: "ERR_FILE_ACCESS_DENIED" });
+  });
+
   it("opens the address a tab came back with as the one that brings its pages back, until a page shows, also after a refusal", async () => {
     const { surface, view, controller } = open();
     surface.script("https://one.example/", { kind: "refuse" });

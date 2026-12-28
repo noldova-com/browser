@@ -35,9 +35,11 @@ export class NewPageEntry {
     this.part = part;
     // A part with a scheme has the host too.
     this.host = isNameless || name.trim() === host || URL.canParse(part) ? "" : host;
-    this.name = isNameless ? Object.isNull(url) ? address : Resources.formatSite(url, "") : name;
+    const isFile: boolean = url?.protocol === Resources.fileProtocol;
+    const display: string = isFile ? Resources.displayAddress(address, false) : address;
+    this.name = isNameless ? Object.isNull(url) || isFile ? display : Resources.formatSite(url, "") : name;
     this.image = !Object.isNull(image) && Resources.pageImagePattern.test(image) ? image : images.get(host) ?? null;
-    this.tooltip = `${this.name}\n${Resources.formatTooltipAddress(address)}`;
+    this.tooltip = isFile && this.name === display ? display : `${this.name}\n${Resources.formatTooltipAddress(display)}`;
   }
 
   // The marked bookmarks in the order of the Bookmarks page.

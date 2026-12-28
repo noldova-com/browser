@@ -213,11 +213,11 @@ export class BrowserWindowPart implements IWindowPart {
     this.browser.setSettingNote(Resources.defaultBrowserSetting, Resources.formatBrowserDefault(http, https));
   }
 
-  public openBrowserLink(address: string, isStartup: boolean = false): void {
+  public openBrowserLink(address: string, isStartup: boolean = false, instance?: string): void {
     const browser = this.browser;
     const pages = this.pages;
     if (!Object.isNull(browser) && !Object.isNull(pages))
-      this.links = this.links.then(() => pages === this.pages ? pages.openBrowserLinkAsync(address, isStartup) : undefined)
+      this.links = this.links.then(() => pages === this.pages ? pages.openBrowserLinkAsync(address, isStartup, instance) : undefined)
         .catch(() => browser.log(Resources.externalLinkFailure));
   }
 

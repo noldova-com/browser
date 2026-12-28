@@ -12,6 +12,7 @@ In Settings, open Browser and look under Links to see whether this is your defau
 Choose Make default to ask the system to change it.
 On Windows, make the choice in Windows Settings and return to Browser to see the result.
 Web links from other programs open in new tabs, including when Browser has to start first.
+When you open a saved page such as `Trip.html` from the file manager, Browser shows the page and loads only pictures and styles from the `Trip_files` folder beside it.
 
 The app runs the module of its own commit, never a released one.
 That's why `package.json` and `package-lock.json` leave Browser's packages out: `npm run app:prepare` at the repository's root builds them, copies `app/` to `_build/app` and adds them there.

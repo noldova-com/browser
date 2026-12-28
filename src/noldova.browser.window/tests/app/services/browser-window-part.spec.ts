@@ -151,6 +151,20 @@ describe("BrowserWindowPart", () => {
     expect(context.requests.some(t => t.method === BrowserMethods.prepareBrowserLink)).toBe(false);
   });
 
+  it("uses the supplied tab instance only for a file and ignores a file without one", async () => {
+    const context = new WindowContext();
+    context.answer("isBrowserApp", true);
+    const part = new BrowserWindowPart();
+    await part.activateAsync(context);
+    const instance = crypto.randomUUID();
+    part.openBrowserLink("file:///ignored.html");
+    part.openBrowserLink("file:///page.html", false, instance);
+    part.openBrowserLink("https://example.com/", false, instance);
+    await vi.waitFor(() => expect(context.opened.map(t => t.title)).toEqual(["New tab", "page.html", "https://example.com/"]));
+    expect(context.opened[1]?.instance).toBe(instance);
+    expect(context.opened[2]?.instance).not.toBe(instance);
+  });
+
   it("opens two external links once each in separate foreground tabs", async () => {
     const context = new WindowContext();
     context.openDocuments = ["3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"];

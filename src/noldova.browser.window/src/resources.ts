@@ -115,6 +115,9 @@ export class Resources {
   // The greatest number of characters after the place where the label cuts an address.
   public static readonly linkEndLength: number = 16;
   public static readonly secureProtocol: string = "https:";
+  public static readonly fileFailureCode: number = -6;
+  public static readonly closedFile: string = "ERR_FILE_ACCESS_DENIED";
+  public static readonly fileProtocol: string = "file:";
   public static readonly hostOpening: string = "//";
   public static readonly pageAnchorPrefix: string = "--";
   public static readonly historySearchDelayMilliseconds: number = 150;
@@ -533,6 +536,7 @@ export class Resources {
   public static readonly elsewherePage: PageStateText = new PageStateText("tab", "This page moved to another window",
     "A page shows in one window at a time. Open it again from where you found it to show it here, or close this tab.");
   public static readonly pageStateActions: Readonly<Record<PageStateAction, string>> = {
+    [PageStateAction.ChooseFile]: "Choose file…",
     [PageStateAction.TryAgain]: "Try again", [PageStateAction.CopyAddress]: "Copy address", [PageStateAction.Back]: "Back", [PageStateAction.Reload]: "Reload",
     [PageStateAction.Close]: "Close", [PageStateAction.AllowSite]: "Allow this site for the workspace", [PageStateAction.NotNow]: "Not now"
   };
@@ -732,6 +736,13 @@ export class Resources {
       case PaneState.Empty:
         return new PageStateText("travel_explore", Resources.emptyPageHint, null);
       case PaneState.Failed: {
+        const address = URL.parse(status.url);
+        if (address?.protocol === Resources.fileProtocol) {
+          if (status.failureReason === Resources.closedFile)
+            return new PageStateText("file_open", Resources.displayAddress(status.url, false) || "This file",
+              status.canGoBack || status.canGoForward ? "Choose the file again to open it in a new tab." : "Choose the file again to open it here.");
+          return new PageStateText("file_open", "Can't open this file", `${Resources.displayAddress(status.url, false)} — The file is missing or can't be read.`);
+        }
         const reason: string = `${status.failureReason}`;
         if (platform === Resources.macPlatform && !Object.isNull(appName) && Resources.isUnreachableDevice(status.url, reason))
           return new PageStateText("cloud_off", `Can't reach ${Resources.hostOf(status.url)}`, Resources.formatLocalNetworkHint(appName));
@@ -763,6 +774,15 @@ export class Resources {
         return new PageStateText("sentiment_dissatisfied", "This page stopped working", "Its content process ended. Reload to open it again; anything typed into it is lost.");
       default:
         return new PageStateText("web_asset_off", `${browser} can't show pages here`, null);
+    }
+  }
+
+  private static readFileName(name: string): string {
+    try {
+      return decodeURIComponent(name);
+    }
+    catch {
+      return name;
     }
   }
 
@@ -822,8 +842,18 @@ export class Resources {
     return `calc(${pixels}px - var(--nol-browser-pointer-offset))`;
   }
 
+  public static displayAddress(url: string, includeSection: boolean = true): string {
+    const address = URL.parse(url);
+    if (address?.protocol !== Resources.fileProtocol)
+      return url;
+    const name = Resources.readFileName(address.pathname.slice(address.pathname.lastIndexOf("/") + 1)).replace(/[\p{Cc}\p{Bidi_Control}]/gu, "");
+    const letters = [...name];
+    const label = letters.length <= 100 ? name : letters.slice(0, 80).join("") + "…" + letters.slice(-19).join("");
+    return includeSection ? label + address.hash : label;
+  }
+
   public static formatTabTitle(url: string): string {
-    return String.isNullOrEmpty(url) ? Resources.newTab : url;
+    return String.isNullOrEmpty(url) ? Resources.newTab : Resources.displayAddress(url);
   }
 
   public static formatZoom(factor: number): string {

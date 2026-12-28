@@ -13,6 +13,19 @@ import { TypedAddressPolicy } from "../../src/services/typed-address-policy.ts";
 describe("TypedAddressPolicy", () => {
   const SETTINGS: readonly string[] = ["http://localhost:3000", "https://intranet.example"];
 
+  it("accepts a section on a delivered file and keeps path separators out of its name", () => {
+    const section = "file:///Trip%20notes.html#day%2Fone";
+    expect(TypedAddressPolicy.judgeBrowserLink(section)).toMatchObject({ kind: "Allowed" });
+    expect(TypedAddressPolicy.judge(section, [])).toMatchObject({ kind: "Refused" });
+    for (const name of ["folder%2FTrip", "folder%5CTrip", "folder/Trip", "Trip%00"])
+      expect(TypedAddressPolicy.judgeBrowserLink(`file:///${name}.html#day%2Fone`)).toMatchObject({ kind: "Refused" });
+  });
+
+  it("requires the file name to be encoded as delivered by Desktop", () => {
+    expect(TypedAddressPolicy.judgeBrowserLink("file:///Trip notes.html")).toEqual({ kind: "Refused", reason: "NotWeb" });
+    expect(TypedAddressPolicy.judgeBrowserLink("file:///Trip%20notes.html")).toMatchObject({ kind: "Allowed" });
+  });
+
   it("allows a public web address with its origin, as the URL standard writes it", () => {
     expect([
       TypedAddressPolicy.judge("https://Example.COM:443/docs?q=1", []),

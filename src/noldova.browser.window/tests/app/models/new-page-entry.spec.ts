@@ -15,6 +15,18 @@ const ICON: string = "data:image/png;base64,AA==";
 const IMAGES: ReadonlyMap<string, string> = new Map<string, string>([["docs.example.com:8443", ICON]]);
 
 describe("NewPageEntry", () => {
+  it("names an untitled file in Recently closed by its plain file name", () => {
+    const closed = new ClosedPage("a", "file:///My%20page.html#section", "", null);
+
+    expect(NewPageEntry.closed([closed], IMAGES)).toMatchObject([{ name: "My page.html", tooltip: "My page.html" }]);
+  });
+
+  it("keeps the saved page title and shows the file name beneath it in the tooltip", () => {
+    const closed = new ClosedPage("a", "file:///My%20page.html", "Trip", null);
+
+    expect(NewPageEntry.closed([closed], IMAGES)).toMatchObject([{ name: "Trip", tooltip: "Trip\nMy page.html" }]);
+  });
+
   it("shows the marked bookmarks in the order of the Bookmarks page, also from inside folders, and no folder", () => {
     const tree: BookmarkTree = new BookmarkTree([new Bookmark(1, null, "News", null, false), new Bookmark(2, null, "Last", "https://last.example/", true), new Bookmark(3, 1, "Inside", "https://docs.example.com:8443/a", true),
       new Bookmark(4, 1, "Unmarked", "https://other.example/", false), new Bookmark(5, null, "Odd", null, true)]);

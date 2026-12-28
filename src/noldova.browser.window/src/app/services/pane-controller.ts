@@ -251,7 +251,7 @@ export class PaneController {
         ...lead === null ? {} : { pageOrigin: lead.origin }, ...lead === null || lead.form === null ? {} : { form: lead.form } });
       if (given.kind === WebViewNavigationKind.Started)
         this.kept = null;
-      const answer: WebViewNavigation = this.followAnswer(given, url);
+      const answer: WebViewNavigation = this.followOpening(given, url, opensLocal && keepsAsking);
       isStarted = answer.kind === WebViewNavigationKind.Started;
       return answer;
     }
@@ -283,7 +283,15 @@ export class PaneController {
       ...lead === null ? {} : { pageOrigin: lead.origin } });
     if (given.kind === WebViewNavigationKind.Started)
       this.kept = null;
-    return this.followAnswer(given, url);
+    return this.followOpening(given, url, true);
+  }
+
+  private followOpening(answer: WebViewNavigation, url: string, canBeFile: boolean): WebViewNavigation {
+    if (canBeFile && answer.kind === WebViewNavigationKind.Refused && URL.parse(url)?.protocol === Resources.fileProtocol && !this.isClosed) {
+      this.update(this.current.fail(new ViewLoadFailureEvent(url, Resources.fileFailureCode, Resources.closedFile)));
+      return answer;
+    }
+    return this.followAnswer(answer, url);
   }
 
   // The tab came back with an address on this computer or its network, so it waits for the person's Reload, or Enter in the address field. Reload

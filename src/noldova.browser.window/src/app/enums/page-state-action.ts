@@ -7,6 +7,7 @@
  */
 
 export const PageStateAction = {
+  ChooseFile: "ChooseFile",
   TryAgain: "TryAgain",
   CopyAddress: "CopyAddress",
   Back: "Back",

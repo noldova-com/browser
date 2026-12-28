@@ -52,6 +52,8 @@ export class PageStateComponent {
     const status = this.status();
     switch (status.state) {
       case PaneState.Failed:
+        if (status.failureReason === Resources.closedFile && URL.parse(status.url)?.protocol === Resources.fileProtocol)
+          return [PageStateAction.ChooseFile];
         return [PageStateAction.TryAgain, PageStateAction.CopyAddress];
       case PaneState.Refused:
         if (status.isWaiting)
@@ -80,6 +82,7 @@ export class PageStateComponent {
   public readonly appName = input<string | null>(null);
   public readonly platform = input<string | null>(null);
   public readonly focusLeaving = output<void>();
+  public readonly chooseFile = output<void>();
   public readonly closed = output<void>();
   public readonly refusalAnswered = output<string | null>();
 
@@ -106,6 +109,10 @@ export class PageStateComponent {
 
   protected act(controller: PaneController, action: Exclude<PageStateAction,
     typeof PageStateAction.Close | typeof PageStateAction.AllowSite | typeof PageStateAction.NotNow>): void {
+    if (action === PageStateAction.ChooseFile) {
+      this.chooseFile.emit();
+      return;
+    }
     if (action === PageStateAction.CopyAddress) {
       this.run(this.clipboard.writeTextAsync(this.status().url)
         .then(isCopied => this.announcer.announce(isCopied ? Resources.addressCopied : Resources.addressNotCopied, AnnouncementPoliteness.Polite)));

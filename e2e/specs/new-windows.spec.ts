@@ -7,8 +7,9 @@
  */
 
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 import type { Locator, Page } from "playwright/test";
 
@@ -77,6 +78,31 @@ async function openFromLauncherAsync(app: TestApp, beside: string): Promise<Page
 }
 
 browserAppTest.describe("the windows of an app that is a browser", { tag: TestProjects.BROWSER_APP_TAG }, () => {
+  browserAppTest("saved web files open once in front at startup and while running", async ({ app }) => {
+    const first = path.join(app.dataDirectory, "First page.html");
+    const second = path.join(app.dataDirectory, "Second page.htm");
+    const missing = path.join(app.dataDirectory, "Last page.xhtml");
+    await writeFile(first, "<!doctype html><title>First saved page</title>");
+    await writeFile(second, "<!doctype html><title>Second saved page</title>");
+    await app.restartAsync(undefined, first);
+    await expect(app.window.getByRole("tab", { name: "First saved page", selected: true })).toHaveCount(1);
+    await expect(tabsOf(app.window)).toHaveCount(1);
+    await app.launchAgainAsync("--open-web-link", "--", pathToFileURL(second).href);
+    await expect(app.window.getByRole("tab", { name: "Second saved page", selected: true })).toHaveCount(1);
+    await expect(tabsOf(app.window)).toHaveCount(2);
+    await app.launchAgainAsync("--open-web-link", "--", missing);
+    const notice = app.window.locator("nol-browser-page-state").filter({ visible: true });
+    await expect(notice.getByRole("heading", { name: "Can't open this file" })).toBeVisible();
+    await expect(app.window.getByRole("tab", { name: /^Last page\.xhtml(?:,|$)/u, selected: true })).toHaveCount(1);
+    await expect(notice).toContainText("Last page.xhtml");
+    await expect(notice).not.toContainText(app.dataDirectory);
+    await writeFile(missing, '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Last saved page</title></head><body/></html>');
+    await notice.getByRole("button", { name: "Try again" }).click();
+    await expect(app.window.getByRole("tab", { name: "Last saved page", selected: true })).toHaveCount(1);
+    await expect(tabsOf(app.window)).toHaveCount(3);
+    expect(windowsOf(app)).toHaveLength(1);
+  });
+
   browserAppTest("a refused link from another program shows the address refusal in its own tab", async ({ app }) => {
     await expectNewTabAsync(app.window, "at startup");
     await app.launchAgainAsync("--open-web-link", "--", "http://0.0.0.0/");

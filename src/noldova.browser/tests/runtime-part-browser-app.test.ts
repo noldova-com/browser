@@ -66,6 +66,19 @@ describe("RuntimePart in an app that is a browser", () => {
     expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [OWN], held: [], opened: [] });
   });
 
+  it("accepts a saved page only through the browser app's launch request and keeps asking in its tab", async () => {
+    const request = { profileKey: "links", instance: OWN, url: "file:///Page%20one.html" };
+    expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url: "file:///" + "x".repeat(32_768) + ".html" }))
+      .toEqual({ kind: "Refused", reason: "TooLong" });
+    for (const url of ["file:///folder/page.html", "file:///notes.txt", "file://server/share/page.html", "file:///folder/a%2Fb.html", "file:///folder/../page.html"])
+      expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url })).toMatchObject({ kind: "Refused" });
+    expect(await requestAsync(BrowserMethods.allowTypedAddress, request)).toMatchObject({ kind: "Refused" });
+    expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [] });
+    for (const url of [request.url, request.url + "#section%2Fpart", "file:///second.HTM", "file:///third.xhtml"])
+      expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url })).toMatchObject({ kind: "Allowed" });
+    expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [OWN], held: [], opened: [] });
+  });
+
   // Goes to the address as the person does who types it, and to the next one with a press on a link. The last request waits its turn behind the press.
   async function visitAsync(typed: string, pressed: string, viewId: string = "view-2"): Promise<void> {
     await requestAsync(BrowserMethods.allowTypedAddress, { profileKey: "links", url: typed, instance: surface.instances.get(viewId) ?? null });
