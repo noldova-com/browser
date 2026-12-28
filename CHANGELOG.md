@@ -25,7 +25,7 @@ Noldova Browser 0.0.5 has this version.
 **Zoom**
 
 - While you zoom a page, a small panel at its top right corner shows the zoom, with buttons to zoom out, zoom in and reset it (#749).
-  It goes by itself two seconds after your last step.
+  It goes by itself two seconds after your last step, but stays while the mouse or the keyboard is on it.
 
 **Videos**
 
