@@ -594,8 +594,14 @@ export class PageComponent implements OnInit {
       if (entered.isLoaded)
         this.entered = null;
     }
-    if (this.pages.takeFocus(this.instance()) || isEntered)
+    if (this.pages.takeFocus(this.instance(), this.isFocusElsewhere()) || isEntered)
       this.webView()?.focus({ preventScroll: true });
+  }
+
+  // Before a new page shows, the focus rests nowhere, on the page's place or what holds it, or on Reload, which the page's state gives it to.
+  private isFocusElsewhere(): boolean {
+    const focused: Element | null = this.host.ownerDocument.activeElement;
+    return !Object.isNull(focused) && !focused.contains(this.view().nativeElement) && this.toolbar()?.holdsReload(focused) !== true;
   }
 
   // A page that took the focus and then can't open gives it to the address field, where the person corrects the address.
