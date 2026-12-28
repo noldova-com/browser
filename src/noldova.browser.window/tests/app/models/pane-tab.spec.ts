@@ -14,6 +14,17 @@ import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
 import { FakeWebViews } from "../../fixtures/fake-web-views.fixture.ts";
 
 describe("PaneTab", () => {
+  it("names a refused file copy by the plain file name before any view state arrives", async () => {
+    const surface = new FakeWebViews();
+    const tab = new PaneTab("1", surface.open("workspace-1"));
+    const address = "file:///My%20page.html#section";
+    surface.script(address, { kind: "refuse" });
+
+    await tab.controller.openCopyAsync(address, false, false);
+
+    expect(tab.title).toBe("My page.html");
+  });
+
   it("is titled with the page's title, its address while it has none, and New tab before its first page", () => {
     const view = new FakeWebViews().open("workspace-1");
     const tab = new PaneTab("1", view);

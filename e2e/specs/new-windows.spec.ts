@@ -93,6 +93,7 @@ browserAppTest.describe("the windows of an app that is a browser", { tag: TestPr
     await app.launchAgainAsync("--open-web-link", "--", missing);
     const notice = app.window.locator("nol-browser-page-state").filter({ visible: true });
     await expect(notice.getByRole("heading", { name: "Can't open this file" })).toBeVisible();
+    await expect(app.window.getByRole("tab", { name: /^Last page\.xhtml(?:,|$)/u, selected: true })).toHaveCount(1);
     await expect(notice).toContainText("Last page.xhtml");
     await expect(notice).not.toContainText(app.dataDirectory);
     await writeFile(missing, '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Last saved page</title></head><body/></html>');
