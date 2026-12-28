@@ -44,6 +44,7 @@
   min-height: 0;
 }
 
+/* It takes the focus from a click where nothing else does, so the page's keys go on working. */
 .nol-browser-page-view {
   display: grid;
   flex: 1;
@@ -54,6 +55,7 @@
   margin: 0 var(--nol-space-1) var(--nol-space-1);
   overflow: hidden;
   border-radius: var(--nol-radius-small);
+  outline: none;
 }
 
 .nol-browser-page-view-whole {

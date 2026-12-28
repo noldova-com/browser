@@ -107,6 +107,19 @@ class BarActionCase {
   }
 }
 
+// What the person does while the page of a tab they opened again is on its way, and whether the page takes the focus as it shows.
+class OpeningStepCase {
+  public readonly title: string;
+  public readonly actAsync: () => Promise<void>;
+  public readonly isTaken: boolean;
+
+  public constructor(title: string, actAsync: () => Promise<void>, isTaken: boolean) {
+    this.title = title;
+    this.actAsync = actAsync;
+    this.isTaken = isTaken;
+  }
+}
+
 class FocusCueCase {
   public readonly name: string;
   public readonly target: () => HTMLElement;
@@ -171,6 +184,14 @@ describe("PageComponent", () => {
 
   function field(): HTMLInputElement {
     return find<HTMLInputElement>("input.nol-browser-toolbar-field");
+  }
+
+  // A field of another part of the window.
+  function besideField(): HTMLInputElement {
+    const found: HTMLInputElement | null = document.querySelector<HTMLInputElement>("input.beside");
+    if (Object.isNull(found))
+      throw new MissingPartError("field beside the page");
+    return found;
   }
 
   function button(...names: string[]): HTMLButtonElement {
@@ -541,6 +562,62 @@ describe("PageComponent", () => {
     await showAsync(openedInstance());
 
     await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
+  });
+
+  for (const { title, actAsync, isTaken } of [
+    new OpeningStepCase("leaves the focus in the address field the person clicks", () => userEvent.click(field()), false),
+    new OpeningStepCase("leaves the focus in the address field the person reaches from Reload with the address key alone", async () => {
+      button("Reload").focus();
+      const mod: string = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+      await userEvent.keyboard(`{${mod}>}l{/${mod}}`);
+      expect(document.activeElement).toBe(field());
+    }, false),
+    new OpeningStepCase("leaves the focus in a field beside the page the person clicks", () => userEvent.click(besideField()), false),
+    new OpeningStepCase("takes the focus after a key pressed where nothing has it", () => userEvent.keyboard("{Shift}"), true),
+    new OpeningStepCase("takes the focus after a click where the page will be", () => userEvent.click(find(".nol-browser-page-view")), true),
+    new OpeningStepCase("takes the focus from Reload, which has it from the page's state, also after a key there", async () => {
+      button("Reload").focus();
+      await userEvent.keyboard("{Shift}");
+    }, true),
+    new OpeningStepCase("takes the focus from a field beside the page that a menu gave it back to", async () => besideField().focus(), true)
+  ])
+    it(`the page of a closed tab, held back as it opens, ${title}`, async () => {
+      const beside: HTMLInputElement = document.createElement("input");
+      beside.className = "beside";
+      document.body.append(beside);
+      onTestFinished(() => beside.remove());
+      surface().script("https://shop.example/pricing", { kind: "unheard" });
+      await openNewPageAsync();
+      find(".nol-browser-new-page .row").click();
+      await vi.waitFor(() => expect(context.opened.at(-1)?.title).toBe("https://shop.example/pricing"));
+      // A key from before the tab shows doesn't count.
+      await userEvent.keyboard("{Shift}");
+      await showAsync(openedInstance());
+      await vi.waitFor(() => expect(surface().views.at(-1)?.calls).toContain("navigate https://shop.example/pricing"));
+
+      await actAsync();
+      const focused: Element | null = document.activeElement;
+      surface().views.at(-1)?.emit(new ViewStateEvent("https://shop.example/pricing", "", true, false, false));
+      await vi.waitFor(() => expect(surface().views.at(-1)?.isShown).toBe(true));
+      await stableAsync();
+
+      expect([focused === find("webview"), document.activeElement === (isTaken ? find("webview") : focused)]).toEqual([false, true]);
+    });
+
+  it("hears no key or press of the person's once it is gone", async () => {
+    onTestFinished(() => void vi.restoreAllMocks());
+    const added = vi.spyOn(document, "addEventListener");
+    const removed = vi.spyOn(document, "removeEventListener");
+    const listenersOf = (calls: readonly (readonly unknown[])[], name: string): ReadonlySet<unknown> => new Set(calls.filter(t => t[0] === name && t[2] === true).map(t => t[1]));
+    await openAsync("https://one.example/");
+    const keys: ReadonlySet<unknown> = listenersOf(added.mock.calls, "keydown");
+    const presses: ReadonlySet<unknown> = listenersOf(added.mock.calls, "pointerdown");
+
+    fixture?.destroy();
+
+    expect([keys.size > 0, presses.size > 0]).toEqual([true, true]);
+    expect(listenersOf(removed.mock.calls, "keydown")).toEqual(keys);
+    expect(listenersOf(removed.mock.calls, "pointerdown")).toEqual(presses);
   });
 
   it("opens a closed tab again from its row in place of the new tab, and from its key in the page and in the toolbar", async () => {
@@ -2158,6 +2235,25 @@ describe("PageComponent", () => {
     expect([fromPage, inField.defaultPrevented, fromField, inToolbar.defaultPrevented, selection()])
       .toEqual([[true, 0, length, length], true, [true, 0, length, length], true, [true, 0, length, length]]);
   });
+
+  for (const [name, openEmptyAsync] of [["with its new tab page", openNewPageAsync], ["with nothing to show", () => openAsync()]] as const)
+    it(`hears its keys after a click in the empty area of a new tab ${name}, and shows no outline there`, async () => {
+      const mod: string = navigator.platform.startsWith("Mac") ? "Meta" : "Control";
+      await openEmptyAsync();
+      await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+      const tabs: number = context.opened.length;
+      const empty: HTMLElement = find(".nol-browser-page-view");
+      const position = { x: 2, y: empty.getBoundingClientRect().height - 2 };
+
+      await userEvent.click(empty, { position });
+      const afterClick: readonly unknown[] = [document.activeElement === empty, getComputedStyle(empty).outlineStyle];
+      await userEvent.keyboard(`{${mod}>}l{/${mod}}`);
+      const isInField: boolean = document.activeElement === field();
+      await userEvent.click(empty, { position });
+      await userEvent.keyboard(`{${mod}>}t{/${mod}}`);
+
+      expect([afterClick, isInField, context.opened.length - tabs]).toEqual([[true, "none"], true, 1]);
+    });
 
   it("resets the page's zoom from Ctrl+0, or Cmd+0 on macOS, in the page and in the toolbar, to the one from Settings", async () => {
     const view: FakeWebView = await placeAsync();

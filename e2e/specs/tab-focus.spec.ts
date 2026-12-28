@@ -17,6 +17,9 @@ import { TestProjects } from "../fixtures/test-projects.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const VIEW = ".nol-browser-page-view";
+const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
+const ADDRESS_KEY = "ControlOrMeta+KeyL";
+const PAINTED = "performance.getEntriesByName(\"first-contentful-paint\").length > 0";
 const IN_PAGE = "the page";
 const IN_FIELD = "the address field";
 const CLOSE_KEY = process.platform === "darwin" ? "meta" : "control";
@@ -53,7 +56,7 @@ async function openAsync(app: TestApp, url: string, title: string): Promise<void
   await EntryKey.pressAsync(app.window);
   await expectKeyboardAsync(app, title, IN_PAGE, "after its address was entered");
   // The engine keeps keys and clicks from a page until its first contentful paint, which can come after its title and the focus.
-  await expect.poll(() => app.viewPages.runAtAsync(url, "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: `${title} never painted.` }).toBe("true");
+  await expect.poll(() => app.viewPages.runAtAsync(url, PAINTED), { message: `${title} never painted.` }).toBe("true");
 }
 
 async function openNewAsync(app: TestApp): Promise<void> {
@@ -122,5 +125,41 @@ browserAppTest.describe("where the keyboard goes when the tab in front changes",
     await app.restartAsync();
     await tabOf(app, "Garden").click();
     await expectKeyboardAsync(app, "Garden", IN_PAGE, "after a click on its tab from last time");
+  });
+
+  browserAppTest("the address key gives it to the address field after a click in the empty area of a new tab, and what the person types opens", async ({ app, servers }) => {
+    const server = await openTwoAsync(app, servers);
+    await openNewAsync(app);
+    const view = app.window.locator(VIEW).filter({ visible: true });
+    const box = await view.boundingBox();
+
+    await view.click({ position: { x: 4, y: (box?.height ?? 0) - 4 } });
+    await expect(fieldOf(app), "The click left the keyboard in the address field.").not.toBeFocused();
+    await app.window.keyboard.press(ADDRESS_KEY);
+    await expect(fieldOf(app), "The address key didn't reach the page's part.").toBeFocused();
+    await app.window.keyboard.type(server.url("/linked"));
+    await EntryKey.pressAsync(app.window);
+    await expectKeyboardAsync(app, "Linked", IN_PAGE, "after its address was entered");
+  });
+
+  browserAppTest("the address field has it once the person goes there right after they reopen a tab, and what they type opens", async ({ app, servers }) => {
+    const server = await openTwoAsync(app, servers);
+
+    await tabOf(app, "Roses").click({ button: "middle" });
+    await expect(app.window.getByRole("tab")).toHaveCount(1);
+    await app.viewPages.holdPageEventsAsync(null);
+    await fieldOf(app).press(REOPEN_KEY);
+    await expect.poll(() => app.viewPages.heldCountAsync(), { message: "The reopened tab's view was never attached." }).toBe(1);
+    await expect(fieldOf(app)).toHaveValue(server.url("/roses"));
+    await fieldOf(app).click();
+    await expect(fieldOf(app), "The person's click didn't give the address field the keyboard.").toBeFocused();
+
+    await app.viewPages.releasePageEventsAsync();
+    // The page takes the focus as its load starts, so by its first paint it would have it.
+    await expect.poll(() => app.viewPages.runAtAsync(server.url("/roses"), PAINTED).catch(() => "no view there yet"), { message: "The reopened page never painted." }).toBe("true");
+    await expectKeyboardAsync(app, "Roses", IN_FIELD, "after its page arrived");
+    await app.window.keyboard.type(server.url("/linked"));
+    await EntryKey.pressAsync(app.window);
+    await expectKeyboardAsync(app, "Linked", IN_PAGE, "after its address was entered");
   });
 });
