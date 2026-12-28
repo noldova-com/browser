@@ -45,29 +45,18 @@ export class ViewRequest {
   }
 }
 
-// A request's end, with the time the view's session reported it, in milliseconds since 1970.
-export class ViewRequestEnd {
-  public readonly request: ViewRequest;
-  public readonly time: number;
-
-  public constructor(request: ViewRequest, time: number) {
-    this.request = request;
-    this.time = time;
-  }
-}
-
 export class ViewRequests {
   private readonly application: ElectronApplication;
-  private readonly carried: ViewRequestEnd[];
+  private readonly carried: ViewRequest[];
 
-  private constructor(application: ElectronApplication, carried: readonly ViewRequestEnd[]) {
+  private constructor(application: ElectronApplication, carried: readonly ViewRequest[]) {
     this.application = application;
     this.carried = [...carried];
   }
 
-  public static async watchAsync(application: ElectronApplication, carried: readonly ViewRequestEnd[] = []): Promise<ViewRequests> {
+  public static async watchAsync(application: ElectronApplication, carried: readonly ViewRequest[] = []): Promise<ViewRequests> {
     await application.evaluate(({ app }) => {
-      const records: { url: string; error: string | null; address: string | null; time: number }[] = [];
+      const records: { url: string; error: string | null; address: string | null }[] = [];
       const inFlight = new Map<number, string>();
       globalThis.noldovaViewRequests = records;
       globalThis.noldovaViewRequestsInFlight = inFlight;
@@ -100,12 +89,12 @@ export class ViewRequests {
         });
         webRequest.onCompleted(details => {
           inFlight.delete(details.id);
-          records.push({ url: details.url, error: null, address: details.ip ?? null, time: Date.now() });
+          records.push({ url: details.url, error: null, address: details.ip ?? null });
           completed?.(details);
         });
         webRequest.onErrorOccurred(details => {
           inFlight.delete(details.id);
-          records.push({ url: details.url, error: details.error, address: null, time: Date.now() });
+          records.push({ url: details.url, error: details.error, address: null });
           failed?.(details);
         });
       });
@@ -118,20 +107,16 @@ export class ViewRequests {
   }
 
   public async peekAsync(): Promise<readonly ViewRequest[]> {
-    return (await this.peekEndsAsync()).map(t => t.request);
-  }
-
-  public async peekEndsAsync(): Promise<readonly ViewRequestEnd[]> {
     const records = await this.application.evaluate(() => [...globalThis.noldovaViewRequests ?? []]);
-    return [...this.carried, ...records.map(t => new ViewRequestEnd(new ViewRequest(t.url, t.error), t.time))];
+    return [...this.carried, ...records.map(t => new ViewRequest(t.url, t.error))];
   }
 
   public async addressesAsync(url: string): Promise<readonly (string | null)[]> {
     return this.application.evaluate((_electron, href) => (globalThis.noldovaViewRequests ?? []).filter(t => t.url === href && t.error === null).map(t => t.address), url);
   }
 
-  public async takeAsync(): Promise<readonly ViewRequestEnd[]> {
+  public async takeAsync(): Promise<readonly ViewRequest[]> {
     const records = await this.application.evaluate(() => globalThis.noldovaViewRequests?.splice(0) ?? []);
-    return [...this.carried.splice(0), ...records.map(t => new ViewRequestEnd(new ViewRequest(t.url, t.error), t.time))];
+    return [...this.carried.splice(0), ...records.map(t => new ViewRequest(t.url, t.error))];
   }
 }

@@ -13,23 +13,6 @@ import { createServer, request as forward, type IncomingMessage, type Server, ty
 import { type AddressInfo, connect, Socket } from "node:net";
 import type { Duplex } from "node:stream";
 
-// A request the proxy recorded, with the time it got it, in milliseconds since 1970, and what it was asked for: an address, or a tunnel's host and port.
-export class ReceivedRequest {
-  public readonly method: string;
-  public readonly target: string;
-  public readonly time: number;
-
-  public constructor(method: string, target: string, time: number) {
-    this.method = method;
-    this.target = target;
-    this.time = time;
-  }
-
-  public toString(): string {
-    return `${this.method} ${this.target}`;
-  }
-}
-
 // Records every request it gets and answers none, except a request for a fixture server's `.test` name, which stands for a public origin:
 // that one it passes to the fixture server on loopback, as a proxy passes a request to a public site, so the base judges the name, not the
 // proxy's loopback address.
@@ -41,7 +24,7 @@ export class RecordingProxy {
   private static readonly ESTABLISHED: string = "HTTP/1.1 200 Connection Established\r\n\r\n";
 
   private readonly server: Server;
-  private readonly recorded: ReceivedRequest[] = [];
+  private readonly recorded: string[] = [];
   private readonly tunnels: Set<Socket> = new Set();
   private readonly logLines: string[] = [];
 
@@ -55,7 +38,7 @@ export class RecordingProxy {
       }
       else {
         this.note(`${asked}, recorded`);
-        this.record(request.method ?? "", request);
+        this.recorded.push(`${request.method ?? ""} ${request.url ?? ""}`);
         request.socket.destroy();
       }
     });
@@ -78,13 +61,13 @@ export class RecordingProxy {
       }
       else {
         this.note(`${asked}, recorded`);
-        this.record("CONNECT", request);
+        this.recorded.push(`CONNECT ${request.url ?? ""}`);
         socket.destroy();
       }
     });
     this.server.on("upgrade", (request, socket) => {
       this.note(`UPGRADE ${request.url ?? ""} from port ${String(request.socket.remotePort)}, recorded`);
-      this.record("UPGRADE", request);
+      this.recorded.push(`UPGRADE ${request.url ?? ""}`);
       socket.destroy();
     });
   }
@@ -109,15 +92,11 @@ export class RecordingProxy {
   }
 
   public peek(): readonly string[] {
-    return this.recorded.map(String);
-  }
-
-  public peekReceived(): readonly ReceivedRequest[] {
     return [...this.recorded];
   }
 
   public take(): readonly string[] {
-    return this.recorded.splice(0).map(String);
+    return this.recorded.splice(0);
   }
 
   public async closeAsync(): Promise<void> {
@@ -135,10 +114,6 @@ export class RecordingProxy {
 
   private static describe(error: Error): string {
     return `${"code" in error ? String(error.code) : error.name} ${error.message}`;
-  }
-
-  private record(method: string, request: IncomingMessage): void {
-    this.recorded.push(new ReceivedRequest(method, request.url ?? "", Date.now()));
   }
 
   private note(text: string): void {
