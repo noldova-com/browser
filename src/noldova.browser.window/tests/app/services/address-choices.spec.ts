@@ -17,6 +17,8 @@ const ROUTER: string = "http://192.168.1.1/";
 const LOGIN: string = "http://192.168.1.1/login";
 const LED: string = "http://192.168.1.1/x?y=1";
 const SITE: string = "https://one.example/";
+const SIGN_IN: string = "https://sign-in.example/";
+const SIGN_IN_START: string = "https://sign-in.example/start";
 
 function create(): AddressChoices {
   return new AddressChoices(t => t.startsWith(ROUTER));
@@ -98,6 +100,23 @@ describe("AddressChoices", () => {
     replaced.answer(null, false);
 
     expect([refused, passed, replaced].map(t => show(t, ROUTER))).toEqual([[true], [true], [false]]);
+  });
+
+  it("counts the way back from a site the opened address only redirected to as a page's, also before that site's load ends", () => {
+    const comeBack = (before: string, back: string, isStarted: boolean): boolean => {
+      const choices: AddressChoices = create();
+      show(choices, before);
+      const address: ChosenAddress = new ChosenAddress(ROUTER, null);
+      choices.open(address);
+      if (isStarted)
+        choices.answer(address, true);
+      choices.show(SIGN_IN, true);
+      choices.show(back, true);
+      return choices.isLed;
+    };
+
+    expect([SITE, SIGN_IN_START].flatMap(t => [ROUTER, LOGIN].map(back => [comeBack(t, back, true), comeBack(t, back, false)])))
+      .toEqual([[true, false], [true, false], [true, false], [true, false]]);
   });
 
   it("counts an address a step in the history leads to as a page's when nobody knows who chose it, and only that one", () => {
