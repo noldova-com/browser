@@ -46,10 +46,30 @@ describe("IconLookReader", () => {
     [".mark { color: var(--nol-icon-color); font-size: var(--nol-icon); } .mark:hover { color: var(--nol-text); }", []],
     [":host :is(.other, .notice) .mark { color: var(--nol-warning); } .other .mark { color: var(--nol-text); }", []],
     [":host > * { width: 10rem; } .notice > * { color: var(--nol-icon-color); }", []],
-    [".mark { color: currentcolor; fill: var(--nol-icon-color); }", []],
+    [".mark { color: currentcolor; fill: var(--nol-icon-color); }", ["part .mark (resources.icon): color of the text around it"]],
+    [".mark { background-color: var(--nol-icon-color); }", ["part .mark (resources.icon): color of the text around it"]],
     [".mark { color: var(--nol-icon-color); @media (forced-colors: active) { color: CanvasText; } }", []]
   ])("reads the look that a style gives an icon: %s", (css, found) => {
     expect(IconLookReader.find("part", icon, css)).toEqual(found);
+  });
+
+  it.each([
+    [".failed { color: var(--nol-error); }", ["part .failed.mark (icon): color of the text around it"]],
+    [".mark { color: var(--nol-icon-color); } .failed { color: var(--nol-error); }", []],
+    [".mark { color: var(--nol-icon-color); } .failed { color: var(--nol-text); }", ["part .failed.mark (icon): color var(--nol-text)"]],
+    [".late .mark { color: var(--nol-icon-color); }", ["part .failed.mark (icon): color of the text around it"]]
+  ])("reads an icon's look with and without the classes that come and go: %s", (css, found) => {
+    expect(IconLookReader.find("part", '<p [class.late]="isLate"><span class="ms mark" [class.failed]="hasFailed">{{ icon }}</span></p>', css)).toEqual(found);
+  });
+
+  it.each([
+    [".octicon { fill: var(--nol-icon-color); }", []],
+    [".octicon { color: var(--nol-icon-color); fill: currentcolor; }", []],
+    [".octicon { fill: currentcolor; }", ["part .octicon (drawing): color of the text around it"]],
+    [".octicon { color: var(--nol-icon-color); }", ["part .octicon (drawing): color of a drawing without a fill"]],
+    [".octicon { fill: var(--nol-text); }", ["part .octicon (drawing): color var(--nol-text)"]]
+  ])("reads a drawing's color from its fill: %s", (css, found) => {
+    expect(IconLookReader.find("part", '<svg class="octicon"><path /></svg>', css)).toEqual(found);
   });
 
   it("leaves out a button's own icon, and an icon whose color the template binds", () => {

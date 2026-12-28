@@ -19,6 +19,7 @@ interface IStyleRule {
 interface IStyledElement {
   readonly tag: string;
   readonly classes: ReadonlySet<string>;
+  readonly optionalClasses: ReadonlySet<string>;
   readonly hasOwnColor: boolean;
 }
 
@@ -30,13 +31,12 @@ export class IconLookReader extends TmplAstRecursiveVisitor {
   private static readonly BUTTON_ICON: string = "nolButtonIcon";
   private static readonly KIT_SIZES: ReadonlySet<string> = new Set(["var(--nol-icon)", "var(--nol-empty-icon)"]);
   private static readonly SIZE_PROPERTIES: readonly string[] = ["width", "height", "font-size"];
-  private static readonly COLOR_PROPERTIES: readonly string[] = ["color", "background-color", "fill"];
   // The kit's icon color, and the colors that say something: a state, a warning, an error, an agent or an author.
   private static readonly GOOD_COLORS: RegExp = /^var\(--nol-(?:icon-color|status-[a-z]+|warning|error|accent|author-\d+)\)$/u;
 
   private readonly component: string;
   private readonly rules: readonly IStyleRule[];
-  private readonly path: IStyledElement[] = [{ tag: IconLookReader.HOST, classes: new Set(), hasOwnColor: false }];
+  private readonly path: IStyledElement[] = [{ tag: IconLookReader.HOST, classes: new Set(), optionalClasses: new Set(), hasOwnColor: false }];
   private readonly found: Set<string> = new Set();
 
   private constructor(component: string, rules: readonly IStyleRule[]) {
@@ -71,13 +71,12 @@ export class IconLookReader extends TmplAstRecursiveVisitor {
   }
 
   public override visitElement(element: TmplAstElement): void {
+    const optionalClasses: ReadonlySet<string> = new Set(element.inputs.filter(t => t.type === BindingType.Class).map(t => t.name));
     this.path.push({
       tag: element.name.replace(/^:\w+:/u, ""),
-      classes: new Set([
-        ...element.attributes.filter(t => t.name === "class").flatMap(t => t.value.split(/\s+/u)),
-        ...element.inputs.filter(t => t.type === BindingType.Class).map(t => t.name)
-      ]),
-      hasOwnColor: element.inputs.some(t => t.type === BindingType.Style && IconLookReader.COLOR_PROPERTIES.includes(t.name))
+      classes: new Set([...element.attributes.filter(t => t.name === "class").flatMap(t => t.value.split(/\s+/u)), ...optionalClasses]),
+      optionalClasses,
+      hasOwnColor: element.inputs.some(t => t.type === BindingType.Style && t.name === "color")
     });
     if (!element.attributes.some(t => t.name === IconLookReader.BUTTON_ICON))
       this.check(element);
@@ -96,19 +95,29 @@ export class IconLookReader extends TmplAstRecursiveVisitor {
       for (const value of this.valuesOf([property], this.path))
         if (!IconLookReader.KIT_SIZES.has(value))
           this.found.add(`${name}: ${property} ${value}`);
-    for (const value of this.colorsOf())
+    // A class that comes and goes must not hide what the icon looks like without it.
+    const ordinary: readonly IStyledElement[] = this.path.map(t => ({ ...t, classes: t.classes.difference(t.optionalClasses) }));
+    for (const value of [...this.colorsOf(this.path), ...this.colorsOf(ordinary)])
       if (!IconLookReader.GOOD_COLORS.test(value))
         this.found.add(`${name}: color ${value}`);
   }
 
-  // The colors the icon can have, from itself or else from the nearest element around it that sets one.
-  private colorsOf(): readonly string[] {
-    for (let length = this.path.length; length > 0; length--) {
-      const path: readonly IStyledElement[] = this.path.slice(0, length);
+  // The colors the icon can have, from itself or else from the nearest element around it that sets one. Only a drawing is painted by its fill, a glyph's letters never are.
+  private colorsOf(icon: readonly IStyledElement[]): readonly string[] {
+    if (icon.at(-1)?.tag === "svg") {
+      const fills: readonly string[] = this.valuesOf(["fill"], icon);
+      if (fills.length === 0)
+        return ["of a drawing without a fill"];
+      const own: readonly string[] = fills.filter(t => t !== "currentcolor");
+      if (own.length > 0)
+        return own;
+    }
+    for (let length = icon.length; length > 0; length--) {
+      const path: readonly IStyledElement[] = icon.slice(0, length);
       if (path.at(-1)?.hasOwnColor === true)
         return [];
-      const isIcon: boolean = length === this.path.length;
-      const values: readonly string[] = this.valuesOf(isIcon ? IconLookReader.COLOR_PROPERTIES : ["color"], path).filter(t => t !== "inherit" && t !== "currentcolor");
+      const isIcon: boolean = length === icon.length;
+      const values: readonly string[] = this.valuesOf(["color"], path).filter(t => t !== "inherit" && t !== "currentcolor");
       if (values.length > 0)
         return isIcon || values.every(t => IconLookReader.GOOD_COLORS.test(t)) ? values : [IconLookReader.AROUND];
     }

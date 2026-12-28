@@ -137,6 +137,14 @@ describe("DownloadsComponent", () => {
     IconColorFixture.expectKitColor(...icons);
   });
 
+  it("draws a failed download's icon in the kit's error color", async () => {
+    await raiseAsync(DownloadValues.failed(WebViewDownloadFailure.Stopped));
+    const icons: readonly HTMLElement[] = [...element.querySelectorAll<HTMLElement>(".glyph")];
+
+    expect(icons).toHaveLength(1);
+    IconColorFixture.expectColor("error", ...icons);
+  });
+
   it("offers Resume beside a download that was interrupted, marked as a failed one", async () => {
     await raiseAsync(DownloadValues.interrupted());
 
