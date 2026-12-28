@@ -568,7 +568,8 @@ When the person opens an HTML, HTM or XHTML file from the system, Desktop suppli
 The address field shows the name alone.
 The same saved tab can reopen the file after a restart.
 A copy or a tab opened from Recently closed asks the person to choose the file again.
-“Choose file…” opens the system dialog. Cancel leaves the notice in place.
+“Choose file…” opens the system dialog.
+Cancel leaves the notice in place.
 After the chosen file loads, the new tab replaces the notice only if the original tab still shows that notice and has no other history.
 Before opening a tab it sends the address and a fresh instance to `browser.prepareBrowserLink` for the [external link checks](SECURITY-MODEL.md#links).
 If the address is refused, a new tab shows the same reason as the address field without loading the address.
