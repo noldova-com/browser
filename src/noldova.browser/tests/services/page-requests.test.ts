@@ -38,6 +38,8 @@ describe("PageRequests", () => {
       .toEqual({ profileKey: "workspace-1", url: "http://127.0.0.1/", instance, isPressed: false, opensLocal: true });
     expect([PageRequests.readClosing({ instance }), PageRequests.readClosing({ instance, title: "" }), PageRequests.readClosedPage({ instance }), PageRequests.readClosedPage({ instance: null })])
       .toEqual([{ instance }, { instance, title: "" }, { instance }, { instance: null }]);
+    expect(PageRequests.readTabGroup({ name: "Garden", color: "Green", instances: [instance] })).toEqual({ name: "Garden", color: "Green", instances: [instance] });
+    expect(() => PageRequests.readTabGroup({ name: "Garden", color: "Green", instances: [instance, "other"] })).toThrow(PageInstanceInvalidException);
     expect([PageRequests.readOpenPages({ instances: [instance] }), PageRequests.readOpenPages({ instances: [] })]).toEqual([{ instances: [instance] }, { instances: [] }]);
     const cleared: readonly JsonValue[] = [{ profileKey: "workspace-1", part: "SiteData", since: null }, { profileKey: "links", part: "History", since: 1 }];
     expect(cleared.map(t => PageRequests.readBrowsingData(t))).toEqual(cleared);

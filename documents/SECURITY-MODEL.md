@@ -423,6 +423,19 @@ After a restore, an app that stops between the reports of two windows leaves a t
   Removing a site from the history does the same for its tabs.
 - No log holds a closed tab's address or title.
 
+### Kept groups
+
+- A group of tabs the person closes stays in the history's file, `history.sqlite`, until they open or delete it, at most 90 days, as an entry of the [history](#history), and at most the last 100 groups, with its name, its color and, for each tab of the person's own with an address, what a [closed tab](#closed-tabs) has, whether it was held, whether the person is asked again there, and who opened it when it never showed a page.
+  With Save history off as a group closes or as its turn to be written comes, it stays in memory only, until the runtime part stops, and nothing of it is written; the groups already in the file stay, as its entries do.
+  That file is no part of the module's database, so no copy of the database that Noldova Desktop makes holds a group, and a restored one brings none back; a damaged file is deleted, and the groups with it.
+- The runtime part takes `browser.readTabGroups`, `browser.keepTabGroup`, `browser.reopenTabGroup`, `browser.finishTabGroup`, `browser.deleteTabGroup`, `browser.restoreTabGroup` and `browser.openTabGroupPage` only from the app's main process, for one of its windows; no tool answers with a kept group, and `browser.tabGroupsChanged` carries nothing.
+- **Opening a group, or one page of it, is no step of the person's in its pages**, as with a closed tab: each page comes back under a new instance, held as it was, with its mark written before the window hears of it; when a mark can't be kept, none is, the group stays and nothing opens.
+  The group stays until the window says that it has the tabs, so an answer that gets lost loses no group; the marks of tabs no window got, those of a single page too, go when that window closes.
+- **What the person clears doesn't come back:** clearing the history deletes the groups in the same transaction as the entries, with a time those closed since then, and removing a page or a site from the history takes its tabs out of them; once it is done, this happens again, since a group closed in between still shows what is being cleared.
+  Any of these also forgets the deleted groups the person could still take back, which are in memory only and go at the latest with the 90 days.
+  The file is written anew a second later, as after a removal from the history.
+- No log holds a kept group's name or an address or title of its tabs.
+
 ### Kept tabs
 
 - Noldova Desktop keeps the pages behind Back and Forward of each open tab of the person's own, up to 50, with their titles, their scroll and the text typed there, so the tab comes back with them at the next start.

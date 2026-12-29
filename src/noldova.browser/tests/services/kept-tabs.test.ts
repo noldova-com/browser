@@ -28,7 +28,7 @@ describe("KeptTabs", () => {
     folder = await TemporaryFolder.createAsync();
     log = new FakeModuleLog();
     log.answer("write", () => undefined);
-    history = new History(folder.path, () => true, () => undefined, () => undefined, log);
+    history = new History(folder.path, () => true, () => undefined, () => undefined, () => undefined, log);
     surface = new ScriptedViews([]);
     keptTabs = new KeptTabs(surface.webViews, history, log);
   });

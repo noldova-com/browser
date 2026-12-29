@@ -644,6 +644,25 @@ export class Resources {
   public static readonly addLastTabOpener: string = "ALTER TABLE last_tab ADD COLUMN opener TEXT";
   public static readonly lastTabLedMigrationId: string = "add-last-tab-led";
   public static readonly addLastTabLed: string = "ALTER TABLE last_tab ADD COLUMN led INTEGER NOT NULL DEFAULT 0";
+  public static readonly tabGroupsMigrationId: string = "create-tab-groups";
+  // A number is never given twice, so it keeps the order of groups closed in the same moment.
+  public static readonly createTabGroupsTable: string = "CREATE TABLE tab_groups (number INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, "
+    + "color TEXT NOT NULL, kept_at INTEGER NOT NULL, tabs TEXT NOT NULL) STRICT";
+  public static readonly groupNumberColumn: string = "number";
+  public static readonly groupColorColumn: string = "color";
+  public static readonly keptAtColumn: string = "kept_at";
+  public static readonly groupTabsColumn: string = "tabs";
+  public static readonly groupHeldField: string = "isHeld";
+  public static readonly groupAskingField: string = "isAsking";
+  public static readonly readTabGroupsStatement: string = "SELECT number, id, name, color, kept_at, tabs FROM tab_groups ORDER BY kept_at DESC, number DESC";
+  public static readonly addTabGroupStatement: string = "INSERT OR REPLACE INTO tab_groups (number, id, name, color, kept_at, tabs) VALUES (?, ?, ?, ?, ?, ?)";
+  public static readonly writeTabGroupTabsStatement: string = "UPDATE tab_groups SET tabs = ? WHERE id = ?";
+  public static readonly maximumTabGroups: number = 100;
+  // In characters. Those in the file and those in memory together stay below what one answer to a window holds, which is 16 MiB.
+  public static readonly maximumTabGroupLength: number = 3.5 * 1024 * 1024;
+  public static readonly maximumTabGroupsLength: number = 7 * 1024 * 1024;
+  public static readonly tabGroupTooLarge: string = "The group of tabs is too large to keep.";
+  public static readonly deleteTabGroupStatement: string = "DELETE FROM tab_groups WHERE id = ?";
   public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at, opener, led FROM last_tab";
   public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at, opener, led) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)";
   public static readonly deleteLastTabStatement: string = "DELETE FROM last_tab";
@@ -1063,6 +1082,10 @@ export class Resources {
 
   public static formatAgentNotRecorded(error: string): string {
     return `The agent of a page wasn't recorded, so a window may not count it after a restart: ${error}`;
+  }
+
+  public static formatTabMarksNotDropped(error: string): string {
+    return `The marks of a tab that no window opened from its group stay: ${error}`;
   }
 
   public static formatTabNotSeen(error: string): string {

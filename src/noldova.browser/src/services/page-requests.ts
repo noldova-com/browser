@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BookmarkEditRequest, BookmarkFolderRequest, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BrowsingDataPart, BrowsingDataRequest, ClosedPageRequest, HistoryRequest, OpenPagesRequest, PageClosingRequest,
+import { BookmarkEditRequest, BookmarkFolderRequest, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BrowsingDataPart, BrowsingDataRequest, ClosedPageRequest, KeepTabGroupRequest, HistoryRequest, OpenPagesRequest, PageClosingRequest,
   PageOpeningRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, SearchRequest, SiteRequest, SuggestionRequest, type TypedAddressRequest, TypedRedirectRequest,
   SiteZoomsRequest, VisitRequest, ZoomRequest } from "@noldova/browser.protocol";
 
@@ -99,6 +99,13 @@ export class PageRequests {
     const request: ClosedPageRequest = WindowRequests.read(() => ClosedPageRequest.fromJson(params));
     if (!Object.isNull(request.instance))
       PageRequests.checkInstance(request.instance);
+    return request;
+  }
+
+  public static readTabGroup(params: JsonValue): KeepTabGroupRequest {
+    const request: KeepTabGroupRequest = WindowRequests.read(() => KeepTabGroupRequest.fromJson(params));
+    for (const instance of request.instances)
+      PageRequests.checkInstance(instance);
     return request;
   }
 

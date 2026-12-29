@@ -74,6 +74,9 @@ export class Resources {
   public static readonly knownField: string = "known";
   public static readonly nameField: string = "name";
   public static readonly isFavoriteField: string = "isFavorite";
+  public static readonly colorField: string = "color";
+  public static readonly keptAtField: string = "keptAt";
+  public static readonly groupsField: string = "groups";
   public static readonly pagesField: string = "pages";
   public static readonly instanceField: string = "instance";
   public static readonly instancesField: string = "instances";
