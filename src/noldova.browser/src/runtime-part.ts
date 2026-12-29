@@ -9,7 +9,7 @@
 import { randomUUID } from "node:crypto";
 
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, type BookmarkRequest, BrowserEvents,
-  BrowserMethods, type BrowsingDataLeft, BrowsingDataPart, BrowsingDataRequest, ClosedPage, KeptTabGroup, type ClosedPageRequest, type KeepTabGroupRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
+  BrowserMethods, type BrowsingDataLeft, BrowsingDataPart, BrowsingDataRequest, ClosedPage, type ClosedPageRequest, type KeepTabGroupRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
   type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
@@ -26,7 +26,7 @@ import { PageHolders } from "./models/page-holders.ts";
 import { SessionStates } from "./models/session-states.ts";
 import type { TabShare } from "./models/tab-share.ts";
 import { TabShares } from "./models/tab-shares.ts";
-import { TabGroupStore } from "./services/tab-group-store.ts";
+import { KeptTabGroups } from "./services/kept-tab-groups.ts";
 import { ToolKit } from "./models/tool-kit.ts";
 import { Visit } from "./models/visit.ts";
 import type { WaitingMove } from "./models/waiting-move.ts";
@@ -70,7 +70,7 @@ export class RuntimePart implements IRuntimePart {
   public readonly migrations: readonly Migration[] = [...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabaseOriginStore.dropStarredMigration,
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
     DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations, UnseenTabs.migration, DatabaseLastTabStore.openerMigration,
-    DatabasePageStore.ledMigration, DatabaseLastTabStore.ledMigration, TabGroupStore.migration];
+    DatabasePageStore.ledMigration, DatabaseLastTabStore.ledMigration];
   // After a restore, an agent may have acted in any of the person's tabs since the backup, so each counts as one it acted in.
   public readonly settlesRestore: boolean = true;
 
@@ -160,11 +160,13 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(historyRemoved);
       const zoomsChanged: EventChannel = context.declareEvent(BrowserEvents.siteZoomsChanged);
       registrations.push(zoomsChanged);
+      const tabGroupsChanged: EventChannel = context.declareEvent(BrowserEvents.tabGroupsChanged);
+      registrations.push(tabGroupsChanged);
       const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, isRemoval => {
         if (isRemoval)
           historyRemoved.publish(null);
         historyChanged.publish(null);
-      }, () => zoomsChanged.publish(null), context.log);
+      }, () => zoomsChanged.publish(null), () => tabGroupsChanged.publish(null), context.log);
       registrations.push(history);
       const unseen: UnseenTabs = new UnseenTabs(context.database);
       const visits: VisitWatch = new VisitWatch(context.webViews, origins, history, t => kit.navigations.frameOf(t),
@@ -184,9 +186,6 @@ export class RuntimePart implements IRuntimePart {
       const closedTabs: ClosedTabs = new ClosedTabs(t => lastTab.follow(t), () => closedPagesChanged.publish(null));
       if (!Object.isNull(lastTab.fromLastTime))
         closedTabs.add(lastTab.fromLastTime);
-      const tabGroupsChanged: EventChannel = context.declareEvent(BrowserEvents.tabGroupsChanged);
-      registrations.push(tabGroupsChanged);
-      const tabGroups: TabGroupStore = new TabGroupStore(context.database, isRestored, () => tabGroupsChanged.publish(null));
       // The tabs that close with their kept group, which aren't among the closed ones too.
       const grouped: Set<string> = new Set<string>();
       const tellBookmarks = (isChanged: boolean): boolean => {
@@ -406,13 +405,20 @@ export class RuntimePart implements IRuntimePart {
       });
       // The first window that asks gets the tab. It comes back under a new instance, so nothing left of the closed one, such as its share or its place in Back, is taken for
       // it, and with its mark written before the window hears of it. This is no step of the person's in the page: it allows no site and ends no hold.
-      const holdAgain = (tab: ClosedTab): string => {
-        const instance: string = randomUUID();
-        if (tab.isHeld)
-          origins.holdAgain(instance);
-        if (tab.isAsking)
-          asking.note([instance]);
-        return instance;
+      // The marks of several tabs are written all or none.
+      const holdAgain = (tabs: readonly ClosedTab[]): readonly (readonly [ClosedTab, string])[] => {
+        const fresh: readonly (readonly [ClosedTab, string])[] = tabs.map(t => [t, randomUUID()]);
+        const held: readonly string[] = fresh.filter(([t]) => t.isHeld).map(([, t]) => t);
+        const asked: readonly string[] = fresh.filter(([t]) => t.isAsking).map(([, t]) => t);
+        context.database.transaction(() => {
+          for (const instance of held)
+            holds.add(instance);
+          for (const instance of asked)
+            askingStore.add(instance);
+        });
+        origins.followHeld(held);
+        asking.follow(asked);
+        return fresh;
       };
       const handOver = ({ page: { url, title, image, isLed }, unseenFrom }: ClosedTab, instance: string, window: RequestContext): ClosedPage => {
         holders.claim(instance, window);
@@ -422,61 +428,68 @@ export class RuntimePart implements IRuntimePart {
       const reopen = (tab: ClosedTab | null, window: RequestContext): JsonValue => {
         if (Object.isNull(tab))
           return null;
-        const instance: string = holdAgain(tab);
+        const held: readonly (readonly [ClosedTab, string])[] = holdAgain([tab]);
         closedTabs.remove(tab);
-        return handOver(tab, instance, window).toJson();
+        return held.map(([t, instance]) => handOver(t, instance, window).toJson())[0] ?? null;
       };
+      // The marks of a tab that a window opened stay with its record.
+      const tabGroups: KeptTabGroups = new KeptTabGroups(history, holdAgain, handOver, instance => RuntimePart.record(() => {
+        if (Object.isNull(pages.read(instance)))
+          forget(instance);
+      }, Resources.formatTabMarksNotDropped, context.log));
       context.registerMethod(BrowserMethods.readTabGroups, {
-        handleAsync: t => RuntimePart.answer(() => {
+        handleAsync: async t => {
           RuntimePart.fromWindow(t);
-          return tabGroups.listing.toJson();
-        })
+          return (await tabGroups.listAsync()).toJson();
+        }
       });
       context.registerMethod(BrowserMethods.keepTabGroup, {
-        handleAsync: t => RuntimePart.answer(() => {
+        handleAsync: async t => {
           const { name, color, instances }: KeepTabGroupRequest = PageRequests.readTabGroup(RuntimePart.fromWindow(t).payload);
           const records: readonly PageRecord[] = instances.filter(u => !holders.isHeldElsewhere(u, t)).map(u => pages.read(u)).filter(u => !Object.isNull(u)).filter(u => RuntimePart.isListable(u));
           if (records.length === 0)
             return null;
-          tabGroups.keep(name, color, records.map(u => closedTabOf(u, "")));
+          await tabGroups.keepAsync(name, color, records.map(u => closedTabOf(u, "")));
           for (const { instance } of records)
             grouped.add(instance);
           return null;
-        })
+        }
       });
       context.registerMethod(BrowserMethods.reopenTabGroup, {
-        handleAsync: t => RuntimePart.answer(() => {
+        handleAsync: async t => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
-          const group = Object.isNull(instance) ? null : tabGroups.find(instance);
-          if (Object.isNull(group))
-            return null;
-          const held: readonly (readonly [ClosedTab, string])[] = group.tabs.map(u => [u, holdAgain(u)]);
-          tabGroups.take(group);
-          return new KeptTabGroup(group.id, group.name, group.color, held.map(([tab, id]) => handOver(tab, id, t)), group.keptAt).toJson();
-        })
+          return Object.isNull(instance) ? null : (await tabGroups.openAsync(instance, t))?.toJson() ?? null;
+        }
+      });
+      context.registerMethod(BrowserMethods.finishTabGroup, {
+        handleAsync: async t => {
+          const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
+          if (!Object.isNull(instance))
+            await tabGroups.finishAsync(instance, t);
+          return null;
+        }
       });
       context.registerMethod(BrowserMethods.deleteTabGroup, {
-        handleAsync: t => RuntimePart.answer(() => {
+        handleAsync: async t => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
           if (!Object.isNull(instance))
-            tabGroups.delete(instance);
+            await tabGroups.deleteAsync(instance);
           return null;
-        })
+        }
       });
       context.registerMethod(BrowserMethods.restoreTabGroup, {
-        handleAsync: t => RuntimePart.answer(() => {
+        handleAsync: async t => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
           if (!Object.isNull(instance))
-            tabGroups.restore(instance);
+            await tabGroups.restoreAsync(instance);
           return null;
-        })
+        }
       });
       context.registerMethod(BrowserMethods.openTabGroupPage, {
-        handleAsync: t => RuntimePart.answer(() => {
+        handleAsync: async t => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
-          const tab: ClosedTab | null = Object.isNull(instance) ? null : tabGroups.findTab(instance);
-          return Object.isNull(tab) ? null : handOver(tab, holdAgain(tab), t).toJson();
-        })
+          return Object.isNull(instance) ? null : (await tabGroups.openPageAsync(instance, t))?.toJson() ?? null;
+        }
       });
       context.registerMethod(BrowserMethods.reopenClosedPage, {
         handleAsync: t => RuntimePart.answer(() => reopen(closedTabs.find(PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload).instance), t))
@@ -502,11 +515,11 @@ export class RuntimePart implements IRuntimePart {
       const clearHistoryAsync = async (since: number | null): Promise<void> => {
         visits.dropMoves();
         closedTabs.clear(since);
-        tabGroups.clear(since);
+        tabGroups.forgetDeleted();
         const hosts: readonly string[] = await origins.readHostsAsync(Resources.linkProfile);
         await (Object.isNull(since) ? history.clearAsync(hosts) : history.clearSinceAsync(since, hosts));
         closedTabs.clear(since);
-        tabGroups.clear(since);
+        await tabGroups.takeOutAsync(t => t.clear(since));
       };
       // The history's clearing noted it, so what fails here is done again later. The person hears that it isn't gone yet.
       const clearKeptTabsAsync = async (): Promise<void> => {
@@ -557,14 +570,13 @@ export class RuntimePart implements IRuntimePart {
           const moves: readonly WaitingMove[] = visits.waitingMoves();
           const url: string | null = await history.removeAsync(id, removed => {
             moves.filter(m => m.visit.url === removed).forEach(m => m.drop());
-            if (!Object.isNull(removed)) {
+            tabGroups.forgetDeleted();
+            if (!Object.isNull(removed))
               closedTabs.removePage(removed);
-              tabGroups.removePage(removed);
-            }
           });
           if (!Object.isNull(url)) {
             closedTabs.removePage(url);
-            tabGroups.removePage(url);
+            await tabGroups.takeOutAsync(u => u.removePage(url));
           }
           await keptTabs.settleAsync();
           return null;
@@ -575,10 +587,10 @@ export class RuntimePart implements IRuntimePart {
           const { host }: SiteRequest = PageRequests.readSite(RuntimePart.fromWindow(t).payload);
           visits.waitingMoves().filter(m => m.visit.host === host).forEach(m => m.drop());
           closedTabs.removeSite(host);
-          tabGroups.removeSite(host);
+          tabGroups.forgetDeleted();
           await history.removeSiteAsync(host, (await origins.readHostsAsync(Resources.linkProfile)).includes(host));
           closedTabs.removeSite(host);
-          tabGroups.removeSite(host);
+          await tabGroups.takeOutAsync(u => u.removeSite(host));
           await keptTabs.settleAsync();
           return null;
         }
@@ -740,6 +752,7 @@ export class RuntimePart implements IRuntimePart {
         for (const instance of holders.close(t))
           targets.release(instance);
         lastTab.closeWindow(t);
+        tabGroups.closeWindow(t);
       });
       this.stopEvents = context.webViews.onViewEvent(t => {
         targets.follow(t);

@@ -12,16 +12,23 @@ import type { MigratedDatabase } from "@noldova/desktop.runtime";
 import { KeptRemoval } from "../models/kept-removal.ts";
 import type { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
+import { TabGroupStore } from "./tab-group-store.ts";
 
 type Row = Record<string, unknown>;
 
 // The history's entries, the icons and zooms of their sites, the sites the person cleared, which the address field no longer completes, and what Noldova Desktop
-// still has to take out of what it keeps of the open tabs. Each removal by the person notes the last in the same transaction, so neither goes without the other.
+// still has to take out of what it keeps of the open tabs, and the groups of tabs the person closed, which lose what the entries do. Each removal by the person notes the last in the same transaction, so neither goes without the other.
 export class HistoryStore {
   private readonly database: MigratedDatabase;
+  public readonly groups: TabGroupStore;
 
-  public constructor(database: MigratedDatabase) {
+  public constructor(database: MigratedDatabase, groups: TabGroupStore = new TabGroupStore(database)) {
     this.database = database;
+    this.groups = groups;
+  }
+
+  public changeGroups<T>(change: (groups: TabGroupStore) => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {
+    return this.database.transaction<T>(() => change(this.groups));
   }
 
   // The same page on the same day only gets the new time. An entry that the person added once is theirs, whatever page adds it again.
@@ -91,6 +98,9 @@ export class HistoryStore {
 
   public remove(id: number): void {
     this.database.transaction(() => {
+      const url: string | null = this.readUrl(id);
+      if (!Object.isNull(url))
+        this.groups.removePage(url);
       this.database.run(Resources.noteKeptPageStatement, id);
       this.removeVisits(Resources.removeVisitStatement, id);
       this.database.run(Resources.noteRemovalStatement);
@@ -100,6 +110,7 @@ export class HistoryStore {
   // A site the address field doesn't complete gets no mark, which would only keep the name of what the person removed.
   public removeSite(host: string, isCompleted: boolean): void {
     this.database.transaction(() => {
+      this.groups.removeSite(host);
       this.database.run(Resources.noteKeptSiteStatement, host);
       this.removeVisits(Resources.removeSiteStatement, host);
       this.database.run(Resources.noteRemovalStatement);
@@ -112,6 +123,7 @@ export class HistoryStore {
   public clear(hosts: readonly string[]): void {
     this.database.transaction(() => {
       this.noteAllKept();
+      this.groups.clear(null);
       this.database.run(Resources.removeVisitsStatement);
       this.database.run(Resources.noteRemovalStatement);
       this.database.run(Resources.removeUnusedIconsStatement);
@@ -128,6 +140,7 @@ export class HistoryStore {
   public clearSince(since: number, hosts: readonly string[]): void {
     this.database.transaction(() => {
       this.noteAllKept();
+      this.groups.clear(since);
       const removed: ReadonlySet<string> = this.removeVisits(Resources.removeVisitsSinceStatement, since);
       this.database.run(Resources.removeUnvisitedZoomsSinceStatement, Resources.linkProfile, since);
       this.database.run(Resources.noteRemovalStatement);
@@ -140,6 +153,7 @@ export class HistoryStore {
   public clean(now: number): boolean {
     return this.database.transaction(() => {
       const since: number = now - Resources.keptHistoryMilliseconds;
+      this.groups.clean(since);
       const removed: readonly ReadonlySet<string>[] = [this.removeVisits(Resources.removeOldVisitsStatement, since),
         this.removeVisits(Resources.removeExcessVisitsStatement, Resources.maximumVisits)];
       const isZoomOld: boolean = this.change(Resources.removeOldUnvisitedZoomsStatement, Resources.linkProfile, since);

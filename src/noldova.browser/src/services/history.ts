@@ -17,6 +17,8 @@ import type { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
 import { HistoryDatabase } from "./history-database.ts";
 import { HistoryStore } from "./history-store.ts";
+import { TabGroupStore } from "./tab-group-store.ts";
+import { UnsavedTabGroups } from "./unsaved-tab-groups.ts";
 
 // The pages the person visited in their own tabs, and the zoom they gave sites. Every call waits its turn, the first for the file to open. A damaged file is deleted, never
 // put aside, since a kept one would hold what the person later removes; a file that a newer version wrote stays as it is, and the history is
@@ -26,6 +28,8 @@ export class History implements Disposable {
   private readonly isSaving: () => boolean;
   private readonly publish: (isRemoval: boolean) => void;
   private readonly publishZooms: () => void;
+  private readonly publishGroups: () => void;
+  private readonly unsavedGroups: UnsavedTabGroups = new UnsavedTabGroups();
   private readonly log: IModuleLog;
   private database: HistoryDatabase | null = null;
   private failure: HistoryNotOpenedException | null = null;
@@ -38,11 +42,12 @@ export class History implements Disposable {
   // before, one is tried each minute.
   private areZoomsLost: boolean = false;
 
-  public constructor(folder: string, isSaving: () => boolean, publish: (isRemoval: boolean) => void, publishZooms: () => void, log: IModuleLog) {
+  public constructor(folder: string, isSaving: () => boolean, publish: (isRemoval: boolean) => void, publishZooms: () => void, publishGroups: () => void, log: IModuleLog) {
     this.folder = folder;
     this.isSaving = isSaving;
     this.publish = publish;
     this.publishZooms = publishZooms;
+    this.publishGroups = publishGroups;
     this.log = log;
   }
 
@@ -139,6 +144,11 @@ export class History implements Disposable {
   public async forgetKeptRemovalsAsync(last: number): Promise<void> {
     await this.runAsync(store => store.forgetKeptRemovals(last));
     this.overwriteLater(Resources.overwriteMilliseconds);
+  }
+
+  // The groups of tabs the person closed. One closed while saving is off stays in memory only. The change is saved whole or not at all.
+  public changeGroupsAsync<T>(change: (groups: TabGroupStore) => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): Promise<T> {
+    return this.runAsync(store => store.changeGroups<T>(change));
   }
 
   // Which of the hosts the address field may still complete, the one the person went to most and lately first, and those the history doesn't hold last.
@@ -327,7 +337,12 @@ export class History implements Disposable {
     await database.backgroundSaves.readyAsync();
     if (this.isClosed)
       throw new HistoryClosedException();
-    const result: T = await work(new HistoryStore(database), database);
+    const store: HistoryStore = new HistoryStore(database, new TabGroupStore(database, this.unsavedGroups, this.isSaving()));
+    const result: T = await work(store, database);
+    if (store.groups.hasRemoved)
+      this.overwriteLater(Resources.overwriteMilliseconds);
+    if (store.groups.isChanged)
+      this.publishGroups();
     // A flush that fails says so in the runtime's diagnostics, and the next change flushes again.
     database.backgroundSaves.savedAsync().catch(() => undefined);
     return result;
@@ -383,6 +398,7 @@ export class History implements Disposable {
     if (this.isClosed)
       throw new HistoryClosedException();
     new HistoryStore(database).noteAllKept();
+    this.publishGroups();
     return database;
   }
 

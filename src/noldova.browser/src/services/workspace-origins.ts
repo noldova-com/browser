@@ -189,11 +189,14 @@ export class WorkspaceOrigins {
     return this.holdersOf(instance).length > 0 || this.known?.has(instance) === false;
   }
 
-  // A closed tab that kept to the workspace's sites comes back with a mark of its own, since those it was opened from may be gone. A mark that can't be written throws first.
-  public holdAgain(instance: string): void {
-    this.holds.add(instance);
-    this.countHold(instance);
-    this.acting.add(instance);
+  // A closed tab that kept to the workspace's sites comes back with a mark of its own, since those it was opened from may be gone. The caller has written the marks.
+  public followHeld(instances: readonly string[]): void {
+    if (instances.length === 0)
+      return;
+    for (const instance of instances) {
+      this.countHold(instance);
+      this.acting.add(instance);
+    }
     this.publish(this.listed);
   }
 

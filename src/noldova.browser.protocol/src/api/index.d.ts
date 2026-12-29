@@ -890,9 +890,15 @@ export declare class BrowserMethods {
   public static readonly keepTabGroup: string;
 
   /**
-   * Takes a kept group out so the window opens it again, its pages under new instances.
+   * Opens a kept group again, its pages under new instances, for the first window that asks. The group stays kept until that window finishes with
+   * {@link BrowserMethods.finishTabGroup}, and asking again gives it the same instances.
    */
   public static readonly reopenTabGroup: string;
+
+  /**
+   * Says that the window has the tabs of the group it reopened, which is then kept no more.
+   */
+  public static readonly finishTabGroup: string;
 
   /**
    * Deletes a kept group.

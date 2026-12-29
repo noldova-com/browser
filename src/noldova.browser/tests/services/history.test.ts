@@ -10,14 +10,16 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { HistoryRequest, type HistoryListing } from "@noldova/browser.protocol";
+import { ClosedPage, HistoryRequest, type HistoryListing } from "@noldova/browser.protocol";
 import { DatabaseDamagedException, EraseOutcome } from "@noldova/desktop.runtime";
 import { FakeModuleLog } from "@noldova/desktop.runtime/testing";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HistoryClosedException } from "../../src/exceptions/history-closed.exception.ts";
 import { HistoryNotOpenedException } from "../../src/exceptions/history-not-opened.exception.ts";
+import { ClosedTab } from "../../src/models/closed-tab.ts";
 import type { KeptRemoval } from "../../src/models/kept-removal.ts";
+import { StoredTabGroup } from "../../src/models/stored-tab-group.ts";
 import { Visit } from "../../src/models/visit.ts";
 import { Resources } from "../../src/resources.ts";
 import { HistoryDatabase } from "../../src/services/history-database.ts";
@@ -41,6 +43,7 @@ describe("History", () => {
   let changes: number;
   let removals: number;
   let zoomChanges: number;
+  let groupChanges: number;
   let history: History;
 
   function create(): History {
@@ -49,6 +52,8 @@ describe("History", () => {
       removals += isRemoval ? 1 : 0;
     }, () => {
       zoomChanges++;
+    }, () => {
+      groupChanges++;
     }, log);
   }
 
@@ -115,6 +120,7 @@ describe("History", () => {
     changes = 0;
     removals = 0;
     zoomChanges = 0;
+    groupChanges = 0;
     history = create();
   });
 
@@ -123,6 +129,105 @@ describe("History", () => {
     vi.restoreAllMocks();
     history[Symbol.dispose]();
     await folder[Symbol.asyncDispose]();
+  });
+
+  function keepGroupAsync(name: string, keptAt: number, ...urls: readonly string[]): Promise<void> {
+    const tabs: readonly ClosedTab[] = urls.map(t => new ClosedTab(new ClosedPage(t, t, "Tab", null), false, false, keptAt, null));
+    return history.changeGroupsAsync(t => t.keep(new StoredTabGroup(null, name, name, "Green", tabs, keptAt)));
+  }
+
+  async function groupsAsync(): Promise<readonly string[]> {
+    return (await history.changeGroupsAsync(t => t.list())).map(t => [t.name, ...t.tabs.map(u => u.page.url)].join(" "));
+  }
+
+  it("keeps a group that closes while nothing is saved in memory alone, beside those on the disk, until the history ends", async () => {
+    await openAgainAsync();
+    await keepGroupAsync("Saved", 1_000, "https://example.com/saved-one");
+    isSaving = false;
+    await keepGroupAsync("Quiet", 2_000, "https://example.com/quiet-one", "https://example.com/other");
+    await keepGroupAsync("Brief", 2_000, "https://example.com/brief-one");
+    const quiet: StoredTabGroup | null = await history.changeGroupsAsync(t => t.find("Quiet"));
+    await history.changeGroupsAsync(t => t.remove("Quiet"));
+    isSaving = true;
+    await history.changeGroupsAsync(t => Object.isNull(quiet) ? undefined : t.keep(quiet));
+    await history.changeGroupsAsync(t => t.removePage("https://example.com/other"));
+    const listed: readonly string[] = await groupsAsync();
+    const isOnDisk: readonly boolean[] = [await holdsAsync("saved-one"), await holdsAsync("quiet-one"), await holdsAsync("brief-one")];
+    await history.clearSinceAsync(2_000, []);
+    const cleared: readonly string[] = await groupsAsync();
+    isSaving = false;
+    await keepGroupAsync("Late", 3_000, "https://example.com/late-one");
+    await openAgainAsync();
+
+    expect(listed).toEqual(["Brief https://example.com/brief-one", "Quiet https://example.com/quiet-one", "Saved https://example.com/saved-one"]);
+    expect(isOnDisk).toEqual([true, false, false]);
+    expect([cleared, await groupsAsync()]).toEqual([["Saved https://example.com/saved-one"], ["Saved https://example.com/saved-one"]]);
+  });
+
+  it("tells once of a change to several groups of tabs, and changes none when the second write fails, until it is tried again", async () => {
+    await keepGroupAsync("Garden", 1_000, "https://example.com/a", "https://example.com/b");
+    await keepGroupAsync("Trip", 2_000, "https://example.com/b");
+    const kept: number = groupChanges;
+    const run = HistoryDatabase.prototype.run;
+    const running = vi.spyOn(HistoryDatabase.prototype, "run").mockImplementation(function(this: HistoryDatabase, statement, ...values) {
+      if (statement === Resources.writeTabGroupTabsStatement)
+        throw new Error("disk I/O error");
+      return run.call(this, statement, ...values);
+    });
+    await expect(history.changeGroupsAsync(t => t.removePage("https://example.com/b"))).rejects.toThrow("disk I/O error");
+    const deletions: number = running.mock.calls.filter(([t]) => t === Resources.deleteTabGroupStatement).length;
+    running.mockRestore();
+    const refused: readonly unknown[] = [groupChanges, await groupsAsync()];
+    await history.changeGroupsAsync(t => t.removePage("https://example.com/b"));
+
+    expect([kept, deletions, refused]).toEqual([2, 1, [2, ["Trip https://example.com/b", "Garden https://example.com/a https://example.com/b"]]]);
+    expect([groupChanges, await groupsAsync()]).toEqual([3, ["Garden https://example.com/a"]]);
+  });
+
+  it("takes the page or site the person removes out of the groups, and what they clear", async () => {
+    history.add(visit("https://example.com/a"), true);
+    const [entry] = (await history.listAsync(new HistoryRequest("", null))).visits;
+    await keepGroupAsync("Garden", 1_000, "https://example.com/a", "https://example.com/b", "https://other.example/");
+    await history.removeAsync(entry?.id ?? 0);
+    const left: (readonly string[])[] = [await groupsAsync()];
+    await history.removeSiteAsync("other.example", false);
+    left.push(await groupsAsync());
+    await keepGroupAsync("Trip", 2_000, "https://example.com/c");
+    await history.clearSinceAsync(2_000, []);
+    left.push(await groupsAsync());
+    await history.clearAsync([]);
+    left.push(await groupsAsync());
+
+    expect(left).toEqual([["Garden https://example.com/b https://other.example/"], ["Garden https://example.com/b"], ["Garden https://example.com/b"], []]);
+  });
+
+  it("deletes a group once it is as old as the entries it deletes", async () => {
+    await openAgainAsync();
+    fakeTimers();
+    const now: number = Date.now();
+    await keepGroupAsync("Old", now - Resources.keptHistoryMilliseconds - 60_000, "https://example.com/a");
+    await keepGroupAsync("New", now - Resources.keptHistoryMilliseconds + 60_000, "https://example.com/b");
+
+    history.start();
+    await passAsync(10_000);
+
+    expect(await groupsAsync()).toEqual(["New https://example.com/b"]);
+  });
+
+  it("holds no trace of a group that was cleared or opened, in the file or its log, a second later", async () => {
+    await openAgainAsync();
+    fakeTimers();
+    await keepGroupAsync("Garden", 1_000, "https://example.com/secret-garden");
+    await keepGroupAsync("Trip", 2_000, "https://example.com/secret-trip");
+    const before: readonly boolean[] = [await holdsAsync("secret-garden"), await holdsAsync("secret-trip")];
+    await history.changeGroupsAsync(t => t.remove("Trip"));
+    await passAsync();
+    const opened: readonly boolean[] = [await holdsAsync("secret-garden"), await holdsAsync("secret-trip")];
+    await history.clearAsync([]);
+    await passAsync();
+
+    expect([before, opened]).toEqual([[true, true], [true, false]]);
+    expect([await holdsAsync("secret-garden"), await holdsAsync("Garden")]).toEqual([false, false]);
   });
 
   it("saves visits in their turn, tells of each change without what it is, and has them after a restart", async () => {

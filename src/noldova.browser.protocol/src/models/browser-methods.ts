@@ -58,6 +58,7 @@ export class BrowserMethods {
   public static readonly readTabGroups: string = "browser.readTabGroups";
   public static readonly keepTabGroup: string = "browser.keepTabGroup";
   public static readonly reopenTabGroup: string = "browser.reopenTabGroup";
+  public static readonly finishTabGroup: string = "browser.finishTabGroup";
   public static readonly deleteTabGroup: string = "browser.deleteTabGroup";
   public static readonly restoreTabGroup: string = "browser.restoreTabGroup";
   public static readonly openTabGroupPage: string = "browser.openTabGroupPage";

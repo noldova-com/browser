@@ -22,7 +22,6 @@ import { DatabaseAskingStore } from "../../src/services/database-asking-store.ts
 import { UnseenTabs } from "../../src/services/unseen-tabs.ts";
 import { DatabaseHoldStore } from "../../src/services/database-hold-store.ts";
 import { DatabaseLastTabStore } from "../../src/services/database-last-tab-store.ts";
-import { TabGroupStore } from "../../src/services/tab-group-store.ts";
 import { DatabaseOriginStore } from "../../src/services/database-origin-store.ts";
 import { DatabasePageStore } from "../../src/services/database-page-store.ts";
 import type { JsonValue } from "../../src/types/json-value.ts";
@@ -139,7 +138,7 @@ export class BrowserContext extends FakeRuntimePartContext {
   public constructor(views: ScriptedViews = new ScriptedViews([]), database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations,
     DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration, BookmarkStore.favoritesMigration, DatabasePageStore.titleMigration,
     DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations, UnseenTabs.migration, DatabaseLastTabStore.openerMigration, DatabasePageStore.ledMigration,
-    DatabaseLastTabStore.ledMigration, TabGroupStore.migration])) {
+    DatabaseLastTabStore.ledMigration])) {
     super();
     this.runIn(new ProductFile());
     this.answer("moduleId", ScriptedViews.moduleId);

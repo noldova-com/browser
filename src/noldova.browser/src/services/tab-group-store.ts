@@ -6,77 +6,79 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { randomUUID } from "node:crypto";
-
-import { ClosedPage, KeptTabGroup, KeptTabGroupListing } from "@noldova/browser.protocol";
+import { ClosedPage } from "@noldova/browser.protocol";
 import { type JsonObject, JsonReader } from "@noldova/context.json";
-import type { IModuleDatabase, Migration } from "@noldova/desktop.runtime";
+import type { MigratedDatabase } from "@noldova/desktop.runtime";
 
+import { TabGroupTooLargeException } from "../exceptions/tab-group-too-large.exception.ts";
 import { ClosedTab } from "../models/closed-tab.ts";
 import { StoredTabGroup } from "../models/stored-tab-group.ts";
 import { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
+import { UnsavedTabGroups } from "./unsaved-tab-groups.ts";
 import { UnseenTabs } from "./unseen-tabs.ts";
 
-// The groups of tabs the person closed, with what each tab was held to. They stay on the disk until the person opens or deletes them, or clears the history.
+// The groups of tabs the person closed, with what each tab was held to: in the history's file, and in memory those closed while saving is off. The caller wraps a change in a
+// transaction.
 export class TabGroupStore {
-  public static readonly migration: Migration = { id: Resources.tabGroupsMigrationId, statements: [Resources.createTabGroupsTable] };
+  private readonly database: Pick<MigratedDatabase, "readAll" | "run">;
+  private readonly unsaved: UnsavedTabGroups;
+  private readonly isSaving: boolean;
+  private isChangedValue: boolean = false;
+  private hasRemovedValue: boolean = false;
 
-  private readonly database: IModuleDatabase;
-  private readonly tell: () => void;
-  // The groups the person deleted since the app started, for taking it back. Clearing any of the history forgets them.
-  private readonly deleted: Map<string, StoredTabGroup> = new Map<string, StoredTabGroup>();
-
-  // An agent may have acted in any of the tabs since the backup a database came back from, so each counts as one it acted in then.
-  public constructor(database: IModuleDatabase, isRestored: boolean, tell: () => void) {
+  public constructor(database: Pick<MigratedDatabase, "readAll" | "run">, unsaved: UnsavedTabGroups = new UnsavedTabGroups(), isSaving: boolean = true) {
     this.database = database;
-    this.tell = tell;
-    if (isRestored)
-      for (const group of this.readAll())
-        this.write(group.withTabs(group.tabs.map(t => new ClosedTab(t.page, true, true, t.closedAt, t.unseenFrom))));
+    this.unsaved = unsaved;
+    this.isSaving = isSaving;
+  }
+
+  public get isChanged(): boolean {
+    return this.isChangedValue;
+  }
+
+  // Whether the file may still hold something that was taken out here.
+  public get hasRemoved(): boolean {
+    return this.hasRemovedValue;
   }
 
   // The one closed last comes first.
-  public get listing(): KeptTabGroupListing {
-    return new KeptTabGroupListing(this.readAll().map(t => new KeptTabGroup(t.id, t.name, t.color, t.tabs.map(u => u.page), t.keptAt)));
-  }
-
-  public keep(name: string, color: string, tabs: readonly ClosedTab[]): void {
-    this.write(new StoredTabGroup(randomUUID(), name, color, tabs, Date.now()));
-    this.tell();
+  public list(): readonly StoredTabGroup[] {
+    return [...this.unsaved.list(), ...this.listSaved()].sort((a, b) => b.keptAt - a.keptAt);
   }
 
   public find(id: string): StoredTabGroup | null {
-    return this.readAll().find(t => t.id === id) ?? null;
+    return this.list().find(t => t.id === id) ?? null;
   }
 
   // A tab of a kept group by the instance it had.
   public findTab(instance: string): ClosedTab | null {
-    return this.readAll().flatMap(t => t.tabs).find(t => t.page.instance === instance) ?? null;
+    return this.list().flatMap(t => t.tabs).find(t => t.page.instance === instance) ?? null;
   }
 
-  // Takes a group out for good, as once it opens again.
-  public take(group: StoredTabGroup): void {
-    this.erase(group);
-    this.tell();
+  // One that is too large goes without its icons. The oldest groups make room for it, so all of them always fit in one answer to a window.
+  public keep(group: StoredTabGroup): void {
+    const kept: StoredTabGroup = TabGroupStore.lengthOf(group) > Resources.maximumTabGroupLength ? TabGroupStore.withoutIcons(group) : group;
+    if (TabGroupStore.lengthOf(kept) > Resources.maximumTabGroupLength)
+      throw new TabGroupTooLargeException();
+    this.write(kept);
+    this.isChangedValue = true;
+    let length: number = 0;
+    let count: number = 0;
+    for (const one of [kept, ...this.list().filter(t => t.id !== kept.id)]) {
+      count += 1;
+      length += TabGroupStore.lengthOf(one);
+      if (count > Resources.maximumTabGroups || length > Resources.maximumTabGroupsLength)
+        this.remove(one.id);
+    }
   }
 
-  // Deletes a group, which can come back until the app stops.
-  public delete(id: string): void {
-    const group: StoredTabGroup | null = this.find(id);
-    if (Object.isNull(group))
+  public remove(id: string): void {
+    this.isChangedValue = true;
+    if (this.unsaved.delete(id))
       return;
-    this.take(group);
-    this.deleted.set(id, group);
-  }
-
-  public restore(id: string): void {
-    const group: StoredTabGroup | undefined = this.deleted.get(id);
-    if (Object.isUndefined(group))
-      return;
-    this.write(group);
-    this.deleted.delete(id);
-    this.tell();
+    this.database.run(Resources.deleteTabGroupStatement, id);
+    this.noteRemoval();
   }
 
   // The address is the one the history keeps for a page, which can lack a part of the tab's own, such as the one after `#`.
@@ -93,38 +95,68 @@ export class TabGroupStore {
     this.filter(t => !Object.isNull(since) && t.closedAt < since);
   }
 
+  // Those closed before then.
+  public clean(since: number): void {
+    this.filter(t => t.closedAt >= since);
+  }
+
   private filter(stays: (tab: ClosedTab) => boolean): void {
-    this.deleted.clear();
-    const changed: readonly StoredTabGroup[] = this.readAll().filter(t => !t.tabs.every(stays));
-    for (const group of changed) {
+    for (const group of this.list()) {
       const tabs: readonly ClosedTab[] = group.tabs.filter(stays);
+      if (tabs.length === group.tabs.length)
+        continue;
       if (tabs.length === 0)
-        this.erase(group);
-      else
-        this.write(group.withTabs(tabs));
+        this.remove(group.id);
+      else if (group.isUnsaved) {
+        this.unsaved.set(group.withTabs(tabs));
+        this.isChangedValue = true;
+      }
+      else {
+        this.database.run(Resources.writeTabGroupTabsStatement, TabGroupStore.format(tabs), group.id);
+        this.noteRemoval();
+      }
     }
-    if (changed.length > 0)
-      this.tell();
   }
 
-  private erase(group: StoredTabGroup): void {
-    this.database.run(Resources.deleteTabGroupStatement, group.id);
-  }
-
-  private write({ id, name, color, tabs, keptAt }: StoredTabGroup): void {
-    const stored: readonly JsonObject[] = tabs.map(t => ({
-      [Resources.pageField]: t.page.toJson(), [Resources.groupHeldField]: t.isHeld, [Resources.groupAskingField]: t.isAsking, [Resources.openerColumn]: t.unseenFrom
-    }));
-    this.database.run(Resources.writeTabGroupStatement, id, name, color, keptAt, JSON.stringify(stored));
-  }
-
-  private readAll(): readonly StoredTabGroup[] {
+  private listSaved(): readonly StoredTabGroup[] {
     return this.database.readAll(Resources.readTabGroupsStatement).map(row => {
       const keptAt: number = Number(row[Resources.keptAtColumn]);
       const tabs: JsonReader = JsonReader.fromValue({ [Resources.groupTabsColumn]: JSON.parse(String(row[Resources.groupTabsColumn])) });
-      return new StoredTabGroup(String(row[Resources.idColumn]), String(row[Resources.nameColumn]), String(row[Resources.groupColorColumn]),
+      return new StoredTabGroup(Number(row[Resources.groupNumberColumn]), String(row[Resources.idColumn]), String(row[Resources.nameColumn]), String(row[Resources.groupColorColumn]),
         tabs.readObjectArray(Resources.groupTabsColumn).map(t => TabGroupStore.readTab(t, keptAt)), keptAt);
     });
+  }
+
+  private write(group: StoredTabGroup): void {
+    if (group.isUnsaved || !this.isSaving) {
+      this.unsaved.set(group);
+      return;
+    }
+    // A file that started over gives the numbers again.
+    const number: number | null = this.listSaved().some(t => t.number === group.number) ? null : group.number;
+    this.database.run(Resources.addTabGroupStatement, number, group.id, group.name, group.color, group.keptAt, TabGroupStore.format(group.tabs));
+  }
+
+  private noteRemoval(): void {
+    this.database.run(Resources.noteRemovalStatement);
+    this.isChangedValue = true;
+    this.hasRemovedValue = true;
+  }
+
+  private static withoutIcons(group: StoredTabGroup): StoredTabGroup {
+    return group.withTabs(group.tabs.map(({ page: { instance, url, title, isLed }, isHeld, isAsking, closedAt, unseenFrom }) =>
+      new ClosedTab(new ClosedPage(instance, url, title, null, isLed), isHeld, isAsking, closedAt, unseenFrom)));
+  }
+
+  private static lengthOf({ name, color, tabs }: Pick<StoredTabGroup, "name" | "color" | "tabs">): number {
+    return JSON.stringify([name, color]).length + TabGroupStore.format(tabs).length;
+  }
+
+  private static format(tabs: readonly ClosedTab[]): string {
+    const stored: readonly JsonObject[] = tabs.map(t => ({
+      [Resources.pageField]: t.page.toJson(), [Resources.groupHeldField]: t.isHeld, [Resources.groupAskingField]: t.isAsking, [Resources.openerColumn]: t.unseenFrom
+    }));
+    return JSON.stringify(stored);
   }
 
   private static readTab(tab: JsonReader, keptAt: number): ClosedTab {

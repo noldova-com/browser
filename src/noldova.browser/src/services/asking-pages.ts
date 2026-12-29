@@ -44,6 +44,15 @@ export class AskingPages {
       this.publish();
   }
 
+  // The caller has written the marks.
+  public follow(instances: readonly string[]): void {
+    if (instances.length === 0)
+      return;
+    for (const instance of instances)
+      this.marked.add(instance);
+    this.publish();
+  }
+
   // A tab that opens from one of them is one too.
   public noteOpening(instance: string, opener: string): void {
     if (this.marked.has(opener))
