@@ -288,6 +288,7 @@ export class RuntimePart implements IRuntimePart {
             if (!Object.isNull(unseenFrom))
               unseen.add(record.instance, unseenFrom);
             pages.write(record);
+            tabGroups.finishPage(record.instance);
             if (Object.isString(record.image)) {
               visits.noteIcon(record.instance, record.url, record.image);
               tellBookmarks(bookmarks.writeIcon(RuntimePart.hostOf(record.url), record.image));
@@ -315,6 +316,7 @@ export class RuntimePart implements IRuntimePart {
         origins.forgetPage(instance);
         asking.forget(instance);
         visits.forgetPage(instance);
+        tabGroups.finishPage(instance);
       };
       context.registerMethod(BrowserMethods.forgetPage, {
         handleAsync: t => RuntimePart.answer(() => {
@@ -406,8 +408,7 @@ export class RuntimePart implements IRuntimePart {
       // The first window that asks gets the tab. It comes back under a new instance, so nothing left of the closed one, such as its share or its place in Back, is taken for
       // it, and with its mark written before the window hears of it. This is no step of the person's in the page: it allows no site and ends no hold.
       // The marks of several tabs are written all or none.
-      const holdAgain = (tabs: readonly ClosedTab[]): readonly (readonly [ClosedTab, string])[] => {
-        const fresh: readonly (readonly [ClosedTab, string])[] = tabs.map(t => [t, randomUUID()]);
+      const holdAgain = (fresh: readonly (readonly [ClosedTab, string])[]): void => {
         const held: readonly string[] = fresh.filter(([t]) => t.isHeld).map(([, t]) => t);
         const asked: readonly string[] = fresh.filter(([t]) => t.isAsking).map(([, t]) => t);
         context.database.transaction(() => {
@@ -418,7 +419,6 @@ export class RuntimePart implements IRuntimePart {
         });
         origins.followHeld(held);
         asking.follow(asked);
-        return fresh;
       };
       const handOver = ({ page: { url, title, image, isLed }, unseenFrom }: ClosedTab, instance: string, window: RequestContext): ClosedPage => {
         holders.claim(instance, window);
@@ -428,9 +428,10 @@ export class RuntimePart implements IRuntimePart {
       const reopen = (tab: ClosedTab | null, window: RequestContext): JsonValue => {
         if (Object.isNull(tab))
           return null;
-        const held: readonly (readonly [ClosedTab, string])[] = holdAgain([tab]);
+        const instance: string = randomUUID();
+        holdAgain([[tab, instance]]);
         closedTabs.remove(tab);
-        return held.map(([t, instance]) => handOver(t, instance, window).toJson())[0] ?? null;
+        return handOver(tab, instance, window).toJson();
       };
       // The marks of a tab that a window opened stay with its record.
       const tabGroups: KeptTabGroups = new KeptTabGroups(history, holdAgain, handOver, instance => RuntimePart.record(() => {

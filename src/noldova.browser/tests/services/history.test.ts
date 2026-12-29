@@ -184,6 +184,84 @@ describe("History", () => {
     expect([groupChanges, await groupsAsync()]).toEqual([3, ["Garden https://example.com/a"]]);
   });
 
+  it.each([["off", false], ["on", true]] as const)("writes no group that closes with saving %s when that changes before its turn", async (_name, isSavingFirst) => {
+    await openAgainAsync();
+    const database: HistoryDatabase = await openedAsync();
+    const release = Promise.withResolvers<void>();
+    vi.spyOn(database.backgroundSaves, "readyAsync").mockReturnValueOnce(release.promise);
+    const listing: Promise<readonly string[]> = urlsAsync();
+    isSaving = isSavingFirst;
+    const keeping: Promise<void> = keepGroupAsync("Quiet", 1_000, "https://example.com/quiet-one");
+    isSaving = !isSavingFirst;
+    release.resolve();
+    await Promise.all([listing, keeping]);
+
+    expect([await groupsAsync(), await holdsAsync("quiet-one")]).toEqual([["Quiet https://example.com/quiet-one"], false]);
+  });
+
+  it("changes neither the groups in the file nor those in memory, nor the deleted ones, when a write fails, until it is tried again", async () => {
+    const addTo = async (isSavingThen: boolean, name: string, keptAt: number, ...urls: readonly string[]): Promise<void> => {
+      isSaving = isSavingThen;
+      await keepGroupAsync(name, keptAt, ...urls);
+    };
+    const removeAsync = (): Promise<void> => history.changeGroupsAsync(t => t.removePage("https://example.com/b"));
+    await addTo(true, "Saved", 1_000, "https://example.com/a", "https://example.com/b");
+    await addTo(true, "Deleted", 1_500, "https://example.com/d");
+    await addTo(false, "Quiet", 2_000, "https://example.com/b", "https://example.com/c");
+    await addTo(false, "Brief", 3_000, "https://example.com/b");
+    const before: readonly string[] = await groupsAsync();
+    const run = HistoryDatabase.prototype.run;
+    let failing: string = Resources.writeTabGroupTabsStatement;
+    const running = vi.spyOn(HistoryDatabase.prototype, "run").mockImplementation(function(this: HistoryDatabase, statement, ...values) {
+      const changed = run.call(this, statement, ...values);
+      if (statement === failing)
+        throw new Error("disk I/O error");
+      return changed;
+    });
+    await expect(removeAsync()).rejects.toThrow("disk I/O error");
+    const refused: (readonly string[])[] = [await groupsAsync()];
+    failing = Resources.noteRemovalStatement;
+    await expect(history.changeGroupsAsync(t => t.delete("Deleted"))).rejects.toThrow("disk I/O error");
+    await history.changeGroupsAsync(t => t.restore("Deleted", 0));
+    refused.push(await groupsAsync());
+    await expect(history.changeGroupsAsync(t => {
+      t.delete("Quiet");
+      t.delete("Deleted");
+    })).rejects.toThrow("disk I/O error");
+    refused.push(await groupsAsync());
+    await expect(history.changeGroupsAsync(t => {
+      t.keep(new StoredTabGroup(null, "New", "New", "Green", [], 4_000));
+      t.remove("Saved");
+    })).rejects.toThrow("disk I/O error");
+    refused.push(await groupsAsync());
+    running.mockRestore();
+    await removeAsync();
+    const changed: readonly string[] = await groupsAsync();
+    await history.changeGroupsAsync(t => t.delete("Deleted"));
+    await history.changeGroupsAsync(t => t.restore("Deleted", 0));
+
+    expect(refused).toEqual([before, before, before, before]);
+    expect(changed).toEqual(["Quiet https://example.com/c", "Deleted https://example.com/d", "Saved https://example.com/a"]);
+    expect(await groupsAsync()).toEqual(changed);
+  });
+
+  it("gives a deleted group back once the write that failed can be done", async () => {
+    await keepGroupAsync("Garden", 1_000, "https://example.com/a");
+    await history.changeGroupsAsync(t => t.delete("Garden"));
+    const run = HistoryDatabase.prototype.run;
+    const running = vi.spyOn(HistoryDatabase.prototype, "run").mockImplementation(function(this: HistoryDatabase, statement, ...values) {
+      if (statement === Resources.addTabGroupStatement)
+        throw new Error("disk I/O error");
+      return run.call(this, statement, ...values);
+    });
+    await expect(history.changeGroupsAsync(t => t.restore("Garden", 0))).rejects.toThrow("disk I/O error");
+    running.mockRestore();
+    const refused: readonly string[] = await groupsAsync();
+    await history.changeGroupsAsync(t => t.restore("Garden", 0));
+
+    expect([refused, await groupsAsync()]).toEqual([[], ["Garden https://example.com/a"]]);
+  });
+
   it("takes the page or site the person removes out of the groups, and what they clear", async () => {
     history.add(visit("https://example.com/a"), true);
     const [entry] = (await history.listAsync(new HistoryRequest("", null))).visits;
@@ -207,9 +285,12 @@ describe("History", () => {
     const now: number = Date.now();
     await keepGroupAsync("Old", now - Resources.keptHistoryMilliseconds - 60_000, "https://example.com/a");
     await keepGroupAsync("New", now - Resources.keptHistoryMilliseconds + 60_000, "https://example.com/b");
+    await keepGroupAsync("Deleted", now - Resources.keptHistoryMilliseconds - 60_000, "https://example.com/c");
+    await history.changeGroupsAsync(t => t.delete("Deleted"));
 
     history.start();
     await passAsync(10_000);
+    await history.changeGroupsAsync(t => t.restore("Deleted", 0));
 
     expect(await groupsAsync()).toEqual(["New https://example.com/b"]);
   });

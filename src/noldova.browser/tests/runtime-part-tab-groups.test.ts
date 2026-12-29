@@ -47,11 +47,11 @@ describe("RuntimePart's kept groups", () => {
     await part.deactivateAsync();
   });
 
-  function requestAsync(method: string, payload: JsonValue, client: string = ShellClients.mainProcess, window: number = 1): Promise<JsonValue> {
+  function requestAsync(method: string, payload: JsonValue, client: string = ShellClients.mainProcess, window: number = 1, signal: AbortSignal = new AbortController().signal): Promise<JsonValue> {
     const handler: IMethodHandler | undefined = context.methods.get(method);
     if (Object.isUndefined(handler))
       throw new MissingPartError(`method ${method} the part registered`);
-    return handler.handleAsync(new RequestContext(client, payload, new AbortController().signal, 1, window, null, null));
+    return handler.handleAsync(new RequestContext(client, payload, signal, 1, window, null, null));
   }
 
   async function rememberAsync(instance: string, url: string, profileKey: string = "links"): Promise<void> {
@@ -209,6 +209,58 @@ describe("RuntimePart's kept groups", () => {
     expect(askingMarks()).not.toContain(unshown);
   });
 
+  it.each([["group", BrowserMethods.reopenTabGroup], ["page of a group", BrowserMethods.openTabGroupPage]] as const)("gives no %s to a window that closed while the history was read, so the next window gets it",
+    async (_name, method) => {
+      const opened = vi.spyOn(HistoryDatabase, "openAsync");
+      await startAgainAsync(false);
+      await rememberAsync(HELD, "https://example.com/a");
+      await closeGroupAsync("Garden", HELD);
+      const database: HistoryDatabase | undefined = await opened.mock.results[0]?.value;
+      if (Object.isUndefined(database))
+        throw new MissingPartError("database");
+      const instance: string = method === BrowserMethods.reopenTabGroup ? (await onlyAsync()).id : HELD;
+      const read = Promise.withResolvers<void>();
+      vi.spyOn(database.backgroundSaves, "readyAsync").mockReturnValueOnce(read.promise);
+      const closing: AbortController = new AbortController();
+      const asked: Promise<JsonValue> = requestAsync(method, { instance }, undefined, 1, closing.signal);
+      closing.abort();
+      await context.close(new ClientClosure(1, 1));
+      read.resolve();
+      const first: JsonValue = await asked;
+      const left: readonly string[] = marks();
+      const second: JsonValue = await requestAsync(method, { instance }, undefined, 2);
+
+      expect([first, left, Object.isNull(second)]).toEqual([null, [SECOND], false]);
+      expect(marks().length).toBe(2);
+    });
+
+  it("drops the marks of a page from a group that its window never showed, once that window closes, and keeps those of one it showed", async () => {
+    await rememberAsync(HELD, "https://example.com/a");
+    await closeGroupAsync("Garden", HELD);
+    const openPageAsync = async (window: number): Promise<string> =>
+      ClosedPage.fromJson(await requestAsync(BrowserMethods.openTabGroupPage, { instance: HELD }, undefined, window)).instance;
+    const shown: string = await openPageAsync(1);
+    const again: string = await openPageAsync(1);
+    await rememberAsync(shown, "https://example.com/a");
+    const lost: string = await openPageAsync(1);
+    const other: string = await openPageAsync(2);
+    const before: readonly string[] = marks();
+    await context.close(new ClientClosure(1, 1));
+
+    expect([again, new Set([shown, lost, other]).size, before]).toEqual([shown, 3, [SECOND, shown, lost, other]]);
+    expect(marks()).toEqual([SECOND, shown, other]);
+  });
+
+  it("gives a page of a group a new instance after the window closed the one it had", async () => {
+    await rememberAsync(HELD, "https://example.com/a");
+    await closeGroupAsync("Garden", HELD);
+    const first: ClosedPage = ClosedPage.fromJson(await requestAsync(BrowserMethods.openTabGroupPage, { instance: HELD }));
+    await requestAsync(BrowserMethods.forgetPage, { instance: first.instance, title: "Example" });
+    const second: ClosedPage = ClosedPage.fromJson(await requestAsync(BrowserMethods.openTabGroupPage, { instance: HELD }));
+
+    expect([second.instance === first.instance, marks()]).toEqual([false, [SECOND, second.instance]]);
+  });
+
   it("says in the log, without an address, when the marks no tab got stay", async () => {
     await rememberAsync(HELD, "https://example.com/a");
     await closeGroupAsync("Garden", HELD);
@@ -327,6 +379,26 @@ describe("RuntimePart's kept groups", () => {
     await requestAsync(BrowserMethods.restoreTabGroup, { instance: id });
 
     expect([restored, await listAsync()]).toEqual([[id], []]);
+  });
+
+  it("gives no deleted group back after a clearing that failed in part", async () => {
+    await rememberAsync(FIRST, "https://example.com/a");
+    await closeGroupAsync("Garden", FIRST);
+    const { id }: KeptTabGroup = await onlyAsync();
+    const removeSite = TabGroupStore.prototype.removeSite;
+    let calls: number = 0;
+    vi.spyOn(TabGroupStore.prototype, "removeSite").mockImplementation(function(this: TabGroupStore, host: string): void {
+      if (++calls === 2)
+        throw new Error("disk I/O error");
+      removeSite.call(this, host);
+    });
+    const removing: Promise<JsonValue> = requestAsync(BrowserMethods.removeSiteVisits, { host: "other.example" });
+    const deleting: Promise<JsonValue> = requestAsync(BrowserMethods.deleteTabGroup, { instance: id });
+    await expect(removing).rejects.toThrow("disk I/O error");
+    await deleting;
+    await requestAsync(BrowserMethods.restoreTabGroup, { instance: id });
+
+    expect([calls, await listAsync()]).toEqual([2, []]);
   });
 
   it.each([

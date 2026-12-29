@@ -16,6 +16,7 @@ import type { ClosedTab } from "../models/closed-tab.ts";
 import { PageHolder } from "../models/page-holder.ts";
 import { StoredTabGroup } from "../models/stored-tab-group.ts";
 import { TabGroupOpening } from "../models/tab-group-opening.ts";
+import { Resources } from "../resources.ts";
 import type { History } from "./history.ts";
 import type { TabGroupStore } from "./tab-group-store.ts";
 
@@ -25,16 +26,16 @@ type HeldTab = readonly [ClosedTab, string];
 // that never arrives loses nothing.
 export class KeptTabGroups {
   private readonly history: History;
-  // Gives each tab a new instance with its marks, all of them or none.
-  private readonly hold: (tabs: readonly ClosedTab[]) => readonly HeldTab[];
+  // Writes the marks of each tab for its new instance, all of them or none.
+  private readonly hold: (tabs: readonly HeldTab[]) => void;
   private readonly handOver: (tab: ClosedTab, instance: string, window: RequestContext) => ClosedPage;
   // Drops the marks of an instance that no window ever showed.
   private readonly drop: (instance: string) => void;
   private readonly openings: Map<string, TabGroupOpening> = new Map<string, TabGroupOpening>();
-  // The groups the person deleted since the app started, for taking it back. Clearing any of the history forgets them.
-  private readonly deleted: Map<string, StoredTabGroup> = new Map<string, StoredTabGroup>();
+  // The single pages that a window opens from a group, by their new instance, until the window shows them.
+  private readonly pages: Map<string, TabGroupOpening> = new Map<string, TabGroupOpening>();
 
-  public constructor(history: History, hold: (tabs: readonly ClosedTab[]) => readonly HeldTab[],
+  public constructor(history: History, hold: (tabs: readonly HeldTab[]) => void,
     handOver: (tab: ClosedTab, instance: string, window: RequestContext) => ClosedPage, drop: (instance: string) => void) {
     this.history = history;
     this.hold = hold;
@@ -63,9 +64,10 @@ export class KeptTabGroups {
   public async openAsync(id: string, window: RequestContext): Promise<KeptTabGroup | null> {
     const group: StoredTabGroup | null = await this.history.changeGroupsAsync(groups => groups.find(id));
     const before: TabGroupOpening | undefined = this.openings.get(id);
-    if (Object.isNull(group) || before?.holder.isOf(window) === false)
+    // A window that closed while the history was read gets nothing, so the group is free for the next one.
+    if (window.signal.aborted || Object.isNull(group) || before?.holder.isOf(window) === false)
       return null;
-    const opening: TabGroupOpening = before ?? new TabGroupOpening(new PageHolder(window), this.hold(group.tabs));
+    const opening: TabGroupOpening = before ?? this.begin(group.tabs.map(t => [t, randomUUID()]), window);
     this.openings.set(id, opening);
     return new KeptTabGroup(id, group.name, group.color, opening.pairsOf(group.tabs).map(([tab, instance]) => this.handOver(tab, instance, window)), group.keptAt);
   }
@@ -78,51 +80,65 @@ export class KeptTabGroups {
     this.openings.delete(id);
   }
 
+  // The group stays. The window gets the same answer when it asks again before it shows the page.
   public async openPageAsync(instance: string, window: RequestContext): Promise<ClosedPage | null> {
     const tab: ClosedTab | null = await this.history.changeGroupsAsync(groups => groups.findTab(instance));
-    const [held]: readonly HeldTab[] = Object.isNull(tab) ? [] : this.hold([tab]);
-    return Object.isUndefined(held) ? null : this.handOver(...held, window);
+    if (window.signal.aborted || Object.isNull(tab))
+      return null;
+    const before: HeldTab | undefined = [...this.pages.values()].filter(t => t.holder.isOf(window)).flatMap(t => t.pairsOf([tab]))[0];
+    if (!Object.isUndefined(before))
+      return this.handOver(...before, window);
+    const fresh: string = randomUUID();
+    this.pages.set(fresh, this.begin([[tab, fresh]], window));
+    return this.handOver(tab, fresh, window);
+  }
+
+  // The window shows the page, or closed it.
+  public finishPage(instance: string): void {
+    this.pages.delete(instance);
   }
 
   // Deletes a group, which can come back until the app stops.
   public deleteAsync(id: string): Promise<void> {
-    return this.history.changeGroupsAsync(groups => {
-      const group: StoredTabGroup | null = groups.find(id);
-      if (Object.isNull(group))
-        return;
-      groups.remove(id);
-      this.deleted.set(id, group);
-    });
+    return this.history.changeGroupsAsync(groups => groups.delete(id));
   }
 
-  public async restoreAsync(id: string): Promise<void> {
-    await this.history.changeGroupsAsync(groups => {
-      const group: StoredTabGroup | undefined = this.deleted.get(id);
-      if (!Object.isUndefined(group))
-        groups.keep(group);
-    });
-    this.deleted.delete(id);
+  // Gives it back, unless it is too old by now.
+  public restoreAsync(id: string): Promise<void> {
+    return this.history.changeGroupsAsync(groups => groups.restore(id, Date.now() - Resources.keptHistoryMilliseconds));
   }
 
   // As the person starts to clear any of the history.
   public forgetDeleted(): void {
-    this.deleted.clear();
+    this.history.forgetDeletedGroups();
   }
 
   // The history takes what the person clears out of the groups in its own turn. A group that closes meanwhile still shows it, so it goes once more.
   public async takeOutAsync(change: (groups: TabGroupStore) => void): Promise<void> {
-    await this.history.changeGroupsAsync(groups => {
+    try {
+      await this.history.changeGroupsAsync(groups => {
+        this.forgetDeleted();
+        change(groups);
+      });
+    }
+    finally {
+      // A change that failed leaves the deleted ones as they were.
       this.forgetDeleted();
-      change(groups);
-    });
+    }
   }
 
   // What the window was opening stays in its group, for the next window that asks.
   public closeWindow(closure: ClientClosure): void {
-    for (const [id, opening] of [...this.openings].filter(([, t]) => t.holder.isClosedBy(closure))) {
-      this.openings.delete(id);
-      for (const instance of opening.instances)
-        this.drop(instance);
-    }
+    for (const openings of [this.openings, this.pages])
+      for (const [id, opening] of [...openings].filter(([, t]) => t.holder.isClosedBy(closure))) {
+        openings.delete(id);
+        for (const instance of opening.instances)
+          this.drop(instance);
+      }
+  }
+
+  private begin(tabs: readonly HeldTab[], window: RequestContext): TabGroupOpening {
+    this.hold(tabs);
+    return new TabGroupOpening(new PageHolder(window), tabs);
   }
 }

@@ -28,7 +28,7 @@ export class HistoryStore {
   }
 
   public changeGroups<T>(change: (groups: TabGroupStore) => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {
-    return this.database.transaction<T>(() => change(this.groups));
+    return this.groups.transact<T>(() => change(this.groups));
   }
 
   // The same page on the same day only gets the new time. An entry that the person added once is theirs, whatever page adds it again.
@@ -97,7 +97,7 @@ export class HistoryStore {
   }
 
   public remove(id: number): void {
-    this.database.transaction(() => {
+    this.groups.transact(() => {
       const url: string | null = this.readUrl(id);
       if (!Object.isNull(url))
         this.groups.removePage(url);
@@ -109,7 +109,7 @@ export class HistoryStore {
 
   // A site the address field doesn't complete gets no mark, which would only keep the name of what the person removed.
   public removeSite(host: string, isCompleted: boolean): void {
-    this.database.transaction(() => {
+    this.groups.transact(() => {
       this.groups.removeSite(host);
       this.database.run(Resources.noteKeptSiteStatement, host);
       this.removeVisits(Resources.removeSiteStatement, host);
@@ -121,7 +121,7 @@ export class HistoryStore {
 
   // The hosts are those the address field completes now.
   public clear(hosts: readonly string[]): void {
-    this.database.transaction(() => {
+    this.groups.transact(() => {
       this.noteAllKept();
       this.groups.clear(null);
       this.database.run(Resources.removeVisitsStatement);
@@ -138,7 +138,7 @@ export class HistoryStore {
   // then goes too when its site has no entry, as one given to a page that was open while they cleared the history before. What is kept of the open tabs has
   // no time, so all of it goes.
   public clearSince(since: number, hosts: readonly string[]): void {
-    this.database.transaction(() => {
+    this.groups.transact(() => {
       this.noteAllKept();
       this.groups.clear(since);
       const removed: ReadonlySet<string> = this.removeVisits(Resources.removeVisitsSinceStatement, since);
@@ -151,7 +151,7 @@ export class HistoryStore {
 
   // Returns whether any entry was too old or one too many, or the zoom of a site without an entry too old.
   public clean(now: number): boolean {
-    return this.database.transaction(() => {
+    return this.groups.transact(() => {
       const since: number = now - Resources.keptHistoryMilliseconds;
       this.groups.clean(since);
       const removed: readonly ReadonlySet<string>[] = [this.removeVisits(Resources.removeOldVisitsStatement, since),

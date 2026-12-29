@@ -15,21 +15,21 @@ import { ClosedTab } from "../models/closed-tab.ts";
 import { StoredTabGroup } from "../models/stored-tab-group.ts";
 import { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
-import { UnsavedTabGroups } from "./unsaved-tab-groups.ts";
+import { TabGroupMemory } from "./tab-group-memory.ts";
 import { UnseenTabs } from "./unseen-tabs.ts";
 
-// The groups of tabs the person closed, with what each tab was held to: in the history's file, and in memory those closed while saving is off. The caller wraps a change in a
-// transaction.
+// The groups of tabs the person closed, with what each tab was held to: in the history's file, and in memory those closed while saving is off. A change goes
+// through `transact`.
 export class TabGroupStore {
-  private readonly database: Pick<MigratedDatabase, "readAll" | "run">;
-  private readonly unsaved: UnsavedTabGroups;
+  private readonly database: Pick<MigratedDatabase, "readAll" | "run" | "transaction">;
+  private readonly memory: TabGroupMemory;
   private readonly isSaving: boolean;
   private isChangedValue: boolean = false;
   private hasRemovedValue: boolean = false;
 
-  public constructor(database: Pick<MigratedDatabase, "readAll" | "run">, unsaved: UnsavedTabGroups = new UnsavedTabGroups(), isSaving: boolean = true) {
+  public constructor(database: Pick<MigratedDatabase, "readAll" | "run" | "transaction">, memory: TabGroupMemory = new TabGroupMemory(), isSaving: boolean = true) {
     this.database = database;
-    this.unsaved = unsaved;
+    this.memory = memory;
     this.isSaving = isSaving;
   }
 
@@ -42,9 +42,14 @@ export class TabGroupStore {
     return this.hasRemovedValue;
   }
 
+  // Changes the file and the memory, both or neither.
+  public transact<T>(change: () => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): T {
+    return this.memory.change(() => this.database.transaction<T>(change));
+  }
+
   // The one closed last comes first.
   public list(): readonly StoredTabGroup[] {
-    return [...this.unsaved.list(), ...this.listSaved()].sort((a, b) => b.keptAt - a.keptAt);
+    return [...this.memory.list(), ...this.listSaved()].sort((a, b) => b.keptAt - a.keptAt);
   }
 
   public find(id: string): StoredTabGroup | null {
@@ -56,26 +61,49 @@ export class TabGroupStore {
     return this.list().flatMap(t => t.tabs).find(t => t.page.instance === instance) ?? null;
   }
 
-  // One that is too large goes without its icons. The oldest groups make room for it, so all of them always fit in one answer to a window.
+  // One that is too large goes without its icons. The oldest groups in the same place make room for it, those in the file or those in memory, so
+  // all of them always fit in one answer to a window. One that comes back goes where it was, at its place among the others, and may be the one that has to go.
   public keep(group: StoredTabGroup): void {
     const kept: StoredTabGroup = TabGroupStore.lengthOf(group) > Resources.maximumTabGroupLength ? TabGroupStore.withoutIcons(group) : group;
     if (TabGroupStore.lengthOf(kept) > Resources.maximumTabGroupLength)
       throw new TabGroupTooLargeException();
-    this.write(kept);
+    const isNew: boolean = Object.isNull(kept.number);
+    const isInMemory: boolean = kept.isUnsaved || isNew && !this.isSaving;
+    if (isInMemory)
+      this.memory.set(kept);
+    else
+      this.write(kept);
     this.isChangedValue = true;
-    let length: number = 0;
-    let count: number = 0;
-    for (const one of [kept, ...this.list().filter(t => t.id !== kept.id)]) {
-      count += 1;
-      length += TabGroupStore.lengthOf(one);
-      if (count > Resources.maximumTabGroups || length > Resources.maximumTabGroupsLength)
-        this.remove(one.id);
-    }
+    const listed: readonly StoredTabGroup[] = isInMemory ? this.memory.list() : this.listSaved();
+    // The clock may have gone back since the others closed.
+    for (const { id } of TabGroupStore.excessOf(isNew ? [kept, ...listed.filter(t => t.id !== kept.id)] : listed))
+      this.remove(id);
+  }
+
+  // Deletes a group, which can come back while the runtime part runs, as one of the last that were deleted.
+  public delete(id: string): void {
+    const group: StoredTabGroup | null = this.find(id);
+    if (Object.isNull(group))
+      return;
+    this.remove(id);
+    this.memory.addDeleted(group);
+    for (const one of TabGroupStore.excessOf(this.memory.listDeleted()))
+      this.memory.removeDeleted(one.id);
+  }
+
+  // Gives a deleted group back, unless it closed before then.
+  public restore(id: string, since: number): void {
+    this.cleanDeleted(since);
+    const group: StoredTabGroup | undefined = this.memory.listDeleted().find(t => t.id === id);
+    if (Object.isUndefined(group))
+      return;
+    this.keep(group);
+    this.memory.removeDeleted(id);
   }
 
   public remove(id: string): void {
     this.isChangedValue = true;
-    if (this.unsaved.delete(id))
+    if (this.memory.delete(id))
       return;
     this.database.run(Resources.deleteTabGroupStatement, id);
     this.noteRemoval();
@@ -95,9 +123,15 @@ export class TabGroupStore {
     this.filter(t => !Object.isNull(since) && t.closedAt < since);
   }
 
-  // Those closed before then.
+  // Those closed before then, also among the deleted ones.
   public clean(since: number): void {
     this.filter(t => t.closedAt >= since);
+    this.cleanDeleted(since);
+  }
+
+  private cleanDeleted(since: number): void {
+    for (const { id } of this.memory.listDeleted().filter(t => t.keptAt < since))
+      this.memory.removeDeleted(id);
   }
 
   private filter(stays: (tab: ClosedTab) => boolean): void {
@@ -108,7 +142,7 @@ export class TabGroupStore {
       if (tabs.length === 0)
         this.remove(group.id);
       else if (group.isUnsaved) {
-        this.unsaved.set(group.withTabs(tabs));
+        this.memory.set(group.withTabs(tabs));
         this.isChangedValue = true;
       }
       else {
@@ -128,10 +162,6 @@ export class TabGroupStore {
   }
 
   private write(group: StoredTabGroup): void {
-    if (group.isUnsaved || !this.isSaving) {
-      this.unsaved.set(group);
-      return;
-    }
     // A file that started over gives the numbers again.
     const number: number | null = this.listSaved().some(t => t.number === group.number) ? null : group.number;
     this.database.run(Resources.addTabGroupStatement, number, group.id, group.name, group.color, group.keptAt, TabGroupStore.format(group.tabs));
@@ -141,6 +171,15 @@ export class TabGroupStore {
     this.database.run(Resources.noteRemovalStatement);
     this.isChangedValue = true;
     this.hasRemovedValue = true;
+  }
+
+  // Those beyond the limits. The groups come in the order in which they stay.
+  private static excessOf(groups: readonly StoredTabGroup[]): readonly StoredTabGroup[] {
+    let length: number = 0;
+    return groups.filter((t, index) => {
+      length += TabGroupStore.lengthOf(t);
+      return index >= Resources.maximumTabGroups || length > Resources.maximumTabGroupsLength;
+    });
   }
 
   private static withoutIcons(group: StoredTabGroup): StoredTabGroup {

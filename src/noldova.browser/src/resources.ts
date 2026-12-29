@@ -658,9 +658,9 @@ export class Resources {
   public static readonly addTabGroupStatement: string = "INSERT OR REPLACE INTO tab_groups (number, id, name, color, kept_at, tabs) VALUES (?, ?, ?, ?, ?, ?)";
   public static readonly writeTabGroupTabsStatement: string = "UPDATE tab_groups SET tabs = ? WHERE id = ?";
   public static readonly maximumTabGroups: number = 100;
-  // In characters. All groups together stay far below what one answer to a window holds, which is 16 MiB.
-  public static readonly maximumTabGroupLength: number = 4 * 1024 * 1024;
-  public static readonly maximumTabGroupsLength: number = 8 * 1024 * 1024;
+  // In characters. Those in the file and those in memory together stay below what one answer to a window holds, which is 16 MiB.
+  public static readonly maximumTabGroupLength: number = 3.5 * 1024 * 1024;
+  public static readonly maximumTabGroupsLength: number = 7 * 1024 * 1024;
   public static readonly tabGroupTooLarge: string = "The group of tabs is too large to keep.";
   public static readonly deleteTabGroupStatement: string = "DELETE FROM tab_groups WHERE id = ?";
   public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at, opener, led FROM last_tab";

@@ -17,8 +17,8 @@ import type { Visit } from "../models/visit.ts";
 import { Resources } from "../resources.ts";
 import { HistoryDatabase } from "./history-database.ts";
 import { HistoryStore } from "./history-store.ts";
+import { TabGroupMemory } from "./tab-group-memory.ts";
 import { TabGroupStore } from "./tab-group-store.ts";
-import { UnsavedTabGroups } from "./unsaved-tab-groups.ts";
 
 // The pages the person visited in their own tabs, and the zoom they gave sites. Every call waits its turn, the first for the file to open. A damaged file is deleted, never
 // put aside, since a kept one would hold what the person later removes; a file that a newer version wrote stays as it is, and the history is
@@ -29,7 +29,7 @@ export class History implements Disposable {
   private readonly publish: (isRemoval: boolean) => void;
   private readonly publishZooms: () => void;
   private readonly publishGroups: () => void;
-  private readonly unsavedGroups: UnsavedTabGroups = new UnsavedTabGroups();
+  private readonly groupMemory: TabGroupMemory = new TabGroupMemory();
   private readonly log: IModuleLog;
   private database: HistoryDatabase | null = null;
   private failure: HistoryNotOpenedException | null = null;
@@ -149,6 +149,11 @@ export class History implements Disposable {
   // The groups of tabs the person closed. One closed while saving is off stays in memory only. The change is saved whole or not at all.
   public changeGroupsAsync<T>(change: (groups: TabGroupStore) => T & ([T] extends [PromiseLike<unknown>] ? never : unknown)): Promise<T> {
     return this.runAsync(store => store.changeGroups<T>(change));
+  }
+
+  // What the person deleted can't come back anymore.
+  public forgetDeletedGroups(): void {
+    this.groupMemory.clearDeleted();
   }
 
   // Which of the hosts the address field may still complete, the one the person went to most and lately first, and those the history doesn't hold last.
@@ -320,24 +325,26 @@ export class History implements Disposable {
   }
 
   private runAsync<T>(work: (store: HistoryStore, database: HistoryDatabase) => T | Promise<T>): Promise<T> {
+    // The person may turn saving on or off while the work waits for its turn. A group is written only when it was on both then and now.
+    const wasSaving: boolean = this.isSaving();
     return this.inTurnAsync(async () => {
       try {
-        return await this.useAsync(await this.openAsync(), work);
+        return await this.useAsync(await this.openAsync(), work, wasSaving);
       }
       catch (error) {
         if (this.isClosed || !HistoryDatabase.isDamage(error))
           throw error;
         this.log.write(Resources.formatHistoryStartedOver(String(error)));
-        return await this.useAsync(await this.startOverAsync(), work);
+        return await this.useAsync(await this.startOverAsync(), work, wasSaving);
       }
     });
   }
 
-  private async useAsync<T>(database: HistoryDatabase, work: (store: HistoryStore, database: HistoryDatabase) => T | Promise<T>): Promise<T> {
+  private async useAsync<T>(database: HistoryDatabase, work: (store: HistoryStore, database: HistoryDatabase) => T | Promise<T>, wasSaving: boolean): Promise<T> {
     await database.backgroundSaves.readyAsync();
     if (this.isClosed)
       throw new HistoryClosedException();
-    const store: HistoryStore = new HistoryStore(database, new TabGroupStore(database, this.unsavedGroups, this.isSaving()));
+    const store: HistoryStore = new HistoryStore(database, new TabGroupStore(database, this.groupMemory, wasSaving && this.isSaving()));
     const result: T = await work(store, database);
     if (store.groups.hasRemoved)
       this.overwriteLater(Resources.overwriteMilliseconds);

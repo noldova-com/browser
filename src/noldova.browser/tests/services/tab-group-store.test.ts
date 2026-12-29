@@ -15,17 +15,20 @@ import { ClosedTab } from "../../src/models/closed-tab.ts";
 import { StoredTabGroup } from "../../src/models/stored-tab-group.ts";
 import { Resources } from "../../src/resources.ts";
 import { HistoryDatabase } from "../../src/services/history-database.ts";
+import { TabGroupMemory } from "../../src/services/tab-group-memory.ts";
 import { TabGroupStore } from "../../src/services/tab-group-store.ts";
 import { SqliteModuleDatabase } from "../fixtures/desktop-fakes.fixture.ts";
 import { MissingPartError } from "../fixtures/missing-part.error.ts";
 
 describe("TabGroupStore", () => {
   let database: SqliteModuleDatabase;
+  let memory: TabGroupMemory;
   let store: TabGroupStore;
 
   beforeEach(() => {
     database = new SqliteModuleDatabase(HistoryDatabase.migrations);
-    store = new TabGroupStore(database);
+    memory = new TabGroupMemory();
+    store = new TabGroupStore(database, memory);
   });
 
   afterEach(() => database[Symbol.dispose]());
@@ -50,9 +53,15 @@ describe("TabGroupStore", () => {
   }
 
   // A store that has changed nothing yet, on the same file.
-  function again(): TabGroupStore {
-    store = new TabGroupStore(database);
+  function again(isSaving: boolean = true): TabGroupStore {
+    store = new TabGroupStore(database, memory, isSaving);
     return store;
+  }
+
+  // Groups 1 to 100, each closed at the time of its number.
+  function fill(): void {
+    for (let time: number = 1; time <= Resources.maximumTabGroups; time++)
+      keepAt(time, `Group ${time}`, tab("a"));
   }
 
   it("keeps the one closed last first, also of one moment, and that order stays when a group changes or is deleted and comes back", () => {
@@ -117,13 +126,105 @@ describe("TabGroupStore", () => {
   });
 
   it("keeps at most the hundred closed last", () => {
-    for (let time: number = 1; time <= Resources.maximumTabGroups; time++)
-      keepAt(time, `Group ${time}`, tab("a"));
+    fill();
     const hasRemoved: boolean = store.hasRemoved;
     keepAt(1_000, "Last", tab("a"));
 
     expect([hasRemoved, store.hasRemoved, store.list().length]).toEqual([false, true, Resources.maximumTabGroups]);
     expect([store.find("Group 1"), groups()[0], groups().at(-1)]).toEqual([null, "Last: a", "Group 2: a"]);
+  });
+
+  it("keeps the group that closes now also when the clock went back since the others closed", () => {
+    fill();
+    keepAt(0, "Now", tab("a"));
+
+    expect([store.list().length, groups().at(-1), store.find("Group 1")]).toEqual([Resources.maximumTabGroups, "Now: a", null]);
+  });
+
+  it.each([["file", true, false], ["memory", false, true]] as const)("counts the groups in the %s alone, and none of them pushes out one of the others", (_name, isSaving, isOtherSaving) => {
+    again(isOtherSaving);
+    keepAt(0, "Other", tab("a"));
+    again(isSaving);
+    fill();
+    keepAt(1_000, "Last", tab("a"));
+
+    expect([store.list().length, store.find("Group 1"), groupOf("Group 2").isUnsaved, groupOf("Other").isUnsaved]).toEqual([Resources.maximumTabGroups + 1, null, !isSaving, isSaving]);
+  });
+
+  it.each([["file", true], ["memory", false]] as const)("counts a group that comes back into the full %s at its own place, so the oldest goes, also when that is the one that comes back", (_name, isSaving) => {
+    again(isSaving);
+    fill();
+    store.delete("Group 50");
+    keepAt(1_000, "Last", tab("a"));
+    store.restore("Group 50", 0);
+    const middle: readonly unknown[] = [store.list().length, store.find("Group 1"), groups().at(-1), groups()[51]];
+    store.delete("Group 2");
+    keepAt(2_000, "Next", tab("a"));
+    store.restore("Group 2", 0);
+
+    expect(middle).toEqual([Resources.maximumTabGroups, null, "Group 2: a", "Group 50: a"]);
+    expect([store.list().length, store.find("Group 2"), groups().at(-1)]).toEqual([Resources.maximumTabGroups, null, "Group 3: a"]);
+  });
+
+  it.each([["file", true], ["memory", false]] as const)("lets the oldest go, not a newer one, when a group that comes back makes those in the %s too large", (_name, isSaving) => {
+    const icon: string = `data:image/png;base64,${"A".repeat(Resources.maximumTabGroupLength - 1_000)}`;
+    again(isSaving);
+    keepAt(1_000, "First", tab("a", undefined, icon));
+    keepAt(2_000, "Second", tab("b", undefined, icon));
+    store.delete("Second");
+    keepAt(3_000, "Third", tab("c", undefined, icon));
+    store.restore("Second", 0);
+    const second: readonly string[] = groups();
+    store.delete("Second");
+    keepAt(4_000, "Fourth", tab("d", undefined, icon));
+    store.restore("Second", 0);
+
+    expect([second, groups()]).toEqual([["Third: c", "Second: b"], ["Fourth: d", "Third: c"]]);
+  });
+
+  it.each([["saved", true], ["not saved", false]] as const)("gives a group that was %s back as it was, whatever the setting says by then", (_name, isSaving) => {
+    again(isSaving);
+    keepAt(1_000, "First", tab("a"));
+    const first: StoredTabGroup = groupOf("First");
+    again(!isSaving);
+    store.delete("First");
+    const deleted: readonly string[] = groups();
+    store.restore("First", 0);
+
+    expect([deleted, groupOf("First"), first.isUnsaved]).toEqual([[], first, !isSaving]);
+  });
+
+  it("gives no deleted group back that closed before the time, or that a cleaning reached, and says that nothing changed", () => {
+    keepAt(1_000, "First", tab("a"));
+    keepAt(2_000, "Second", tab("b"));
+    store.delete("First");
+    store.delete("Second");
+    again();
+    store.restore("First", 1_001);
+    const isChanged: boolean = store.isChanged;
+    store.clean(2_001);
+    store.restore("Second", 0);
+    store.delete("Second");
+
+    expect([isChanged, groups(), memory.listDeleted()]).toEqual([false, [], []]);
+  });
+
+  it("can give back only the hundred deleted last, and only as many as fit in what the groups may take", () => {
+    fill();
+    keepAt(1_000, "Last", tab("a"));
+    for (const { id } of [...store.list()].reverse())
+      store.delete(id);
+    keepAt(0, "Group 1", tab("a"));
+    store.delete("Group 1");
+    const counted: readonly string[] = memory.listDeleted().map(t => t.id);
+    const icon: string = `data:image/png;base64,${"A".repeat(Resources.maximumTabGroupLength - 1_000)}`;
+    for (const name of ["Large", "Larger", "Largest"]) {
+      keepAt(2_000, name, tab("a", undefined, icon));
+      store.delete(name);
+    }
+
+    expect([counted.length, counted[0], counted[1], counted.at(-1)]).toEqual([Resources.maximumTabGroups, "Group 1", "Last", "Group 3"]);
+    expect(memory.listDeleted().map(t => t.id)).toEqual(["Largest", "Larger"]);
   });
 
   it("lets the oldest groups go when all of them grow too large, keeps one that is too large alone without its icons, and refuses one that is still too large", () => {

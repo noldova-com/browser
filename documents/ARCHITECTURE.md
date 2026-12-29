@@ -824,7 +824,8 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
 
 `KeptTabGroups` keeps the groups of tabs the person closes, for all windows and across restarts, the one closed last first.
 `TabGroupStore` holds them in the [history's file](#history), `history.sqlite`, so what clears the history changes them in the same transaction.
-Those closed while Save history is off stay in memory only, until the runtime part stops, and `TabGroupStore` lists them with the others.
+Those closed while Save history is off, or while it changes, stay in memory only, in `TabGroupMemory`, until the runtime part stops, and `TabGroupStore` lists them with the others.
+A change reaches the file and the memory both, or neither.
 Without that file, as while it can't be opened, no group is kept or listed, and the tabs of a group that closes go to the closed tabs.
 
 - **Keeping one:** a window names the group, its color and its tabs with `browser.keepTabGroup` before it closes them, and those tabs aren't among the [closed tabs](#new-tab-page) too.
@@ -833,9 +834,12 @@ Without that file, as while it can't be opened, no group is kept or listed, and 
 - **Reading them:** `browser.tabGroupsChanged`, which carries nothing, has each window ask `browser.readTabGroups` again.
 - **Opening one:** `browser.reopenTabGroup` answers the group to the first window that asks, and that window says with `browser.finishTabGroup` that it has the tabs, which takes the group off the disk.
   Until then the group stays, the same window gets the same instances when it asks again, and another gets nothing; when the window closes first, the group is there for the next one.
-  `browser.openTabGroupPage` answers one of its pages, and the group stays.
+  A window that closes while the history is read gets nothing.
+  `browser.openTabGroupPage` answers one of its pages, and the group stays; the same window gets the same instance until it shows the page, and the marks of one it never showed go when it closes.
   Each page comes with a new instance, as a closed tab does, and the marks of all pages of a group are written together or not at all.
-- **Deleting one:** `browser.deleteTabGroup` deletes it, and `browser.restoreTabGroup` gives it back at its place until the runtime part stops.
+- **Deleting one:** `browser.deleteTabGroup` deletes it, and `browser.restoreTabGroup` gives it back at its place, in the file or in memory as it was, until the runtime part stops.
+  The groups that can come back have the limits of the kept ones, and none comes back once it is too old to be kept.
+  One that comes back into full groups counts at its own place, so the oldest goes, which may be itself.
 - **Clearing** the history, or removing a page or a site from it, does the same to the groups as to the closed tabs.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#kept-groups) says what is kept of a tab.
 
@@ -1293,7 +1297,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 | An entry of the history | An address of at most 2,048 characters and the first 512 of its title; at most 50,000 entries, for 90 days |
 | A bookmark | An address of at most 2,048 characters and a name of at most 512; at most 5,000 bookmarks and folders together, with folders at most 8 deep |
 | The closed tabs | The last 25 the person closed and all that a start puts away, in memory until the runtime part stops, and on disk only the one the last window closed with |
-| The kept groups | The last 100 the person closed, for 90 days, on disk until they open or delete one or clear the history; at most 4,194,304 characters for a group and 8,388,608 for all of them, and the oldest go first |
+| The kept groups | The last 100 the person closed, for 90 days, on disk until they open or delete one or clear the history; at most 3,670,016 characters for a group and 7,340,032 for all of them, and the oldest go first; those in memory only have the same limits of their own, and so do the deleted ones that can come back |
 | The scriptlets' archive | At most 16 MB, within 5 minutes from each address, at most five redirects followed since its hash is checked, and none to another scheme; downloaded once for each version, and only while Run scriptlets on pages is on |
 | The hosts blocked on a page | The 50 blocked most are told to the windows, with the count of every blocked request |
 | Screenshots | Not kept; taken for each call, of an area at most 4,096 CSS pixels a side, with the cut said, and scaled so the longer side is at most 1,600 pixels; PNG, or JPEG when the PNG would pass 1 MB, and never more than 1 MB |
