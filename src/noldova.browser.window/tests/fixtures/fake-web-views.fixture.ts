@@ -91,6 +91,7 @@ export class FakeWebView implements IWebViewHandle {
   public readonly id: string;
   public readonly pane: WebViewPane;
   public readonly profileKey: string;
+  public readonly anchorName: string;
   public readonly calls: string[] = [];
   // The addresses the person asked for, whose navigation counts as their press.
   public readonly asked: string[] = [];
@@ -136,6 +137,7 @@ export class FakeWebView implements IWebViewHandle {
     this.id = id;
     this.pane = pane;
     this.profileKey = profileKey;
+    this.anchorName = `--fake-web-view-${id}`;
     this.scripts = scripts;
   }
 
