@@ -251,6 +251,59 @@ describe("RuntimePart's kept groups", () => {
     expect(marks()).toEqual([SECOND, shown, other]);
   });
 
+  it.each([["never showed", false], ["shows", true]] as const)("drops the marks of a tab that left its group while it opened once the window closes, unless it is one the window %s", async (_name, isShown) => {
+    await rememberAsync(SECOND, "https://other.example/a");
+    await rememberAsync(HELD, "https://example.com/b");
+    await closeGroupAsync("Garden", SECOND, HELD);
+    const { id }: KeptTabGroup = await onlyAsync();
+    const [left = String.empty, stayed = String.empty] = instancesOf(await openAsync(id));
+    if (isShown)
+      await rememberAsync(left, "https://other.example/a");
+    await requestAsync(BrowserMethods.removeSiteVisits, { host: "other.example" });
+    const again: KeptTabGroup | null = await openAsync(id);
+    await rememberAsync(stayed, "https://example.com/b");
+    await requestAsync(BrowserMethods.finishTabGroup, { instance: id });
+    const finished: readonly unknown[] = [marks(), askingMarks(), await listAsync()];
+    await context.close(new ClientClosure(1, 1));
+
+    expect([instancesOf(again), finished]).toEqual([[stayed], [[left, stayed], [left], []]]);
+    expect([marks(), askingMarks()]).toEqual(isShown ? [[left, stayed], [left]] : [[stayed], []]);
+  });
+
+  it("drops the marks of a whole group the person cleared while it opened once the window closes", async () => {
+    await rememberAsync(SECOND, "https://example.com/a");
+    await closeGroupAsync("Garden", SECOND);
+    const { id }: KeptTabGroup = await onlyAsync();
+    const opened: readonly string[] = instancesOf(await openAsync(id));
+    await requestAsync(BrowserMethods.removeSiteVisits, { host: "example.com" });
+    const again: KeptTabGroup | null = await openAsync(id);
+    await requestAsync(BrowserMethods.finishTabGroup, { instance: id });
+    const finished: readonly unknown[] = [again, marks(), askingMarks()];
+    await context.close(new ClientClosure(1, 1));
+
+    expect([finished, marks(), askingMarks()]).toEqual([[null, [HELD, ...opened], opened], [HELD], []]);
+  });
+
+  it("drops the marks of a group's tabs that no window showed when the window closes while it finishes", async () => {
+    const opened = vi.spyOn(HistoryDatabase, "openAsync");
+    await startAgainAsync(false);
+    await rememberAsync(HELD, "https://example.com/a");
+    await closeGroupAsync("Garden", HELD);
+    const { id }: KeptTabGroup = await onlyAsync();
+    const database: HistoryDatabase | undefined = await opened.mock.results[0]?.value;
+    if (Object.isUndefined(database))
+      throw new MissingPartError("database");
+    await openAsync(id);
+    const read = Promise.withResolvers<void>();
+    vi.spyOn(database.backgroundSaves, "readyAsync").mockReturnValueOnce(read.promise);
+    const finishing: Promise<JsonValue> = requestAsync(BrowserMethods.finishTabGroup, { instance: id });
+    await context.close(new ClientClosure(1, 1));
+    read.resolve();
+    await finishing;
+
+    expect([marks(), await listAsync()]).toEqual([[SECOND], []]);
+  });
+
   it("gives a page of a group a new instance after the window closed the one it had", async () => {
     await rememberAsync(HELD, "https://example.com/a");
     await closeGroupAsync("Garden", HELD);

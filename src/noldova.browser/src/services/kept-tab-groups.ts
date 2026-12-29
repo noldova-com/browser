@@ -32,7 +32,7 @@ export class KeptTabGroups {
   // Drops the marks of an instance that no window ever showed.
   private readonly drop: (instance: string) => void;
   private readonly openings: Map<string, TabGroupOpening> = new Map<string, TabGroupOpening>();
-  // The single pages that a window opens from a group, by their new instance, until the window shows them.
+  // The single pages that a window opens from a group, and those a group lost while it opened, by their new instance, until the window shows them.
   private readonly pages: Map<string, TabGroupOpening> = new Map<string, TabGroupOpening>();
 
   public constructor(history: History, hold: (tabs: readonly HeldTab[]) => void,
@@ -72,12 +72,22 @@ export class KeptTabGroups {
     return new KeptTabGroup(id, group.name, group.color, opening.pairsOf(group.tabs).map(([tab, instance]) => this.handOver(tab, instance, window)), group.keptAt);
   }
 
-  // The window has the group's tabs, so the group goes.
+  // The window has the group's tabs, so the group goes. A tab that left the group while it opened may be in no window, so its marks go with this one unless it shows it.
   public async finishAsync(id: string, window: RequestContext): Promise<void> {
-    if (this.openings.get(id)?.holder.isOf(window) !== true)
+    const opening: TabGroupOpening | undefined = this.openings.get(id);
+    if (opening?.holder.isOf(window) !== true)
       return;
-    await this.history.changeGroupsAsync(groups => groups.remove(id));
+    const leftOut: readonly (readonly [string, string])[] = await this.history.changeGroupsAsync(groups => {
+      const tabs: readonly ClosedTab[] = groups.find(id)?.tabs ?? [];
+      groups.remove(id);
+      return opening.leftOutOf(tabs);
+    });
+    // The window may have closed meanwhile, which dropped all of them.
+    if (this.openings.get(id) !== opening)
+      return;
     this.openings.delete(id);
+    for (const [before, fresh] of leftOut)
+      this.pages.set(fresh, new TabGroupOpening(opening.holder, new Map<string, string>([[before, fresh]])));
   }
 
   // The group stays. The window gets the same answer when it asks again before it shows the page.
@@ -139,6 +149,6 @@ export class KeptTabGroups {
 
   private begin(tabs: readonly HeldTab[], window: RequestContext): TabGroupOpening {
     this.hold(tabs);
-    return new TabGroupOpening(new PageHolder(window), tabs);
+    return new TabGroupOpening(new PageHolder(window), new Map<string, string>(tabs.map(([tab, fresh]) => [tab.page.instance, fresh])));
   }
 }

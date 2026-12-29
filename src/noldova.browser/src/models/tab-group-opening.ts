@@ -9,23 +9,29 @@
 import type { ClosedTab } from "./closed-tab.ts";
 import type { PageHolder } from "./page-holder.ts";
 
-// A kept group that a window opens again, with the instance each of its tabs gets there, until the window says that it has them.
+// A kept group that a window opens again, or one page of it, with the instance each of its tabs gets there, until the window says that it has them. It keeps the instances alone,
+// so nothing of a tab the person clears meanwhile stays.
 export class TabGroupOpening {
   public readonly holder: PageHolder;
-  private readonly pairs: readonly (readonly [ClosedTab, string])[];
+  // The new instance of each tab by the one it had.
+  private readonly fresh: ReadonlyMap<string, string>;
 
-  public constructor(holder: PageHolder, pairs: readonly (readonly [ClosedTab, string])[]) {
+  public constructor(holder: PageHolder, fresh: ReadonlyMap<string, string>) {
     this.holder = holder;
-    this.pairs = pairs;
+    this.fresh = fresh;
   }
 
   public get instances(): readonly string[] {
-    return this.pairs.map(([, t]) => t);
+    return [...this.fresh.values()];
   }
 
   // Those of the tabs that the group still has.
   public pairsOf(tabs: readonly ClosedTab[]): readonly (readonly [ClosedTab, string])[] {
-    const kept: ReadonlySet<string> = new Set<string>(tabs.map(t => t.page.instance));
-    return this.pairs.filter(([t]) => kept.has(t.page.instance));
+    return [...this.fresh].flatMap(([before, instance]) => tabs.filter(t => t.page.instance === before).map(t => [t, instance] as const));
+  }
+
+  // The new instances whose tabs the group lost since, by the ones they had.
+  public leftOutOf(tabs: readonly ClosedTab[]): readonly (readonly [string, string])[] {
+    return [...this.fresh].filter(([before]) => !tabs.some(t => t.page.instance === before));
   }
 }
