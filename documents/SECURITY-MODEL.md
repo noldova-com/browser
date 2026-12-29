@@ -33,7 +33,7 @@ The base's web views, as its `WEB-VIEWS.md` sets them, guarantee:
 - The teammate's mark the window draws lies in the view's layer, an element of the window's page that the page in the view can't read or reach and that takes no pointer.
 
 Besides the partition, the module writes its database and the history's own file in its module folder, and the ad blocker's filter lists in its work folder.
-The database holds the bookmarks with their icons, the tab the last window closed with, the tabs an agent acted in, each workspace's allowed origins, and each open page's workspace, last address, icon and, for a tab of the person's own, last title, and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document.
+The database holds the bookmarks with their icons, the tab the last window closed with, the [kept groups](#kept-groups) with their tabs, the tabs an agent acted in, each workspace's allowed origins, and each open page's workspace, last address, icon and, for a tab of the person's own, last title, and the name of the agent whose call last acted on it, which it deletes when the person closes the page's document.
 The history's file holds the visits, their sites' icons, the zoom of each site and the names of the sites the person removed, which the address field no longer completes, as [History](#history) says.
 Page content, page text, console messages and screenshots never go to a file.
 
@@ -422,6 +422,15 @@ After a restore, an app that stops between the reports of two windows leaves a t
   With a time, only the tabs closed since then go; a tab kept on disk from before the time was kept counts as closed long ago, so only clearing all of the history removes it.
   Removing a site from the history does the same for its tabs.
 - No log holds a closed tab's address or title.
+
+### Kept groups
+
+- A group of tabs the person closes stays in the module's database until they open or delete it, with its name, its color and, for each tab of the person's own with an address, what a [closed tab](#closed-tabs) has, whether it was held, whether the person is asked again there, and who opened it when it never showed a page.
+- The runtime part takes `browser.readTabGroups`, `browser.keepTabGroup`, `browser.reopenTabGroup`, `browser.deleteTabGroup`, `browser.restoreTabGroup` and `browser.openTabGroupPage` only from the app's main process, for one of its windows; no tool answers with a kept group, and `browser.tabGroupsChanged` carries nothing.
+- **Opening a group, or one page of it, is no step of the person's in its pages**, as with a closed tab: each page comes back under a new instance, held as it was, with its mark written before the window hears of it; when a mark can't be kept, the group stays and nothing opens.
+  Read from a restored database, every tab counts as held.
+- **What the person clears doesn't come back:** clearing the history deletes the groups as it starts and again once it is done, with a time those closed since then, and removing a page or a site from the history takes its tabs out of them; any of these also forgets the deleted groups the person could still take back.
+- No log holds a kept group's name or an address or title of its tabs.
 
 ### Kept tabs
 

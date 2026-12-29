@@ -255,6 +255,11 @@ export declare class BrowserEvents {
    * ```
    */
   public static readonly closedPagesChanged: string;
+
+  /**
+   * Tells that the kept groups of tabs changed.
+   */
+  public static readonly tabGroupsChanged: string;
 }
 
 /**
@@ -873,6 +878,36 @@ export declare class BrowserMethods {
    * ```
    */
   public static readonly reopenClosedPage: string;
+
+  /**
+   * Reads the kept groups of tabs.
+   */
+  public static readonly readTabGroups: string;
+
+  /**
+   * Keeps a group whose tabs are about to close.
+   */
+  public static readonly keepTabGroup: string;
+
+  /**
+   * Takes a kept group out so the window opens it again, its pages under new instances.
+   */
+  public static readonly reopenTabGroup: string;
+
+  /**
+   * Deletes a kept group.
+   */
+  public static readonly deleteTabGroup: string;
+
+  /**
+   * Keeps a deleted group again, as long as the app runs.
+   */
+  public static readonly restoreTabGroup: string;
+
+  /**
+   * Opens one page of a kept group again, which stays in the group.
+   */
+  public static readonly openTabGroupPage: string;
 
   /**
    * Keeps the closed tab a {@link ClosedPageRequest} names for the app's next start, since the window closes with it. With null the window closes with no page of its own,
@@ -4103,6 +4138,111 @@ export declare class Bookmark {
    *
    * const json: JsonObject = new Bookmark(7, null, "Example", "https://example.com/a", false).toJson();
    * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * A group of tabs the person closed and can open again.
+ */
+export declare class KeptTabGroup {
+  /**
+   * What names it.
+   */
+  public readonly id: string;
+
+  /**
+   * Its name.
+   */
+  public readonly name: string;
+
+  /**
+   * Its color.
+   */
+  public readonly color: string;
+
+  /**
+   * Its pages in their order.
+   */
+  public readonly pages: readonly ClosedPage[];
+
+  /**
+   * When it was closed, in milliseconds since 1970.
+   */
+  public readonly keptAt: number;
+
+  /**
+   * Creates the message.
+   */
+  public constructor(id: string, name: string, color: string, pages: readonly ClosedPage[], keptAt: number);
+
+  /**
+   * Reads the message from its wire form.
+   */
+  public static fromJson(value: unknown, path?: string): KeptTabGroup;
+
+  /**
+   * Writes the message in its wire form.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The kept groups, the one closed last first.
+ */
+export declare class KeptTabGroupListing {
+  /**
+   * The groups.
+   */
+  public readonly groups: readonly KeptTabGroup[];
+
+  /**
+   * Creates the message.
+   */
+  public constructor(groups: readonly KeptTabGroup[]);
+
+  /**
+   * Reads the message from its wire form.
+   */
+  public static fromJson(value: unknown, path?: string): KeptTabGroupListing;
+
+  /**
+   * Writes the message in its wire form.
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Keeps a group whose tabs are about to close.
+ */
+export declare class KeepTabGroupRequest {
+  /**
+   * Its name.
+   */
+  public readonly name: string;
+
+  /**
+   * Its color.
+   */
+  public readonly color: string;
+
+  /**
+   * The instances of its tabs in their order.
+   */
+  public readonly instances: readonly string[];
+
+  /**
+   * Creates the message.
+   */
+  public constructor(name: string, color: string, instances: readonly string[]);
+
+  /**
+   * Reads the message from its wire form.
+   */
+  public static fromJson(value: unknown, path?: string): KeepTabGroupRequest;
+
+  /**
+   * Writes the message in its wire form.
    */
   public toJson(): JsonObject;
 }

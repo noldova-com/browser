@@ -55,6 +55,12 @@ export class BrowserMethods {
   public static readonly removeBookmark: string = "browser.removeBookmark";
   public static readonly readClosedPages: string = "browser.readClosedPages";
   public static readonly reopenClosedPage: string = "browser.reopenClosedPage";
+  public static readonly readTabGroups: string = "browser.readTabGroups";
+  public static readonly keepTabGroup: string = "browser.keepTabGroup";
+  public static readonly reopenTabGroup: string = "browser.reopenTabGroup";
+  public static readonly deleteTabGroup: string = "browser.deleteTabGroup";
+  public static readonly restoreTabGroup: string = "browser.restoreTabGroup";
+  public static readonly openTabGroupPage: string = "browser.openTabGroupPage";
   public static readonly keepLastPage: string = "browser.keepLastPage";
   public static readonly reopenLastPage: string = "browser.reopenLastPage";
 }

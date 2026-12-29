@@ -644,6 +644,17 @@ export class Resources {
   public static readonly addLastTabOpener: string = "ALTER TABLE last_tab ADD COLUMN opener TEXT";
   public static readonly lastTabLedMigrationId: string = "add-last-tab-led";
   public static readonly addLastTabLed: string = "ALTER TABLE last_tab ADD COLUMN led INTEGER NOT NULL DEFAULT 0";
+  public static readonly tabGroupsMigrationId: string = "create-tab-groups";
+  public static readonly createTabGroupsTable: string =
+    "CREATE TABLE tab_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, kept_at INTEGER NOT NULL, tabs TEXT NOT NULL) STRICT";
+  public static readonly groupColorColumn: string = "color";
+  public static readonly keptAtColumn: string = "kept_at";
+  public static readonly groupTabsColumn: string = "tabs";
+  public static readonly groupHeldField: string = "isHeld";
+  public static readonly groupAskingField: string = "isAsking";
+  public static readonly readTabGroupsStatement: string = "SELECT id, name, color, kept_at, tabs FROM tab_groups ORDER BY kept_at DESC, rowid DESC";
+  public static readonly writeTabGroupStatement: string = "INSERT OR REPLACE INTO tab_groups (id, name, color, kept_at, tabs) VALUES (?, ?, ?, ?, ?)";
+  public static readonly deleteTabGroupStatement: string = "DELETE FROM tab_groups WHERE id = ?";
   public static readonly readLastTabStatement: string = "SELECT url, title, image, held, asking, closed_at, opener, led FROM last_tab";
   public static readonly writeLastTabStatement: string = "INSERT OR REPLACE INTO last_tab (id, url, title, image, held, asking, closed_at, opener, led) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)";
   public static readonly deleteLastTabStatement: string = "DELETE FROM last_tab";

@@ -19,4 +19,5 @@ export class BrowserEvents {
   public static readonly siteZoomsChanged: string = "browser.siteZoomsChanged";
   public static readonly bookmarksChanged: string = "browser.bookmarksChanged";
   public static readonly closedPagesChanged: string = "browser.closedPagesChanged";
+  public static readonly tabGroupsChanged: string = "browser.tabGroupsChanged";
 }

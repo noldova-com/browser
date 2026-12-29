@@ -29,6 +29,7 @@ import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { UnseenTabs } from "../src/services/unseen-tabs.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { DatabaseLastTabStore } from "../src/services/database-last-tab-store.ts";
+import { TabGroupStore } from "../src/services/tab-group-store.ts";
 import { DatabaseOriginStore } from "../src/services/database-origin-store.ts";
 import { DatabasePageStore } from "../src/services/database-page-store.ts";
 import { JsonShapes } from "../src/services/json-shapes.ts";
@@ -138,7 +139,7 @@ function partOf(): ActivePart {
 async function databaseWithAsync(profileKey: string, origins: readonly string[]): Promise<SqliteModuleDatabase> {
   const database: SqliteModuleDatabase = new SqliteModuleDatabase([...DatabaseOriginStore.migrations, ...DatabasePageStore.migrations, DatabasePageStore.imageMigration, DatabaseHoldStore.migration, BookmarkStore.migration,
     DatabasePageStore.titleMigration, DatabaseAskingStore.migration, ...DatabaseLastTabStore.migrations, UnseenTabs.migration, DatabaseLastTabStore.openerMigration,
-    DatabasePageStore.ledMigration, DatabaseLastTabStore.ledMigration]);
+    DatabasePageStore.ledMigration, DatabaseLastTabStore.ledMigration, TabGroupStore.migration]);
   await new DatabaseOriginStore(database).writeAsync(profileKey, origins);
   return database;
 }
@@ -300,7 +301,7 @@ describe("RuntimePart", () => {
   it("declares the allowed origins', the pages' and the held tabs' migrations in the order they shipped, each new one after them", () => {
     expect(new RuntimePart().migrations.map(t => t.id)).toEqual(["create-allowed-origins", "create-pages", "add-page-agent", "drop-starred-allowed-origins", "add-page-image",
       "create-held-pages", "create-bookmarks", "mark-favorites", "add-page-title", "create-asking-pages", "create-last-tab", "add-last-tab-time", "create-unseen-tabs",
-      "add-last-tab-opener", "add-page-led", "add-last-tab-led"]);
+      "add-last-tab-opener", "add-page-led", "add-last-tab-led", "create-tab-groups"]);
   });
 
   it("keeps a page's record, which a later run reads, until the window forgets it", async () => {
