@@ -4,6 +4,40 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.32
+
+Noldova Browser 0.0.7 has this version.
+
+**Pop-up windows**
+
+- Ctrl+W, or Cmd+W on a Mac, in a pop-up window closes only that window (noldova-com/desktop#1736).
+  Before, it also closed the tab the pop-up came from.
+
+**Videos**
+
+- On a Mac, a video in full screen uses the system's own full screen (noldova-com/desktop#1731).
+  Only the display with the video changes; your other displays keep their menu bar and Dock.
+- On a Mac, pages keep reacting to the pointer during a full-screen video and after it (noldova-com/desktop#1730).
+  Before, they could stop.
+- On Windows, the button that moves a playing video into the small window stays for its usual 3 seconds when you enter or leave full screen (noldova-com/desktop#1742).
+
+**Zoom**
+
+- On a Mac, spread two fingers on the trackpad to look closer at a page, up to 4 times its size, and move them together to bring it back (noldova-com/desktop#1652).
+  This is separate from the page's zoom, and Browser doesn't remember it for the site.
+  A page that handles the gesture itself, such as a map, still does.
+
+**The window**
+
+- If the window stays blank because one of its files didn't load, it loads again by itself, once (noldova-com/desktop#1728).
+- The arrow of a two-finger swipe and a page's own questions lie exactly over the page when a line shows above it (noldova-com/desktop#1726).
+- Icons are softer than the words beside them, and all look the same size (#785).
+- The Mode setting offers System first, then Light and Dark (noldova-com/desktop#1713).
+
+**For an app that uses the module**
+
+- Browser needs Desktop in the range `>=0.0.96 <0.1.0` and pins `@noldova/ui.components.angular` to 0.0.140 (#793, #790).
+
 ## 0.0.31
 
 Noldova Browser 0.0.6 has this version.

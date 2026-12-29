@@ -1,6 +1,6 @@
 {
   "id": "browser",
-  "version": "0.0.31",
+  "version": "0.0.32",
   "displayName": "Browser",
   "description": "Shows web pages as documents in the app's window and lets the app's agents drive them.",
   "parts": ["runtime", "window"],
