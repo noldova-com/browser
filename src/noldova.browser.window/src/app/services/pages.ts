@@ -7,7 +7,7 @@
  */
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
-import { type Bookmark, BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
+import { type Bookmark, BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, type HeldPages, type KeptTabGroup, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageClosingRequest, PageOpeningRequest, PageRecord, type PageRefusal, PageRefusalCause, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting, WebViewZooms } from "@noldova/desktop.protocol";
@@ -57,6 +57,7 @@ import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { Bookmarks } from "./bookmarks.ts";
 import { ClosedPages } from "./closed-pages.ts";
+import { KeptGroups } from "./kept-groups.ts";
 import { CompletableSites } from "./completable-sites.ts";
 import { DataClearing } from "./data-clearing.ts";
 import { Downloads } from "./downloads.ts";
@@ -149,6 +150,7 @@ export class Pages {
   public readonly downloads: Downloads;
   public readonly bookmarks: Bookmarks;
   public readonly closedPages: ClosedPages;
+  public readonly keptGroups: KeptGroups;
   public readonly completableSites: CompletableSites;
   public readonly listings: PageListings;
   public readonly siteZooms: SiteZoomBook;
@@ -177,6 +179,7 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
+    this.keptGroups = new KeptGroups(context);
     this.completableSites = new CompletableSites(context);
     this.startTabs = new StartTabs(context, () => this.openInitialTab(), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
       () => this.settleArrivalsAsync());
@@ -888,7 +891,19 @@ export class Pages {
       this.openNew(tab);
   }
 
-  private openOwn(): void {
+  // Right after the tab the arguments name, also one that has not been looked at yet, so it joins that tab's group.
+  public openAfter(commandArguments: JsonValue): void {
+    const instance: string | null = Pages.instanceOf(commandArguments);
+    try {
+      this.openAt(new PagePlace(Resources.linkProfile, ""), null, null, false, instance);
+    }
+    catch (error) {
+      this.context.log(Resources.formatNewPageNotOpened(error));
+    }
+  }
+
+  // The person's own new tab, as the + opens it.
+  public openOwn(): void {
     try {
       this.open(Resources.linkProfile, null);
     }
@@ -907,13 +922,51 @@ export class Pages {
     return this.arriveAsync(this.reopenClosedAsync(instance, empty));
   }
 
-  private async reopenClosedAsync(instance: string | null, empty: PaneTab | null): Promise<void> {
-    const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenClosedPage, new ClosedPageRequest(instance).toJson()));
+  // Opens one page of a kept group, which keeps it.
+  public openKeptPageAsync(instance: string, empty: PaneTab | null = null): Promise<void> {
+    return this.arriveAsync(this.reopenClosedAsync(instance, empty, BrowserMethods.openTabGroupPage));
+  }
+
+  private async reopenClosedAsync(instance: string | null, empty: PaneTab | null, method: string = BrowserMethods.reopenClosedPage): Promise<void> {
+    const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(method, new ClosedPageRequest(instance).toJson()));
     // The runtime part has it no more, so what this window shows of it is out of date.
-    if (Object.isNull(page))
-      return await this.closedPages.readAsync();
+    if (Object.isNull(page)) {
+      await Promise.all([this.closedPages.readAsync(), this.keptGroups.readAsync()]);
+      return;
+    }
     const replaced: PaneTab | null = !Object.isNull(empty) && this.shown.has(empty) && empty.controller.status.state === PaneState.Empty ? empty : null;
     this.openClosed(page, replaced?.id ?? null);
+    if (Object.isNull(replaced))
+      return;
+    this.context.closeDocument(Resources.pageDocument, replaced.id);
+    this.forget(replaced.id);
+  }
+
+  // Opens a kept group again, with its tabs in their order and the first one shown. It takes the place of the given tab when that still has no page.
+  public reopenGroupAsync(id: string, empty: PaneTab | null = null): Promise<void> {
+    return this.arriveAsync(this.reopenKeptGroupAsync(id, empty));
+  }
+
+  private async reopenKeptGroupAsync(id: string, empty: PaneTab | null): Promise<void> {
+    const group: KeptTabGroup | null = await this.keptGroups.takeAsync(id);
+    if (Object.isNull(group))
+      return await this.keptGroups.readAsync();
+    const replaced: PaneTab | null = !Object.isNull(empty) && this.shown.has(empty) && empty.controller.status.state === PaneState.Empty ? empty : null;
+    let beside: string | null = replaced?.id ?? null;
+    for (const page of group.pages) {
+      this.openClosed(page, beside);
+      this.remember(page.instance, new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true, null, page.isLed), page.url);
+      beside = page.instance;
+    }
+    // Only the page that shows takes the focus.
+    for (const { instance } of group.pages.slice(1))
+      this.focusing.delete(instance);
+    this.context.openTabGroup(Resources.pageDocument, { name: group.name, color: group.color, instances: group.pages.map(t => t.instance) });
+    for (const first of group.pages.slice(0, 1))
+      this.context.openDocument(Resources.pageDocument, first.instance, Resources.formatTabTitle(first.url), Pages.pageOptions);
+    for (const { instance, url, title } of group.pages)
+      this.context.updateDocument(Resources.pageDocument, instance, { title: String.isNullOrEmpty(title) ? Resources.formatTabTitle(url) : title });
+    await this.keptGroups.finishAsync(id);
     if (Object.isNull(replaced))
       return;
     this.context.closeDocument(Resources.pageDocument, replaced.id);
@@ -1149,6 +1202,7 @@ export class Pages {
     this.downloads.close();
     this.bookmarks.close();
     this.closedPages.close();
+    this.keptGroups.close();
     this.completableSites.close();
     this.startTabs.close();
     this.start.close();

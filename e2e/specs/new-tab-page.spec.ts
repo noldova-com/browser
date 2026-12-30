@@ -6,16 +6,19 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BookmarkListing, ClosedPageListing, HistoryListing } from "@noldova/browser.protocol";
+import { BookmarkListing, ClosedPageListing, HistoryListing, KeptTabGroupListing } from "@noldova/browser.protocol";
 import type { Locator } from "playwright/test";
 
 import { expect, test } from "../fixtures/app-test.ts";
+import { browserAppTest } from "../fixtures/browser-app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
 
 const AGENT = "Scout";
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const ICON = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\"><rect width=\"16\" height=\"16\" fill=\"green\"/></svg>";
+const GROUP_NAME = "button.nol-tab-set-button";
 const NEW_TAB_PAGE = "nol-browser-new-page";
 const NEW_TAB_KEY = "ControlOrMeta+KeyT";
 const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
@@ -50,6 +53,22 @@ async function pressInFieldAsync(app: TestApp, key: string): Promise<void> {
 
 async function closedAsync(app: TestApp): Promise<readonly string[]> {
   return ClosedPageListing.fromJson(await app.requestAsync("browser.readClosedPages", null)).pages.map(t => t.title);
+}
+
+// The name of the group Plan before its tabs.
+function groupNameOf(app: TestApp): Locator {
+  return app.window.getByRole("button", { name: /^Group Plan,/u }).and(app.window.locator(GROUP_NAME));
+}
+
+// Each kept group by its name and its tabs' titles, the one closed last first.
+async function groupsAsync(app: TestApp): Promise<readonly (readonly string[])[]> {
+  return KeptTabGroupListing.fromJson(await app.requestAsync("browser.readTabGroups", null)).groups.map(t => [t.name, ...t.pages.map(u => u.title)]);
+}
+
+async function addToGroupAsync(app: TestApp, title: string, group: string): Promise<void> {
+  await tabOf(app, title).click({ button: "right" });
+  await app.window.getByRole("menuitem", { name: "Add to group", exact: true }).click();
+  await app.window.getByRole("menuitem", { name: group, exact: true }).click();
 }
 
 async function favoritesAsync(app: TestApp): Promise<readonly boolean[]> {
@@ -207,5 +226,50 @@ test.describe("the person's new tab page", () => {
 
     await expect(tabs, "The closed tab didn't come back in the new tab's place.").toContainText(["Garden", "Shop", "Bank"]);
     await expect(tabs, "The new tab stayed open.").toHaveCount(3);
+  });
+});
+
+// Tab groups are the browser style's, which only Noldova Browser has.
+browserAppTest.describe("the person's new tab page in an app that is a browser", { tag: TestProjects.BROWSER_APP_TAG }, () => {
+  browserAppTest("keeps a group of tabs the person closed through a restart, and opens one of its tabs, or all of it with its name", async ({ app, servers }) => {
+    await app.setSettingAsync("browser.startTabs", "LastTabs");
+    for (const title of ["Garden", "Shop", "Bank"]) {
+      const server = await servers.startAsync(`${title.toLowerCase()}.open.test`, { "/": pageOf(title) });
+      if (title !== "Garden")
+        await pressInFieldAsync(app, NEW_TAB_KEY);
+      const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+      await expect(field, "The new tab doesn't show.").toHaveValue("");
+      await field.fill(server.url("/"));
+      await EntryKey.pressAsync(app.window);
+      await expect(tabOf(app, title), `The tab never showed ${title}.`).toHaveCount(1);
+    }
+    await addToGroupAsync(app, "Garden", "New group");
+    // A new group asks for its name at once.
+    const field = app.window.getByRole("textbox", { name: "Name of the group" });
+    await field.fill("Plan");
+    await field.press("Enter");
+    await expect(groupNameOf(app)).toHaveCount(1);
+    await addToGroupAsync(app, "Shop", "Plan");
+    await groupNameOf(app).click({ button: "right" });
+    await app.window.locator("[data-action=close]").click();
+    await expect(groupNameOf(app), "The group didn't close.").toHaveCount(0);
+    await expect.poll(() => groupsAsync(app), { message: "The closed group wasn't kept with its tabs." }).toEqual([["Plan", "Garden", "Shop"]]);
+    expect(await closedAsync(app), "The group's tabs are among the closed tabs too.").toEqual([]);
+
+    await app.restartAsync();
+    await expect.poll(() => titlesAsync(app), { message: "The tab didn't come back after the restart." }).toEqual(["Bank"]);
+    await pressInFieldAsync(app, NEW_TAB_KEY);
+    const list = app.window.locator(NEW_TAB_PAGE).getByRole("list", { name: "Closed groups" });
+    await list.getByRole("button", { name: "Plan, 2 tabs" }).click();
+    await list.getByRole("button", { name: "Shop", exact: true }).click();
+    await expect.poll(() => titlesAsync(app), { message: "The group's tab didn't open on its own." }).toEqual(["Bank", "Shop"]);
+    expect(await groupsAsync(app), "Opening one tab changed the kept group.").toEqual([["Plan", "Garden", "Shop"]]);
+
+    await pressInFieldAsync(app, NEW_TAB_KEY);
+    await list.getByRole("button", { name: "Plan, 2 tabs" }).focus();
+    await list.getByRole("button", { name: "Open all tabs of the group Plan" }).click();
+    await expect(groupNameOf(app), "The group didn't come back with its name.").toHaveCount(1);
+    await expect(app.window.getByRole("tab", { name: /Garden|Shop|Bank|New tab/u }), "The group's tabs didn't come back in their order, in the new tab's place.").toContainText(["Bank", "Shop", "Garden", "Shop"]);
+    await expect.poll(() => groupsAsync(app), { message: "The group that came back is still kept." }).toEqual([]);
   });
 });

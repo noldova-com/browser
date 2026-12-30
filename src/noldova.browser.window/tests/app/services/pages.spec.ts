@@ -8,7 +8,7 @@
 
 import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
-import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, KeptTabGroup, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
 import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { DocumentMarkerTone, DocumentTone, type IBrowserFile, type StatusBarItemState } from "@noldova/desktop.window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -112,6 +112,11 @@ describe("Pages", () => {
   function answerReopening(page: ClosedPage): void {
     const answer: WindowContext["answerRequest"] = context.answerRequest;
     context.answerRequest = (method, parameters) => method === BrowserMethods.reopenClosedPage ? Promise.resolve(page.toJson()) : answer(method, parameters);
+  }
+
+  function answerWith(asked: string, reply: JsonValue): void {
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === asked ? Promise.resolve(reply) : answer(method, parameters);
   }
 
   function underlines(): string[] {
@@ -341,6 +346,63 @@ describe("Pages", () => {
 
     expect([whileGone, context.closed]).toEqual([1, []]);
     expect([besideUsed, [context.opened.at(-1)?.instance, context.opened.at(-1)?.after]]).toEqual([[REOPENED.instance, null], [again.instance, null]]);
+  });
+
+  it("opens a closed group again in its order, name and color, with its first tab shown and the others' titles, in the place of the empty tab it was chosen in, and says it has it", async () => {
+    const second: ClosedPage = new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", "https://docs.example.com/", "", null);
+    answerWith(BrowserMethods.reopenTabGroup, new KeptTabGroup("1", "Garden", "Green", [REOPENED, second], 5).toJson());
+    const empty: PaneTab = await openAsync(null, "links");
+    context.opened.splice(0);
+    context.requests.splice(0);
+
+    await pages.reopenGroupAsync("1", empty);
+
+    expect(context.opened.map(t => [t.instance, t.after])).toEqual([[REOPENED.instance, empty.id], [second.instance, REOPENED.instance], [REOPENED.instance, null]]);
+    expect([context.openedGroups, context.closed]).toEqual([[{ name: "Garden", color: "Green", instances: [REOPENED.instance, second.instance] }], [empty.id]]);
+    expect([REOPENED.instance, second.instance].map(t => context.titles.filter(u => u.instance === t && !Object.isUndefined(u.update.title)).at(-1)?.update.title)).toEqual(["Pricing", "https://docs.example.com/"]);
+    expect([requestsOf(BrowserMethods.reopenTabGroup), requestsOf(BrowserMethods.finishTabGroup)]).toEqual([[{ instance: "1" }], [{ instance: "1" }]]);
+    expect(requestsOf(BrowserMethods.rememberPage).map(t => PageRecord.fromJson(t).instance)).toEqual([REOPENED.instance, second.instance]);
+    expect([pages.takeFocus(REOPENED.instance), pages.takeFocus(second.instance)]).toEqual([true, false]);
+  });
+
+  it("opens a group beside the tabs when it was chosen in none that is still empty, and nothing for a group that is gone, but reads the groups again", async () => {
+    const used: PaneTab = await openAsync("https://docs.example.com/", "links");
+    await vi.waitFor(() => expect(used.controller.status.state).not.toBe(PaneState.Empty));
+    const before: number = requestsOf(BrowserMethods.readTabGroups).length;
+    await pages.reopenGroupAsync("1", used);
+    const whileGone: readonly unknown[] = [context.openedGroups.length, requestsOf(BrowserMethods.readTabGroups).length - before, requestsOf(BrowserMethods.finishTabGroup)];
+    answerWith(BrowserMethods.reopenTabGroup, new KeptTabGroup("1", "Garden", "Green", [REOPENED], 5).toJson());
+    context.opened.splice(0);
+
+    await pages.reopenGroupAsync("1", used);
+
+    expect([whileGone, context.opened.map(t => t.after), context.closed, context.openedGroups.length]).toEqual([[0, 1, []], [null, null], [], 1]);
+  });
+
+  it("keeps a group it could not open whole, and doesn't say that it has it", async () => {
+    const refusal: Error = new Error("Not now.");
+    answerWith(BrowserMethods.reopenTabGroup, new KeptTabGroup("1", "Garden", "Green", [REOPENED], 5).toJson());
+    vi.spyOn(context, "openTabGroup").mockImplementation(() => {
+      throw refusal;
+    });
+
+    await expect(pages.reopenGroupAsync("1")).rejects.toBe(refusal);
+
+    expect(requestsOf(BrowserMethods.finishTabGroup)).toEqual([]);
+  });
+
+  it("opens one tab of a closed group on its own, in the place of the empty tab, and reads both lists again when it is gone", async () => {
+    const empty: PaneTab = await openAsync(null, "links");
+    const reads = (): readonly number[] => [requestsOf(BrowserMethods.readClosedPages).length, requestsOf(BrowserMethods.readTabGroups).length];
+    const before: readonly number[] = reads();
+    await pages.openKeptPageAsync(REOPENED.instance, empty);
+    const whileGone: readonly number[] = reads();
+    answerWith(BrowserMethods.openTabGroupPage, REOPENED.toJson());
+
+    await pages.openKeptPageAsync(REOPENED.instance, empty);
+
+    expect([whileGone, requestsOf(BrowserMethods.openTabGroupPage)]).toEqual([before.map(t => t + 1), [{ instance: REOPENED.instance }, { instance: REOPENED.instance }]]);
+    expect([context.opened.at(-1)?.instance, context.opened.at(-1)?.after, context.closed, context.openedGroups]).toEqual([REOPENED.instance, empty.id, [empty.id], []]);
   });
 
   it("reads the closed tabs again when the one asked for is gone, so the window shows it no more", async () => {

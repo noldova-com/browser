@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { Bookmark, BookmarkListing, ClosedPage, ClosedPageListing, FilterLists, HeldPages, HistoryListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, PutAwayPages, SearchOpening,
+import { Bookmark, BookmarkListing, ClosedPage, ClosedPageListing, FilterLists, HeldPages, HistoryListing, KeptTabGroup, KeptTabGroupListing, ListedPages, PageActivity, PageBlocking, PageClaim, PageRecord, type PageShare, PageShares, PutAwayPages, SearchOpening,
   SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerReader, TypedSites } from "@noldova/browser.protocol";
 import { ExceptionOptions } from "@noldova/context.exceptions";
 import { JsonException, type JsonObject, type JsonValue } from "@noldova/context.json";
@@ -115,6 +115,14 @@ export class PageAnswers {
 
   public static readClosedPage(value: JsonValue): ClosedPage | null {
     return Object.isNull(value) ? null : PageAnswers.read(() => ClosedPage.fromJson(value), (path, options) => new ClosedPagesMalformedException(path, options));
+  }
+
+  public static readTabGroups(value: JsonValue): KeptTabGroupListing {
+    return PageAnswers.read(() => KeptTabGroupListing.fromJson(value), (path, options) => new ClosedPagesMalformedException(path, options));
+  }
+
+  public static readTabGroup(value: JsonValue): KeptTabGroup | null {
+    return Object.isNull(value) ? null : PageAnswers.read(() => KeptTabGroup.fromJson(value), (path, options) => new ClosedPagesMalformedException(path, options));
   }
 
   public static readAppName(answer: JsonValue): string {

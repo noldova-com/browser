@@ -447,7 +447,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.keepTabGroup, {
         handleAsync: async t => {
           const { name, color, instances }: KeepTabGroupRequest = PageRequests.readTabGroup(RuntimePart.fromWindow(t).payload);
-          const records: readonly PageRecord[] = instances.filter(u => !holders.isHeldElsewhere(u, t)).map(u => pages.read(u)).filter(u => !Object.isNull(u)).filter(u => RuntimePart.isListable(u));
+          const records: readonly PageRecord[] = [...new Set(instances)].filter(u => !holders.isHeldElsewhere(u, t)).map(u => pages.read(u)).filter(u => !Object.isNull(u)).filter(u => RuntimePart.isListable(u));
           if (records.length === 0)
             return null;
           await tabGroups.keepAsync(name, color, records.map(u => closedTabOf(u, "")));

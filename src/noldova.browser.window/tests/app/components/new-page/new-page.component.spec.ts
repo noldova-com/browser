@@ -7,12 +7,13 @@
  */
 
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { Bookmark, BookmarkTree, ClosedPage } from "@noldova/browser.protocol";
+import { Bookmark, BookmarkTree, ClosedPage, KeptTabGroup } from "@noldova/browser.protocol";
 import { AppearanceFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { NewPageComponent } from "../../../../src/app/components/new-page/new-page.component.ts";
+import { KeptGroupEntry } from "../../../../src/app/models/kept-group-entry.ts";
 import { NewPageEntry } from "../../../../src/app/models/new-page-entry.ts";
 import { IconColorFixture } from "../../../fixtures/icon-color.fixture.ts";
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
@@ -72,10 +73,21 @@ describe("NewPageComponent", () => {
     AppearanceFixture.apply();
     asked = [];
     fixture = TestBed.createComponent(NewPageComponent);
+    fixture.componentRef.setInput("groups", []);
+    fixture.componentRef.setInput("deleteGroup", (id: string) => {
+      asked.push(`delete ${id}`);
+      return Promise.resolve(true);
+    });
+    fixture.componentRef.setInput("restoreGroup", (id: string) => {
+      asked.push(`restore ${id}`);
+      return Promise.resolve(true);
+    });
     host().style.width = `${AppearanceFixture.toPixels(26)}px`;
     fixture.componentInstance.opened.subscribe(t => asked.push(`open ${t.name}`));
     fixture.componentInstance.openedBehind.subscribe(t => asked.push(`behind ${t.name}`));
     fixture.componentInstance.reopened.subscribe(t => asked.push(`reopen ${t.key}`));
+    fixture.componentInstance.groupOpened.subscribe(t => asked.push(`group ${t}`));
+    fixture.componentInstance.groupPageOpened.subscribe(t => asked.push(`page ${t}`));
   });
 
   afterEach(() => {
@@ -89,11 +101,43 @@ describe("NewPageComponent", () => {
     const icons: readonly boolean[] = [...buttons(".tile"), ...buttons(".row")].map(t => !Object.isNull(t.querySelector("img")));
     const host1: string | undefined = button(".row", 1).querySelector(".host")?.textContent?.trim();
     await showAsync(0, 1);
-    const onlyClosed: readonly number[] = [buttons(".tile").length, buttons(".row").length, host().querySelectorAll("h2").length];
+    const onlyClosed: readonly number[] = [buttons(".tile").length, buttons(".row").length, host().querySelectorAll("section h2").length];
     await showAsync(1, 0);
 
-    expect([names, icons, host1, onlyClosed, buttons(".tile").length, buttons(".row").length, host().querySelectorAll("h2").length])
+    expect([names, icons, host1, onlyClosed, buttons(".tile").length, buttons(".row").length, host().querySelectorAll("section h2").length])
       .toEqual([["Favorites", "Recently closed"], [true, false, true, false], "c1.example", [0, 1, 1], 1, 0, 1]);
+  });
+
+  it("stands the closed groups beside the closed tabs, with their headings and first rows on one line, and above them over the full width in a narrow tab", async () => {
+    fixture.componentRef.setInput("groups", [new KeptGroupEntry(new KeptTabGroup("1", "Garden", "Green", [], 5), new Map<string, string>())]);
+    host().style.width = `${AppearanceFixture.toPixels(56)}px`;
+    await showAsync(0, 2);
+    const groups: HTMLElement | null = host().querySelector<HTMLElement>("nol-browser-closed-groups");
+    const tabs: HTMLElement | null = host().querySelector<HTMLElement>("section");
+    if (Object.isNull(groups) || Object.isNull(tabs))
+      throw new MissingPartError("list");
+    const middleOf = (element: Element | null): number => {
+      const box: DOMRect | undefined = element?.getBoundingClientRect();
+      return Object.isUndefined(box) ? Number.NaN : box.top + box.height / 2;
+    };
+    const lines: readonly number[] = ["h2", ".look, .row"].map(t => Math.round(middleOf(groups.querySelector(t)) - middleOf(tabs.querySelector(t))));
+    const isBeside: boolean = tabs.getBoundingClientRect().left >= groups.getBoundingClientRect().right;
+    host().style.width = `${AppearanceFixture.toPixels(26)}px`;
+    await fixture.whenStable();
+
+    expect([lines, isBeside, tabs.getBoundingClientRect().top > groups.getBoundingClientRect().bottom, tabs.offsetWidth, groups.offsetWidth]).toEqual([[0, 0], true, true, groups.offsetWidth, host().offsetWidth - AppearanceFixture.toPixels(1)]);
+  });
+
+  it("passes on what the person does with a closed group", async () => {
+    const page: ClosedPage = new ClosedPage("a", "https://a.example/", "Apples", null);
+    fixture.componentRef.setInput("groups", [new KeptGroupEntry(new KeptTabGroup("1", "Garden", "Green", [page], 5), new Map<string, string>())]);
+    await showAsync(0, 0);
+    for (const kind of [".look", ".page", ".acts button", ".bin", ".deleted button"]) {
+      button(kind, 0).click();
+      await fixture.whenStable();
+    }
+
+    expect(asked).toEqual(["page a", "group 1", "delete 1", "restore 1"]);
   });
 
   it("draws the globe of a page without a picture in the kit's icon color", async () => {
@@ -118,9 +162,9 @@ describe("NewPageComponent", () => {
     expect(wide).toEqual([`${AppearanceFixture.toPixels(1.5)}px`, `${AppearanceFixture.toPixels(1.5)}px`]);
   });
 
-  it("starts the headings, the favorites' icons and names and the closed tabs' icons at one edge", async () => {
+  it("starts the headings, the favorites' icons and names, the closed groups' quiet line and the closed tabs' icons at one edge", async () => {
     await showAsync(2, 2);
-    const edges: readonly number[] = [...[...host().querySelectorAll("h2")].map(t => t.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(t).paddingInlineStart)),
+    const edges: readonly number[] = [...[...host().querySelectorAll("section h2, .top, .none")].map(t => t.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(t).paddingInlineStart)),
       ...[button(".tile", 0).querySelector(".image"), button(".tile", 0).querySelector(".name"), button(".row", 0).querySelector(".image")].map(t => t?.getBoundingClientRect().left ?? Number.NaN)];
 
     expect(new Set(edges.map(t => Math.round(t * 10))).size, edges.join(" ")).toBe(1);

@@ -7,7 +7,7 @@
  */
 
 :host {
-  --nol-browser-new-page-column: 46rem;
+  --nol-browser-new-page-column: 56rem;
   --nol-browser-new-page-tile: 6.5rem;
   --nol-browser-new-page-row: 1.5rem;
   --nol-browser-new-page-gap: 0.125rem;
@@ -95,6 +95,26 @@ button:focus-visible {
   color: var(--nol-icon-color);
   font-size: var(--nol-browser-new-page-image);
   line-height: 1;
+}
+
+.lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-6);
+
+  > nol-browser-closed-groups {
+    flex: 1000 1 24rem;
+  }
+
+  > section {
+    flex: 1 1 15.5rem;
+    min-width: 0;
+  }
+
+  h2 {
+    margin-bottom: var(--nol-space-1);
+    line-height: var(--nol-browser-new-page-row);
+  }
 }
 
 .name,

@@ -12,6 +12,7 @@ import { ClientClosure, DatabaseDamagedException, type IMethodHandler, MethodFai
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RuntimePart } from "../src/runtime-part.ts";
+import type { StoredTabGroup } from "../src/models/stored-tab-group.ts";
 import { DatabaseAskingStore } from "../src/services/database-asking-store.ts";
 import { DatabaseHoldStore } from "../src/services/database-hold-store.ts";
 import { HistoryDatabase } from "../src/services/history-database.ts";
@@ -207,6 +208,33 @@ describe("RuntimePart's kept groups", () => {
     expect(marks()).toEqual([shown, ...instancesOf(opened)]);
     expect(askingMarks()).toEqual([instancesOf(opened)[1]]);
     expect(askingMarks()).not.toContain(unshown);
+  });
+
+  it("keeps a tab once, whose window names it twice", async () => {
+    await rememberAsync(FIRST, "https://example.com/a");
+    await rememberAsync(SECOND, "https://example.com/b");
+    await closeGroupAsync("Garden", SECOND, FIRST, SECOND);
+
+    expect((await onlyAsync()).pages.map(t => t.instance)).toEqual([SECOND, FIRST]);
+  });
+
+  it("opens a tab once that a stored group holds twice, and leaves no mark of it when its window closes before it had the group", async () => {
+    await rememberAsync(SECOND, "https://example.com/b");
+    await closeGroupAsync("Garden", SECOND);
+    const { id }: KeptTabGroup = await onlyAsync();
+    const before: readonly string[] = marks();
+    const find: TabGroupStore["find"] = TabGroupStore.prototype.find;
+    vi.spyOn(TabGroupStore.prototype, "find").mockImplementation(function (this: TabGroupStore, asked: string): StoredTabGroup | null {
+      const group: StoredTabGroup | null = find.call(this, asked);
+      return group?.withTabs([...group.tabs, ...group.tabs]) ?? null;
+    });
+    const opened: readonly string[] = instancesOf(await openAsync(id));
+    const held: readonly (readonly string[])[] = [marks(), askingMarks()];
+    await context.close(new ClientClosure(1, 1));
+
+    expect(opened).toHaveLength(1);
+    expect(held).toEqual([[...before, ...opened], opened]);
+    expect([marks(), askingMarks()]).toEqual([before, []]);
   });
 
   it.each([["group", BrowserMethods.reopenTabGroup], ["page of a group", BrowserMethods.openTabGroupPage]] as const)("gives no %s to a window that closed while the history was read, so the next window gets it",

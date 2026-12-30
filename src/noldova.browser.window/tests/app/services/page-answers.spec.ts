@@ -199,18 +199,26 @@ describe("PageAnswers", () => {
   it("fails a search's opening, an engine's phrases and the typed sites that aren't them, each as its own exception at the failure's path", () => {
     const reads: readonly (() => unknown)[] = [() => PageAnswers.readSearchOpening({}), () => PageAnswers.readPhrases({}), () => PageAnswers.readTypedSites({}), () => PageAnswers.readHistoryListing({}),
       () => PageAnswers.readBookmarkListing({}), () => PageAnswers.readBookmark({}),
-      () => PageAnswers.readClosedPages({}), () => PageAnswers.readClosedPage({})];
+      () => PageAnswers.readClosedPages({}), () => PageAnswers.readClosedPage({}), () => PageAnswers.readTabGroups({}), () => PageAnswers.readTabGroup({})];
 
     expect(reads.map(t => factsOf(failureOf(t)))).toEqual([["SearchOpeningMalformedException", "$.opensTab", true], ["SuggestedPhrasesMalformedException", "$.phrases", true],
       ["TypedSitesMalformedException", "$.hosts", true], ["HistoryListingMalformedException", "$.visits", true],
       ["BookmarksMalformedException", "$.bookmarks", true], ["BookmarksMalformedException", "$.id", true],
-      ["ClosedPagesMalformedException", "$.pages", true], ["ClosedPagesMalformedException", "$.instance", true]]);
+      ["ClosedPagesMalformedException", "$.pages", true], ["ClosedPagesMalformedException", "$.instance", true],
+      ["ClosedPagesMalformedException", "$.groups", true], ["ClosedPagesMalformedException", "$.id", true]]);
   });
 
   it("reads the closed tabs, and the one that comes back, null when it is gone", () => {
     const closed: JsonObject = { instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", url: "https://docs.example.com/", title: "Docs", image: null };
 
     expect([PageAnswers.readClosedPages({ pages: [closed] }).toJson(), PageAnswers.readClosedPage(closed)?.toJson(), PageAnswers.readClosedPage(null)]).toEqual([{ pages: [closed] }, closed, null]);
+  });
+
+  it("reads the closed groups, and the one that comes back, null when it is gone", () => {
+    const closed: JsonObject = { instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", url: "https://docs.example.com/", title: "Docs", image: null };
+    const group: JsonObject = { id: "1", name: "Garden", color: "Green", pages: [closed], keptAt: 5 };
+
+    expect([PageAnswers.readTabGroups({ groups: [group] }).toJson(), PageAnswers.readTabGroup(group)?.toJson(), PageAnswers.readTabGroup(null)]).toEqual([{ groups: [group] }, group, null]);
   });
 
   it("reads the app's name, and fails one that isn't a name at the root", () => {

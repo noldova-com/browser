@@ -8,7 +8,7 @@
 
 import { Component, ErrorHandler, type Signal, type WritableSignal, signal, viewChild } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { BlockedHost, BlockingState, Bookmark, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
+import { BlockedHost, BlockingState, Bookmark, ClosedPage, KeptTabGroup, PageBlocking, TypedAddressRefusal } from "@noldova/browser.protocol";
 import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting, WebViewZooms } from "@noldova/desktop.protocol";
 import { AnnouncementPoliteness, Announcer, ClipboardWriter, DefaultTheme, TextFieldComponent, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture, ClipboardWriterFixture, PointerFixture } from "@noldova/ui.components.angular/testing";
@@ -17,6 +17,8 @@ import { page, userEvent } from "vitest/browser";
 
 import { PaneToolbarComponent } from "../../../../src/app/components/pane-toolbar/pane-toolbar.component.ts";
 import { SiteDetail } from "../../../../src/app/models/site-detail.ts";
+import { KeptGroupEntry } from "../../../../src/app/models/kept-group-entry.ts";
+import { NewPageEntry } from "../../../../src/app/models/new-page-entry.ts";
 import type { ViewEvent } from "../../../../src/app/models/view-event.ts";
 import { ViewLoadFailureEvent } from "../../../../src/app/models/view-load-failure-event.ts";
 import { ViewRefusalEvent } from "../../../../src/app/models/view-refusal-event.ts";
@@ -36,7 +38,8 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
   imports: [PaneToolbarComponent],
   template: `<div class="frame" style="margin-top: 20rem" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [openLink]="openLink()" [isBrowserApp]="isBrowserApp()" noticeId="notice-1" refusalId="refusal-1" [shownAddress]="shownAddress()" (addressEntered)="entered.push($event)"
     (entryLeft)="left = left + 1" (historyRequested)="histories = histories + 1" [bookmarks]="bookmarks()" [addBookmark]="addBookmark()" (bookmarksRequested)="shownBookmarks = shownBookmarks + 1" (clearBrowsingData)="cleared = cleared + 1" (findRequested)="findings = findings + 1" (popupOpened)="opened.push($event)"
-    (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" (trackingTurned)="trackingTurned.push($event)" /></div>
+    (popupsAllowed)="allowed.push($event)" [blocking]="blocking()" (blockingTurned)="turned.push($event)" (trackingTurned)="trackingTurned.push($event)" [listsClosed]="listsClosed()" [closedPages]="closedPages()" [closedGroups]="closedGroups()" [offersAllGroups]="offersAllGroups()"
+    (closedPageRequested)="reopened.push($event.key)" (closedGroupRequested)="reopened.push($event)" (closedGroupsRequested)="reopened.push('all')" /></div>
     <div class="probe" style="background: var(--nol-input); border: 1px solid var(--nol-input-border); color: var(--nol-text-strong); outline: 1px solid var(--nol-accent)"></div>
     <div class="muted" style="color: var(--nol-text-muted); border-radius: var(--nol-radius-small); height: var(--nol-field-height)"></div>
     <div class="error" style="border: 1px solid var(--nol-error)"></div><div class="calm" style="background: var(--nol-hover); outline: 1px solid var(--nol-selected)"></div><h2 id="refusal-1">This workspace doesn't allow refused.example</h2>`
@@ -52,6 +55,11 @@ class HostComponent {
   public readonly trackingTurned: boolean[] = [];
   public readonly entered: string[] = [];
   public readonly opened: string[] = [];
+  public readonly listsClosed: WritableSignal<boolean> = signal(false);
+  public readonly offersAllGroups: WritableSignal<boolean> = signal(true);
+  public readonly closedPages: WritableSignal<readonly NewPageEntry[]> = signal([]);
+  public readonly closedGroups: WritableSignal<readonly KeptGroupEntry[]> = signal([]);
+  public readonly reopened: string[] = [];
   public readonly allowed: string[] = [];
   public readonly bookmarks: WritableSignal<Bookmarks | null> = signal(null);
   public readonly addBookmark: WritableSignal<(() => Promise<Bookmark | null>) | null> = signal(null);
@@ -655,6 +663,37 @@ describe("PaneToolbarComponent", () => {
       [["Copy address", "Find on page", "Zoom", "Developer tools"], saved, browser],
       [["Edit address", "Copy address", "Find on page", "Zoom", "Add to bookmarks", "Developer tools"], saved, browser]
     ]);
+  });
+
+  it("lists Recently closed in the person's own tabs, unavailable with nothing in it, with the groups by their colors and numbers, All closed groups and the last eight tabs, each of which it asks for", async () => {
+    const openClosedAsync = async (): Promise<readonly HTMLElement[]> => {
+      (await openMenuAsync()).find(t => t.textContent?.includes("Recently closed"))?.click();
+      await fixture.whenStable();
+      return [...document.querySelectorAll<HTMLElement>(".nol-browser-closed-menu button[nol-menu-item]")];
+    };
+    const namesOf = (rows: readonly HTMLElement[]): readonly (string | undefined)[] => rows.map(t => t.querySelector(".nol-menu-item-label")?.textContent?.trim());
+    await loadAsync("https://one.example/");
+    fixture.componentInstance.listsClosed.set(true);
+    const isEmpty: string | null | undefined = (await openMenuAsync()).find(t => t.textContent?.includes("Recently closed"))?.getAttribute("aria-disabled");
+    await closeMenusAsync();
+    const pages: readonly ClosedPage[] = Array.from({ length: 9 }, (_, index) => new ClosedPage(`tab-${index}`, `https://c${index}.example/`, `Tab ${index}`, index === 0 ? "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" : null));
+    const images: ReadonlyMap<string, string> = new Map<string, string>();
+    fixture.componentInstance.closedPages.set(pages.map(t => NewPageEntry.of(t, images)));
+    fixture.componentInstance.closedGroups.set([new KeptGroupEntry(new KeptTabGroup("garden", "Garden", "Green", pages.slice(0, 2), 5), images)]);
+    await fixture.whenStable();
+    const rows: readonly HTMLElement[] = await openClosedAsync();
+    const heads: readonly (string | undefined)[] = [...document.querySelectorAll(".nol-browser-closed-menu nol-menu-group")].map(t => t.getAttribute("label") ?? t.textContent?.trim().split(" ").at(0));
+    const seen: readonly unknown[] = [isEmpty, namesOf(rows), rows.at(0)?.querySelector(".nol-menu-item-value")?.textContent?.trim(), rows.filter(t => !Object.isNull(t.querySelector("img"))).length, heads.length,
+      document.querySelectorAll(".nol-browser-closed-menu nol-menu-separator").length];
+    rows.at(0)?.click();
+    (await openClosedAsync()).at(1)?.click();
+    (await openClosedAsync()).at(2)?.click();
+    fixture.componentInstance.offersAllGroups.set(false);
+    fixture.componentInstance.closedPages.set([]);
+    await fixture.whenStable();
+    const onlyGroups: readonly unknown[] = namesOf(await openClosedAsync());
+
+    expect([seen, onlyGroups, fixture.componentInstance.reopened]).toEqual([["true", ["Garden", "All closed groups", ...pages.slice(0, 8).map(t => t.title)], "2", 1, 2, 1], ["Garden"], ["garden", "all", "tab-0"]]);
   });
 
   it("opens the menu from the keyboard, with Enter or Down, with the focus on its first item", async () => {

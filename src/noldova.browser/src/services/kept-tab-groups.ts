@@ -67,7 +67,7 @@ export class KeptTabGroups {
     // A window that closed while the history was read gets nothing, so the group is free for the next one.
     if (window.signal.aborted || Object.isNull(group) || before?.holder.isOf(window) === false)
       return null;
-    const opening: TabGroupOpening = before ?? this.begin(group.tabs.map(t => [t, randomUUID()]), window);
+    const opening: TabGroupOpening = before ?? this.begin(KeptTabGroups.withoutRepeats(group.tabs).map(t => [t, randomUUID()]), window);
     this.openings.set(id, opening);
     return new KeptTabGroup(id, group.name, group.color, opening.pairsOf(group.tabs).map(([tab, instance]) => this.handOver(tab, instance, window)), group.keptAt);
   }
@@ -150,5 +150,10 @@ export class KeptTabGroups {
   private begin(tabs: readonly HeldTab[], window: RequestContext): TabGroupOpening {
     this.hold(tabs);
     return new TabGroupOpening(new PageHolder(window), new Map<string, string>(tabs.map(([tab, fresh]) => [tab.page.instance, fresh])));
+  }
+
+  // Each tab once, so no mark is written for an instance that no window hears of.
+  private static withoutRepeats(tabs: readonly ClosedTab[]): readonly ClosedTab[] {
+    return [...new Map<string, ClosedTab>(tabs.map(t => [t.page.instance, t])).values()];
   }
 }

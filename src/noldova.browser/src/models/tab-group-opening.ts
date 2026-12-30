@@ -27,11 +27,16 @@ export class TabGroupOpening {
 
   // Those of the tabs that the group still has.
   public pairsOf(tabs: readonly ClosedTab[]): readonly (readonly [ClosedTab, string])[] {
-    return [...this.fresh].flatMap(([before, instance]) => tabs.filter(t => t.page.instance === before).map(t => [t, instance] as const));
+    const current: ReadonlyMap<string, ClosedTab> = new Map<string, ClosedTab>(tabs.map(t => [t.page.instance, t]));
+    return [...this.fresh].flatMap(([before, instance]) => {
+      const tab: ClosedTab | undefined = current.get(before);
+      return Object.isUndefined(tab) ? [] : [[tab, instance] as const];
+    });
   }
 
   // The new instances whose tabs the group lost since, by the ones they had.
   public leftOutOf(tabs: readonly ClosedTab[]): readonly (readonly [string, string])[] {
-    return [...this.fresh].filter(([before]) => !tabs.some(t => t.page.instance === before));
+    const current: ReadonlySet<string> = new Set<string>(tabs.map(t => t.page.instance));
+    return [...this.fresh].filter(([before]) => !current.has(before));
   }
 }

@@ -9,7 +9,7 @@
 import { BrowserMethods, SiteZooms, ZoomRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
-import { type CommandContribution, type DocumentContribution, type IDocumentMarker, type IDocumentUpdate, type IWindowPartContext, type LinkPlace,
+import { type CommandContribution, type DocumentContribution, type IDocumentMarker, type IDocumentUpdate, type IKeptTabGroup, type IWindowPartContext, type LinkPlace,
   StatusBarItem } from "@noldova/desktop.window";
 import { FakeWindowPartContext, type FakeWindowWebViews } from "@noldova/desktop.window/testing";
 import { vi } from "vitest";
@@ -72,12 +72,13 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
     "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory", "browser.settleRemovals",
     "browser.readSiteZooms", "browser.rememberZoom",
-    "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage"
+    "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage",
+    "browser.readTabGroups", "browser.keepTabGroup", "browser.reopenTabGroup", "browser.finishTabGroup", "browser.openTabGroupPage", "browser.deleteTabGroup", "browser.restoreTabGroup"
   ]);
   private static readonly declaredDocuments: ReadonlySet<string> = new Set<string>(["browser.page", "browser.history", "browser.bookmarks"]);
   private static readonly declaredCommands: ReadonlySet<string> = new Set<string>([
     "browser.openPage", "browser.closePage", "browser.newPage", "browser.shareTab", "browser.stopSharingTab", "browser.search", "browser.showHistory", "browser.showBookmarks", "browser.reopenClosedTab", "browser.duplicateTab",
-    "browser.deleteSiteData", "browser.makeDefault", "browser.openInTab", "browser.openPicture", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage", "browser.putTabToSleep"
+    "browser.deleteSiteData", "browser.makeDefault", "browser.openInTab", "browser.openPicture", "browser.openOutside", "browser.goBack", "browser.goForward", "browser.reload", "browser.findOnPage", "browser.putTabToSleep", "browser.newPageInGroup"
   ]);
   private static readonly declaredMenuPlaces: ReadonlySet<string> = new Set<string>(["browser.pageTabRow"]);
   private static readonly declaredMenuGroups: ReadonlySet<string> = new Set<string>(["browser.pageLink", "browser.pagePicture", "browser.pageSearch", "browser.pageGo"]);
@@ -126,6 +127,13 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.removeBookmark", true],
     ["browser.readClosedPages", { pages: [] }],
     ["browser.reopenClosedPage", null],
+    ["browser.readTabGroups", { groups: [] }],
+    ["browser.keepTabGroup", null],
+    ["browser.reopenTabGroup", null],
+    ["browser.finishTabGroup", null],
+    ["browser.openTabGroupPage", null],
+    ["browser.deleteTabGroup", null],
+    ["browser.restoreTabGroup", null],
     ["browser.keepLastPage", null],
     ["browser.reopenLastPage", null],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false, lacksScriptlets: false }]
@@ -159,6 +167,7 @@ export class WindowContext extends FakeWindowPartContext {
   public readonly statusBarItems: StatusBarItem[] = [];
   public readonly opened: OpenedDocument[] = [];
   public readonly closed: string[] = [];
+  public readonly openedGroups: IKeptTabGroup[] = [];
   public readonly titles: TitleUpdate[] = [];
   public readonly requests: WindowRequest[] = [];
   public readonly logs: string[] = [];
@@ -201,6 +210,7 @@ export class WindowContext extends FakeWindowPartContext {
     this.answer("openDocument", (name, instance, title, options) =>
       void this.opened.push(new OpenedDocument(name, instance, title, options?.after ?? null, options?.marker ?? null, options?.activate,
         options?.imageGlyph)));
+    this.answer("openTabGroup", (_name, group) => void this.openedGroups.push(group));
     this.answer("closeDocument", (_name, instance) => void this.closed.push(instance));
     this.answer("updateDocument", (_name, instance, update) => void this.titles.push(new TitleUpdate(instance, update)));
     this.answer("listOpenDocumentsAsync", name => name !== Resources.pageDocument ? Promise.resolve(this.openLists.get(name) ?? []) : this.openDocuments instanceof Error ? Promise.reject(this.openDocuments) : Promise.resolve(this.openDocuments));
@@ -255,7 +265,7 @@ export class WindowContext extends FakeWindowPartContext {
       return provideMenuGroup(group, provider);
     });
     this.beStrict();
-    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "provideMenuGroup", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingNote", "setSettingsRows");
+    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "onTabGroupClosing", "provideMenuGroup", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingNote", "setSettingsRows");
   }
 
   public get row(): string[] {

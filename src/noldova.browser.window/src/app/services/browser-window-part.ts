@@ -136,6 +136,10 @@ export class BrowserWindowPart implements IWindowPart {
         await pages.sleeping.sleepAsync(instance);
       return null;
     }, t => pages.sleeping.canSleep(PageTabKey.instanceOf(t) ?? ""), null, t => !Object.isNull(PageTabKey.instanceOf(t)), true));
+    context.registerCommand(new CommandContribution(Resources.newPageInGroupCommand, Resources.newPageInGroupTitle, Resources.newPageGlyph, null, (commandArguments: JsonValue) => {
+      pages.openAfter(commandArguments);
+      return Promise.resolve(null);
+    }, t => !Object.isNull(t) && Pages.isPageTab(t)));
     const places: LinkPlaces = new LinkPlaces(context);
     context.registerInAppBrowser({ placeFor: (url, gesture) => places.placeFor(url, gesture), openAsync: url => pages.openLinkAsync(url) });
     context.provideSettingCheck(Resources.systemSitesSetting, t => LinkPlaces.checkSites(t));
@@ -168,6 +172,7 @@ export class BrowserWindowPart implements IWindowPart {
     const areZoomsRead: boolean = await pages.siteZooms.readAsync();
     const areBookmarksRead: boolean = await pages.bookmarks.readAsync();
     await pages.closedPages.readAsync();
+    await pages.keptGroups.readAsync();
     const targetsRead = await pages.targets.refreshAsync();
     return isReported && isRead && isShareRead && isListingRead && areZoomsRead && areBookmarksRead && targetsRead && this.pages === pages;
   }

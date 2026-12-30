@@ -18,6 +18,11 @@ export class LabelMatches {
     return [LabelMatches.findIn(typed, label.slice(0, addressLength), 0), LabelMatches.findIn(typed, label.slice(titleStart), titleStart)].filter(t => !Object.isNull(t));
   }
 
+  // In a name on its own.
+  public static first(typed: string, name: string): CompletionMatch | null {
+    return LabelMatches.findIn(typed, name, 0);
+  }
+
   // A single letter in the middle of a word tells nothing, and many words have it.
   private static findIn(typed: string, text: string, offset: number): CompletionMatch | null {
     const letters: string = RegExp.escape(typed);

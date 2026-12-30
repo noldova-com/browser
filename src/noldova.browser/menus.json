@@ -31,6 +31,15 @@
       ]
     },
     {
+      "name": "browser.tabSetNew",
+      "place": "desktop.tabSet",
+      "items": [
+        {
+          "command": "browser.newPageInGroup"
+        }
+      ]
+    },
+    {
       "name": "browser.pageTabRowShare",
       "place": "browser.pageTabRow",
       "items": [

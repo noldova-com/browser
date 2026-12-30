@@ -32,4 +32,13 @@ describe("LabelMatches", () => {
     expect([mark("a.b", "axb.test", "a.b (c)"), mark("(c)", "a.test", "x (c)"), mark("test \u00b7 x", "a.test", "x")])
       .toEqual(["axb.test \u00b7 [a.b] (c)", "a.test \u00b7 x [(c)]", "a.test \u00b7 x"]);
   });
+
+  it("finds the letters in a name on its own", () => {
+    const found: readonly (readonly number[] | null)[] = ["wood", "w", "oo", "o", "x"].map(t => {
+      const match = LabelMatches.first(t, "Old woodwork");
+      return Object.isNull(match) ? null : [match.start, match.length];
+    });
+
+    expect(found).toEqual([[4, 4], [4, 1], [5, 2], [0, 1], null]);
+  });
 });
