@@ -403,26 +403,47 @@ describe("Pages", () => {
       context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? new Promise(() => undefined) : answering(method, parameters);
       void pages.goToAsync(tab, "https://example.com/docs");
     }],
+    ["entered an address in, which the pane went to though no load shows yet", async (tab: PaneTab) => {
+      answerWith(BrowserMethods.allowTypedAddress, { kind: "Allowed", origin: "https://example.com" });
+      surface().script("https://example.com/docs", { kind: "unheard" });
+      await pages.enterAsync(tab, "https://example.com/docs");
+    }],
+    ["chose a favorite in, which the pane went to though no load shows yet", async (tab: PaneTab) => {
+      answerWith(BrowserMethods.allowTypedAddress, { kind: "Allowed", origin: "https://example.com" });
+      surface().script("https://example.com/docs", { kind: "unheard" });
+      await pages.goToAsync(tab, "https://example.com/docs");
+    }],
+    ["searched in, whose results the pane went to though no load shows yet", async (tab: PaneTab) => {
+      answerWith(BrowserMethods.openSearch, { url: "https://search.example/?q=beds", opensTab: false });
+      surface().script("https://search.example/?q=beds", { kind: "unheard" });
+      await pages.searchAsync(tab, "beds");
+    }],
     ["had an agent act in", (tab: PaneTab) => {
       context.emit(BrowserEvents.pageActivity, { instance: tab.id, activity: "call-1", agentName: "Scout", action: "Clicking", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false });
     }],
     ["had closed", (tab: PaneTab) => {
       pages.release(tab);
     }]
-  ] as const)("keeps a tab the person %s while a group or a closed tab was on its way to its place, and opens that beside it", async (_name, use) => {
+  ] as const)("keeps a tab the person %s while a group, a closed tab or one tab of a group was on its way to its place, and opens that right beside it while it is there", async (name, use) => {
     const group: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     const page: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const kept: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     const empty: PaneTab = await openAsync(null, "links");
+    pages.open("links", "https://right.example/");
     const answering: WindowContext["answerRequest"] = context.answerRequest;
-    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenTabGroup ? group.promise : method === BrowserMethods.reopenClosedPage ? page.promise : answering(method, parameters);
-    const opening: readonly Promise<void>[] = [pages.reopenGroupAsync("1", empty), pages.reopenAsync(null, empty)];
-    use(empty);
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenTabGroup ? group.promise : method === BrowserMethods.reopenClosedPage ? page.promise : method === BrowserMethods.openTabGroupPage ? kept.promise : answering(method, parameters);
+    const opening: readonly Promise<void>[] = [pages.reopenGroupAsync("1", empty), pages.reopenAsync(null, empty), pages.openKeptPageAsync("kept", empty)];
+    await use(empty);
+    const state: PaneState = empty.controller.status.state;
+    const isLoading: boolean = state === PaneState.Loading || state === PaneState.Loaded;
     context.opened.splice(0);
     group.resolve(new KeptTabGroup("1", "Garden", "Green", [REOPENED], 5).toJson());
     page.resolve(new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", "https://docs.example.com/", "Docs", null).toJson());
+    kept.resolve(new ClosedPage("3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", "https://status.example.com/", "Status", null).toJson());
     await Promise.all(opening);
 
-    expect([context.closed, context.opened.map(t => t.after)]).toEqual([[], [null, null, null]]);
+    const places: readonly unknown[] = [REOPENED.instance, "7d444840-9dc0-41d1-b245-5ffdce74fad2", "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"].map(t => context.opened.find(u => u.instance === t)?.after);
+    expect([isLoading, context.closed, places]).toEqual([false, [], Array.from({ length: 3 }, () => name === "had closed" ? null : empty.id)]);
   });
 
   it("keeps a tab whose first load still waits for the runtime part, and opens a closed tab beside it", async () => {
@@ -435,7 +456,7 @@ describe("Pages", () => {
     const state: PaneState = waiting.controller.status.state;
     await pages.reopenAsync(null, waiting);
 
-    expect([state, context.closed, context.opened.at(-1)?.after]).toEqual([PaneState.Empty, [], null]);
+    expect([state, context.closed, context.opened.at(-1)?.after]).toEqual([PaneState.Empty, [], waiting.id]);
   });
 
   it("opens only the tabs it doesn't have when a group is opened once more, and leaves those it has as they went on", async () => {

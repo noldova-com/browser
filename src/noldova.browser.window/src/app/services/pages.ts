@@ -88,7 +88,6 @@ export class Pages {
   private readonly lastAsked: Map<string, string> = new Map<string, string>();
   private readonly entries: WeakMap<PaneTab, TypedEntry> = new WeakMap<PaneTab, TypedEntry>();
   // Those of them that still wait for their answer.
-  private readonly awaited: WeakMap<PaneTab, TypedEntry> = new WeakMap<PaneTab, TypedEntry>();
   // The tabs that closed here since each question for tabs to open again went out, until its answer is here.
   private readonly goneSince: Set<Set<string>> = new Set<Set<string>>();
   private readonly typing: WeakMap<PaneTab, TypedLoad> = new WeakMap<PaneTab, TypedLoad>();
@@ -620,7 +619,6 @@ export class Pages {
     NavigationStarts.take(tab.controller);
     const entry: TypedEntry = new TypedEntry();
     this.entries.set(tab, entry);
-    this.awaited.set(tab, entry);
     let isAnswered: boolean = false;
     const going: Promise<EntryAnswer> = go(place, entry).finally(() => {
       isAnswered = true;
@@ -629,10 +627,7 @@ export class Pages {
       if (!isAnswered)
         going.catch((error: unknown) => this.context.log(Resources.formatLeftEntryFailed(error)));
       return answer;
-    })]).finally(() => {
-      if (this.awaited.get(tab) === entry)
-        this.awaited.delete(tab);
-    });
+    })]);
   }
 
   // The tab's entry whose address the pane wasn't sent to yet.
@@ -943,6 +938,7 @@ export class Pages {
   }
 
   private async reopenClosedAsync(instance: string | null, empty: PaneTab | null, method: string = BrowserMethods.reopenClosedPage): Promise<void> {
+    const besideOf: () => string | null = this.followEmpty(empty);
     const page: ClosedPage | null = await this.receiveAsync(async () => PageAnswers.readClosedPage(await this.context.requestAsync(method, new ClosedPageRequest(instance).toJson())), t => [t]);
     // The runtime part has it no more, so what this window shows of it is out of date.
     if (Object.isNull(page)) {
@@ -950,7 +946,7 @@ export class Pages {
       return;
     }
     const replaced: string | null = this.unusedOf(empty);
-    this.openClosed(page, replaced);
+    this.openClosed(page, besideOf());
     this.closeReplaced(replaced);
   }
 
@@ -976,11 +972,17 @@ export class Pages {
       gone.add(instance);
   }
 
-  // The id of the tab when another may take its place: it still shows no page, no load waits in it, no agent acts in it and the person typed nothing there.
+  // The id of the tab when another may take its place: it shows no page and never was asked for one, no agent acts in it and the person typed nothing there.
   private unusedOf(tab: PaneTab | null): string | null {
     if (Object.isNull(tab) || !this.shown.has(tab) || tab.controller.status.state !== PaneState.Empty || tab.hasDraft())
       return null;
-    return this.awaited.has(tab) || this.firstLoads.has(tab) || !Object.isNull(tab.startAddress()) || this.isCalledOn(tab.id) ? null : tab.id;
+    return !NavigationStarts.isUntouched(tab.controller) || this.firstLoads.has(tab) || !Object.isNull(tab.startAddress()) || this.isCalledOn(tab.id) ? null : tab.id;
+  }
+
+  // Where what the person opens from an empty tab goes, right beside that tab, also once they use it. Null for another tab, and when it closed meanwhile.
+  private followEmpty(tab: PaneTab | null): () => string | null {
+    const empty: PaneTab | null = tab?.controller.status.state === PaneState.Empty ? tab : null;
+    return () => Object.isNull(empty) || !this.shown.has(empty) ? null : empty.id;
   }
 
   private closeReplaced(instance: string | null): void {
@@ -1002,6 +1004,7 @@ export class Pages {
   }
 
   private async reopenKeptGroupAsync(id: string, empty: PaneTab | null): Promise<void> {
+    const besideOf: () => string | null = this.followEmpty(empty);
     // Also those the window has open without knowing their pages yet.
     const open: Set<string> = new Set<string>();
     const group: KeptTabGroup | null = await this.receiveAsync(async () => {
@@ -1015,7 +1018,7 @@ export class Pages {
       return await this.keptGroups.readAsync();
     const replaced: string | null = this.unusedOf(empty);
     const fresh: ReadonlySet<ClosedPage> = new Set<ClosedPage>(group.pages.filter(t => !open.has(t.instance) && !this.isOpenHere(t.instance)));
-    let beside: string | null = replaced;
+    let beside: string | null = besideOf();
     for (const page of group.pages) {
       if (fresh.has(page)) {
         this.openClosed(page, beside);

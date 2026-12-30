@@ -96,6 +96,31 @@ describe("ClosedTabs", () => {
     expect([left, toldOfSite, other, instances(), told]).toEqual(["b", 4, "d", "", 9]);
   });
 
+  it.each([["fails", "later two one before"], ["succeeds", "later before"]])("keeps the tabs in the order they closed in when another closes while a group is saved, which %s, also in the same millisecond", (outcome, expected) => {
+    tabs.add(tabOf("before"));
+    tabs.setAside(tabOf("one"));
+    tabs.setAside(tabOf("two"));
+    tabs.add(tabOf("later"));
+    const group: ReadonlySet<string> = new Set(["one", "two"]);
+    if (outcome === "fails")
+      tabs.addAside(group);
+    else
+      tabs.dropAside(group);
+
+    expect([instances(), tabs.find(null)?.page.instance]).toEqual([expected, "later"]);
+  });
+
+  it("lets the oldest fall off when the tabs of a group that wasn't saved come among newer ones", () => {
+    for (let index: number = 1; index <= 24; index++)
+      tabs.add(tabOf(`old-${String(index)}`));
+    tabs.setAside(tabOf("aside"));
+    for (let index: number = 1; index <= 24; index++)
+      tabs.add(tabOf(`new-${String(index)}`));
+    tabs.addAside(new Set(["aside"]));
+
+    expect(instances()).toBe([...Array.from({ length: 24 }, (_, index) => `new-${String(24 - index)}`), "aside"].join(" "));
+  });
+
   it("shows a tab set aside only once it is added, and drops one whose group is saved, and any the person clears meanwhile", () => {
     tabs.add(tabOf("closed"));
     for (const [instance, url] of [["saved", undefined], ["first", undefined], ["last", undefined], ["page", "https://page.example/"], ["site", "https://site.example/"]] as const)

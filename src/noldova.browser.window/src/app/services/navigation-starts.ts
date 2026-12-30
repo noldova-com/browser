@@ -44,6 +44,11 @@ export class NavigationStarts {
     return NavigationStarts.waits.get(controller) === NavigationStarts.turnOf(controller);
   }
 
+  // Whether nobody ever asked anything of the pane: from the first address on it is in use, also before its load shows.
+  public static isUntouched(controller: PaneController): boolean {
+    return NavigationStarts.turnOf(controller) === 0;
+  }
+
   public static tell(controller: PaneController): void {
     for (const listener of [...NavigationStarts.listeners.get(controller) ?? []])
       listener();

@@ -816,7 +816,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   An address stands there once, at the place of its tab closed last, while the key and the menu's row still open every closed tab.
   Rows with the same title and host also show the shortest part of their addresses that differs, as `AddressParts` finds it, such as `/home` and `/explore`, in every width that leaves room beside the title; what they all start with is "/…", and a long part is cut at its end.
   The host is left out where the title is missing or the same, and in a tab so narrow that the favorites stand as rows; the tooltip always has the address.
-  A press opens one again in the new tab's place, also between two other tabs.
+  A press opens one again in the new tab's place, also between two other tabs, or beside it once it is in use.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
   In the closed groups, Right shows a group's tabs, Left hides them, Delete deletes the group, and Tab goes from a row to its buttons.
