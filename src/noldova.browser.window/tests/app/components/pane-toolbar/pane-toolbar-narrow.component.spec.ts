@@ -27,10 +27,12 @@ import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
 @Component({
   imports: [PaneToolbarComponent],
-  template: `<div [style.width.px]="width()"><nol-browser-toolbar [controller]="controller" [downloads]="downloads()" [blocking]="blocking" /></div>`
+  template: `<div [style.width.px]="width()" [style.--nol-document-row-start.px]="rowStart()" [style.--nol-document-row-end.px]="rowEnd()"><nol-browser-toolbar [controller]="controller" [downloads]="downloads()" [blocking]="blocking" /></div>`
 })
 class HostComponent {
   public readonly width: WritableSignal<number> = signal(640);
+  public readonly rowStart: WritableSignal<number | null> = signal(null);
+  public readonly rowEnd: WritableSignal<number | null> = signal(null);
   public readonly downloads: WritableSignal<Downloads | null> = signal(null);
   public readonly blocking: PageBlocking = new PageBlocking("page", BlockingState.On, 0, [], BlockingState.On, false);
   public readonly view: FakeWebView = new FakeWebViews().open("workspace-1");
@@ -156,6 +158,58 @@ describe("PaneToolbarComponent in a very narrow pane", () => {
         expectInside();
         expect(names().slice(-5)).toEqual(["Downloads", "Not secure", SHIELD, "Pop-up blocked", "More"]);
       }
+    });
+
+  it("keeps the room of the window's buttons free at both ends as the window's row, takes no room for them without it, and leaves only its empty parts to drag the window", async () => {
+    await loadAsync("https://docs.example.com/");
+    const insets = (): readonly number[] => {
+      const [toolbar, boxes]: [DOMRect, readonly DOMRect[]] = [element.querySelector("nol-browser-toolbar")?.getBoundingClientRect() ?? new DOMRect(), controls().map(t => t.getBoundingClientRect())];
+      return [(boxes[0]?.left ?? 0) - toolbar.left, toolbar.right - (boxes.at(-1)?.right ?? 0), toolbar.height].map(t => Math.round(t * 100) / 100);
+    };
+    const plain: readonly number[] = insets();
+    fixture.componentInstance.rowStart.set(78);
+    fixture.componentInstance.rowEnd.set(138);
+    await fixture.whenStable();
+
+    expect(insets()).toEqual([(plain[0] ?? 0) + 78, (plain[1] ?? 0) + 138, plain[2]]);
+    expect(plain).toEqual([AppearanceFixture.toPixels(0.375), AppearanceFixture.toPixels(0.375), AppearanceFixture.toPixels(2.5)]);
+    expect([...element.querySelectorAll(".nol-browser-toolbar-row > *")].filter(t => getComputedStyle(t).getPropertyValue("app-region") !== "no-drag")).toEqual([]);
+  });
+
+  for (const [at, start, end] of [["at its start", 138, 0], ["at its end", 0, 138], ["at both ends", 78, 138], ["at its start, wider than the pane,", 280, 0], ["at its end, wider than the pane,", 0, 280], ["at both ends, together wider than the pane,", 140, 140]] as const)
+    it(`stands below the window's buttons ${at} with the pane's whole width where they leave it less than 16rem, every control and the opened field inside it, and beside them again once there is room or they go`, async () => {
+      const place = (): readonly number[] => {
+        const [pane, row]: [DOMRect, DOMRect] = [element.querySelector("nol-browser-toolbar")?.parentElement?.getBoundingClientRect() ?? new DOMRect(), element.querySelector(".nol-browser-toolbar-row")?.getBoundingClientRect() ?? new DOMRect()];
+        return [row.top - pane.top, row.left - pane.left, pane.right - row.right].map(t => Math.round(t * 100) / 100);
+      };
+      const below: readonly number[] = [AppearanceFixture.toPixels(2.5), 0, 0];
+      const field = (): DOMRect => element.querySelector(".nol-browser-toolbar-address")?.getBoundingClientRect() ?? new DOMRect();
+      await loadAsync("http://docs.example.com/");
+      await downloadAsync();
+      await offerPopupAsync();
+      fixture.componentInstance.rowStart.set(start);
+      fixture.componentInstance.rowEnd.set(end);
+
+      await sizeAsync(13.75);
+      await vi.waitFor(() => expect(place()).toEqual(below));
+      expectInside();
+      expect(names().slice(-5)).toEqual(["Downloads", "Not secure", SHIELD, "Pop-up blocked", "More"]);
+      await pressRowAsync("Edit address");
+      await vi.waitFor(() => expect(field().width).toBeGreaterThan(AppearanceFixture.toPixels(12)));
+      expect([field().top >= (element.querySelector("nol-browser-toolbar")?.getBoundingClientRect().top ?? 0) + AppearanceFixture.toPixels(2.5), place()]).toEqual([true, below]);
+      await userEvent.keyboard("{Escape}");
+
+      await sizeAsync(18);
+      await vi.waitFor(() => expect(place()).toEqual(below));
+      expect(field().width).toBeGreaterThan(0);
+      await sizeAsync(40);
+      await vi.waitFor(() => expect(place()).toEqual([0, start, end]));
+      await sizeAsync(18);
+      await vi.waitFor(() => expect(place()).toEqual(below));
+      fixture.componentInstance.rowStart.set(0);
+      fixture.componentInstance.rowEnd.set(0);
+      await vi.waitFor(() => expect(place()).toEqual([0, 0, 0]));
+      expectInside();
     });
 
   it("goes back and forward from More's rows, which come after Edit address and are unavailable without history there", async () => {

@@ -69,6 +69,7 @@ export class PaneToolbarComponent {
   private readonly suggestions: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("suggestions");
   private readonly moreButton: Signal<ElementRef<HTMLElement>> = viewChild.required("more", { read: ElementRef<HTMLElement> });
   private readonly unit: Signal<ElementRef<HTMLElement>> = viewChild.required("unit", { read: ElementRef<HTMLElement> });
+  private readonly taken: Signal<ElementRef<HTMLElement>> = viewChild.required("taken", { read: ElementRef<HTMLElement> });
   private readonly place: Signal<ElementRef<HTMLElement>> = viewChild.required("place", { read: ElementRef<HTMLElement> });
   private readonly details: Signal<PopoverTriggerDirective | undefined> = viewChild("shield", { read: PopoverTriggerDirective });
   private readonly starTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild("star", { read: PopoverTriggerDirective });
@@ -89,6 +90,8 @@ export class PaneToolbarComponent {
   private standingStop: number | null = null;
 
   protected readonly isNarrow: WritableSignal<boolean> = signal(false);
+  // The window's buttons leave this row, which is the window's too while the tabs are in a panel, too little room beside them.
+  protected readonly isBelowButtons: WritableSignal<boolean> = signal(false);
   protected readonly isRevealed: WritableSignal<boolean> = signal(false);
   // How many of Forward and Back, in that order, stand in More, since the narrow row has no room for them.
   protected readonly movedCount: WritableSignal<number> = signal(0);
@@ -229,12 +232,13 @@ export class PaneToolbarComponent {
   public constructor() {
     const resizes: ResizeObserver = new ResizeObserver(() => this.measure());
     afterNextRender(() => {
-      for (const target of [this.host, this.unit().nativeElement, this.place().nativeElement])
+      for (const target of [this.host, this.unit().nativeElement, this.taken().nativeElement, this.place().nativeElement])
         resizes.observe(target);
     });
     afterRenderEffect(() => {
       this.isInsecure();
       this.isNarrow();
+      this.isBelowButtons();
       this.isRevealed();
       this.hasDownloads();
       this.blockedSite();
@@ -675,7 +679,10 @@ export class PaneToolbarComponent {
     const words: HTMLElement | undefined = this.words()?.nativeElement;
     const place: number = this.place().nativeElement.getBoundingClientRect().width;
     this.listWidth.set(this.addressBox().nativeElement.getBoundingClientRect().width);
-    this.isNarrow.set(this.host.getBoundingClientRect().width < Resources.narrowToolbarWidth * rem);
+    const width: number = this.host.getBoundingClientRect().width;
+    const taken: number = this.taken().nativeElement.getBoundingClientRect().width;
+    this.isBelowButtons.set(taken > 0 && width - taken < Resources.narrowToolbarWidth * rem);
+    this.isNarrow.set(width < Resources.narrowToolbarWidth * rem);
     this.isCompact.set(!Object.isUndefined(words) && (this.isCompact() ? place - words.scrollWidth - Resources.securityGap * rem : place) < Resources.minimumFieldWidth * rem);
     // The field shows before the row is drawn as narrow, and while it takes the buttons' place, when there is nothing to measure.
     if (!this.isNarrow())
