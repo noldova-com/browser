@@ -6,19 +6,15 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { type WebViewEvent, WebViewEventKind, type WebViewNavigation } from "@noldova/desktop.protocol";
+import type { WebViewNavigation } from "@noldova/desktop.protocol";
 
-import { PaneState } from "../enums/pane-state.ts";
-import { ExpectedPage } from "../models/expected-page.ts";
 import type { PaneController } from "./pane-controller.ts";
 
 export class NavigationStarts {
   private static readonly listeners: WeakMap<PaneController, Set<() => void>> = new WeakMap<PaneController, Set<() => void>>();
   private static readonly turns: WeakMap<PaneController, number> = new WeakMap<PaneController, number>();
-  private static readonly shown: WeakMap<PaneController, unknown> = new WeakMap<PaneController, unknown>();
-  private static readonly expected: WeakMap<PaneController, ExpectedPage> = new WeakMap<PaneController, ExpectedPage>();
   private static readonly goingOn: WeakSet<PaneController> = new WeakSet<PaneController>();
-  private static readonly insisting: WeakMap<PaneController, () => boolean> = new WeakMap<PaneController, () => boolean>();
+  private static readonly rules: WeakMap<PaneController, (isLatest: boolean) => boolean> = new WeakMap<PaneController, (isLatest: boolean) => boolean>();
 
   public static listen(controller: PaneController, listener: () => void): () => void {
     const listeners: Set<() => void> = NavigationStarts.listeners.get(controller) ?? new Set<() => void>();
@@ -27,45 +23,20 @@ export class NavigationStarts {
     return () => listeners.delete(listener);
   }
 
-  // Something was asked of the pane now. The answer says whether nothing newer was since, for what starts only once it waited for an answer. What
-  // goes on with something asked for earlier keeps that one's turn, and is never the latest itself.
+  // Something was asked of the pane now. The answer says whether it may still start once it waited for an answer: whether nothing newer was asked
+  // since, or what its own rule says. What goes on with something asked for earlier keeps that one's turn.
   public static take(controller: PaneController): () => boolean {
-    if (NavigationStarts.goingOn.has(controller))
-      return () => false;
-    NavigationStarts.turns.set(controller, NavigationStarts.turnOf(controller) + 1);
+    if (!NavigationStarts.goingOn.has(controller))
+      NavigationStarts.turns.set(controller, NavigationStarts.turnOf(controller) + 1);
     const isLatest: () => boolean = NavigationStarts.watch(controller);
-    const mustGoOn: (() => boolean) | undefined = NavigationStarts.insisting.get(controller);
-    return Object.isUndefined(mustGoOn) ? isLatest : () => isLatest() || mustGoOn();
+    const mayGoOn: ((isLatest: boolean) => boolean) | undefined = NavigationStarts.rules.get(controller);
+    return Object.isUndefined(mayGoOn) ? isLatest : () => mayGoOn(isLatest());
   }
 
   // Whether nothing newer was asked of the pane since now.
   public static watch(controller: PaneController): () => boolean {
     const turn: number = NavigationStarts.turnOf(controller);
     return () => NavigationStarts.turnOf(controller) === turn;
-  }
-
-  // Noldova Desktop answered what was asked for with the number of its load, unless it started none or can't tell.
-  public static answer(controller: PaneController, isLatest: () => boolean, { load }: WebViewNavigation): void {
-    if (!isLatest() || Object.isNull(load))
-      return;
-    const page: ExpectedPage = new ExpectedPage(isLatest, load);
-    NavigationStarts.expected.set(controller, page);
-    // The page may show before the answer comes.
-    page.hear(NavigationStarts.shown.get(controller));
-  }
-
-  // A state tells which load the page on show came from.
-  public static hear(controller: PaneController, event: WebViewEvent): void {
-    if (event.kind !== WebViewEventKind.State)
-      return;
-    NavigationStarts.shown.set(controller, event.details["load"]);
-    NavigationStarts.expected.get(controller)?.hear(event.details["load"]);
-  }
-
-  // Whether the page of the latest that was asked for has shown and nothing loads. A load that only started meanwhile, such as a script's, isn't it,
-  // and a pressed link's page can't be told, since its load has no number and its address may be that of another load or lead on to another.
-  public static isOver(controller: PaneController): boolean {
-    return controller.status.state !== PaneState.Loading && NavigationStarts.expected.get(controller)?.isReached === true;
   }
 
   // Starts a navigation that was asked for earlier, so it isn't newer than what was asked for since.
@@ -79,14 +50,14 @@ export class NavigationStarts {
     }
   }
 
-  // Starts a navigation that nothing newer takes the place of while it must go on.
-  public static insist(controller: PaneController, mustGoOn: () => boolean, start: () => Promise<WebViewNavigation>): Promise<WebViewNavigation> {
-    NavigationStarts.insisting.set(controller, mustGoOn);
+  // Starts a navigation whose own rule says, once it waited, whether it still goes on, told whether it is the latest.
+  public static startBy(controller: PaneController, mayGoOn: (isLatest: boolean) => boolean, start: () => Promise<WebViewNavigation>): Promise<WebViewNavigation> {
+    NavigationStarts.rules.set(controller, mayGoOn);
     try {
       return start();
     }
     finally {
-      NavigationStarts.insisting.delete(controller);
+      NavigationStarts.rules.delete(controller);
     }
   }
 

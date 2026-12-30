@@ -502,14 +502,14 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Noldova Desktop sends a view's `Opened` event before it answers the window's open, on the same connection, so the runtime part knows the view by then, and logs a page it finds no view for.
   The window part waits at most 5 seconds: with no answer by then, or a failed one, it logs that and sends the view to its address anyway, which the view may refuse, rather than leave the tab blank.
   Back, Forward and Reload in a tab an agent acted in, which wait for the runtime part's answer, and a waiting tab's Reload give way to an address the person enters or a link they press after them, even an address that was refused, the first three to Stop too, and take the place of one entered before them at once.
-  The reload that brings a site's changed setting into its page starts nothing once a navigation was asked for since the change, unless the page of that one has shown and nothing loads by then; the page on show, that one or one it led on to, then loads again when it is of the same site.
-  A step, a Reload or an address is told by the number Noldova Desktop gives its load, never by a load that only starts meanwhile, and only when Noldova Desktop has told both that number and the page by the time the setting is saved.
-  Any other page gets the setting at its next load: one still loading, and one a pressed link leads to, whose load has no number and whose address may be that of another load or lead on to another.
+  The reload that brings a site's changed setting into its page starts nothing once the person asked for another page since the change, by a step, a Reload, a link or an address: that page gets the setting at its next load.
+  It never reaches another site, also when the page left its site while the reload waited.
   When the choice takes back a camera or a microphone the page may still use, the reload wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
+  The browser asks Noldova Desktop for that reload once, and [desktop#1879](https://github.com/noldova-com/desktop/issues/1879) brings the confirmation that the device has ended.
   For everything else the person's press wins.
   A new tab's first page, asked for before any address entered in it, takes no such address's place, and the address then takes the page's.
   A site's setting that changes in such a tab loads nothing there, since only the person starts it.
-  In any other tab it loads the page again once it is saved, unless another site shows by then or the person entered an address meanwhile. Another page of the same site loads again too, since it may have loaded without the setting.
+  In any other tab it loads the page again once it is saved, unless another site shows by then or the person asked for another page since the change. Another page of the same site loads again too, since it may have loaded without the setting.
 - A tab of the person's own browsing, `links`, opens any public site, allowed or not, until an agent acts in it, as [SECURITY-MODEL.md](SECURITY-MODEL.md#the-persons-own-tabs) says: `WorkspaceOrigins` gives each view its origins together with whether it is open to any site.
   The tool kit closes a shared tab with `holdAsync` before an agent's call that can move it, and opens it with `releaseAsync` when `PageStops` frees it: at Take over, Stop teammate, Stop sharing or a share with another recipient. A share that ends without the person leaves the tab closed until `resumeAsync` hears their own next step there.
   `browser.listedPages` takes the tab off only once its view is open, so the bar shows Take over until then, and the person's own step in that moment waits for it.

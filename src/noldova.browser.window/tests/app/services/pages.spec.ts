@@ -9,7 +9,7 @@
 import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
-import { WebViewEventKind, WebViewNavigation, WebViewNavigationKind, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
+import { WebViewEventKind, type WebViewNavigation, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { DocumentMarkerTone, DocumentTone, type IBrowserFile, type StatusBarItemState } from "@noldova/desktop.window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -3863,8 +3863,9 @@ describe("Pages", () => {
           }
         });
 
-      it.each([["stays on the site", NEWS, ["reload"]], ["has left the site", TYPED, []]] as const)(
-        "reloads for a device taken back, though a link is pressed while that waits for the runtime part, only while the tab is on the site: the tab %s", async (_name, address, reloads) => {
+      it.each(changes.flatMap(([name, change]) => [[false, NEWS, 1], [false, TYPED, 0], [true, NEWS, name === "a permission" ? 1 : 0], [true, TYPED, 0]]
+        .map(([isPressed, address, reloads]) => [name, isPressed ? "pressed link" : "script", String(address), change, isPressed === true, Number(reloads)] as const)))(
+        "goes on after the wait only on the site, and over a link only to end a device: %s, a %s to %s", async (_name, _by, address, change, isPressed, reloads) => {
           const resumed: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
           const answer: typeof context.answerRequest = context.answerRequest;
           let resumes: number = 0;
@@ -3878,11 +3879,12 @@ describe("Pages", () => {
           const view: FakeWebView = viewOf(tab);
           use(tab, WebViewPermission.Camera);
           context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [], asking: [] });
-          context.webViews.answer("setPermissionAsync", () => Promise.resolve(true));
-          const changing: Promise<void> = pages.choosePermissionAsync(tab, new SiteDetail(new URL(NEWS).origin, WebViewPermission.Camera, WebViewPermissionSetting.Block));
+          const changing: Promise<void> = change(tab);
           try {
+            saved.resolve(true);
             await vi.waitFor(() => expect(resumes).toBe(1));
-            view.emitOther(WebViewEventKind.LinkPressed, { address });
+            if (isPressed)
+              view.emitOther(WebViewEventKind.LinkPressed, { address });
             view.emit(new ViewStateEvent(address, "News", false, false, false));
           }
           finally {
@@ -3890,20 +3892,15 @@ describe("Pages", () => {
             await changing;
           }
 
-          expect(view.calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`, ...reloads]);
+          expect(view.calls.filter(t => t === "reload")).toHaveLength(reloads);
         });
-
-      // The view tells of a page together with the load it came from: null for one that no call started, such as a script's.
-      function show(view: FakeWebView, address: string, isLoading: boolean, load: number | null | undefined): void {
-        view.emitOther(WebViewEventKind.State, { address, title: "", isLoading, canGoBack: false, canGoForward: false, ...Object.isUndefined(load) ? {} : { load } });
-      }
 
       const steps: readonly (readonly [string, "goBackAsync" | "goForwardAsync" | "reloadAsync", string])[] = [
         ["a step back", "goBackAsync", "back"], ["a step forward", "goForwardAsync", "forward"], ["a Reload", "reloadAsync", "reload"]
       ];
 
       it.each(changes.flatMap(([name, change]) => steps.map(([asked, method, call]) => [name, asked, change, method, call] as const)))(
-        "doesn't take a script's load for that of what the person asked for meanwhile, while that waits for the runtime part: %s, %s", async (_name, _asked, change, method, call) => {
+        "doesn't load again on top of what the person asked for meanwhile, though a script loads a page first: %s, %s", async (_name, _asked, change, method, call) => {
           const resumed: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
           const answer: typeof context.answerRequest = context.answerRequest;
           let resumes: number = 0;
@@ -3913,8 +3910,8 @@ describe("Pages", () => {
           context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [], asking: [] });
           const changing: Promise<void> = change(tab);
           const asking: Promise<WebViewNavigation> = tab.controller[method]();
-          show(viewOf(tab), `${NEWS}script`, true, null);
-          show(viewOf(tab), `${NEWS}script`, false, null);
+          viewOf(tab).emit(new ViewStateEvent(`${NEWS}script`, "", true, false, false));
+          viewOf(tab).emit(new ViewStateEvent(`${NEWS}script`, "", false, false, false));
           try {
             saved.resolve(true);
             await changing;
@@ -3928,115 +3925,33 @@ describe("Pages", () => {
           expect(viewOf(tab).calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`, call]);
         });
 
-      type Told = readonly [string, boolean, number | null | undefined];
-
-      // What the view tells before and after Noldova Desktop answers with the load 7, with no idle state between two pages, and the reloads that follow the save.
-      const moments: readonly (readonly [string, readonly Told[], readonly Told[] | null, number])[] = [
-        ["isn't answered yet", [["script", false, null]], null, 0],
-        ["is answered, but another page shows", [], [["script", false, null]], 0],
-        ["still loads", [], [["two", true, 7]], 0],
-        ["has loaded", [], [["two", true, 7], ["two", false, 7]], 1],
-        ["has loaded, but isn't answered yet", [["two", true, 7], ["two", false, 7]], null, 0],
-        ["has loaded before the answer", [["two", true, 7], ["two", false, 7]], [], 1],
-        ["has loaded, but the view doesn't know its load", [], [["two", true, 7], ["two", false, undefined]], 1],
-        ["shows without a known load", [], [["two", false, undefined]], 0],
-        ["led on to another by itself", [], [["two", true, 7], ["three", true, null], ["three", false, null]], 1]
-      ];
-
-      it.each(changes.flatMap(([name, change]) => steps.flatMap(([asked, method]) => moments.map(([moment, before, after, reloads]) => [name, asked, moment, change, method, before, after, reloads] as const))))(
-        "loads again only once the page of what the person asked for meanwhile has loaded: %s, %s that %s", async (_name, _asked, _moment, change, method, before, after, reloads) => {
+      it.each(changes.flatMap(([name, change]) => moves.map(([asked, ask]) => [name, asked, change, ask] as const)))(
+        "leaves a page the person asked for since the change to get it at its next load, though it has loaded: %s, %s", async (_name, _asked, change, ask) => {
           const tab: PaneTab = await placeAsync(NEWS);
           const view: FakeWebView = viewOf(tab);
-          const move: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
-          const reload = vi.spyOn(view, "reloadAsync");
-          const sent = vi.spyOn(view, method).mockReturnValueOnce(move.promise);
           const changing: Promise<void> = change(tab);
-          const asking: Promise<WebViewNavigation> = tab.controller[method]();
-          const own: number = reload.mock.calls.length;
-          try {
-            for (const [page, isLoading, load] of [["script", true, null] as const, ...before])
-              show(view, `${NEWS}${page}`, isLoading, load);
-            if (!Object.isNull(after)) {
-              move.resolve(new WebViewNavigation(WebViewNavigationKind.Started, null, false, false, 7));
-              await asking;
-              for (const [page, isLoading, load] of after)
-                show(view, `${NEWS}${page}`, isLoading, load);
-            }
-            expect(sent).toHaveBeenCalledTimes(1);
-            saved.resolve(true);
-            await changing;
-
-            expect(reload.mock.calls.length - own).toBe(reloads);
-          }
-          finally {
-            move.resolve(WebViewValues.started);
-            await asking;
-          }
-        });
-
-      it.each(changes.flatMap(([name, change]) => steps.map(([asked, method]) => [name, asked, change, method] as const)))(
-        "loads the page of what the person asked for again when the page before it was still loading: %s, %s", async (_name, _asked, change, method) => {
-          const tab: PaneTab = await placeAsync(NEWS);
-          const view: FakeWebView = viewOf(tab);
-          show(view, NEWS, true, 1);
-          vi.spyOn(view, method).mockResolvedValueOnce(new WebViewNavigation(WebViewNavigationKind.Started, null, false, false, 7));
-          const changing: Promise<void> = change(tab);
-          await tab.controller[method]();
-          show(view, `${NEWS}two`, true, 7);
-          show(view, `${NEWS}two`, false, 7);
-          const reload = vi.spyOn(view, "reloadAsync");
-          const reloads: number = reload.mock.calls.length;
-          saved.resolve(true);
-          await changing;
-
-          expect(reload.mock.calls.length - reloads).toBe(1);
-        });
-
-      const links: readonly (readonly [string, readonly string[], readonly Told[]])[] = [
-        ["has loaded", ["two"], [["two", true, null], ["two", false, null]]],
-        ["was redirected", ["old"], [["new", true, null], ["new", false, null]]],
-        ["is the page on show, whose title changes", [""], [["", false, null]]],
-        ["was pressed twice", ["two", "two"], [["two", true, null], ["two", false, null]]]
-      ];
-
-      it.each(changes.flatMap(([name, change]) => links.map(([link, pressed, told]) => [name, link, change, pressed, told] as const)))(
-        "doesn't load again after a link pressed meanwhile, whose page can't be told: %s, a link that %s", async (_name, _link, change, pressed, told) => {
-          const tab: PaneTab = await placeAsync(NEWS);
-          const view: FakeWebView = viewOf(tab);
-          show(view, NEWS, false, null);
-          const changing: Promise<void> = change(tab);
-          for (const page of pressed)
-            view.emitOther(WebViewEventKind.LinkPressed, { address: `${NEWS}${page}` });
-          for (const [page, isLoading, load] of told)
-            show(view, `${NEWS}${page}`, isLoading, load);
+          const [isSent, asking] = ask(tab, view, Promise.resolve(WebViewValues.started));
+          await asking;
+          expect(isSent()).toBe(true);
+          view.emit(new ViewStateEvent(`${NEWS}two`, "", true, false, false));
+          view.emit(new ViewStateEvent(`${NEWS}two`, "", false, false, false));
           saved.resolve(true);
           await changing;
 
           expect(view.calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`]);
         });
 
-      it.each(changes)("doesn't take the late answer to an older request for that to a newer one: %s", async (_name, change) => {
+      it.each(changes)("leaves an address of the same site entered after the change to get it at its next load: %s", async (_name, change) => {
         const tab: PaneTab = await placeAsync(NEWS);
-        const view: FakeWebView = viewOf(tab);
-        const older: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
-        const newer: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
-        vi.spyOn(view, "goBackAsync").mockReturnValueOnce(older.promise);
-        vi.spyOn(view, "goForwardAsync").mockReturnValueOnce(newer.promise);
         const changing: Promise<void> = change(tab);
-        const asking: readonly Promise<WebViewNavigation>[] = [tab.controller.goBackAsync(), tab.controller.goForwardAsync()];
-        try {
-          older.resolve(new WebViewNavigation(WebViewNavigationKind.Started, null, false, false, 7));
-          await asking[0];
-          show(view, `${NEWS}two`, false, 7);
-          saved.resolve(true);
-          await changing;
+        const entering: Promise<EntryAnswer> = pages.goToAsync(tab, `${NEWS}two`);
+        entered.resolve({ kind: "Allowed", origin: new URL(NEWS).origin });
+        await entering;
+        viewOf(tab).emit(new ViewStateEvent(`${NEWS}two`, "", false, false, false));
+        saved.resolve(true);
+        await changing;
 
-          expect(view.calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`]);
-        }
-        finally {
-          newer.resolve(WebViewValues.started);
-          await Promise.all(asking);
-        }
+        expect(viewOf(tab).calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`, `navigate ${NEWS}two`]);
       });
 
       it.each(changes)("loads the page again after an address of the same site that was entered before the change: %s", async (_name, change) => {
