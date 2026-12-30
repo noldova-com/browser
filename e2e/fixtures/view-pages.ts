@@ -258,6 +258,12 @@ interface IKeyRequest {
   modifiers: readonly string[];
 }
 
+interface IHeldKeyRequest {
+  url: string;
+  keyCode: string;
+  isHeld: boolean;
+}
+
 interface IWheelRequest {
   url: string;
   isUp: boolean;
@@ -787,6 +793,21 @@ export class ViewPages {
       for (const type of ["keyDown", "keyUp"] as const)
         view.sendInputEvent({ type, keyCode: request.keyCode, modifiers: [...request.modifiers] });
     }, { url, keyCode, modifiers });
+  }
+
+  // Holds a modifier down over the one view at the URL, or lets it go. On macOS the base listens to the wheel only over the view the mouse is on
+  // and while Cmd is down, so this moves the mouse there first, and answers once the page has run what the base sent it for the key.
+  public async holdKeyAtAsync(url: string, keyCode: "Control" | "Meta", isHeld: boolean): Promise<void> {
+    await this.hoverAtAsync(url);
+    await this.application.evaluate(({ webContents }, request: IHeldKeyRequest): void => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.url);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${request.url}, not one.`);
+      view.sendInputEvent({ type: request.isHeld ? "keyDown" : "keyUp", keyCode: request.keyCode, modifiers: request.isHeld ? [request.keyCode.toLowerCase()] : [] });
+    }, { url, keyCode, isHeld });
+    for (let round: number = 0; round < 4; round++)
+      await this.runAtAsync(url, "0");
   }
 
   // Turns the wheel by one notch over the one view at the URL as the person does: Windows and Linux report no zoom for a turn sent through the

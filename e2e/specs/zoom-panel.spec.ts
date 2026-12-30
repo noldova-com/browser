@@ -111,9 +111,12 @@ test.describe("the zoom panel", () => {
       await expect(panel(app).getByRole("button", { name: end.button, exact: true })).toBeDisabled();
       await expect(panel(app), "The panel stayed after the key's step.").toBeHidden();
 
+      const key = process.platform === "darwin" ? "Meta" : "Control";
+      await app.viewPages.holdKeyAtAsync(docs.url("/"), key, true);
       await app.viewPages.turnWheelAtAsync(docs.url("/"), end.isUp, [MODIFIER]);
       await expect(panel(app), "One more turn of the wheel at the end didn't show the panel.").toBeVisible();
       await expect(panel(app)).toContainText(end.zoom);
+      await app.viewPages.holdKeyAtAsync(docs.url("/"), key, false);
     });
 
   test("closes at once from a click and from Escape in the page", async ({ app, servers }) => {
