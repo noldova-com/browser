@@ -246,6 +246,7 @@ export class PaneController {
     if (isAsked)
       this.isBroughtBack = false;
     const isPassing: boolean = this.entered()?.isPassing === true;
+    NavigationStarts.take(this);
     const view: IWebViewHandle = this.startNavigation();
     const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
     this.entered.set(entered);
@@ -314,15 +315,17 @@ export class PaneController {
 
   // The history entry back or forward goes to isn't known here, so a refusal of one names its origin alone.
   public async goBackAsync(): Promise<WebViewNavigation> {
+    const isLatest: () => boolean = NavigationStarts.take(this);
     const resuming: Promise<void> | null = this.resumeInHistory();
-    if (resuming !== null && !await this.keepsTurnAsync(resuming))
+    if (resuming !== null && !await this.keepsTurnAsync(resuming, isLatest))
       return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     return this.stepAsync(t => t.goBackAsync());
   }
 
   public async goForwardAsync(): Promise<WebViewNavigation> {
+    const isLatest: () => boolean = NavigationStarts.take(this);
     const resuming: Promise<void> | null = this.resumeInHistory();
-    if (resuming !== null && !await this.keepsTurnAsync(resuming))
+    if (resuming !== null && !await this.keepsTurnAsync(resuming, isLatest))
       return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     return this.stepAsync(t => t.goForwardAsync());
   }
@@ -333,6 +336,7 @@ export class PaneController {
   // page there that crashed comes back as a page's choice.
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.isBroughtBack = false;
+    const isLatest: () => boolean = NavigationStarts.take(this);
     const opening: Promise<boolean> | null = this.current.isWaiting ? WaitingReloads.start(this) : null;
     // Something newer that the person asked for meanwhile took this Reload's place, so it starts nothing.
     if (opening !== null && (!await opening || !this.current.isWaiting)) {
@@ -340,18 +344,17 @@ export class PaneController {
       return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     }
     const resuming: Promise<void> | null = opening === null ? this.resume() : null;
-    if (resuming !== null && !await this.keepsTurnAsync(resuming))
+    if (resuming !== null && !await this.keepsTurnAsync(resuming, isLatest))
       return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     const address: string = this.current.url;
     if (this.current.isWaiting)
-      return this.navigateAsync(address, false, !this.waitsLed, this.keepsAsking(), null, this.waitsLed ? new PageLead(null) : null);
+      return NavigationStarts.goOn(this, () => this.navigateAsync(address, false, !this.waitsLed, this.keepsAsking(), null, this.waitsLed ? new PageLead(null) : null));
     const isCrashed: boolean = this.current.state === PaneState.Crashed;
     const isPersons: boolean = isCrashed && !this.choices.isLed;
     const lead: PageLead | null = !isCrashed || isPersons ? null : this.choices.lead ?? (this.isLocal(address) ? new PageLead(null) : null);
-    const view: IWebViewHandle = this.startNavigation();
-    const isLatest: () => boolean = NavigationStarts.take(this);
-    const answer: WebViewNavigation = this.followAnswer(await view.reloadAsync(), address);
-    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" && isLatest() ? this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead) : answer;
+    const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
+    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" && isLatest()
+      ? NavigationStarts.goOn(this, () => this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead)) : answer;
   }
 
   // Asks once the view shows, and once for each question that couldn't.
@@ -579,10 +582,9 @@ export class PaneController {
 
   // The person asked for this navigation now, though it starts only after the wait, so it takes the place of what was asked for before it. False
   // once they asked for something newer meanwhile, such as an address or a link, whose place it then doesn't take.
-  private async keepsTurnAsync(waiting: Promise<void>): Promise<boolean> {
+  private async keepsTurnAsync(waiting: Promise<void>, isLatest: () => boolean): Promise<boolean> {
     this.requireView();
     NavigationStarts.tell(this);
-    const isLatest: () => boolean = NavigationStarts.wait(this);
     await waiting;
     return isLatest();
   }
@@ -635,7 +637,6 @@ export class PaneController {
     if (!this.isPassedEndDue)
       this.leftUrl = this.current.url;
     this.followNavigation();
-    NavigationStarts.take(this);
     NavigationStarts.tell(this);
     return view;
   }

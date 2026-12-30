@@ -1525,7 +1525,7 @@ export class Pages {
   private navigateOwnAsync(tab: PaneTab, url: string, opensLocal: boolean, keepsAsking: boolean, enteredAddress: string | null): Promise<WebViewNavigation> {
     this.starting = tab;
     try {
-      return tab.controller.navigateAsync(url, true, opensLocal, keepsAsking, enteredAddress);
+      return NavigationStarts.goOn(tab.controller, () => tab.controller.navigateAsync(url, true, opensLocal, keepsAsking, enteredAddress));
     }
     finally {
       this.starting = null;
@@ -1719,7 +1719,8 @@ export class Pages {
 
   // Loads the page again for a setting that changes now, once it is saved. A tab that waits for the person loaded nothing yet, so only they start it,
   // and a site or an address that came meanwhile isn't the one the setting was changed on. Another page of the same site may have loaded without the
-  // setting, so it loads again too, but not in place of a navigation the person asked for since the change that waits or loads.
+  // setting, so it loads again too. A step, a Reload or a link asked for since the change comes first: until its own load was heard and is over,
+  // nothing loads here.
   private followSetting(tab: PaneTab): () => Promise<void> {
     const { url, isWaiting }: PaneStatus = tab.controller.status;
     const origin: string | undefined = Pages.originOf(url);
@@ -1727,8 +1728,8 @@ export class Pages {
     const isLatest: () => boolean = NavigationStarts.watch(tab.controller);
     return async () => {
       const latest: TypedEntry | undefined = this.entries.get(tab);
-      const isNewerUnderWay: boolean = !isLatest() && (NavigationStarts.isWaiting(tab.controller) || tab.controller.status.state === PaneState.Loading);
-      if (!isWaiting && !isNewerUnderWay && Pages.originOf(tab.controller.status.url) === origin && (Object.isUndefined(latest) || latest === entry))
+      const isNewerOver: boolean = NavigationStarts.hasLoaded(tab.controller) && tab.controller.status.state !== PaneState.Loading;
+      if (!isWaiting && (isLatest() || isNewerOver) && Pages.originOf(tab.controller.status.url) === origin && (Object.isUndefined(latest) || latest === entry))
         await tab.controller.reloadAsync();
     };
   }
@@ -1794,7 +1795,7 @@ export class Pages {
       unsubscribe();
       tab.startAddress.set(null);
     });
-    const answer: WebViewNavigation = await this.startFirstAsync(tab, place, url);
+    const answer: WebViewNavigation = await NavigationStarts.goOn(tab.controller, () => this.startFirstAsync(tab, place, url));
     if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
       tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, !answer.isUnreachable));
   }
@@ -1921,8 +1922,10 @@ export class Pages {
           this.closeLast(notice.tab.id);
       }
       // A load that starts leaves no entry: it may be one asked for before it, such as the address entered just before, which starts only now.
-      if (status.state === PaneState.Loading && was.state !== PaneState.Loading)
+      if (status.state === PaneState.Loading && was.state !== PaneState.Loading) {
+        NavigationStarts.noteLoad(tab.controller);
         this.findUnopened(tab)?.noteLoad();
+      }
       if ((status.state === PaneState.Unavailable) !== (was.state === PaneState.Unavailable))
         this.noteShown();
       was = status;
