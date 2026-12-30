@@ -12,6 +12,7 @@ import type { PaneStatus } from "./pane-status.ts";
 export class TypedLoad {
   private redirects: number = 0;
   private waiting: number = 1;
+  private isAsking: boolean = false;
   // The pane's status as a navigation starts, until the pane tells of its load.
   private before: PaneStatus | null = null;
 
@@ -30,9 +31,15 @@ export class TypedLoad {
     return this.redirects;
   }
 
+  // Whether the redirect Noldova Desktop refused waits for the runtime part's answer, so nothing of this load goes on meanwhile.
+  public get asksToGoOn(): boolean {
+    return this.isAsking;
+  }
+
   // Noldova Desktop may answer that a navigation started before the pane hears that it loads, and the page before it is no end of that load.
   // A load that another one replaces has no end of its own, but one whose redirect Noldova Desktop refused has, maybe only after the next one started.
   public start(url: string, status: PaneStatus): void {
+    this.isAsking = false;
     const isReplaced: boolean = status.state === PaneState.Loading && this.redirects === 0;
     this.before = isReplaced || TypedLoad.staysOnPage(url, status.url) ? null : status;
   }
@@ -45,6 +52,7 @@ export class TypedLoad {
   }
 
   public follow(): void {
+    this.isAsking = true;
     this.redirects++;
     this.waiting++;
   }

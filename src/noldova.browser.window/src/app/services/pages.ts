@@ -617,6 +617,7 @@ export class Pages {
     this.clearStartupTab(tab.id);
     if (tab.controller.status.isWaiting)
       this.stopFirstLoad(tab);
+    NavigationStarts.take(tab.controller);
     const entry: TypedEntry = new TypedEntry();
     this.entries.set(tab, entry);
     this.awaited.set(tab, entry);
@@ -632,6 +633,12 @@ export class Pages {
       if (this.awaited.get(tab) === entry)
         this.awaited.delete(tab);
     });
+  }
+
+  // The tab's entry whose address the pane wasn't sent to yet.
+  private findUnopened(tab: PaneTab): TypedEntry | undefined {
+    const entry: TypedEntry | undefined = this.entries.get(tab);
+    return this.typing.get(tab)?.entry === entry ? undefined : entry;
   }
 
   public leaveEntry(tab: PaneTab): void {
@@ -1824,14 +1831,16 @@ export class Pages {
 
   // Loads the page again for a setting that changes now, once it is saved. A tab that waits for the person loaded nothing yet, so only they start it,
   // and a site or an address that came meanwhile isn't the one the setting was changed on. Another page of the same site may have loaded without the
-  // setting, so it loads again too.
+  // setting, so it loads again too, but not in place of a navigation the person asked for since the change that waits or loads.
   private followSetting(tab: PaneTab): () => Promise<void> {
     const { url, isWaiting }: PaneStatus = tab.controller.status;
     const origin: string | undefined = Pages.originOf(url);
     const entry: TypedEntry | undefined = this.entries.get(tab);
+    const isLatest: () => boolean = NavigationStarts.watch(tab.controller);
     return async () => {
       const latest: TypedEntry | undefined = this.entries.get(tab);
-      if (!isWaiting && Pages.originOf(tab.controller.status.url) === origin && (Object.isUndefined(latest) || latest === entry))
+      const isNewerUnderWay: boolean = !isLatest() && (NavigationStarts.isWaiting(tab.controller) || tab.controller.status.state === PaneState.Loading);
+      if (!isWaiting && !isNewerUnderWay && Pages.originOf(tab.controller.status.url) === origin && (Object.isUndefined(latest) || latest === entry))
         await tab.controller.reloadAsync();
     };
   }
@@ -2023,9 +2032,9 @@ export class Pages {
           && notice.tab.controller.status === notice.status && !notice.tab.hasDraft() && !this.isHeldByAgent(notice.tab))
           this.closeLast(notice.tab.id);
       }
-      const entry: TypedEntry | undefined = this.entries.get(tab);
-      if (status.state === PaneState.Loading && was.state !== PaneState.Loading && !Object.isUndefined(entry) && this.typing.get(tab)?.entry !== entry && !entry.noteLoad())
-        this.leaveEntry(tab);
+      // A load that starts leaves no entry: it may be one asked for before it, such as the address entered just before, which starts only now.
+      if (status.state === PaneState.Loading && was.state !== PaneState.Loading)
+        this.findUnopened(tab)?.noteLoad();
       if ((status.state === PaneState.Unavailable) !== (was.state === PaneState.Unavailable))
         this.noteShown();
       was = status;
@@ -2087,6 +2096,13 @@ export class Pages {
     });
     const stopRedirects: () => void = tab.controller.onRefusedRedirect(event => this.followRedirect(tab, place, event));
     const stopDevices: () => void = tab.permissions.onUsedChanged(() => this.showMarker(tab));
+    const stopLinks: () => void = tab.controller.onLinkPress(() => {
+      if (this.findUnopened(tab)?.noteLoad() === false)
+        this.leaveEntry(tab);
+      const typing: TypedLoad | undefined = this.typing.get(tab);
+      if (typing?.asksToGoOn === true)
+        this.leaveTyping(tab, place, typing);
+    });
     const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, place, event));
     showImage();
     const stopImage: () => void = tab.controller.onFavicon(next => {
@@ -2097,9 +2113,11 @@ export class Pages {
       remember();
     });
     // Another navigation takes the place of a first load that still waits for the view, which would otherwise send the tab back, or for its site.
+    // The first load itself was asked for before any address the person entered, so it takes no entry's place.
     const stopStarts: () => void = NavigationStarts.listen(tab.controller, () => {
-      if (this.startingFirst !== tab)
-        this.stopFirstLoad(tab);
+      if (this.startingFirst === tab)
+        return;
+      this.stopFirstLoad(tab);
       if (this.starting !== tab)
         this.leaveEntry(tab);
     });
@@ -2108,6 +2126,7 @@ export class Pages {
       stopStatus();
       stopWindows();
       stopRedirects();
+      stopLinks();
       stopPresses();
       stopDevices();
       stopImage();

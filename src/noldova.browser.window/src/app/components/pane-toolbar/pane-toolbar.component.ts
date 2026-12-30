@@ -231,6 +231,8 @@ export class PaneToolbarComponent {
   public readonly viewId = input<string | null>(null);
   public readonly downloadPageOpened = output<string>();
   public readonly addressEdited = output<void>();
+  // The person went to the address field, by its key, its menu item or a press in it.
+  public readonly addressTaken = output<void>();
   public readonly popupOpened = output<string>();
   public readonly popupsAllowed = output<string>();
 
@@ -366,6 +368,7 @@ export class PaneToolbarComponent {
   }
 
   public focusAddress(): void {
+    this.addressTaken.emit();
     this.measure();
     if (this.isNarrow() && !this.isRevealed()) {
       this.isRevealed.set(true);
@@ -467,6 +470,7 @@ export class PaneToolbarComponent {
   }
 
   protected pressField(): void {
+    this.addressTaken.emit();
     this.isSelecting = !this.isEditing();
   }
 

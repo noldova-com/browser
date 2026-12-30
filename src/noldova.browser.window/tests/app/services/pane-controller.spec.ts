@@ -1215,6 +1215,26 @@ describe("PaneController", () => {
     expect(sites).toEqual([["docs.example", 5], ["docs.example", 4], ["docs.example", null], ["docs.example", 3]]);
   });
 
+  it("tells each link the person presses before its load, and no other load, until it stops or closes", () => {
+    const view: FakeWebView = new FakeWebViews().open("workspace-1");
+    const controller: PaneController = new PaneController(view);
+    const states: PaneState[] = [];
+    const stop: () => void = controller.onLinkPress(() => states.push(controller.status.state));
+    const press = (): void => view.emitOther(WebViewEventKind.LinkPressed, { address: "https://two.example/" });
+    view.emit(new ViewStateEvent("https://one.example/", "One", true, false, false));
+    view.emit(new ViewStateEvent("https://one.example/", "One", false, false, false));
+
+    press();
+    view.emit(new ViewStateEvent("https://two.example/", "", true, true, false));
+    stop();
+    press();
+    controller.onLinkPress(() => states.push(controller.status.state));
+    controller.close();
+    press();
+
+    expect(states).toEqual([PaneState.Loaded]);
+  });
+
   it("tells no step for a view's word of the zoom the controller itself sets, as it was already", async () => {
     const view: FakeWebView = new FakeWebViews().open("workspace-1");
     const controller: PaneController = new PaneController(view);
