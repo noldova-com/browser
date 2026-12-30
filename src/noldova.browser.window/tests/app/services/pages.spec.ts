@@ -3941,6 +3941,31 @@ describe("Pages", () => {
           expect(view.calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`]);
         });
 
+      const settled: typeof changes = changes.slice(0, 3);
+      const between: readonly (readonly [string, (typeof moves)[number][1] | null])[] = [["nothing", null], ...moves];
+
+      it.each(settled.flatMap(first => settled.filter(t => t !== first).flatMap(second => between.map(([asked, ask]) => [first[0], second[0], asked, first[1], second[1], ask] as const))))(
+        "loads again for each of two settings changed together, unless the person asked for a page between their saves: %s, then %s, with %s between", async (_first, _second, _asked, changeFirst, changeSecond, ask) => {
+          const tab: PaneTab = await placeAsync(NEWS);
+          const view: FakeWebView = viewOf(tab);
+          const first: PromiseWithResolvers<boolean> = saved;
+          let isHeld: boolean = false;
+          saved = { resolve: first.resolve, reject: first.reject, get promise(): Promise<boolean> { isHeld = true; return first.promise; } };
+          const changingFirst: Promise<void> = changeFirst(tab);
+          await vi.waitFor(() => expect(isHeld).toBe(true));
+          saved = Promise.withResolvers<boolean>();
+          const changingSecond: Promise<void> = changeSecond(tab);
+          first.resolve(true);
+          await changingFirst;
+          view.emit(new ViewStateEvent(NEWS, "News", false, false, false));
+          expect(view.calls.filter(t => t === "reload")).toHaveLength(1);
+          await ask?.(tab, view, Promise.resolve(WebViewValues.started))[1];
+          saved.resolve(true);
+          await changingSecond;
+
+          expect(view.calls.filter(t => t === "reload")).toHaveLength(Object.isNull(ask) ? 2 : 1);
+        });
+
       it.each(changes)("leaves an address of the same site entered after the change to get it at its next load: %s", async (_name, change) => {
         const tab: PaneTab = await placeAsync(NEWS);
         const changing: Promise<void> = change(tab);

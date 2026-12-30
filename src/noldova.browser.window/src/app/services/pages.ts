@@ -1725,13 +1725,14 @@ export class Pages {
   // Loads the page again for a setting that changes now, once it is saved. A tab that waits for the person loaded nothing yet, so only they start it,
   // and a site or an address that came meanwhile isn't the one the setting was changed on. Another page of the same site may have loaded without the
   // setting, so it loads again too, but a page the person asked for since the change gets it at its next load, so nothing takes that one's place.
+  // Another setting's reload is no such page: it may have come before this setting was saved.
   private followSetting(tab: PaneTab): () => Promise<void> {
     const { url, isWaiting }: PaneStatus = tab.controller.status;
     const origin: string | undefined = Pages.originOf(url);
-    const isLatest: () => boolean = NavigationStarts.watch(tab.controller);
+    const isUnasked: () => boolean = NavigationStarts.watchRequests(tab.controller);
     const isOnSite: () => boolean = () => Pages.originOf(tab.controller.status.url) === origin;
     return async () => {
-      if (!isWaiting && isLatest() && isOnSite())
+      if (!isWaiting && isUnasked() && isOnSite())
         await NavigationStarts.startBy(tab.controller, t => t && isOnSite(), () => tab.controller.reloadAsync());
     };
   }

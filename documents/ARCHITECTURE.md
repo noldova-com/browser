@@ -503,6 +503,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The window part waits at most 5 seconds: with no answer by then, or a failed one, it logs that and sends the view to its address anyway, which the view may refuse, rather than leave the tab blank.
   Back, Forward and Reload in a tab an agent acted in, which wait for the runtime part's answer, and a waiting tab's Reload give way to an address the person enters or a link they press after them, even an address that was refused, the first three to Stop too, and take the place of one entered before them at once.
   The reload that brings a site's changed setting into its page starts nothing once the person asked for another page since the change, by a step, a Reload, a link or an address: that page gets the setting at its next load.
+  Another setting's reload is no such page, so each of two settings changed together loads the page again once it is saved.
   It never reaches another site, also when the page left its site while the reload waited.
   When the choice takes back a camera or a microphone the page may still use, the reload wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
   The browser asks Noldova Desktop for that reload once, and [desktop#1879](https://github.com/noldova-com/desktop/issues/1879) brings the confirmation that the device has ended.

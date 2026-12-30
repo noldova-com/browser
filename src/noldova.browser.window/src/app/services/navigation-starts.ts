@@ -13,6 +13,7 @@ import type { PaneController } from "./pane-controller.ts";
 export class NavigationStarts {
   private static readonly listeners: WeakMap<PaneController, Set<() => void>> = new WeakMap<PaneController, Set<() => void>>();
   private static readonly turns: WeakMap<PaneController, number> = new WeakMap<PaneController, number>();
+  private static readonly requests: WeakMap<PaneController, number> = new WeakMap<PaneController, number>();
   private static readonly goingOn: WeakSet<PaneController> = new WeakSet<PaneController>();
   private static readonly rules: WeakMap<PaneController, (isLatest: boolean) => boolean> = new WeakMap<PaneController, (isLatest: boolean) => boolean>();
 
@@ -26,17 +27,19 @@ export class NavigationStarts {
   // Something was asked of the pane now. The answer says whether it may still start once it waited for an answer: whether nothing newer was asked
   // since, or what its own rule says. What goes on with something asked for earlier keeps that one's turn.
   public static take(controller: PaneController): () => boolean {
-    if (!NavigationStarts.goingOn.has(controller))
-      NavigationStarts.turns.set(controller, NavigationStarts.turnOf(controller) + 1);
-    const isLatest: () => boolean = NavigationStarts.watch(controller);
     const mayGoOn: ((isLatest: boolean) => boolean) | undefined = NavigationStarts.rules.get(controller);
+    if (!NavigationStarts.goingOn.has(controller)) {
+      NavigationStarts.advance(NavigationStarts.turns, controller);
+      if (Object.isUndefined(mayGoOn))
+        NavigationStarts.advance(NavigationStarts.requests, controller);
+    }
+    const isLatest: () => boolean = NavigationStarts.watch(NavigationStarts.turns, controller);
     return Object.isUndefined(mayGoOn) ? isLatest : () => mayGoOn(isLatest());
   }
 
-  // Whether nothing newer was asked of the pane since now.
-  public static watch(controller: PaneController): () => boolean {
-    const turn: number = NavigationStarts.turnOf(controller);
-    return () => NavigationStarts.turnOf(controller) === turn;
+  // Whether the person asked for no other page since now. What starts by a rule of its own, such as a setting's reload, isn't asked for by them.
+  public static watchRequests(controller: PaneController): () => boolean {
+    return NavigationStarts.watch(NavigationStarts.requests, controller);
   }
 
   // Starts a navigation that was asked for earlier, so it isn't newer than what was asked for since.
@@ -70,7 +73,12 @@ export class NavigationStarts {
     NavigationStarts.listeners.delete(controller);
   }
 
-  private static turnOf(controller: PaneController): number {
-    return NavigationStarts.turns.get(controller) ?? 0;
+  private static advance(counts: WeakMap<PaneController, number>, controller: PaneController): void {
+    counts.set(controller, (counts.get(controller) ?? 0) + 1);
+  }
+
+  private static watch(counts: WeakMap<PaneController, number>, controller: PaneController): () => boolean {
+    const count: number | undefined = counts.get(controller);
+    return () => counts.get(controller) === count;
   }
 }
