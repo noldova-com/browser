@@ -209,6 +209,7 @@ Its look follows the app's design, whose rules this section writes out.
   So the person can still reset such a site, after which it follows the setting again.
   The toolbar follows the view's `Zoom` event, so the percent follows the keys and the wheel too, and each tab shows its own page's zoom.
 - **Zoom panel:** each step the person zooms the page by, with the keys, the wheel or the browser's own controls, shows a small panel at the page's top right corner, `nol-browser-zoom-panel`: Zoom out, the zoom in percent, Zoom in, and Reset, each unavailable where More's Zoom has it unavailable.
+  One more step at 25% or 500%, by a key or the wheel, shows it too, so the person sees that the end is reached.
   It stays open from step to step, goes 2 seconds after the last one, and stays while the pointer or the keyboard's focus is on it; a pointer that rests where the panel comes is on it only once it moves.
   The wheel over it, with Ctrl, or Cmd on macOS, zooms the page as beside it: `ZoomWheel` steps at once for a turn after 55 ms of quiet or the other way, and for each further 100 pixels.
   Escape and a click in the page close it at once, as the view's `watchDismissal` tells; so do another page, a reload, the tab going behind and full screen.
