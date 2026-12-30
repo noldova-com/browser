@@ -852,9 +852,14 @@ export class Pages {
       tab.controller.refuseRequest(RefusedRequest.SitePermissions);
       return;
     }
-    if (detail.setting !== WebViewPermissionSetting.Allow)
-      tab.permissions.takeBack(detail.origin, detail.permission);
-    await reloadAsync();
+    if (detail.setting === WebViewPermissionSetting.Allow) {
+      await reloadAsync();
+      return;
+    }
+    tab.permissions.takeBack(detail.origin, detail.permission);
+    // Only a new document ends a camera or a microphone the page may still use, so this reload also takes the place of what the person asked for meanwhile.
+    const mayStillUse: () => boolean = () => Pages.shows(tab, detail.origin) && tab.permissions.used().includes(detail.permission);
+    await (mayStillUse() ? NavigationStarts.insist(tab.controller, mayStillUse, () => tab.controller.reloadAsync()) : reloadAsync());
   }
 
   public keepsAsking(tab: PaneTab): boolean {
@@ -1719,8 +1724,8 @@ export class Pages {
 
   // Loads the page again for a setting that changes now, once it is saved. A tab that waits for the person loaded nothing yet, so only they start it,
   // and a site or an address that came meanwhile isn't the one the setting was changed on. Another page of the same site may have loaded without the
-  // setting, so it loads again too. A step, a Reload or a link asked for since the change comes first: until its own load was heard and is over,
-  // nothing loads here.
+  // setting, so it loads again too. A step, a Reload or a link asked for since the change comes first: until its own page has shown and
+  // nothing loads, nothing loads here.
   private followSetting(tab: PaneTab): () => Promise<void> {
     const { url, isWaiting }: PaneStatus = tab.controller.status;
     const origin: string | undefined = Pages.originOf(url);
@@ -1728,8 +1733,7 @@ export class Pages {
     const isLatest: () => boolean = NavigationStarts.watch(tab.controller);
     return async () => {
       const latest: TypedEntry | undefined = this.entries.get(tab);
-      const isNewerOver: boolean = NavigationStarts.hasLoaded(tab.controller) && tab.controller.status.state !== PaneState.Loading;
-      if (!isWaiting && (isLatest() || isNewerOver) && Pages.originOf(tab.controller.status.url) === origin && (Object.isUndefined(latest) || latest === entry))
+      if (!isWaiting && (isLatest() || NavigationStarts.isOver(tab.controller)) && Pages.originOf(tab.controller.status.url) === origin && (Object.isUndefined(latest) || latest === entry))
         await tab.controller.reloadAsync();
     };
   }
@@ -1922,10 +1926,8 @@ export class Pages {
           this.closeLast(notice.tab.id);
       }
       // A load that starts leaves no entry: it may be one asked for before it, such as the address entered just before, which starts only now.
-      if (status.state === PaneState.Loading && was.state !== PaneState.Loading) {
-        NavigationStarts.noteLoad(tab.controller);
+      if (status.state === PaneState.Loading && was.state !== PaneState.Loading)
         this.findUnopened(tab)?.noteLoad();
-      }
       if ((status.state === PaneState.Unavailable) !== (was.state === PaneState.Unavailable))
         this.noteShown();
       was = status;

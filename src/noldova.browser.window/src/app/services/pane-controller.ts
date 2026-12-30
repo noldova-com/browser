@@ -104,6 +104,7 @@ export class PaneController {
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
       this.permissions.hear(t);
       this.securityKeys.hear(t);
+      NavigationStarts.hear(this, t);
       if (t.kind === WebViewEventKind.LinkPressed)
         this.tellLinkPress();
       this.follow(WebViewEventReader.read(t));
@@ -246,7 +247,7 @@ export class PaneController {
     if (isAsked)
       this.isBroughtBack = false;
     const isPassing: boolean = this.entered()?.isPassing === true;
-    NavigationStarts.take(this);
+    const isLatest: () => boolean = NavigationStarts.take(this);
     const view: IWebViewHandle = this.startNavigation();
     const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
     this.entered.set(entered);
@@ -260,6 +261,7 @@ export class PaneController {
       const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
         ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {},
         ...lead === null ? {} : { pageOrigin: lead.origin }, ...lead === null || lead.form === null ? {} : { form: lead.form } });
+      NavigationStarts.answer(this, isLatest, given);
       if (given.kind === WebViewNavigationKind.Started)
         this.kept = null;
       const answer: WebViewNavigation = this.followOpening(given, url, opensLocal && keepsAsking);
@@ -319,7 +321,7 @@ export class PaneController {
     const resuming: Promise<void> | null = this.resumeInHistory();
     if (resuming !== null && !await this.keepsTurnAsync(resuming, isLatest))
       return new WebViewNavigation(WebViewNavigationKind.NoHistory);
-    return this.stepAsync(t => t.goBackAsync());
+    return this.stepAsync(isLatest, t => t.goBackAsync());
   }
 
   public async goForwardAsync(): Promise<WebViewNavigation> {
@@ -327,7 +329,7 @@ export class PaneController {
     const resuming: Promise<void> | null = this.resumeInHistory();
     if (resuming !== null && !await this.keepsTurnAsync(resuming, isLatest))
       return new WebViewNavigation(WebViewNavigationKind.NoHistory);
-    return this.stepAsync(t => t.goForwardAsync());
+    return this.stepAsync(isLatest, t => t.goForwardAsync());
   }
 
   // Noldova Desktop brings a crashed page back only by a navigation, and answers its reload with no history, as it does after a refused
@@ -348,13 +350,14 @@ export class PaneController {
       return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     const address: string = this.current.url;
     if (this.current.isWaiting)
-      return NavigationStarts.goOn(this, () => this.navigateAsync(address, false, !this.waitsLed, this.keepsAsking(), null, this.waitsLed ? new PageLead(null) : null));
+      return this.goOnAsync(isLatest, () => this.navigateAsync(address, false, !this.waitsLed, this.keepsAsking(), null, this.waitsLed ? new PageLead(null) : null));
     const isCrashed: boolean = this.current.state === PaneState.Crashed;
     const isPersons: boolean = isCrashed && !this.choices.isLed;
     const lead: PageLead | null = !isCrashed || isPersons ? null : this.choices.lead ?? (this.isLocal(address) ? new PageLead(null) : null);
     const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
+    NavigationStarts.answer(this, isLatest, answer);
     return answer.kind === WebViewNavigationKind.NoHistory && address !== "" && isLatest()
-      ? NavigationStarts.goOn(this, () => this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead)) : answer;
+      ? this.goOnAsync(isLatest, () => this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead)) : answer;
   }
 
   // Asks once the view shows, and once for each question that couldn't.
@@ -572,12 +575,20 @@ export class PaneController {
     }
   }
 
-  private async stepAsync(go: (view: IWebViewHandle) => Promise<WebViewNavigation>): Promise<WebViewNavigation> {
+  private async stepAsync(isLatest: () => boolean, go: (view: IWebViewHandle) => Promise<WebViewNavigation>): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.startNavigation();
     this.choices.step();
     const answer: WebViewNavigation = await go(view);
+    NavigationStarts.answer(this, isLatest, answer);
     this.choices.answerStep(answer.kind === WebViewNavigationKind.Started);
     return this.followHistory(answer);
+  }
+
+  // The navigation that a Reload goes on with, whose load is then the Reload's.
+  private async goOnAsync(isLatest: () => boolean, start: () => Promise<WebViewNavigation>): Promise<WebViewNavigation> {
+    const answer: WebViewNavigation = await NavigationStarts.goOn(this, start);
+    NavigationStarts.answer(this, isLatest, answer);
+    return answer;
   }
 
   // The person asked for this navigation now, though it starts only after the wait, so it takes the place of what was asked for before it. False
