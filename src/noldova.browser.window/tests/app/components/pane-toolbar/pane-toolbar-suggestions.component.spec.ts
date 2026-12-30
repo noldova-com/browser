@@ -26,10 +26,11 @@ import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
 @Component({
   imports: [PaneToolbarComponent],
-  template: `<div style="margin-block-start: 4rem" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [suggester]="suggester()" (addressEntered)="events.push('go ' + $event)"
+  template: `<div [style.margin-block-start]="top()" [style.width.px]="width()"><nol-browser-toolbar [controller]="controller()" [suggester]="suggester()" (addressEntered)="events.push('go ' + $event)"
     (searchEntered)="events.push('search ' + $event)" (tabChosen)="events.push('tab ' + $event)" (entryLeft)="events.push('left')" /></div><button type="button" class="after">After</button>`
 })
 class HostComponent {
+  public readonly top: WritableSignal<string> = signal("4rem");
   public readonly width: WritableSignal<number> = signal(640);
   public readonly controller: WritableSignal<PaneController> = signal(new PaneController(null));
   public readonly suggester: WritableSignal<EntrySuggester | null> = signal(null);
@@ -115,6 +116,37 @@ describe("PaneToolbarComponent's suggestions", () => {
     expect([field().getAttribute("aria-expanded"), field().getAttribute("aria-controls"), field().getAttribute("aria-activedescendant")])
       .toEqual(["true", find(".nol-browser-toolbar-suggestions").id, options()[0]?.id]);
   });
+
+  // With the tabs on top the page starts below the window's row; with the tabs at the side its toolbar is that row.
+  for (const [tabs, top] of [["on top", "2.5rem"], ["at the side", "0"]] as const)
+    for (const count of [1, 4])
+      it(`draws its frame exactly around the field and the list with the tabs ${tabs}, at every zoom, in a wide and a narrow window, with ${count} of a site's pages`, async () => {
+        fixture.componentInstance.top.set(top);
+        fixture.componentInstance.suggester.set(new EntrySuggester(context, [{
+          find: typed => Array.from({ length: count }, (_, index) => SuggestedSite.match(typed, `https://github.com/noldova/${index}`, `Noldova ${index}`, null)).filter(t => !Object.isNull(t))
+        }], () => false, new CompletableSites(context)));
+        const off: string[] = [];
+        try {
+          for (const zoom of [0.8, 1, 1.25, 1.5])
+            for (const width of [280, 640]) {
+              document.documentElement.style.fontSize = `${16 * zoom}px`;
+              fixture.componentInstance.width.set(width * zoom);
+              await fixture.whenStable();
+              await typeAsync("nold");
+              const [box, list]: [DOMRect, DOMRect] = [find(".nol-browser-toolbar-address").getBoundingClientRect(), find(".nol-browser-toolbar-surface").getBoundingClientRect()];
+              const frame: CSSStyleDeclaration = getComputedStyle(find(".nol-browser-toolbar-surface"), "::before");
+              const apart: number[] = [list.top + Number.parseFloat(frame.top) - box.top, list.left - box.left, list.right - box.right, list.top - box.bottom];
+              if (options().length !== count + 1 || apart.some(t => Math.abs(t) > 0.5))
+                off.push(`${zoom} ${width}: ${options().length} rows, ${apart.join(" ")}`);
+              await pressAsync("{Escape}");
+            }
+        }
+        finally {
+          document.documentElement.style.fontSize = "";
+        }
+
+        expect(off).toEqual([]);
+      });
 
   it.each([["under", false], ["above", true]])("is one surface with the field while it is open %s it: one background, no line between them, round only outside, and one line and one shadow around both", async (_place, isAbove) => {
     if (isAbove)

@@ -27,10 +27,12 @@ import { WindowContext } from "../../../fixtures/window-context.fixture.ts";
 
 @Component({
   imports: [PaneToolbarComponent],
-  template: `<div [style.width.px]="width()"><nol-browser-toolbar [controller]="controller" [downloads]="downloads()" [blocking]="blocking" /></div>`
+  template: `<div [style.width.px]="width()" [style.--nol-document-row-start.px]="rowStart()" [style.--nol-document-row-end.px]="rowEnd()"><nol-browser-toolbar [controller]="controller" [downloads]="downloads()" [blocking]="blocking" /></div>`
 })
 class HostComponent {
   public readonly width: WritableSignal<number> = signal(640);
+  public readonly rowStart: WritableSignal<number | null> = signal(null);
+  public readonly rowEnd: WritableSignal<number | null> = signal(null);
   public readonly downloads: WritableSignal<Downloads | null> = signal(null);
   public readonly blocking: PageBlocking = new PageBlocking("page", BlockingState.On, 0, [], BlockingState.On, false);
   public readonly view: FakeWebView = new FakeWebViews().open("workspace-1");
@@ -157,6 +159,34 @@ describe("PaneToolbarComponent in a very narrow pane", () => {
         expect(names().slice(-5)).toEqual(["Downloads", "Not secure", SHIELD, "Pop-up blocked", "More"]);
       }
     });
+
+  it("keeps the room of the window's buttons free at both ends as the window's row, takes no room for them without it, and leaves only its empty parts to drag the window", async () => {
+    await loadAsync("https://docs.example.com/");
+    const insets = (): readonly number[] => {
+      const [toolbar, boxes]: [DOMRect, readonly DOMRect[]] = [element.querySelector("nol-browser-toolbar")?.getBoundingClientRect() ?? new DOMRect(), controls().map(t => t.getBoundingClientRect())];
+      return [(boxes[0]?.left ?? 0) - toolbar.left, toolbar.right - (boxes.at(-1)?.right ?? 0), toolbar.height].map(t => Math.round(t * 100) / 100);
+    };
+    const plain: readonly number[] = insets();
+    fixture.componentInstance.rowStart.set(78);
+    fixture.componentInstance.rowEnd.set(138);
+    await fixture.whenStable();
+
+    expect(insets()).toEqual([(plain[0] ?? 0) + 78, (plain[1] ?? 0) + 138, plain[2]]);
+    expect(plain).toEqual([AppearanceFixture.toPixels(0.375), AppearanceFixture.toPixels(0.375), AppearanceFixture.toPixels(2.5)]);
+    expect([...element.querySelectorAll(".nol-browser-toolbar-row > *")].filter(t => getComputedStyle(t).getPropertyValue("app-region") !== "no-drag")).toEqual([]);
+  });
+
+  it("hides the address field once the window's buttons leave the row less than 16rem, and shows it again as they go, as in full screen", async () => {
+    await loadAsync("https://docs.example.com/");
+    const isNarrow = (): boolean => element.querySelector(".nol-browser-toolbar-narrow") !== null;
+    await sizeAsync(18);
+    fixture.componentInstance.rowStart.set(AppearanceFixture.toPixels(3));
+    await vi.waitFor(() => expect(isNarrow()).toBe(true));
+    expectInside();
+    fixture.componentInstance.rowStart.set(0);
+
+    await vi.waitFor(() => expect(isNarrow()).toBe(false));
+  });
 
   it("goes back and forward from More's rows, which come after Edit address and are unavailable without history there", async () => {
     await loadAsync("https://docs.example.com/");

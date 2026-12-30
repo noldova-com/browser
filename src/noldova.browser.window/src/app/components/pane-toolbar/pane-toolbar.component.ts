@@ -671,7 +671,7 @@ export class PaneToolbarComponent {
     const words: HTMLElement | undefined = this.words()?.nativeElement;
     const place: number = this.place().nativeElement.getBoundingClientRect().width;
     this.listWidth.set(this.addressBox().nativeElement.getBoundingClientRect().width);
-    this.isNarrow.set(this.host.getBoundingClientRect().width < Resources.narrowToolbarWidth * rem);
+    this.isNarrow.set(this.row().nativeElement.getBoundingClientRect().width < Resources.narrowToolbarWidth * rem);
     this.isCompact.set(!Object.isUndefined(words) && (this.isCompact() ? place - words.scrollWidth - Resources.securityGap * rem : place) < Resources.minimumFieldWidth * rem);
     // The field shows before the row is drawn as narrow, and while it takes the buttons' place, when there is nothing to measure.
     if (!this.isNarrow())

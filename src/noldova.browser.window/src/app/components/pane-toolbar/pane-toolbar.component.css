@@ -20,6 +20,9 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  /* The room of the window's own buttons, while the tabs are in a panel and the toolbar is the window's row. */
+  padding-right: var(--nol-document-row-end, 0);
+  padding-left: var(--nol-document-row-start, 0);
 }
 
 .nol-browser-toolbar-unit {
@@ -38,6 +41,11 @@
   box-sizing: border-box;
   height: var(--nol-browser-toolbar-height);
   padding: 0 var(--nol-field-padding);
+}
+
+/* With the tabs in a panel this row is the window's row, which drags the window; its controls don't. */
+.nol-browser-toolbar-row > * {
+  app-region: no-drag;
 }
 
 .nol-browser-toolbar-buttons {

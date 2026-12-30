@@ -58,13 +58,14 @@ describe("BrowserWindowPart", () => {
     expect(await part.reconnectAsync()).toBe(false);
   });
 
-  it("registers the page document, edge to edge with its tab row's place, and the pages of its context, and continues when the runtime starts again", async () => {
+  it("registers the page document, edge to edge with its tab row's place and its toolbar as the window's row while the tabs are in a panel, and the pages of its context, and continues when the runtime starts again", async () => {
     const part: BrowserWindowPart = new BrowserWindowPart();
     const context: WindowContext = new WindowContext();
 
     await part.activateAsync(context);
 
-    expect(context.documents.map(t => [t.name, t.padding, t.tabRowPlace])).toEqual([["browser.page", ContentPadding.None, "browser.pageTabRow"], ["browser.history", ContentPadding.None, null], ["browser.bookmarks", ContentPadding.None, null]]);
+    expect(context.documents.map(t => [t.name, t.padding, t.tabRowPlace, t.drawsWindowRow]))
+      .toEqual([["browser.page", ContentPadding.None, "browser.pageTabRow", true], ["browser.history", ContentPadding.None, null, false], ["browser.bookmarks", ContentPadding.None, null, false]]);
     expect(await present(context.documents[0], "page document").loadComponent()).toBe(PageComponent);
     expect(await present(context.documents[1], "history document").loadComponent()).toBe(HistoryComponent);
     expect(await present(context.documents[2], "bookmarks document").loadComponent()).toBe(BookmarksComponent);
