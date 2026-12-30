@@ -9,7 +9,7 @@
 import { type Signal, computed } from "@angular/core";
 import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { BrowserEvents, BrowserMethods, ClosedPage, ClosedPageListing, PageRecord, PageRequest, TypedAddressRequest, TypedRedirectRequest } from "@noldova/browser.protocol";
-import { type WebViewNavigation, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
+import { WebViewEventKind, type WebViewNavigation, WebViewPermission, WebViewPermissionSetting } from "@noldova/desktop.protocol";
 import { DocumentMarkerTone, DocumentTone, type IBrowserFile, type StatusBarItemState } from "@noldova/desktop.window";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -3127,12 +3127,13 @@ describe("Pages", () => {
           .toEqual([[EntryAnswer.Left, EntryAnswer.Left, EntryAnswer.Left], EntryAnswer.Gone, ["navigate https://kept.example/"]]);
       });
 
-      it("is left by a load in the pane that comes before its answer, and not by its own load once allowed", async () => {
+      it("is left by a link the person presses before its answer, and not by its own load once allowed", async () => {
         surface().script("https://kept.example/", { kind: "pending" });
         const tab = await openAsync();
         const view: FakeWebView = viewOf(tab);
 
         const left = pages.goToAsync(tab, "new.example");
+        view.emitOther(WebViewEventKind.LinkPressed, { address: "https://link.example/" });
         loading(view, "https://link.example/", true);
         expect(await left).toBe(EntryAnswer.Left);
         allow({ kind: "Allowed", origin: "https://new.example" });
@@ -3145,44 +3146,106 @@ describe("Pages", () => {
         expect([await gone, view.calls.filter(t => t.startsWith("navigate"))]).toEqual([EntryAnswer.Gone, ["navigate https://kept.example/"]]);
       });
 
-      it.each(["an address entered before it", "a Reload", "a step back"])("isn't left by the late start of %s, but by the link's load after it", async asked => {
+      it("isn't left by a link the person pressed before it, whose load starts only after it", async () => {
+        const tab = await openAsync();
+        const view: FakeWebView = viewOf(tab);
+        view.emitOther(WebViewEventKind.LinkPressed, { address: "https://link.example/" });
+
+        const going = pages.goToAsync(tab, "new.example");
+        loading(view, "https://link.example/", true);
+        await vi.waitFor(() => expect(typedAddresses()).toHaveLength(1));
+        allow({ kind: "Allowed", origin: "https://new.example" });
+
+        expect([await going, view.calls.filter(t => t.startsWith("navigate"))]).toEqual([EntryAnswer.Gone, ["navigate https://new.example/"]]);
+      });
+
+      describe.each(["an address entered before it", "a Reload", "a step back", "a step forward"])("after %s that didn't start yet", asked => {
         const first: string = "https://first.example/";
         const page: string = "https://docs.example.com/";
-        surface().script(first, { kind: "unheard" });
-        const tab = await openAsync(page);
-        const view: FakeWebView = viewOf(tab);
-        const count = (): number => typedAddresses().length;
-        await vi.waitFor(() => expect(tab.controller.status.url).toBe(page));
-        vi.spyOn(view, "reloadAsync").mockResolvedValue(WebViewValues.started);
-        vi.spyOn(view, "goBackAsync").mockResolvedValue(WebViewValues.started);
-        const seen: EntryAnswer[] = [];
+        let tab: PaneTab;
+        let view: FakeWebView;
+        let move: PromiseWithResolvers<WebViewNavigation>;
+        let going: Promise<EntryAnswer>;
 
-        for (const hasLink of [false, true]) {
+        const enterAsync = async (address: string): Promise<void> => {
+          const before: number = typedAddresses().length;
+          going = pages.goToAsync(tab, address);
+          await vi.waitFor(() => expect(typedAddresses()).toHaveLength(before + 1));
+        };
+
+        const askAsync = async (): Promise<Promise<unknown>[]> => {
           if (asked === "a Reload")
-            await tab.controller.reloadAsync();
-          else if (asked === "a step back")
-            await tab.controller.goBackAsync();
-          else {
-            const before: number = count();
-            const going = pages.goToAsync(tab, first);
-            await vi.waitFor(() => expect(count()).toBe(before + 1));
-            allow({ kind: "Allowed", origin: "https://first.example" });
-            await going;
-          }
-          const before: number = count();
-          const newer = pages.goToAsync(tab, hasLink ? "left.example" : "newer.example");
-          await vi.waitFor(() => expect(count()).toBe(before + 1));
-          const shown: string = tab.controller.status.url;
-          loading(view, shown, true);
-          if (hasLink) {
-            loading(view, shown, false);
-            loading(view, "https://link.example/", true);
-          }
-          allow({ kind: "Allowed", origin: hasLink ? "https://left.example" : "https://newer.example" });
-          seen.push(await newer);
-        }
+            return [tab.controller.reloadAsync()];
+          if (asked !== "an address entered before it")
+            return [asked === "a step back" ? tab.controller.goBackAsync() : tab.controller.goForwardAsync()];
+          const navigate = vi.spyOn(view, "navigateAsync").mockReturnValueOnce(move.promise);
+          await enterAsync(first);
+          allow({ kind: "Allowed", origin: "https://first.example" });
+          await vi.waitFor(() => expect(navigate).toHaveBeenCalledOnce());
+          return [going];
+        };
 
-        expect([seen, view.calls.includes("navigate https://newer.example/"), view.calls.includes("navigate https://left.example/")]).toEqual([[EntryAnswer.Gone, EntryAnswer.Left], true, false]);
+        beforeEach(async () => {
+          tab = await openAsync(page);
+          view = viewOf(tab);
+          await vi.waitFor(() => expect(tab.controller.status.url).toBe(page));
+          move = Promise.withResolvers<WebViewNavigation>();
+          for (const method of ["reloadAsync", "goBackAsync", "goForwardAsync"] as const)
+            vi.spyOn(view, method).mockReturnValue(move.promise);
+        });
+
+        it.each([
+          ["its late start", false, false],
+          ["its late start, once the page before it came to its end at another address", true, false],
+          ["its late start, once the page before it came to its end and only then its own answer came", true, true]
+        ])("isn't left by %s", async (_title, isPageLoading, isAnsweredLate) => {
+          if (isPageLoading)
+            loading(view, page, true);
+          const asking: Promise<unknown>[] = await askAsync();
+          if (!isAnsweredLate) {
+            move.resolve(WebViewValues.started);
+            await Promise.all(asking);
+          }
+          if (isPageLoading) {
+            loading(view, "https://docs.example.com/next", true);
+            loading(view, "https://docs.example.com/next", false);
+          }
+          move.resolve(WebViewValues.started);
+          await Promise.all(asking);
+
+          await enterAsync("newer.example");
+          loading(view, tab.controller.status.url, true);
+          allow({ kind: "Allowed", origin: "https://newer.example" });
+
+          expect([await going, view.calls.at(-1)]).toEqual([EntryAnswer.Gone, "navigate https://newer.example/"]);
+        });
+
+        it.each([
+          ["as the first load to start", false],
+          ["once it took the place of a loading page without a start of its own", true]
+        ])("is left by a link the person presses, %s", async (_title, isTakenOver) => {
+          if (isTakenOver)
+            loading(view, page, true);
+          const asking: Promise<unknown>[] = await askAsync();
+          if (isTakenOver) {
+            move.resolve(WebViewValues.started);
+            await Promise.all(asking);
+            loading(view, page, false);
+          }
+
+          await enterAsync("left.example");
+          view.emitOther(WebViewEventKind.LinkPressed, { address: "https://link.example/" });
+          loading(view, "https://link.example/", true);
+          allow({ kind: "Allowed", origin: "https://left.example" });
+          move.resolve(WebViewValues.started);
+
+          const left: EntryAnswer = await going;
+          await enterAsync("next.example");
+          allow({ kind: "Allowed", origin: "https://next.example" });
+
+          expect([left, await going, view.calls.at(-1), view.calls.includes("navigate https://left.example/")])
+            .toEqual([EntryAnswer.Left, EntryAnswer.Gone, "navigate https://next.example/", false]);
+        });
       });
 
       it("isn't left by a loading page's news, even its own redirect to another address, so it goes once allowed", async () => {

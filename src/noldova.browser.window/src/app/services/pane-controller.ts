@@ -17,7 +17,6 @@ import { PaneState } from "../enums/pane-state.ts";
 import { RefusalCause } from "../enums/refusal-cause.ts";
 import type { RefusedRequest } from "../enums/refused-request.ts";
 import { PaneUnavailableException } from "../exceptions/pane-unavailable.exception.ts";
-import { AskedLoads } from "../models/asked-loads.ts";
 import { ChosenAddress } from "../models/chosen-address.ts";
 import { EnteredAddress } from "../models/entered-address.ts";
 import { PageLead } from "../models/page-lead.ts";
@@ -61,6 +60,7 @@ export class PaneController {
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
   private readonly personZoomListeners: Set<(factor: number) => void> = new Set<(factor: number) => void>();
+  private readonly linkPressListeners: Set<() => void> = new Set<() => void>();
   private readonly permissions: PagePermissions;
   private readonly securityKeys: PageSecurityKeys;
   // The address the tab had before the app closed, until its view shows a page. The first navigation goes to it and brings back the tab's earlier pages with it.
@@ -69,8 +69,6 @@ export class PaneController {
   private isBroughtBack: boolean = false;
   private readonly entered: WritableSignal<EnteredAddress | null> = signal(null);
   private formQuestion: FormQuestion = FormQuestion.None;
-  private readonly asked: AskedLoads = new AskedLoads();
-  private hearsAsked: boolean = false;
   // Whether the end of a load that led to another address, where Pages goes on, is still to come. It may come only after the next load began to start.
   private isPassedEndDue: boolean = false;
   // Whether that end came and the next load didn't begin yet.
@@ -106,6 +104,8 @@ export class PaneController {
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
       this.permissions.hear(t);
       this.securityKeys.hear(t);
+      if (t.kind === WebViewEventKind.LinkPressed)
+        this.tellLinkPress();
       this.follow(WebViewEventReader.read(t));
       this.hearBox(t);
     });
@@ -143,11 +143,6 @@ export class PaneController {
 
   public get favicon(): string | null {
     return this.hearing.favicon;
-  }
-
-  // Whether the status now told starts a load the pane asked for, rather than one the page or a link started.
-  public get startsAskedLoad(): boolean {
-    return this.hearsAsked;
   }
 
   // The address the person entered, from the start of its navigation until its page arrives or its load ends. It reads a signal.
@@ -219,6 +214,12 @@ export class PaneController {
     return this.hearing.onRefusedPress(listener);
   }
 
+  // The person pressed a link whose load starts now, in the page itself. Noldova Desktop tells it before the load, and never for a script or an agent.
+  public onLinkPress(listener: () => void): () => void {
+    this.linkPressListeners.add(listener);
+    return () => this.linkPressListeners.delete(listener);
+  }
+
   public followNavigation(): void {
     if (!this.isClosed && this.current !== PaneStatus.unavailable)
       this.update(this.current.navigate());
@@ -254,11 +255,9 @@ export class PaneController {
       const isOpening: boolean = url === this.kept;
       if (!isOpening)
         this.openKept(view);
-      const given: WebViewNavigation = await this.asked.ask(this.current.url, () => view.navigateAsync(url, {
-        countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
+      const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
         ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {},
-        ...lead === null ? {} : { pageOrigin: lead.origin }, ...lead === null || lead.form === null ? {} : { form: lead.form }
-      }));
+        ...lead === null ? {} : { pageOrigin: lead.origin }, ...lead === null || lead.form === null ? {} : { form: lead.form } });
       if (given.kind === WebViewNavigationKind.Started)
         this.kept = null;
       const answer: WebViewNavigation = this.followOpening(given, url, opensLocal && keepsAsking);
@@ -277,8 +276,7 @@ export class PaneController {
   private openKept(view: IWebViewHandle): void {
     if (this.kept === null)
       return;
-    const kept: string = this.kept;
-    this.asked.ask(this.current.url, () => view.navigateAsync(kept, { countsAsPress: false, keepsAsking: this.keepsAsking(), isOpening: true }))
+    view.navigateAsync(this.kept, { countsAsPress: false, keepsAsking: this.keepsAsking(), isOpening: true })
       .then(({ kind }) => {
         if (kind === WebViewNavigationKind.Started)
           this.kept = null;
@@ -290,8 +288,8 @@ export class PaneController {
   public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean, lead: PageLead | null = null): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.startNavigation();
     this.choices.open(ChosenAddress.of(url, opensLocal, lead));
-    const given: WebViewNavigation = await this.asked.ask(this.current.url, () => view.navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {},
-      ...lead === null ? {} : { pageOrigin: lead.origin } }));
+    const given: WebViewNavigation = await view.navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {},
+      ...lead === null ? {} : { pageOrigin: lead.origin } });
     if (given.kind === WebViewNavigationKind.Started)
       this.kept = null;
     return this.followOpening(given, url, true);
@@ -349,8 +347,7 @@ export class PaneController {
     const isCrashed: boolean = this.current.state === PaneState.Crashed;
     const isPersons: boolean = isCrashed && !this.choices.isLed;
     const lead: PageLead | null = !isCrashed || isPersons ? null : this.choices.lead ?? (this.isLocal(address) ? new PageLead(null) : null);
-    const view: IWebViewHandle = this.startNavigation();
-    const answer: WebViewNavigation = this.followAnswer(await this.asked.ask(address, () => view.reloadAsync()), address);
+    const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
     return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead) : answer;
   }
 
@@ -379,7 +376,6 @@ export class PaneController {
     this.entered.set(null);
     this.choices.open(null);
     this.leaveRedirect();
-    this.asked.forget();
     return this.followAnswer(await view.stopAsync(), null);
   }
 
@@ -504,6 +500,7 @@ export class PaneController {
     this.listeners.clear();
     this.siteZoomListeners.clear();
     this.personZoomListeners.clear();
+    this.linkPressListeners.clear();
     NavigationStarts.forget(this);
     this.hearing.clear();
     this.view?.close();
@@ -571,7 +568,7 @@ export class PaneController {
   private async stepAsync(go: (view: IWebViewHandle) => Promise<WebViewNavigation>): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.startNavigation();
     this.choices.step();
-    const answer: WebViewNavigation = await this.asked.ask(this.current.url, () => go(view));
+    const answer: WebViewNavigation = await go(view);
     this.choices.answerStep(answer.kind === WebViewNavigationKind.Started);
     return this.followHistory(answer);
   }
@@ -641,13 +638,17 @@ export class PaneController {
     const status: PaneStatus = isEnd ? next.passOn() : next;
     this.isPassedEndDue &&= !isEnd;
     this.goingOn.set((isEnd || this.goingOn()) && status.state === PaneState.Loaded && status.url === this.leftUrl);
-    this.hearsAsked = this.asked.hear(this.current, status);
     this.current = status;
     if (this.entered()?.isOver(status, false) === true)
       this.entered.set(null);
     if (status.state !== PaneState.Failed)
       this.formQuestion = FormQuestion.None;
     this.notify();
+  }
+
+  private tellLinkPress(): void {
+    for (const listener of [...this.linkPressListeners])
+      listener();
   }
 
   private notify(): void {

@@ -623,6 +623,12 @@ export class Pages {
     })]);
   }
 
+  // The tab's entry whose address the pane wasn't sent to yet.
+  private findUnopened(tab: PaneTab): TypedEntry | undefined {
+    const entry: TypedEntry | undefined = this.entries.get(tab);
+    return this.typing.get(tab)?.entry === entry ? undefined : entry;
+  }
+
   public leaveEntry(tab: PaneTab): void {
     this.entries.get(tab)?.end();
     this.entries.delete(tab);
@@ -1911,11 +1917,9 @@ export class Pages {
           && notice.tab.controller.status === notice.status && !notice.tab.hasDraft() && !this.isHeldByAgent(notice.tab))
           this.closeLast(notice.tab.id);
       }
-      const entry: TypedEntry | undefined = this.entries.get(tab);
-      // A load the pane asked for before the entry, such as the address entered before it, may start only now, and leaves the newer entry as it is.
-      if (status.state === PaneState.Loading && was.state !== PaneState.Loading && !Object.isUndefined(entry) && this.typing.get(tab)?.entry !== entry && !entry.noteLoad()
-        && !tab.controller.startsAskedLoad)
-        this.leaveEntry(tab);
+      // A load that starts leaves no entry: it may be one asked for before it, such as the address entered just before, which starts only now.
+      if (status.state === PaneState.Loading && was.state !== PaneState.Loading)
+        this.findUnopened(tab)?.noteLoad();
       if ((status.state === PaneState.Unavailable) !== (was.state === PaneState.Unavailable))
         this.noteShown();
       was = status;
@@ -1977,6 +1981,10 @@ export class Pages {
     });
     const stopRedirects: () => void = tab.controller.onRefusedRedirect(event => this.followRedirect(tab, place, event));
     const stopDevices: () => void = tab.permissions.onUsedChanged(() => this.showMarker(tab));
+    const stopLinks: () => void = tab.controller.onLinkPress(() => {
+      if (this.findUnopened(tab)?.noteLoad() === false)
+        this.leaveEntry(tab);
+    });
     const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, place, event));
     showImage();
     const stopImage: () => void = tab.controller.onFavicon(next => {
@@ -1998,6 +2006,7 @@ export class Pages {
       stopStatus();
       stopWindows();
       stopRedirects();
+      stopLinks();
       stopPresses();
       stopDevices();
       stopImage();

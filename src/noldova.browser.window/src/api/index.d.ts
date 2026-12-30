@@ -1797,12 +1797,6 @@ export declare class PaneController {
   public get isLed(): boolean;
 
   /**
-   * Whether the status now told starts a load the pane asked for, such as an entered address, a reload or a step back, rather than one the page or a link
-   * started.
-   */
-  public get startsAskedLoad(): boolean;
-
-  /**
    * The view's zoom as a factor, 1 for 100%, which starts at 1 and follows the view's `Zoom` events and the zoom calls' answers.
    */
   public get zoom(): number;
@@ -2033,6 +2027,23 @@ export declare class PaneController {
    * ```
    */
   public onRefusedPress(listener: (event: ViewRefusalEvent) => boolean): () => void;
+
+  /**
+   * Listens for the links the person presses in the page that load in the pane itself, each told before its load starts. A script's load, a form's and an agent's
+   * press aren't told.
+   *
+   * @param listener Called at each press.
+   * @returns The function that stops it listening.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function follow(controller: PaneController, leave: () => void): () => void {
+   *   return controller.onLinkPress(leave);
+   * }
+   * ```
+   */
+  public onLinkPress(listener: () => void): () => void;
 
   /**
    * Tells the controller that a navigation it didn't start, such as an agent's, began on the page, which is new too, so a refusal holds
