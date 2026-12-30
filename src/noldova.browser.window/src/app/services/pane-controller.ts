@@ -214,7 +214,8 @@ export class PaneController {
     return this.hearing.onRefusedPress(listener);
   }
 
-  // The person pressed a link whose load starts now, in the page itself. Noldova Desktop tells it before the load, and never for a script or an agent.
+  // The person pressed a link of the page's main frame that loads another document there. Noldova Desktop tells it before the load, and never for
+  // a script or an agent, a link in a child frame or one that stays on the page.
   public onLinkPress(listener: () => void): () => void {
     this.linkPressListeners.add(listener);
     return () => this.linkPressListeners.delete(listener);
@@ -314,15 +315,15 @@ export class PaneController {
   // The history entry back or forward goes to isn't known here, so a refusal of one names its origin alone.
   public async goBackAsync(): Promise<WebViewNavigation> {
     const resuming: Promise<void> | null = this.resumeInHistory();
-    if (resuming !== null)
-      await resuming;
+    if (resuming !== null && !await this.keepsTurnAsync(resuming))
+      return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     return this.stepAsync(t => t.goBackAsync());
   }
 
   public async goForwardAsync(): Promise<WebViewNavigation> {
     const resuming: Promise<void> | null = this.resumeInHistory();
-    if (resuming !== null)
-      await resuming;
+    if (resuming !== null && !await this.keepsTurnAsync(resuming))
+      return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     return this.stepAsync(t => t.goForwardAsync());
   }
 
@@ -339,16 +340,18 @@ export class PaneController {
       return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     }
     const resuming: Promise<void> | null = opening === null ? this.resume() : null;
-    if (resuming !== null)
-      await resuming;
+    if (resuming !== null && !await this.keepsTurnAsync(resuming))
+      return new WebViewNavigation(WebViewNavigationKind.NoHistory);
     const address: string = this.current.url;
     if (this.current.isWaiting)
       return this.navigateAsync(address, false, !this.waitsLed, this.keepsAsking(), null, this.waitsLed ? new PageLead(null) : null);
     const isCrashed: boolean = this.current.state === PaneState.Crashed;
     const isPersons: boolean = isCrashed && !this.choices.isLed;
     const lead: PageLead | null = !isCrashed || isPersons ? null : this.choices.lead ?? (this.isLocal(address) ? new PageLead(null) : null);
-    const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
-    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" ? this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead) : answer;
+    const view: IWebViewHandle = this.startNavigation();
+    const isLatest: () => boolean = NavigationStarts.take(this);
+    const answer: WebViewNavigation = this.followAnswer(await view.reloadAsync(), address);
+    return answer.kind === WebViewNavigationKind.NoHistory && address !== "" && isLatest() ? this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead) : answer;
   }
 
   // Asks once the view shows, and once for each question that couldn't.
@@ -373,6 +376,7 @@ export class PaneController {
 
   public async stopAsync(): Promise<WebViewNavigation> {
     const view: IWebViewHandle = this.requireView();
+    NavigationStarts.take(this);
     this.entered.set(null);
     this.choices.open(null);
     this.leaveRedirect();
@@ -573,6 +577,16 @@ export class PaneController {
     return this.followHistory(answer);
   }
 
+  // The person asked for this navigation now, though it starts only after the wait, so it takes the place of what was asked for before it. False
+  // once they asked for something newer meanwhile, such as an address or a link, whose place it then doesn't take.
+  private async keepsTurnAsync(waiting: Promise<void>): Promise<boolean> {
+    this.requireView();
+    NavigationStarts.tell(this);
+    const isLatest: () => boolean = NavigationStarts.wait(this);
+    await waiting;
+    return isLatest();
+  }
+
   // Back and Forward are the person's own step in a tab an agent acted in, but not among the pages the tab came back with after a restart.
   private resumeInHistory(): Promise<void> | null {
     return this.isBroughtBack ? null : this.resume();
@@ -621,6 +635,7 @@ export class PaneController {
     if (!this.isPassedEndDue)
       this.leftUrl = this.current.url;
     this.followNavigation();
+    NavigationStarts.take(this);
     NavigationStarts.tell(this);
     return view;
   }
@@ -647,6 +662,7 @@ export class PaneController {
   }
 
   private tellLinkPress(): void {
+    NavigationStarts.take(this);
     for (const listener of [...this.linkPressListeners])
       listener();
   }

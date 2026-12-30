@@ -2950,6 +2950,23 @@ describe("Pages", () => {
         expect(joinsAndEnds()).toEqual(["https://example.com/", "end"]);
       });
 
+      it.each(answers)("keeps the page of a link the person pressed meanwhile and refuses nothing, when the runtime part %s it", async (_name, settle) => {
+        const tab: PaneTab = await leadAsync();
+        const view: FakeWebView = viewOf(tab);
+        const link: string = "https://link.example/";
+
+        view.emitOther(WebViewEventKind.LinkPressed, { address: link });
+        const atPress: string | null = tab.controller.loadingAddress;
+        loading(view, link, true);
+        loading(view, link, false);
+        settle();
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect([atPress, view.calls.at(-1), tab.controller.status.state, tab.controller.status.url, tab.controller.status.refusedOrigin, tab.controller.loadingAddress])
+          .toEqual([null, "navigate https://example.com/", PaneState.Loaded, link, null, null]);
+        expect(joinsAndEnds()).toEqual(["https://example.com/", "end"]);
+      });
+
       it.each(answers)("leaves a newer entry that waits for its own answer as it is, when the runtime part %s it", async (_name, settle) => {
         const tab: PaneTab = await leadAsync();
 
@@ -3246,6 +3263,105 @@ describe("Pages", () => {
           expect([left, await going, view.calls.at(-1), view.calls.includes("navigate https://left.example/")])
             .toEqual([EntryAnswer.Left, EntryAnswer.Gone, "navigate https://next.example/", false]);
         });
+      });
+
+      describe.each([
+        ["Back", "back", (t: PaneTab) => t.controller.goBackAsync()],
+        ["Forward", "forward", (t: PaneTab) => t.controller.goForwardAsync()],
+        ["Reload", "reload", (t: PaneTab) => t.controller.reloadAsync()]
+      ] as const)("in a tab an agent acted in, whose %s waits for the runtime part", (_title, call, ask) => {
+        let tab: PaneTab;
+        let resumed: PromiseWithResolvers<JsonValue>;
+
+        beforeEach(async () => {
+          resumed = Promise.withResolvers<JsonValue>();
+          const answer: typeof context.answerRequest = context.answerRequest;
+          context.answerRequest = (method, parameters) => method === BrowserMethods.resumePage ? resumed.promise : answer(method, parameters);
+          tab = await openAsync("https://docs.example.com/", "links");
+          await vi.waitFor(() => expect(tab.controller.status.url).toBe("https://docs.example.com/"));
+          context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [], asking: [] });
+        });
+
+        it.each(["before", "after"])("goes to an address entered after it, when the wait ends %s the address's own answer", async order => {
+          const asking: Promise<WebViewNavigation> = ask(tab);
+          const going: Promise<EntryAnswer> = pages.goToAsync(tab, "https://newer.example/");
+          await vi.waitFor(() => expect(typedAddresses()).toHaveLength(1));
+          if (order === "before") {
+            resumed.resolve(null);
+            await asking;
+          }
+          allow({ kind: "Allowed", origin: "https://newer.example" });
+          const gone: EntryAnswer = await going;
+          resumed.resolve(null);
+
+          expect([(await asking).kind, gone, viewOf(tab).calls])
+            .toEqual([WebViewValues.noHistory.kind, EntryAnswer.Gone, ["navigate https://docs.example.com/", "navigate https://newer.example/"]]);
+        });
+
+        it("starts nothing once the person pressed a link meanwhile", async () => {
+          const asking: Promise<WebViewNavigation> = ask(tab);
+          viewOf(tab).emitOther(WebViewEventKind.LinkPressed, { address: "https://link.example/" });
+          resumed.resolve(null);
+
+          expect([(await asking).kind, viewOf(tab).calls]).toEqual([WebViewValues.noHistory.kind, ["navigate https://docs.example.com/"]]);
+        });
+
+        it("starts nothing once the person pressed Stop meanwhile", async () => {
+          const asking: Promise<WebViewNavigation> = ask(tab);
+          await tab.controller.stopAsync();
+          resumed.resolve(null);
+
+          expect([(await asking).kind, viewOf(tab).calls]).toEqual([WebViewValues.noHistory.kind, ["navigate https://docs.example.com/", "stop"]]);
+        });
+
+        it("leaves an address entered before it at once, and starts once the wait ends", async () => {
+          const going: Promise<EntryAnswer> = pages.goToAsync(tab, "https://older.example/");
+          await vi.waitFor(() => expect(typedAddresses()).toHaveLength(1));
+          const asking: Promise<WebViewNavigation> = ask(tab);
+          const left: EntryAnswer = await going;
+          allow({ kind: "Allowed", origin: "https://older.example" });
+          resumed.resolve(null);
+          await asking;
+
+          expect([left, viewOf(tab).calls]).toEqual([EntryAnswer.Left, ["navigate https://docs.example.com/", call]]);
+        });
+      });
+
+      it.each(["before", "after"])("goes on when a Reload asked for before it finds no page to load again %s its own answer", async order => {
+        const tab = await openAsync("https://docs.example.com/");
+        await vi.waitFor(() => expect(tab.controller.status.url).toBe("https://docs.example.com/"));
+        const reload: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
+        vi.spyOn(viewOf(tab), "reloadAsync").mockReturnValue(reload.promise);
+        const reloading: Promise<WebViewNavigation> = tab.controller.reloadAsync();
+        const going: Promise<EntryAnswer> = pages.goToAsync(tab, "https://newer.example/");
+        await vi.waitFor(() => expect(typedAddresses()).toHaveLength(1));
+        if (order === "before") {
+          reload.resolve(WebViewValues.noHistory);
+          await reloading;
+        }
+        allow({ kind: "Allowed", origin: "https://newer.example" });
+        const gone: EntryAnswer = await going;
+        reload.resolve(WebViewValues.noHistory);
+        await reloading;
+
+        expect([gone, viewOf(tab).calls]).toEqual([EntryAnswer.Gone, ["navigate https://docs.example.com/", "navigate https://newer.example/"]]);
+      });
+
+      it.each([
+        ["goes on when it is allowed", { kind: "Allowed", origin: "https://newer.example" }, EntryAnswer.Gone, ["navigate https://newer.example/"]],
+        ["leaves the tab at that page when it is refused", { kind: "Refused", reason: "NeverAllowed" }, EntryAnswer.Stayed, []]
+      ])("entered while the tab's first page waits for the runtime part, which readies that page first, %s", async (_title, answer, end, calls) => {
+        const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+        const answerBefore: typeof context.answerRequest = context.answerRequest;
+        context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise : answerBefore(method, parameters);
+        const tab = await openAsync("https://docs.example.com/");
+        const going: Promise<EntryAnswer> = pages.goToAsync(tab, "https://newer.example/");
+        await vi.waitFor(() => expect(typedAddresses()).toHaveLength(1));
+        ready.resolve(null);
+        await vi.waitFor(() => expect(viewOf(tab).calls).toEqual(["navigate https://docs.example.com/"]));
+        allow(answer);
+
+        expect([await going, viewOf(tab).calls]).toEqual([end, ["navigate https://docs.example.com/", ...calls]]);
       });
 
       it("isn't left by a loading page's news, even its own redirect to another address, so it goes once allowed", async () => {
@@ -3639,6 +3755,33 @@ describe("Pages", () => {
           expect([await entering, viewOf(tab).calls.filter(t => t !== "mount"), viewOf(tab).openedLocal])
             .toEqual([EntryAnswer.Gone, [`navigate ${url}`, `navigate ${TYPED}`], []]);
         });
+
+      it.each(changes)("doesn't load again in place of a link of the same site the person pressed meanwhile, while that loads: %s", async (_name, change) => {
+        const tab: PaneTab = await placeAsync(NEWS);
+        const changing: Promise<void> = change(tab);
+        viewOf(tab).emitOther(WebViewEventKind.LinkPressed, { address: `${NEWS}two` });
+        loading(viewOf(tab), `${NEWS}two`, true);
+        saved.resolve(true);
+        await changing;
+
+        expect(viewOf(tab).calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`]);
+      });
+
+      it.each(changes)("doesn't load again in place of a step back the person asked for meanwhile, while that waits for the runtime part: %s", async (_name, change) => {
+        const resumed: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+        const answer: typeof context.answerRequest = context.answerRequest;
+        context.answerRequest = (method, parameters) => method === BrowserMethods.resumePage ? resumed.promise : answer(method, parameters);
+        const tab: PaneTab = await placeAsync(NEWS);
+        context.emit(BrowserEvents.listedPages, { held: [tab.id], opened: [], asking: [] });
+        const changing: Promise<void> = change(tab);
+        const stepping: Promise<WebViewNavigation> = tab.controller.goBackAsync();
+        saved.resolve(true);
+        await changing;
+        resumed.resolve(null);
+        await stepping;
+
+        expect(viewOf(tab).calls.filter(t => t !== "mount")).toEqual([`navigate ${NEWS}`, "back"]);
+      });
 
       it.each(changes)("loads another page of the same site again once it is saved, since that may have loaded without it: %s", async (_name, change) => {
         const tab: PaneTab = await placeAsync(NEWS);

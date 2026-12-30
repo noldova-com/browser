@@ -2029,8 +2029,10 @@ export declare class PaneController {
   public onRefusedPress(listener: (event: ViewRefusalEvent) => boolean): () => void;
 
   /**
-   * Listens for the links the person presses in the page that load in the pane itself, each told before its load starts. A script's load, a form's and an agent's
-   * press aren't told.
+   * Listens for Noldova Desktop's `LinkPressed`: the person pressed a link in the page's main frame that starts an allowed load of another document in the pane
+   * itself, told before that load starts. Not told are a link in a child frame, even one that opens in the whole tab, a link that stays on the page, such as a
+   * jump to a part of it or one the page handles itself, a link to an address the pane refuses, which {@link PaneController.onRefusedPress} tells, a script's
+   * load, a form's and an agent's press.
    *
    * @param listener Called at each press.
    * @returns The function that stops it listening.
