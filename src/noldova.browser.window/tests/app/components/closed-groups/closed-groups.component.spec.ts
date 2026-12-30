@@ -179,7 +179,7 @@ describe("ClosedGroupsComponent", () => {
     expect(find(".date", 1).getBoundingClientRect().right).toBeCloseTo(find(".look", 1).getBoundingClientRect().right - AppearanceFixture.toPixels(0.5), 1);
   });
 
-  it("starts its heading, its arrows and its quiet line at one edge, and stands every row a kit row high", async () => {
+  it("starts its heading, its arrows and its quiet line at one edge, and its tabs' icons under the groups' dots, and stands every row a kit row high", async () => {
     await showAsync([]);
     const quiet: number = find(".none").getBoundingClientRect().left + Number.parseFloat(getComputedStyle(find(".none")).paddingInlineStart);
     await showAsync(groupsOf({ Garden: ["Beans"], Trip: ["Trains"] }));
@@ -189,6 +189,7 @@ describe("ClosedGroupsComponent", () => {
     const heights: ReadonlySet<number> = new Set([...all(".head"), ...all(".page"), ...all(".deleted")].map(t => Math.round(t.getBoundingClientRect().height)));
     const names: readonly number[] = [find(".look .name").getBoundingClientRect().left, find(".deleted .name").getBoundingClientRect().left].map(t => Math.round(t));
 
+    expect(find(".page .image").getBoundingClientRect().left).toBeCloseTo(find(".dot").getBoundingClientRect().left, 1);
     expect([Math.round(quiet), Math.round(find(".fold").getBoundingClientRect().left), heights, new Set(names).size]).toEqual([Math.round(heading), Math.round(heading), new Set([AppearanceFixture.toPixels(1.5)]), 1]);
   });
 

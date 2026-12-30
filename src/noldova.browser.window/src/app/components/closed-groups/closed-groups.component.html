@@ -49,7 +49,7 @@ LICENSE file in the root directory of this source tree.
           </button>
           <span class="acts">
             <button nol-button type="button" class="act" [variant]="text" [size]="compact" [attr.tabindex]="isStop(row) ? 0 : -1" [attr.aria-label]="resources.formatOpenGroup(group.name)" (click)="opened.emit(group.id)">{{ resources.openAll }}</button>
-            <button type="button" class="act bin material-symbols-rounded" [tabIndex]="isStop(row) ? 0 : -1" [attr.aria-label]="resources.formatDeleteGroup(group.name)" [nolTooltip]="resources.deleteGroup" (click)="deleteAsync(group)">{{ resources.deleteGlyph }}</button>
+            <button type="button" class="act bin" [tabIndex]="isStop(row) ? 0 : -1" [attr.aria-label]="resources.formatDeleteGroup(group.name)" [nolTooltip]="resources.deleteGroup" (click)="deleteAsync(group)"><span class="glyph material-symbols-rounded" aria-hidden="true">{{ resources.deleteGlyph }}</span></button>
           </span>
         </div>
         @if (row.isOpen) {
