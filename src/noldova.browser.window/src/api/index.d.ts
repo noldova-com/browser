@@ -1797,6 +1797,12 @@ export declare class PaneController {
   public get isLed(): boolean;
 
   /**
+   * Whether the status now told starts a load the pane asked for, such as an entered address, a reload or a step back, rather than one the page or a link
+   * started.
+   */
+  public get startsAskedLoad(): boolean;
+
+  /**
    * The view's zoom as a factor, 1 for 100%, which starts at 1 and follows the view's `Zoom` events and the zoom calls' answers.
    */
   public get zoom(): number;

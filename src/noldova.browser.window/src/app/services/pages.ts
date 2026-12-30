@@ -1912,7 +1912,9 @@ export class Pages {
           this.closeLast(notice.tab.id);
       }
       const entry: TypedEntry | undefined = this.entries.get(tab);
-      if (status.state === PaneState.Loading && was.state !== PaneState.Loading && !Object.isUndefined(entry) && this.typing.get(tab)?.entry !== entry && !entry.noteLoad())
+      // A load the pane asked for before the entry, such as the address entered before it, may start only now, and leaves the newer entry as it is.
+      if (status.state === PaneState.Loading && was.state !== PaneState.Loading && !Object.isUndefined(entry) && this.typing.get(tab)?.entry !== entry && !entry.noteLoad()
+        && !tab.controller.startsAskedLoad)
         this.leaveEntry(tab);
       if ((status.state === PaneState.Unavailable) !== (was.state === PaneState.Unavailable))
         this.noteShown();

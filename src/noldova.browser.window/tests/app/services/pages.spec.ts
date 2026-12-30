@@ -3145,6 +3145,46 @@ describe("Pages", () => {
         expect([await gone, view.calls.filter(t => t.startsWith("navigate"))]).toEqual([EntryAnswer.Gone, ["navigate https://kept.example/"]]);
       });
 
+      it.each(["an address entered before it", "a Reload", "a step back"])("isn't left by the late start of %s, but by the link's load after it", async asked => {
+        const first: string = "https://first.example/";
+        const page: string = "https://docs.example.com/";
+        surface().script(first, { kind: "unheard" });
+        const tab = await openAsync(page);
+        const view: FakeWebView = viewOf(tab);
+        const count = (): number => typedAddresses().length;
+        await vi.waitFor(() => expect(tab.controller.status.url).toBe(page));
+        vi.spyOn(view, "reloadAsync").mockResolvedValue(WebViewValues.started);
+        vi.spyOn(view, "goBackAsync").mockResolvedValue(WebViewValues.started);
+        const seen: EntryAnswer[] = [];
+
+        for (const hasLink of [false, true]) {
+          if (asked === "a Reload")
+            await tab.controller.reloadAsync();
+          else if (asked === "a step back")
+            await tab.controller.goBackAsync();
+          else {
+            const before: number = count();
+            const going = pages.goToAsync(tab, first);
+            await vi.waitFor(() => expect(count()).toBe(before + 1));
+            allow({ kind: "Allowed", origin: "https://first.example" });
+            await going;
+          }
+          const before: number = count();
+          const newer = pages.goToAsync(tab, hasLink ? "left.example" : "newer.example");
+          await vi.waitFor(() => expect(count()).toBe(before + 1));
+          const shown: string = tab.controller.status.url;
+          loading(view, shown, true);
+          if (hasLink) {
+            loading(view, shown, false);
+            loading(view, "https://link.example/", true);
+          }
+          allow({ kind: "Allowed", origin: hasLink ? "https://left.example" : "https://newer.example" });
+          seen.push(await newer);
+        }
+
+        expect([seen, view.calls.includes("navigate https://newer.example/"), view.calls.includes("navigate https://left.example/")]).toEqual([[EntryAnswer.Gone, EntryAnswer.Left], true, false]);
+      });
+
       it("isn't left by a loading page's news, even its own redirect to another address, so it goes once allowed", async () => {
         const tab = await openAsync();
         const view: FakeWebView = viewOf(tab);

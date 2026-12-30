@@ -1783,6 +1783,53 @@ describe("PageComponent", () => {
       expect([focused === (step === "moves to Back" ? button("Back") : field()), document.activeElement === focused]).toEqual([true, true]);
     });
 
+  for (const step of ["presses the address key", "clicks in the address field"])
+    it(`opens what a person who ${step} types while the page of the address entered before arrives`, async () => {
+      surface().script("https://two.example/", { kind: "awaited" });
+      const view: FakeWebView = await placeAsync();
+      const allowing: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      const answer: WindowContext["answerRequest"] = context.answerRequest;
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress && JSON.stringify(parameters).includes("two.example") ? allowing.promise : answer(method, parameters);
+      await typeAsync("https://two.example/");
+      if (step === "presses the address key")
+        press(field(), withMod("l", "KeyL"));
+      else
+        await userEvent.click(field());
+      allowing.resolve({ kind: "Allowed", origin: "https://two.example" });
+      await vi.waitFor(() => expect(view.calls).toContain("navigate https://two.example/"));
+      await stableAsync();
+
+      if (step === "clicks in the address field")
+        field().select();
+      await userEvent.keyboard("https://three.ex");
+      view.emit(new ViewStateEvent("https://two.example/", "Two", false, true, false));
+      await stableAsync();
+      await userEvent.keyboard("ample/");
+      const typed: readonly unknown[] = [document.activeElement === field(), field().value];
+      await userEvent.keyboard("{Enter}");
+
+      await vi.waitFor(() => expect(view.calls.filter(t => t.startsWith("navigate")).slice(-2)).toEqual(["navigate https://two.example/", "navigate https://three.example/"]));
+      expect(typed).toEqual([true, "https://three.example/"]);
+    });
+
+  it("opens the newer of two addresses entered one after the other, though the first one's load starts only while the newer one waits for its answer", async () => {
+    surface().script("https://two.example/", { kind: "unheard" });
+    const view: FakeWebView = await placeAsync();
+    const allowing: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress && JSON.stringify(parameters).includes("three.example") ? allowing.promise : answer(method, parameters);
+    await typeAsync("https://two.example/");
+    await vi.waitFor(() => expect(view.calls).toContain("navigate https://two.example/"));
+
+    press(field(), withMod("l", "KeyL"));
+    await userEvent.keyboard("https://three.example/{Enter}");
+    view.emit(new ViewStateEvent("https://one.example/", "One", true, false, false));
+    await stableAsync();
+    allowing.resolve({ kind: "Allowed", origin: "https://three.example" });
+
+    await vi.waitFor(() => expect(view.calls.at(-1)).toBe("navigate https://three.example/"));
+  });
+
   for (const loss of [
     new EnteredLoss("gives the focus back to the address field once the entered address can't open", false, new ViewLoadFailureEvent("https://gone.example/", -105, "ERR_NAME_NOT_RESOLVED")),
     new EnteredLoss("gives the focus back to the address field once the entered address is refused", false, new ViewRefusalEvent("https://blocked.example/", "https://blocked.example", false)),
