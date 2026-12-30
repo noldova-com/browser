@@ -130,6 +130,18 @@ interface IViewHistory {
   getAllEntries(): readonly IViewHistoryEntry[];
 }
 
+interface IViewWheelEvent {
+  readonly type: "mouseWheel";
+  readonly x: number;
+  readonly y: number;
+  readonly deltaX: number;
+  readonly deltaY: number;
+  readonly wheelTicksY: number;
+  readonly hasPreciseScrollingDeltas: boolean;
+  readonly canScroll: boolean;
+  readonly modifiers: string[];
+}
+
 interface IViewKeyEvent {
   readonly type: "keyDown" | "keyUp";
   readonly keyCode: string;
@@ -163,7 +175,7 @@ interface IViewPageContents {
   executeJavaScriptInIsolatedWorld(worldId: number, scripts: readonly IWorldScript[]): Promise<unknown>;
   getOSProcessId(): number;
   isCrashed(): boolean;
-  sendInputEvent(event: IViewKeyEvent): void;
+  sendInputEvent(event: IViewKeyEvent | IViewWheelEvent): void;
   on(event: "did-navigate", listener: (event: unknown, url: string) => void): void;
   on(event: "did-frame-navigate", listener: (event: unknown, url: string, code: number, status: string, isMainFrame: boolean, processId: number) => void): void;
   on(event: "did-fail-load", listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean) => void): void;
@@ -243,6 +255,12 @@ interface IViewScriptRequest extends IScriptRequest {
 interface IKeyRequest {
   url: string;
   keyCode: string;
+  modifiers: readonly string[];
+}
+
+interface IWheelRequest {
+  url: string;
+  isUp: boolean;
   modifiers: readonly string[];
 }
 
@@ -769,6 +787,20 @@ export class ViewPages {
       for (const type of ["keyDown", "keyUp"] as const)
         view.sendInputEvent({ type, keyCode: request.keyCode, modifiers: [...request.modifiers] });
     }, { url, keyCode, modifiers });
+  }
+
+  // Turns the wheel by one notch over the one view at the URL as the person does: Windows and Linux report no zoom for a turn sent through the
+  // debugging protocol, as the window's own mouse in Playwright sends it.
+  public async turnWheelAtAsync(url: string, isUp: boolean, modifiers: readonly string[]): Promise<void> {
+    await this.application.evaluate(({ webContents }, request: IWheelRequest): void => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === request.url);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${request.url}, not one.`);
+      const direction = request.isUp ? 1 : -1;
+      view.sendInputEvent({ type: "mouseWheel", x: 60, y: 30, deltaX: 0, deltaY: 40 * direction, wheelTicksY: direction, hasPreciseScrollingDeltas: false, canScroll: true,
+        modifiers: [...request.modifiers] });
+    }, { url, isUp, modifiers });
   }
 
   // Moves the mouse over the one view at the URL, near its top left corner, which the engine keeps from a page until it painted.

@@ -19,6 +19,25 @@ const STAY = 2_000;
 const MODIFIER = process.platform === "darwin" ? "meta" : "control";
 const PAGE = "<!doctype html><title>Docs</title><body style=\"margin:0;height:600px\"><p>Docs</p><script>window.keys = \"\"; addEventListener(\"keydown\", t => { window.keys += t.key; });</script>";
 
+// The end the person's steps reach, from 100% in Noldova Desktop's steps.
+class ZoomEnd {
+  public readonly zoom: string;
+  public readonly key: string;
+  public readonly isUp: boolean;
+  public readonly steps: number;
+  public readonly button: string;
+
+  public constructor(zoom: string, key: string, isUp: boolean, steps: number, button: string) {
+    this.zoom = zoom;
+    this.key = key;
+    this.isUp = isUp;
+    this.steps = steps;
+    this.button = button;
+  }
+}
+
+const ENDS: readonly ZoomEnd[] = [new ZoomEnd("500%", "=", true, 9, "Zoom in"), new ZoomEnd("25%", "-", false, 7, "Zoom out")];
+
 function panel(app: TestApp): Locator {
   return app.window.getByRole("group", { name: "Zoom", exact: true });
 }
@@ -77,6 +96,25 @@ test.describe("the zoom panel", () => {
 
     await expect(panel(app), "The panel stayed under a mouse that rests.").toBeHidden();
   });
+
+  for (const end of ENDS)
+    test(`shows again at ${end.zoom} for one more step by the key and by the wheel, with ${end.button} unavailable`, async ({ app, servers }) => {
+      const docs = await openAsync(app, servers);
+      for (let step: number = 0; step < end.steps; step++)
+        await app.viewPages.pressAtAsync(docs.url("/"), end.key, [MODIFIER]);
+      await expect(panel(app), "The page's zoom never reached its end.").toContainText(end.zoom);
+      await expect(panel(app), "The panel stayed after the last step.").toBeHidden();
+
+      await app.viewPages.pressAtAsync(docs.url("/"), end.key, [MODIFIER]);
+      await expect(panel(app), "One more key press at the end didn't show the panel.").toBeVisible();
+      await expect(panel(app)).toContainText(end.zoom);
+      await expect(panel(app).getByRole("button", { name: end.button, exact: true })).toBeDisabled();
+      await expect(panel(app), "The panel stayed after the key's step.").toBeHidden();
+
+      await app.viewPages.turnWheelAtAsync(docs.url("/"), end.isUp, [MODIFIER]);
+      await expect(panel(app), "One more turn of the wheel at the end didn't show the panel.").toBeVisible();
+      await expect(panel(app)).toContainText(end.zoom);
+    });
 
   test("closes at once from a click and from Escape in the page", async ({ app, servers }) => {
     const docs = await openAsync(app, servers);
