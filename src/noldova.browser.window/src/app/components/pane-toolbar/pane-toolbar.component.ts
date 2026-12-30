@@ -89,6 +89,8 @@ export class PaneToolbarComponent {
   private standingStop: number | null = null;
 
   protected readonly isNarrow: WritableSignal<boolean> = signal(false);
+  // The window's buttons leave this row, which is the window's too while the tabs are in a panel, too little room beside them.
+  protected readonly isBelowButtons: WritableSignal<boolean> = signal(false);
   protected readonly isRevealed: WritableSignal<boolean> = signal(false);
   // How many of Forward and Back, in that order, stand in More, since the narrow row has no room for them.
   protected readonly movedCount: WritableSignal<number> = signal(0);
@@ -233,6 +235,7 @@ export class PaneToolbarComponent {
     afterRenderEffect(() => {
       this.isInsecure();
       this.isNarrow();
+      this.isBelowButtons();
       this.isRevealed();
       this.hasDownloads();
       this.blockedSite();
@@ -671,7 +674,11 @@ export class PaneToolbarComponent {
     const words: HTMLElement | undefined = this.words()?.nativeElement;
     const place: number = this.place().nativeElement.getBoundingClientRect().width;
     this.listWidth.set(this.addressBox().nativeElement.getBoundingClientRect().width);
-    this.isNarrow.set(this.row().nativeElement.getBoundingClientRect().width < Resources.narrowToolbarWidth * rem);
+    const { paddingLeft, paddingRight }: CSSStyleDeclaration = getComputedStyle(this.host);
+    const width: number = this.host.getBoundingClientRect().width;
+    const taken: number = parseFloat(paddingLeft) + parseFloat(paddingRight);
+    this.isBelowButtons.set(taken > 0 && width - taken < Resources.narrowToolbarWidth * rem);
+    this.isNarrow.set(width < Resources.narrowToolbarWidth * rem);
     this.isCompact.set(!Object.isUndefined(words) && (this.isCompact() ? place - words.scrollWidth - Resources.securityGap * rem : place) < Resources.minimumFieldWidth * rem);
     // The field shows before the row is drawn as narrow, and while it takes the buttons' place, when there is nothing to measure.
     if (!this.isNarrow())

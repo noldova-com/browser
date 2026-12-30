@@ -223,8 +223,9 @@ Its look follows the app's design, whose rules this section writes out.
   Its number is as wide as the widest zoom, so nothing moves from step to step, and it has no animation; in a pane too narrow for one row, Reset wraps under the rest.
 - **Toolbar:** a 2.5rem row, 0.375rem in from the document's sides, its controls 0.125rem apart: the UI kit's toolbar with Back, Forward and Reload, one tab stop with the arrow keys moving inside it, then the address field, then More.
   While the person has the tabs in a panel, the page document draws the window's row (`drawsWindowRow`): the toolbar stands at the window's top, level with the window's own buttons and clear of them by the lengths Noldova Desktop gives, and its empty parts drag the window.
+  Where the window's buttons leave it less than 16rem, as in a narrow split, it stands below them instead and has the pane's whole width.
   A tab that opens with an address shows it there from the start, without a word on its security, until its page says its own.
-  The address field shrinks beside the buttons down to a row 16rem wide, without the room of the window's buttons, and below that, as at 200% zoom, it hides behind More, an `http:` page keeping "Not secure"'s glyph beside More.
+  The address field shrinks beside the buttons down to a row 16rem wide, and below that, as at 200% zoom, it hides behind More, an `http:` page keeping "Not secure"'s glyph beside More.
   The toolbar measures its width before its first paint and again as its width or the panel text size changes; a hidden element 1rem wide, which its `ResizeObserver` watches beside the toolbar, tells it the text size changed.
   Back, Forward and Reload are `max(0.125rem, 24.5px - 1.5rem)` apart, so at a small text size the gap keeps their targets the 24px apart that WCAG 2.5.8 asks.
   The buttons keep the kit's toolbar button colours, and the toolbar's own styles give the accent only to the address field while it has the focus.

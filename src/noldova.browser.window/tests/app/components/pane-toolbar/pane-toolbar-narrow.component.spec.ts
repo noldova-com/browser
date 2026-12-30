@@ -176,17 +176,41 @@ describe("PaneToolbarComponent in a very narrow pane", () => {
     expect([...element.querySelectorAll(".nol-browser-toolbar-row > *")].filter(t => getComputedStyle(t).getPropertyValue("app-region") !== "no-drag")).toEqual([]);
   });
 
-  it("hides the address field once the window's buttons leave the row less than 16rem, and shows it again as they go, as in full screen", async () => {
-    await loadAsync("https://docs.example.com/");
-    const isNarrow = (): boolean => element.querySelector(".nol-browser-toolbar-narrow") !== null;
-    await sizeAsync(18);
-    fixture.componentInstance.rowStart.set(AppearanceFixture.toPixels(3));
-    await vi.waitFor(() => expect(isNarrow()).toBe(true));
-    expectInside();
-    fixture.componentInstance.rowStart.set(0);
+  for (const [at, start, end] of [["at its start", 138, 0], ["at its end", 0, 138], ["at both ends", 78, 138]] as const)
+    it(`stands below the window's buttons ${at} with the pane's whole width where they leave it less than 16rem, every control and the opened field inside it, and beside them again once there is room or they go`, async () => {
+      const place = (): readonly number[] => {
+        const [toolbar, row]: [DOMRect, DOMRect] = [element.querySelector("nol-browser-toolbar")?.getBoundingClientRect() ?? new DOMRect(), element.querySelector(".nol-browser-toolbar-row")?.getBoundingClientRect() ?? new DOMRect()];
+        return [row.top - toolbar.top, row.left - toolbar.left, toolbar.right - row.right].map(t => Math.round(t * 100) / 100);
+      };
+      const below: readonly number[] = [AppearanceFixture.toPixels(2.5), 0, 0];
+      const field = (): DOMRect => element.querySelector(".nol-browser-toolbar-address")?.getBoundingClientRect() ?? new DOMRect();
+      await loadAsync("http://docs.example.com/");
+      await downloadAsync();
+      await offerPopupAsync();
+      fixture.componentInstance.rowStart.set(start);
+      fixture.componentInstance.rowEnd.set(end);
 
-    await vi.waitFor(() => expect(isNarrow()).toBe(false));
-  });
+      await sizeAsync(13.75);
+      await vi.waitFor(() => expect(place()).toEqual(below));
+      expectInside();
+      expect(names().slice(-5)).toEqual(["Downloads", "Not secure", SHIELD, "Pop-up blocked", "More"]);
+      await pressRowAsync("Edit address");
+      await vi.waitFor(() => expect(field().width).toBeGreaterThan(AppearanceFixture.toPixels(12)));
+      expect([field().top >= (element.querySelector("nol-browser-toolbar")?.getBoundingClientRect().top ?? 0) + AppearanceFixture.toPixels(2.5), place()]).toEqual([true, below]);
+      await userEvent.keyboard("{Escape}");
+
+      await sizeAsync(18);
+      await vi.waitFor(() => expect(place()).toEqual(below));
+      expect(field().width).toBeGreaterThan(0);
+      await sizeAsync(40);
+      await vi.waitFor(() => expect(place()).toEqual([0, start, end]));
+      await sizeAsync(18);
+      await vi.waitFor(() => expect(place()).toEqual(below));
+      fixture.componentInstance.rowStart.set(0);
+      fixture.componentInstance.rowEnd.set(0);
+      await vi.waitFor(() => expect(place()).toEqual([0, 0, 0]));
+      expectInside();
+    });
 
   it("goes back and forward from More's rows, which come after Edit address and are unavailable without history there", async () => {
     await loadAsync("https://docs.example.com/");
