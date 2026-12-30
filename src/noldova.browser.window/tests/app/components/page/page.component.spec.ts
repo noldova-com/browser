@@ -1757,7 +1757,7 @@ describe("PageComponent", () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(find("webview")));
     });
 
-  for (const step of ["types on", "presses Escape", "moves to Back"])
+  for (const step of ["types on", "presses Escape", "moves to Back", "presses the address key", "clicks in the address field"])
     it(`leaves the focus with a person who ${step} before the entered address's page starts`, async () => {
       const view: FakeWebView = await placeAsync();
       const allowing: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
@@ -1766,6 +1766,10 @@ describe("PageComponent", () => {
       await typeAsync("https://two.example/");
       if (step === "moves to Back")
         button("Back").focus();
+      else if (step === "presses the address key")
+        press(field(), withMod("l", "KeyL"));
+      else if (step === "clicks in the address field")
+        await userEvent.click(field());
       else
         await userEvent.keyboard(step === "types on" ? "more" : "{Escape}");
       const focused: Element | null = document.activeElement;

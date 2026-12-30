@@ -451,6 +451,11 @@ export class PageComponent implements OnInit {
     this.errors.handleError(error);
   }
 
+  // The person went to the address field after they entered an address, to type another, so its page leaves the focus there.
+  protected keepFocus(): void {
+    this.entered = null;
+  }
+
   // The person types on, so the focus stays with them.
   protected keepEntry(tab: PaneTab): void {
     this.entered = null;

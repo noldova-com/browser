@@ -526,7 +526,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.
   Until its page arrives the address field shows the entered address, also while its site leads on to another one, and says nothing on its security: the lock and "Not secure" speak only of the page that shows.
   When the load ends without a page, as after Stop or for a download, the field goes back to the page's own address; an address a page leads to doesn't show there before it arrives.
-  Once its load started and its view shows, the page takes the keyboard's focus, unless the person typed on, pressed Escape or moved to another control meanwhile; when the address can't open after all, the address field gets the focus back.
+  Once its load started and its view shows, the page takes the keyboard's focus, unless the person typed on, went to the address field again by its key or a press in it, pressed Escape or moved to another control meanwhile; when the address can't open after all, the address field gets the focus back.
   A search that stays in its tab, and a tile of the new tab page, do the same; the page of a closed tab the person opens again, from its row or with its key, takes the focus too, as does the page of a tab they duplicate.
   A person who has gone elsewhere by then, such as to the address field or to a field beside the page, keeps the focus there.
   A click where the page will be, or in the empty area of a new tab, is not elsewhere: the page's place takes the focus, so the page's keys, such as Ctrl+L, go on working there.
