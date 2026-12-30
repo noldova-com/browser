@@ -54,6 +54,13 @@ async function reloadAsync(app: TestApp): Promise<void> {
   await app.window.locator("nol-browser-page-state").filter({ visible: true }).getByRole("button", { name: "Reload", exact: true }).click();
 }
 
+// The page of a tab that was opened again takes the keys as it starts to load, a moment after Reload, and text typed at a machine's speed in that
+// moment goes to it. The app's process gives a focus the engine moved once more its place back within one round trip.
+async function expectPageFocusedAsync(app: TestApp): Promise<void> {
+  await expect.poll(() => app.window.evaluate(() => document.activeElement?.tagName), { message: "The page didn't take the keys as it loaded." }).toBe("WEBVIEW");
+  await app.application.evaluate(() => 0);
+}
+
 async function expectWaitingAsync(app: TestApp, router: FixtureServer): Promise<void> {
   await expect(app.window.locator(STATE_HEADING).filter({ visible: true }), "The tab that came back doesn't say where its address is.")
     .toHaveText(`${router.origin} is on this computer or its network`);
@@ -168,6 +175,7 @@ browserAppTest.describe("an address on this computer in an app that is a browser
         await reloadAsync(app);
         await expect.poll(() => server.pagePaths.length, { message: "Reload didn't ask for the address of the closed tab." }).toBe(before + 1);
         expect(cameFrom(server), "The closed tab came back as another's choice.").toBe(site);
+        await expectPageFocusedAsync(app);
       }
     });
   });
