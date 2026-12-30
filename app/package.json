@@ -174,8 +174,8 @@
     "typescript": "6.0.3"
   },
   "overrides": {
-    "tar": "8.1.12",
-    "minimatch@>=7.0.0 <11.0.10": "11.0.10",
+    "tar": "8.2.1",
+    "minimatch@>=7.0.0 <11.0.25": "11.0.25",
     "electron-updater": {
       "semver": "7.8.6"
     },
