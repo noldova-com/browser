@@ -66,7 +66,27 @@ interface IRuntimeEvaluated {
   result: IRemoteObject;
 }
 
+interface IFrameTree {
+  readonly frameTree: { readonly frame: { readonly id: string } };
+}
+
+interface IIsolatedWorld {
+  readonly executionContextId: number;
+}
+
+interface IEvaluatedObject {
+  readonly result: { readonly objectId: string };
+}
+
+interface IEventListeners {
+  readonly listeners: readonly { readonly type: string }[];
+}
+
 interface IViewDebugger {
+  sendCommand(method: "Page.getFrameTree"): Promise<IFrameTree>;
+  sendCommand(method: "Page.createIsolatedWorld", params: { frameId: string; worldName: string }): Promise<IIsolatedWorld>;
+  sendCommand(method: "Runtime.evaluate", params: { expression: string; contextId: number }): Promise<IEvaluatedObject>;
+  sendCommand(method: "DOMDebugger.getEventListeners", params: { objectId: string }): Promise<IEventListeners>;
   sendCommand(method: "Accessibility.getFullAXTree"): Promise<IAccessibilityTree>;
   sendCommand(method: "Target.getTargets"): Promise<ITargets>;
   sendCommand(method: "Target.attachToTarget", params: IAttachToTarget): Promise<IAttachedTarget>;
@@ -796,7 +816,7 @@ export class ViewPages {
   }
 
   // Holds a modifier down over the one view at the URL, or lets it go. On macOS the base listens to the wheel only over the view the mouse is on
-  // and while Cmd is down, so this moves the mouse there first, and answers once the page has run what the base sent it for the key.
+  // and while Cmd is down, so this moves the mouse there first; `hearsWheelAtAsync` then says when it listens.
   public async holdKeyAtAsync(url: string, keyCode: "Control" | "Meta", isHeld: boolean): Promise<void> {
     await this.hoverAtAsync(url);
     await this.application.evaluate(({ webContents }, request: IHeldKeyRequest): void => {
@@ -806,8 +826,26 @@ export class ViewPages {
         throw new Error(`The app has ${views.length} views at ${request.url}, not one.`);
       view.sendInputEvent({ type: request.isHeld ? "keyDown" : "keyUp", keyCode: request.keyCode, modifiers: request.isHeld ? [request.keyCode.toLowerCase()] : [] });
     }, { url, keyCode, isHeld });
-    for (let round: number = 0; round < 4; round++)
-      await this.runAtAsync(url, "0");
+  }
+
+  // Whether the base listens to the wheel in the one view at the URL, which it does on macOS alone, from its own isolated world of the page: the
+  // engine opens a world of one name once for each page, so this reads the listeners of the base's world, not of a new one. The engine takes the
+  // wheel to a new listener only once it has drawn a frame with it, so a yes comes after a picture of the page, which needs such a frame.
+  public async hearsWheelAtAsync(url: string): Promise<boolean> {
+    return this.application.evaluate(async ({ webContents }, pageUrl: string): Promise<boolean> => {
+      const views: IViewPageContents[] = webContents.getAllWebContents().filter((t: IViewPageContents) => t.getType() === "webview" && t.getURL() === pageUrl);
+      const [view] = views;
+      if (views.length !== 1 || view === undefined)
+        throw new Error(`The app has ${views.length} views at ${pageUrl}, not one.`);
+      const { frameTree } = await view.debugger.sendCommand("Page.getFrameTree");
+      const { executionContextId } = await view.debugger.sendCommand("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "noldova.wheel" });
+      const { result } = await view.debugger.sendCommand("Runtime.evaluate", { expression: "window", contextId: executionContextId });
+      const { listeners } = await view.debugger.sendCommand("DOMDebugger.getEventListeners", { objectId: result.objectId });
+      const hears = listeners.some(t => t.type === "wheel");
+      if (hears)
+        await view.debugger.sendCommand("Page.captureScreenshot");
+      return hears;
+    }, url);
   }
 
   // Turns the wheel by one notch over the one view at the URL as the person does: Windows and Linux report no zoom for a turn sent through the

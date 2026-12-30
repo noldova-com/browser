@@ -59,6 +59,14 @@ async function openAsync(app: TestApp, servers: FixtureServers): Promise<Fixture
   return docs;
 }
 
+// Keeps the panel from going by itself, so only what the test does next can close it, however long the test takes between two steps.
+async function keepPanelAsync(app: TestApp): Promise<void> {
+  await app.window.evaluate(time => {
+    const start = window.setTimeout.bind(window);
+    Object.assign(window, { setTimeout: (run: () => void, delay?: number) => delay === time ? 0 : start(run, delay) });
+  }, STAY);
+}
+
 test.describe("the zoom panel", () => {
   test("shows the zoom from the person's keys over the page, whose focus and keys it leaves alone, also as a button is pressed, and goes by itself", async ({ app, servers }) => {
     const docs = await openAsync(app, servers);
@@ -100,19 +108,26 @@ test.describe("the zoom panel", () => {
   for (const end of ENDS)
     test(`shows again at ${end.zoom} for one more step by the key and by the wheel, with ${end.button} unavailable`, async ({ app, servers }) => {
       const docs = await openAsync(app, servers);
+      await keepPanelAsync(app);
+      const closeAsync = async (): Promise<void> => {
+        await app.viewPages.pressAtAsync(docs.url("/"), "Escape", []);
+        await expect(panel(app), "Escape in the page didn't close the panel.").toBeHidden();
+      };
       for (let step: number = 0; step < end.steps; step++)
         await app.viewPages.pressAtAsync(docs.url("/"), end.key, [MODIFIER]);
       await expect(panel(app), "The page's zoom never reached its end.").toContainText(end.zoom);
-      await expect(panel(app), "The panel stayed after the last step.").toBeHidden();
+      await closeAsync();
 
       await app.viewPages.pressAtAsync(docs.url("/"), end.key, [MODIFIER]);
       await expect(panel(app), "One more key press at the end didn't show the panel.").toBeVisible();
       await expect(panel(app)).toContainText(end.zoom);
       await expect(panel(app).getByRole("button", { name: end.button, exact: true })).toBeDisabled();
-      await expect(panel(app), "The panel stayed after the key's step.").toBeHidden();
+      await closeAsync();
 
       const key = process.platform === "darwin" ? "Meta" : "Control";
       await app.viewPages.holdKeyAtAsync(docs.url("/"), key, true);
+      if (process.platform === "darwin")
+        await expect.poll(() => app.viewPages.hearsWheelAtAsync(docs.url("/")), { message: "Noldova Desktop never listened to the wheel over the page while Cmd was down." }).toBe(true);
       await app.viewPages.turnWheelAtAsync(docs.url("/"), end.isUp, [MODIFIER]);
       await expect(panel(app), "One more turn of the wheel at the end didn't show the panel.").toBeVisible();
       await expect(panel(app)).toContainText(end.zoom);
@@ -121,11 +136,7 @@ test.describe("the zoom panel", () => {
 
   test("closes at once from a click and from Escape in the page", async ({ app, servers }) => {
     const docs = await openAsync(app, servers);
-    // The panel never goes by itself here, so only what the test does next can close it.
-    await app.window.evaluate(time => {
-      const start = window.setTimeout.bind(window);
-      Object.assign(window, { setTimeout: (run: () => void, delay?: number) => delay === time ? 0 : start(run, delay) });
-    }, STAY);
+    await keepPanelAsync(app);
     const shownAsync = async (zoom: string): Promise<void> => {
       await app.viewPages.pressAtAsync(docs.url("/"), "=", [MODIFIER]);
       await expect(panel(app), "The panel didn't show the zoom.").toContainText(zoom);
