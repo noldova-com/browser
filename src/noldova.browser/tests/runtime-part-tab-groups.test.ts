@@ -437,6 +437,21 @@ describe("RuntimePart's kept groups", () => {
     expect([second.instance === first.instance, marks()]).toEqual([false, [SECOND, second.instance]]);
   });
 
+  it("gives each page of a group its own new instance when the window asks for one before it shows another, and the same again when it asks once more", async () => {
+    await rememberAsync(HELD, "https://example.com/a");
+    await rememberAsync(SECOND, "https://other.example/a");
+    await closeGroupAsync("Garden", HELD, SECOND);
+    const openPageAsync = async (instance: string): Promise<ClosedPage> => ClosedPage.fromJson(await requestAsync(BrowserMethods.openTabGroupPage, { instance }));
+
+    const first: ClosedPage = await openPageAsync(HELD);
+    const second: ClosedPage = await openPageAsync(SECOND);
+    const again: readonly ClosedPage[] = [await openPageAsync(HELD), await openPageAsync(SECOND)];
+
+    expect(new Set([HELD, SECOND, first.instance, second.instance]).size).toBe(4);
+    expect([first.url, second.url]).toEqual(["https://example.com/a", "https://other.example/a"]);
+    expect(again.map(t => [t.instance, t.url])).toEqual([[first.instance, first.url], [second.instance, second.url]]);
+  });
+
   it("says in the log, without an address, when the marks no tab got stay", async () => {
     await rememberAsync(HELD, "https://example.com/a");
     await closeGroupAsync("Garden", HELD);

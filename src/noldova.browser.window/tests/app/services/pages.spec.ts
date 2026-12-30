@@ -439,10 +439,10 @@ describe("Pages", () => {
     context.opened.splice(0);
     group.resolve(new KeptTabGroup("1", "Garden", "Green", [REOPENED], 5).toJson());
     page.resolve(new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", "https://docs.example.com/", "Docs", null).toJson());
-    kept.resolve(new ClosedPage("3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", "https://status.example.com/", "Status", null).toJson());
+    kept.resolve(new ClosedPage("1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", "https://status.example.com/", "Status", null).toJson());
     await Promise.all(opening);
 
-    const places: readonly unknown[] = [REOPENED.instance, "7d444840-9dc0-41d1-b245-5ffdce74fad2", "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d"].map(t => context.opened.find(u => u.instance === t)?.after);
+    const places: readonly unknown[] = [REOPENED.instance, "7d444840-9dc0-41d1-b245-5ffdce74fad2", "1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b"].map(t => context.opened.find(u => u.instance === t)?.after);
     expect([isLoading, context.closed, places]).toEqual([false, [], Array.from({ length: 3 }, () => name === "had closed" ? null : empty.id)]);
   });
 
@@ -461,7 +461,7 @@ describe("Pages", () => {
 
   it("opens only the tabs it doesn't have when a group is opened once more, and leaves those it has as they went on", async () => {
     const live: ClosedPage = new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", "https://docs.example.com/", "Docs", null);
-    const last: ClosedPage = new ClosedPage("3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", "https://status.example.com/", "Status", null);
+    const last: ClosedPage = new ClosedPage("9c858901-8a57-4791-81fe-4c455b099bc9", "https://status.example.com/", "Status", null);
     answerWith(BrowserMethods.reopenTabGroup, new KeptTabGroup("1", "Garden", "Green", [live, REOPENED, last], 5).toJson());
     await pages.reopenGroupAsync("1");
     const tab: PaneTab = shownOf(await pages.showAsync(live.instance));

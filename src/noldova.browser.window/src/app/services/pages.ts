@@ -87,7 +87,6 @@ export class Pages {
   private readonly shown: Map<PaneTab, ShownPage> = new Map<PaneTab, ShownPage>();
   private readonly lastAsked: Map<string, string> = new Map<string, string>();
   private readonly entries: WeakMap<PaneTab, TypedEntry> = new WeakMap<PaneTab, TypedEntry>();
-  // Those of them that still wait for their answer.
   // The tabs that closed here since each question for tabs to open again went out, until its answer is here.
   private readonly goneSince: Set<Set<string>> = new Set<Set<string>>();
   private readonly typing: WeakMap<PaneTab, TypedLoad> = new WeakMap<PaneTab, TypedLoad>();
