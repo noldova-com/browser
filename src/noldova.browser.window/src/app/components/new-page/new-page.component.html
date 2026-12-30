@@ -28,7 +28,7 @@ LICENSE file in the root directory of this source tree.
     </section>
   }
   <div class="lists">
-    <nol-browser-closed-groups [groups]="groups()" (opened)="groupOpened.emit($event)" (pageOpened)="groupPageOpened.emit($event)" [remove]="deleteGroup()" [restore]="restoreGroup()" />
+    <nol-browser-closed-groups [groups]="groups()" [restorable]="restorable()" (opened)="groupOpened.emit($event)" (pageOpened)="groupPageOpened.emit($event)" [remove]="deleteGroup()" [restore]="restoreGroup()" />
     @if (closed().length > 0) {
       <section [attr.aria-labelledby]="closedId">
         <h2 [id]="closedId">{{ resources.recentlyClosed }}</h2>
@@ -41,17 +41,19 @@ LICENSE file in the root directory of this source tree.
                 } @else {
                   <span class="image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
                 }
-                <bdi class="name">{{ entry.name }}</bdi>
-                @if (entry.host + entry.part) {
-                  <span class="place" dir="ltr">
-                    @if (entry.host; as site) {
-                      <bdi class="host">{{ site }}</bdi>
-                    }
-                    @if (entry.part; as part) {
-                      <bdi class="part">{{ part }}</bdi>
-                    }
-                  </span>
-                }
+                <span class="words">
+                  <bdi class="name">{{ entry.name }}</bdi>
+                  @if (entry.host + entry.part) {
+                    <span class="place" dir="ltr">
+                      @if (entry.host; as site) {
+                        <bdi class="host">{{ site }}</bdi>
+                      }
+                      @if (entry.part; as part) {
+                        <bdi class="part">{{ part }}</bdi>
+                      }
+                    </span>
+                  }
+                </span>
               </button>
             </li>
           }

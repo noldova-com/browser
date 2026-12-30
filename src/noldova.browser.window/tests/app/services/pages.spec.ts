@@ -379,6 +379,116 @@ describe("Pages", () => {
     expect([whileGone, context.opened.map(t => t.after), context.closed, context.openedGroups.length]).toEqual([[0, 1, []], [null, null], [], 1]);
   });
 
+  it("closes the empty tab a group takes the place of at once, before the runtime part hears that this window has the group", async () => {
+    const finishing: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    answerWith(BrowserMethods.reopenTabGroup, new KeptTabGroup("1", "Garden", "Green", [REOPENED], 5).toJson());
+    const answering: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.finishTabGroup ? finishing.promise : answering(method, parameters);
+    const empty: PaneTab = await openAsync(null, "links");
+    const opening: Promise<void> = pages.reopenGroupAsync("1", empty);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.finishTabGroup)).toHaveLength(1));
+    const whileFinishing: readonly string[] = [...context.closed];
+    finishing.resolve(null);
+    await opening;
+
+    expect([whileFinishing, context.closed]).toEqual([[empty.id], [empty.id]]);
+  });
+
+  it.each([
+    ["typed in", (tab: PaneTab) => {
+      tab.hasDraft = () => true;
+    }],
+    ["entered an address in, which still waits for its answer", (tab: PaneTab) => {
+      const answering: WindowContext["answerRequest"] = context.answerRequest;
+      context.answerRequest = (method, parameters) => method === BrowserMethods.allowTypedAddress ? new Promise(() => undefined) : answering(method, parameters);
+      void pages.goToAsync(tab, "https://example.com/docs");
+    }],
+    ["had an agent act in", (tab: PaneTab) => {
+      context.emit(BrowserEvents.pageActivity, { instance: tab.id, activity: "call-1", agentName: "Scout", action: "Clicking", state: "Acting", box: null, point: null, refusal: null, isHandedOver: false });
+    }],
+    ["had closed", (tab: PaneTab) => {
+      pages.release(tab);
+    }]
+  ] as const)("keeps a tab the person %s while a group or a closed tab was on its way to its place, and opens that beside it", async (_name, use) => {
+    const group: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const page: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    const empty: PaneTab = await openAsync(null, "links");
+    const answering: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenTabGroup ? group.promise : method === BrowserMethods.reopenClosedPage ? page.promise : answering(method, parameters);
+    const opening: readonly Promise<void>[] = [pages.reopenGroupAsync("1", empty), pages.reopenAsync(null, empty)];
+    use(empty);
+    context.opened.splice(0);
+    group.resolve(new KeptTabGroup("1", "Garden", "Green", [REOPENED], 5).toJson());
+    page.resolve(new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", "https://docs.example.com/", "Docs", null).toJson());
+    await Promise.all(opening);
+
+    expect([context.closed, context.opened.map(t => t.after)]).toEqual([[], [null, null, null]]);
+  });
+
+  it("keeps a tab whose first load still waits for the runtime part, and opens a closed tab beside it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const answering: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? new Promise(() => undefined) : answering(method, parameters);
+    answerReopening(REOPENED);
+    const waiting: PaneTab = await openAsync("https://docs.example.com/", "links");
+    await vi.advanceTimersByTimeAsync(0);
+    const state: PaneState = waiting.controller.status.state;
+    await pages.reopenAsync(null, waiting);
+
+    expect([state, context.closed, context.opened.at(-1)?.after]).toEqual([PaneState.Empty, [], null]);
+  });
+
+  it("opens only the tabs it doesn't have when a group is opened once more, and leaves those it has as they went on", async () => {
+    const live: ClosedPage = new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", "https://docs.example.com/", "Docs", null);
+    const last: ClosedPage = new ClosedPage("3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", "https://status.example.com/", "Status", null);
+    answerWith(BrowserMethods.reopenTabGroup, new KeptTabGroup("1", "Garden", "Green", [live, REOPENED, last], 5).toJson());
+    await pages.reopenGroupAsync("1");
+    const tab: PaneTab = shownOf(await pages.showAsync(live.instance));
+    pages.release(shownOf(await pages.showAsync(last.instance)));
+    place(tab);
+    await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loaded));
+    context.openDocuments = [live.instance, last.instance];
+    context.raiseDocumentClosed("browser.page", REOPENED.instance);
+    const fresh: ClosedPage = new ClosedPage("1b4e28ba-2fa1-4d3b-a3f5-ef19b5a7633b", REOPENED.url, REOPENED.title, null);
+    answerWith(BrowserMethods.reopenTabGroup, new KeptTabGroup("1", "Garden", "Green", [live, fresh, last], 5).toJson());
+    context.opened.splice(0);
+    context.requests.splice(0);
+    context.titles.splice(0);
+
+    await pages.reopenGroupAsync("1");
+
+    expect(context.opened.map(t => [t.instance, t.after])).toEqual([[fresh.instance, live.instance], [live.instance, null]]);
+    expect(requestsOf(BrowserMethods.rememberPage).map(t => PageRecord.fromJson(t).instance)).toEqual([fresh.instance]);
+    expect([context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.instance), context.openedGroups.at(-1)?.instances]).toEqual([[fresh.instance], [live.instance, fresh.instance, last.instance]]);
+  });
+
+  it("asks once more for a group when one of its tabs closed while the answer was on its way", async () => {
+    context.openDocuments = null;
+    const answers: PromiseWithResolvers<JsonValue>[] = [];
+    const group = (page: ClosedPage): JsonValue => new KeptTabGroup("1", "Garden", "Green", [page], 5).toJson();
+    answerWith(BrowserMethods.reopenTabGroup, group(REOPENED));
+    await pages.reopenGroupAsync("1");
+    const answering: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.reopenTabGroup)
+        return answering(method, parameters);
+      const answer: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      answers.push(answer);
+      return answer.promise;
+    };
+    context.opened.splice(0);
+    const opening: Promise<void> = pages.reopenGroupAsync("1");
+    context.raiseDocumentClosed("browser.page", REOPENED.instance);
+    answers[0]?.resolve(group(REOPENED));
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    const early: number = context.opened.length;
+    const fresh: ClosedPage = new ClosedPage("7d444840-9dc0-41d1-b245-5ffdce74fad2", REOPENED.url, REOPENED.title, null);
+    answers[1]?.resolve(group(fresh));
+    await opening;
+
+    expect([early, new Set(context.opened.map(t => t.instance))]).toEqual([0, new Set([fresh.instance])]);
+  });
+
   it("keeps a group it could not open whole, and doesn't say that it has it", async () => {
     const refusal: Error = new Error("Not now.");
     answerWith(BrowserMethods.reopenTabGroup, new KeptTabGroup("1", "Garden", "Green", [REOPENED], 5).toJson());

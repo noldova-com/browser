@@ -431,7 +431,9 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - The runtime part takes `browser.readTabGroups`, `browser.keepTabGroup`, `browser.reopenTabGroup`, `browser.finishTabGroup`, `browser.deleteTabGroup`, `browser.restoreTabGroup` and `browser.openTabGroupPage` only from the app's main process, for one of its windows; no tool answers with a kept group, and `browser.tabGroupsChanged` carries nothing.
 - **Opening a group, or one page of it, is no step of the person's in its pages**, as with a closed tab: each page comes back under a new instance, held as it was, with its mark written before the window hears of it; when a mark can't be kept, none is, the group stays and nothing opens.
   The group stays until the window says that it has the tabs, so an answer that gets lost loses no group; the marks of tabs no window got, those of a single page too, go when that window closes.
+  A tab's marks go with it as it closes, so when the same window asks for the group again, each tab it closed since gets a new instance with the marks the group keeps for it, written before the answer, all or none; the tabs still open keep theirs.
 - **What the person clears doesn't come back:** clearing the history deletes the groups in the same transaction as the entries, with a time those closed since then, and removing a page or a site from the history takes its tabs out of them; once it is done, this happens again, since a group closed in between still shows what is being cleared.
+  A tab that closed before its group was saved goes with them too.
   Any of these also forgets the deleted groups the person could still take back, which are in memory only and go at the latest with the 90 days.
   The file is written anew a second later, as after a removal from the history.
 - No log holds a kept group's name or an address or title of its tabs.

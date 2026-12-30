@@ -186,8 +186,9 @@ export class RuntimePart implements IRuntimePart {
       const closedTabs: ClosedTabs = new ClosedTabs(t => lastTab.follow(t), () => closedPagesChanged.publish(null));
       if (!Object.isNull(lastTab.fromLastTime))
         closedTabs.add(lastTab.fromLastTime);
-      // The tabs that close with their kept group, which aren't among the closed ones too.
+      // The tabs that close with their kept group, which aren't among the closed ones too, and those whose group is still being saved.
       const grouped: Set<string> = new Set<string>();
+      const grouping: Set<string> = new Set<string>();
       const tellBookmarks = (isChanged: boolean): boolean => {
         if (isChanged)
           bookmarksChanged.publish(null);
@@ -307,7 +308,9 @@ export class RuntimePart implements IRuntimePart {
       const closedTabOf = ({ instance, url, title, image, isLed }: PageRecord, shownTitle: string): ClosedTab =>
         new ClosedTab(new ClosedPage(instance, url, Visit.titleOf(shownTitle) || (title ?? ""), image ?? null, isLed), origins.keepsToList(instance), asking.has(instance), Date.now(),
           unseen.openerOf(instance));
+      // The opening of its group hears of it first, so it gives that instance out no more, whatever of it can't be forgotten.
       const forget = (instance: string): void => {
+        tabGroups.forgetPage(instance);
         pages.delete(instance);
         unseen.remove(instance);
         holders.letGo(instance);
@@ -316,15 +319,21 @@ export class RuntimePart implements IRuntimePart {
         origins.forgetPage(instance);
         asking.forget(instance);
         visits.forgetPage(instance);
-        tabGroups.finishPage(instance);
       };
       context.registerMethod(BrowserMethods.forgetPage, {
         handleAsync: t => RuntimePart.answer(() => {
           const { instance, title }: PageClosingRequest = PageRequests.readClosing(RuntimePart.fromWindow(t).payload);
           if (!holders.isHeldElsewhere(instance, t)) {
             const record: PageRecord | null = pages.read(instance);
-            if (!grouped.delete(instance) && Object.isString(title) && !Object.isNull(record) && RuntimePart.isListable(record))
-              closedTabs.add(closedTabOf(record, title));
+            const isKept: boolean = grouped.delete(instance);
+            const isAside: boolean = grouping.delete(instance);
+            if (!isKept && Object.isString(title) && !Object.isNull(record) && RuntimePart.isListable(record)) {
+              const tab: ClosedTab = closedTabOf(record, title);
+              if (isAside)
+                closedTabs.setAside(tab);
+              else
+                closedTabs.add(tab);
+            }
             forget(instance);
           }
           return null;
@@ -420,9 +429,11 @@ export class RuntimePart implements IRuntimePart {
         origins.followHeld(held);
         asking.follow(asked);
       };
+      // One that the window already has open went on from there by itself.
       const handOver = ({ page: { url, title, image, isLed }, unseenFrom }: ClosedTab, instance: string, window: RequestContext): ClosedPage => {
         holders.claim(instance, window);
-        visits.expectBack(instance, url, unseenFrom);
+        if (Object.isNull(pages.read(instance)))
+          visits.expectBack(instance, url, unseenFrom);
         return new ClosedPage(instance, url, title, image, isLed);
       };
       const reopen = (tab: ClosedTab | null, window: RequestContext): JsonValue => {
@@ -450,9 +461,23 @@ export class RuntimePart implements IRuntimePart {
           const records: readonly PageRecord[] = [...new Set(instances)].filter(u => !holders.isHeldElsewhere(u, t)).map(u => pages.read(u)).filter(u => !Object.isNull(u)).filter(u => RuntimePart.isListable(u));
           if (records.length === 0)
             return null;
-          await tabGroups.keepAsync(name, color, records.map(u => closedTabOf(u, "")));
-          for (const { instance } of records)
-            grouped.add(instance);
+          // The window closes the tabs while the group is still being saved. They are closed tabs only when that fails.
+          const kept: ReadonlySet<string> = new Set<string>(records.map(u => u.instance));
+          for (const instance of kept)
+            grouping.add(instance);
+          try {
+            await tabGroups.keepAsync(name, color, records.map(u => closedTabOf(u, "")));
+          }
+          catch (error) {
+            for (const instance of kept)
+              grouping.delete(instance);
+            closedTabs.addAside(kept);
+            throw error;
+          }
+          for (const instance of kept)
+            if (grouping.delete(instance))
+              grouped.add(instance);
+          closedTabs.dropAside(kept);
           return null;
         }
       });

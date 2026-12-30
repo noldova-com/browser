@@ -23,7 +23,7 @@ describe("KeptGroups", () => {
   }
 
   function listingOf(...ids: readonly string[]): JsonValue {
-    return new KeptTabGroupListing(ids.map(groupOf)).toJson();
+    return new KeptTabGroupListing(ids.map(groupOf), ["deleted"]).toJson();
   }
 
   function shown(groups: KeptGroups): readonly string[] {
@@ -55,7 +55,7 @@ describe("KeptGroups", () => {
     await reads[0]?.promise;
     await Promise.resolve();
 
-    expect([shown(groups), reads.length, context.logs]).toEqual([["b", "a"], 2, []]);
+    expect([shown(groups), [...groups.restorable()], reads.length, context.logs]).toEqual([["b", "a"], ["deleted"], 2, []]);
   });
 
   it("shows none and logs it when they can't be read, without what the answer held", async () => {
@@ -66,6 +66,7 @@ describe("KeptGroups", () => {
     reads[1]?.resolve({ groups: [{ name: "Secret" }] });
     await vi.waitFor(() => expect(shown(groups)).toEqual([]));
 
+    expect(groups.restorable().size).toBe(0);
     expect(context.logs).toEqual(["The closed groups weren't read: ClosedPagesMalformedException."]);
   });
 
@@ -87,17 +88,44 @@ describe("KeptGroups", () => {
     const declared: WindowContext["answerRequest"] = context.answerRequest;
     context.answerRequest = (method, parameters) => method === BrowserMethods.reopenTabGroup ? Promise.resolve(groupOf("a").toJson()) : declared(method, parameters);
     const taken: KeptTabGroup | null = await groups.takeAsync("a");
-    await groups.deleteAsync("a");
-    await groups.restoreAsync("a");
+    const deleting: Promise<void> = groups.deleteAsync("a");
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    context.emit(BrowserEvents.tabGroupsChanged, null);
+    let isDeleted: boolean = false;
+    void deleting.then(() => {
+      isDeleted = true;
+    });
+    reads[1]?.resolve(listingOf("a"));
+    await new Promise(resolve => queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => queueMicrotask(() => resolve(null))))));
+    const early: readonly unknown[] = [isDeleted, shown(groups)];
+    reads[2]?.resolve(listingOf());
+    await deleting;
+    const afterwards: readonly unknown[] = [isDeleted, shown(groups)];
+    const restoring: Promise<void> = groups.restoreAsync("a");
+    await vi.waitFor(() => expect(reads).toHaveLength(4));
+    reads[3]?.resolve(listingOf("a"));
+    await restoring;
+    const restored: readonly string[] = shown(groups);
+
+    expect([early, afterwards, restored]).toEqual([[false, []], [true, []], ["a"]]);
+
     failing = BrowserMethods.finishTabGroup;
     await groups.finishAsync("a");
     failing = BrowserMethods.deleteTabGroup;
-    await expect(groups.deleteAsync("a")).rejects.toThrow("gone");
+    const failed: Promise<unknown> = groups.deleteAsync("a").catch((error: unknown) => String(error));
+    await vi.waitFor(() => expect(reads).toHaveLength(5));
+    reads[4]?.resolve(listingOf("b"));
+    const refusals: unknown[] = [await failed, shown(groups)];
     failing = BrowserMethods.restoreTabGroup;
-    await expect(groups.restoreAsync("a")).rejects.toThrow("gone");
+    const failedToo: Promise<unknown> = groups.restoreAsync("a").catch((error: unknown) => String(error));
+    await vi.waitFor(() => expect(reads).toHaveLength(6));
+    reads[5]?.resolve(listingOf("c"));
+    refusals.push(await failedToo, shown(groups));
+
+    expect(refusals).toEqual(["Error: gone", ["b"], "Error: gone", ["c"]]);
 
     expect([gone, taken, context.logs]).toEqual([null, groupOf("a"), ["A closed group wasn't kept or finished: Error."]]);
-    expect(context.requests.slice(1).map(t => [t.method, t.parameters])).toEqual([BrowserMethods.reopenTabGroup, BrowserMethods.reopenTabGroup, BrowserMethods.deleteTabGroup, BrowserMethods.restoreTabGroup,
+    expect(context.requests.filter(t => t.method !== BrowserMethods.readTabGroups).map(t => [t.method, t.parameters])).toEqual([BrowserMethods.reopenTabGroup, BrowserMethods.reopenTabGroup, BrowserMethods.deleteTabGroup, BrowserMethods.restoreTabGroup,
       BrowserMethods.finishTabGroup, BrowserMethods.deleteTabGroup, BrowserMethods.restoreTabGroup].map(t => [t, { instance: "a" }]));
   });
 

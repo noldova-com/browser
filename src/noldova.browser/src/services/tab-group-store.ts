@@ -56,6 +56,11 @@ export class TabGroupStore {
     return this.list().find(t => t.id === id) ?? null;
   }
 
+  // The ids of the deleted groups that can still come back.
+  public listRestorable(since: number): readonly string[] {
+    return this.memory.listDeleted().filter(t => t.keptAt >= since).map(t => t.id);
+  }
+
   // A tab of a kept group by the instance it had.
   public findTab(instance: string): ClosedTab | null {
     return this.list().flatMap(t => t.tabs).find(t => t.page.instance === instance) ?? null;
@@ -126,12 +131,16 @@ export class TabGroupStore {
   // Those closed before then, also among the deleted ones.
   public clean(since: number): void {
     this.filter(t => t.closedAt >= since);
-    this.cleanDeleted(since);
+    if (this.cleanDeleted(since))
+      this.isChangedValue = true;
   }
 
-  private cleanDeleted(since: number): void {
-    for (const { id } of this.memory.listDeleted().filter(t => t.keptAt < since))
+  // Returns whether any was that old.
+  private cleanDeleted(since: number): boolean {
+    const old: readonly StoredTabGroup[] = this.memory.listDeleted().filter(t => t.keptAt < since);
+    for (const { id } of old)
       this.memory.removeDeleted(id);
+    return old.length > 0;
   }
 
   private filter(stays: (tab: ClosedTab) => boolean): void {

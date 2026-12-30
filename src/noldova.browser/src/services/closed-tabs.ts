@@ -18,6 +18,8 @@ export class ClosedTabs {
   private readonly tell: () => void;
   private tabs: readonly ClosedTab[] = [];
   private limit: number = Resources.maximumClosedTabs;
+  // Those that closed with their group before it was saved. Nobody sees them, and what the person clears goes from here too.
+  private aside: readonly ClosedTab[] = [];
 
   // The first function takes what leaves the list off the disk, and the second tells of the change.
   public constructor(settle: (tabs: readonly ClosedTab[]) => void, tell: () => void) {
@@ -39,6 +41,22 @@ export class ClosedTabs {
     this.change([...tabs, ...this.tabs]);
   }
 
+  public setAside(tab: ClosedTab): void {
+    this.aside = [tab, ...this.aside];
+  }
+
+  // Their group is saved, so they aren't among the closed tabs too.
+  public dropAside(instances: ReadonlySet<string>): void {
+    this.aside = this.aside.filter(t => !instances.has(t.page.instance));
+  }
+
+  // Their group could not be saved, so they are closed tabs like any other.
+  public addAside(instances: ReadonlySet<string>): void {
+    const tabs: readonly ClosedTab[] = this.aside.filter(t => instances.has(t.page.instance));
+    this.dropAside(instances);
+    this.change([...tabs, ...this.tabs.filter(t => !instances.has(t.page.instance))].slice(0, this.limit));
+  }
+
   // The one closed last without an instance. Null when it isn't there, as once another window took it.
   public find(instance: string | null): ClosedTab | null {
     return this.tabs.find(t => Object.isNull(instance) || t.page.instance === instance) ?? null;
@@ -50,16 +68,21 @@ export class ClosedTabs {
 
   // The address is the one the history keeps for a page, which can lack a part of the tab's own, such as the one after `#`.
   public removePage(url: string): void {
-    this.change(this.tabs.filter(t => Visit.read(t.page.url, 0)?.url !== url));
+    this.keep(t => Visit.read(t.page.url, 0)?.url !== url);
   }
 
   public removeSite(host: string): void {
-    this.change(this.tabs.filter(t => URL.parse(t.page.url)?.host !== host));
+    this.keep(t => URL.parse(t.page.url)?.host !== host);
   }
 
   // Those closed since then, or all of them without a time.
   public clear(since: number | null): void {
-    this.change(Object.isNull(since) ? [] : this.tabs.filter(t => t.closedAt < since));
+    this.keep(t => !Object.isNull(since) && t.closedAt < since);
+  }
+
+  private keep(stays: (tab: ClosedTab) => boolean): void {
+    this.aside = this.aside.filter(stays);
+    this.change(this.tabs.filter(stays));
   }
 
   // The list stays as it was when the disk keeps a tab, so what the person does again to remove that tab finds it.

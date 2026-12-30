@@ -138,7 +138,7 @@ LICENSE file in the root directory of this source tree.
     }
     @if (closedPages().length > 0) {
       <nol-menu-group [label]="resources.tabsTitle">
-        @for (page of closedPages().slice(0, resources.menuClosedPages); track page.key) {
+        @for (page of closedPages(); track page.key) {
           <button nol-menu-item [label]="page.name" (triggered)="closedPageRequested.emit(page)">
             @if (page.image; as image) {
               <img nolMenuItemLead class="closed-image" draggable="false" [src]="image" alt="" />

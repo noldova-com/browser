@@ -96,6 +96,23 @@ describe("ClosedTabs", () => {
     expect([left, toldOfSite, other, instances(), told]).toEqual(["b", 4, "d", "", 9]);
   });
 
+  it("shows a tab set aside only once it is added, and drops one whose group is saved, and any the person clears meanwhile", () => {
+    tabs.add(tabOf("closed"));
+    for (const [instance, url] of [["saved", undefined], ["first", undefined], ["last", undefined], ["page", "https://page.example/"], ["site", "https://site.example/"]] as const)
+      tabs.setAside(tabOf(instance, url));
+    tabs.dropAside(new Set(["saved"]));
+    tabs.removePage("https://page.example/");
+    tabs.removeSite("site.example");
+    const whileAside: readonly unknown[] = [instances(), told];
+    tabs.addAside(new Set(["saved", "first", "last", "page", "site"]));
+    const added: readonly unknown[] = [instances(), told];
+    tabs.setAside(tabOf("cleared"));
+    tabs.clear(null);
+    tabs.addAside(new Set(["cleared"]));
+
+    expect([whileAside, added, instances()]).toEqual([["closed", 1], ["last first closed", 2], ""]);
+  });
+
   it("stays as it was, without a word, when what leaves it can't be settled, and removes it the next time", () => {
     tabs.add(tabOf("a"));
     failure = new Error("disk I/O error");

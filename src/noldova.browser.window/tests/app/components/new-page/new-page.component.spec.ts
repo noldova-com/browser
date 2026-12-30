@@ -74,13 +74,14 @@ describe("NewPageComponent", () => {
     asked = [];
     fixture = TestBed.createComponent(NewPageComponent);
     fixture.componentRef.setInput("groups", []);
+    fixture.componentRef.setInput("restorable", new Set(["1"]));
     fixture.componentRef.setInput("deleteGroup", (id: string) => {
       asked.push(`delete ${id}`);
-      return Promise.resolve(true);
+      return Promise.resolve();
     });
     fixture.componentRef.setInput("restoreGroup", (id: string) => {
       asked.push(`restore ${id}`);
-      return Promise.resolve(true);
+      return Promise.resolve();
     });
     host().style.width = `${AppearanceFixture.toPixels(26)}px`;
     fixture.componentInstance.opened.subscribe(t => asked.push(`open ${t.name}`));
@@ -233,6 +234,40 @@ describe("NewPageComponent", () => {
     const rowsOf = (hasHost: boolean): string => `/home true ${hasHost} true true, /explore true ${hasHost} true true, /last true ${hasHost} true true`;
 
     expect(shown).toEqual([rowsOf(false), rowsOf(false), rowsOf(true), rowsOf(true)]);
+  });
+
+  it("gives a closed tab's name its room first and the address what is left, and shows no address where too little is left", async () => {
+    const names: readonly string[] = ["Your cart", "Plans and pricing - Example Docs", "A long name that goes on until it no longer fits ".repeat(4).trim()];
+    fixture.componentRef.setInput("favorites", []);
+    fixture.componentRef.setInput("closed", NewPageEntry.closed([...names.map((t, index) => new ClosedPage(`${index}`, `https://a-long-name-of-a-site-${index}.example/page`, t, null)),
+      ...["one", "two"].map(t => new ClosedPage(t, `https://alike.example/${t}`, "Plans and pricing - Example", null))], new Map<string, string>()));
+    fixture.autoDetectChanges();
+    const strays: string[] = [];
+    const seen: Set<string> = new Set<string>();
+    for (let width: number = 10; width <= 46; width += 0.5) {
+      host().style.width = `${AppearanceFixture.toPixels(width)}px`;
+      await fixture.whenStable();
+      for (const [index, row] of buttons(".row").entries()) {
+        const [name, place] = [row.querySelector<HTMLElement>(".name"), row.querySelector<HTMLElement>(".place")];
+        if (Object.isNull(name) || Object.isNull(place))
+          throw new MissingPartError(`.row ${index}`);
+        const [line, title, address] = [row, name, place].map(t => t.getBoundingClientRect());
+        const end: number = (line?.right ?? Number.NaN) - Number.parseFloat(getComputedStyle(row).paddingInlineEnd);
+        const left: number = end - (title?.right ?? Number.NaN) - Number.parseFloat(getComputedStyle(name.parentElement ?? name).columnGap);
+        const isAllowed: boolean = place.checkVisibility();
+        const isShown: boolean = isAllowed && (address?.top ?? Number.NaN) < (line?.bottom ?? Number.NaN) - 1;
+        const isCut: boolean = name.scrollWidth > name.clientWidth;
+        const hasRoom: boolean = left >= AppearanceFixture.toPixels(4);
+        const isRight: boolean = isShown === (isAllowed && hasRoom) && (!isShown || !isCut && Math.abs((address?.right ?? Number.NaN) - end) < 1) && (!isCut || Math.abs((title?.right ?? Number.NaN) - end) < 1)
+          && Math.abs((title?.height ?? Number.NaN) - (line?.height ?? Number.NaN)) < 1 && line?.height === AppearanceFixture.toPixels(1.5) && row.scrollWidth <= row.clientWidth;
+        seen.add(`${index} ${isShown}`);
+        if (!isRight)
+          strays.push(`${width}rem, row ${index}: shown ${isShown}, cut ${isCut}, left ${left}`);
+      }
+    }
+
+    expect(strays).toEqual([]);
+    expect([...seen].toSorted()).toEqual(["0 false", "0 true", "1 false", "1 true", "2 false", "3 false", "3 true", "4 false", "4 true"]);
   });
 
   it("cuts a long part at its end", async () => {

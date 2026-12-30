@@ -218,7 +218,7 @@ describe("PageAnswers", () => {
     const closed: JsonObject = { instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", url: "https://docs.example.com/", title: "Docs", image: null };
     const group: JsonObject = { id: "1", name: "Garden", color: "Green", pages: [closed], keptAt: 5 };
 
-    expect([PageAnswers.readTabGroups({ groups: [group] }).toJson(), PageAnswers.readTabGroup(group)?.toJson(), PageAnswers.readTabGroup(null)]).toEqual([{ groups: [group] }, group, null]);
+    expect([PageAnswers.readTabGroups({ groups: [group], restorable: ["2"] }).toJson(), PageAnswers.readTabGroup(group)?.toJson(), PageAnswers.readTabGroup(null)]).toEqual([{ groups: [group], restorable: ["2"] }, group, null]);
   });
 
   it("reads the app's name, and fails one that isn't a name at the root", () => {

@@ -18,12 +18,14 @@ import { ForcedColorsFixture } from "../../../fixtures/forced-colors.fixture.ts"
 import { MissingPartError } from "../../../fixtures/missing-part.error.ts";
 
 const ICON: string = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
-const DAY: number = 86_400_000;
 
 describe("ClosedGroupsComponent", () => {
   let fixture: ComponentFixture<ClosedGroupsComponent>;
   let asked: string[];
   let answer: Promise<boolean>;
+  let listed: readonly KeptGroupEntry[];
+  let taken: readonly KeptGroupEntry[];
+  let changes: Promise<void>[];
 
   function host(): HTMLElement {
     return fixture.nativeElement as HTMLElement;
@@ -55,8 +57,31 @@ describe("ClosedGroupsComponent", () => {
       pages.map((t, at) => new ClosedPage(`${name}/${t}`, `https://example.com/${t}`, t, at === 0 ? ICON : null)), now - index), new Map<string, string>()));
   }
 
-  async function showAsync(groups: readonly KeptGroupEntry[]): Promise<void> {
+  // What the runtime part has, the groups and the deleted ones that can come back.
+  function list(groups: readonly KeptGroupEntry[], deleted: readonly KeptGroupEntry[]): void {
+    listed = groups;
+    taken = deleted;
     fixture.componentRef.setInput("groups", groups);
+    fixture.componentRef.setInput("restorable", new Set(deleted.map(t => t.id)));
+  }
+
+  function change(kind: string, id: string): Promise<void> {
+    const changing: Promise<void> = changeAsync(kind, id);
+    changes.push(changing);
+    return changing;
+  }
+
+  async function changeAsync(kind: string, id: string): Promise<void> {
+    asked.push(`${kind} ${id}`);
+    const isDone: boolean = await answer;
+    if (isDone && kind === "delete")
+      list(listed.filter(t => t.id !== id), [...listed.filter(t => t.id === id), ...taken]);
+    else if (isDone)
+      list([...listed, ...taken.filter(t => t.id === id)].sort((a, b) => b.keptAt - a.keptAt), taken.filter(t => t.id !== id));
+  }
+
+  async function showAsync(groups: readonly KeptGroupEntry[]): Promise<void> {
+    list(groups, []);
     fixture.autoDetectChanges();
     await fixture.whenStable();
   }
@@ -84,17 +109,12 @@ describe("ClosedGroupsComponent", () => {
   beforeEach(() => {
     AppearanceFixture.apply();
     asked = [];
+    changes = [];
     answer = Promise.resolve(true);
     fixture = TestBed.createComponent(ClosedGroupsComponent);
     host().style.width = `${AppearanceFixture.toPixels(36)}px`;
-    fixture.componentRef.setInput("remove", (id: string) => {
-      asked.push(`delete ${id}`);
-      return answer;
-    });
-    fixture.componentRef.setInput("restore", (id: string) => {
-      asked.push(`restore ${id}`);
-      return answer;
-    });
+    fixture.componentRef.setInput("remove", (id: string) => change("delete", id));
+    fixture.componentRef.setInput("restore", (id: string) => change("restore", id));
     fixture.componentInstance.opened.subscribe(t => asked.push(`open ${t}`));
     fixture.componentInstance.pageOpened.subscribe(t => asked.push(`page ${t}`));
   });
@@ -111,16 +131,16 @@ describe("ClosedGroupsComponent", () => {
     expect([texts("h2"), texts(".none"), all("input").length]).toEqual([["Closed groups"], ["No closed groups yet"], 0]);
   });
 
-  it("lists the groups, the one closed last first, each with its name, up to five icons, its number of tabs and its day", async () => {
-    const [today, older]: readonly KeptGroupEntry[] = groupsOf({ Garden: ["a", "b", "c", "d", "e", "f"], Trip: ["g"] });
-    if (Object.isUndefined(today) || Object.isUndefined(older))
+  it("lists the groups, the one closed last first, each with its name, up to five icons and its number of tabs", async () => {
+    const [today]: readonly KeptGroupEntry[] = groupsOf({ Garden: ["a", "b", "c", "d", "e", "f"] });
+    if (Object.isUndefined(today))
       throw new MissingPartError("group");
-    await showAsync([new KeptGroupEntry(new KeptTabGroup("Trip", "Trip", "Red", [], today.keptAt - DAY), new Map<string, string>()), today]);
+    await showAsync([new KeptGroupEntry(new KeptTabGroup("Trip", "Trip", "Red", [], today.keptAt - 1), new Map<string, string>()), today]);
     const list: HTMLElement = find("ul");
 
-    expect([texts(".look .name"), all(".group").map(t => t.querySelectorAll(".image").length), all(".group").map(t => t.querySelectorAll("img").length), texts(".count"), texts(".date"),
+    expect([texts(".look .name"), all(".group").map(t => t.querySelectorAll(".image").length), all(".group").map(t => t.querySelectorAll("img").length), texts(".count"),
       all(".look").map(t => t.getAttribute("aria-label")), document.getElementById(list.getAttribute("aria-labelledby") ?? "")?.textContent])
-      .toEqual([["Garden", "Trip"], [5, 0], [1, 0], ["6", "0"], ["Today", "Yesterday"], ["Garden, 6 tabs", "Trip, 0 tabs"], "Closed groups"]);
+      .toEqual([["Garden", "Trip"], [5, 0], [1, 0], ["6", "0"], ["Garden, 6 tabs", "Trip, 0 tabs"], "Closed groups"]);
   });
 
   it("says the day a group was closed as Today, Yesterday, its weekday for a week, and its date before that", async () => {
@@ -199,14 +219,74 @@ describe("ClosedGroupsComponent", () => {
     const top: number = find(".group", 1).getBoundingClientRect().top;
     await clickAsync(".bin", 1);
     const deleted: readonly unknown[] = [texts(".deleted .name"), focused(), Math.round(find(".deleted").getBoundingClientRect().top - top), texts(".look .name")];
-    await showAsync(groups.filter(t => t.id !== "Trip"));
-    const listedNoMore: readonly unknown[] = texts(".deleted .name");
     await clickAsync(".deleted button");
     const back: readonly unknown[] = [texts(".look .name"), focused()];
-    await showAsync(groups);
     await showAsync(groups.filter(t => t.id !== "Trip"));
 
-    expect([deleted, listedNoMore, back, texts(".look .name"), asked]).toEqual([[["Trip deleted"], "Trip", 0, ["Garden", "Work"]], ["Trip deleted"], [["Garden", "Trip", "Work"], "Trip"], ["Garden", "Work"], ["delete Trip", "restore Trip"]]);
+    expect([deleted, back, texts(".look .name"), asked]).toEqual([[["Trip deleted"], "Trip", 0, ["Garden", "Work"]], [["Garden", "Trip", "Work"], "Trip"], ["Garden", "Work"], ["delete Trip", "restore Trip"]]);
+  });
+
+  it("shows nothing more of a deleted group once it can't come back, also when its Undo is on its way, and moves the focus to the first row", async () => {
+    const groups: readonly KeptGroupEntry[] = groupsOf({ Garden: ["Beans"], Trip: ["Trains"], Work: ["Desk"] });
+    await showAsync(groups);
+    await clickAsync(".bin", 1);
+    await showAsync(listed);
+    const cleared: readonly unknown[] = [texts(".deleted .name"), texts(".look .name")];
+    await showAsync(groups);
+    await clickAsync(".bin", 1);
+    const undoing: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
+    answer = undoing.promise;
+    await clickAsync(".deleted button");
+    const whileUndoing: readonly unknown[] = [texts(".look .name"), focused()];
+    list(listed, []);
+    undoing.resolve(false);
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(focused()).toBe("Garden"));
+
+    expect([cleared, whileUndoing, texts(".deleted .name"), texts(".look .name")]).toEqual([[[], ["Garden", "Work"]], [["Garden", "Trip", "Work"], "Trip"], [], ["Garden", "Work"]]);
+  });
+
+  it.each([
+    ["the deletion before them", [[1, true], [2, true], [0, false]], ["Garden deleted"], ["Trip"]],
+    ["the Undo between them", [[0, true], [2, true], [1, false]], ["Garden deleted"], ["Trip"]],
+    ["the last one", [[0, true], [1, true], [2, false]], [], ["Garden", "Trip"]]
+  ] as const)("shows what the last of a deletion, its Undo and another deletion brought, with the focus on its row, when %s fails late", async (_name, order, deleted, shown) => {
+    await showAsync(groupsOf({ Garden: ["Beans"], Trip: ["Trains"] }));
+    const answers: readonly PromiseWithResolvers<boolean>[] = Array.from({ length: 3 }, () => Promise.withResolvers<boolean>());
+    for (const [index, selector] of [".bin", ".deleted button", ".bin"].entries()) {
+      answer = answers[index]?.promise ?? answer;
+      await clickAsync(selector);
+    }
+    for (const [index, isDone] of order) {
+      answers[index]?.resolve(isDone);
+      await changes[index];
+      await fixture.whenStable();
+    }
+
+    expect([texts(".deleted .name"), texts(".look .name"), focused(), asked]).toEqual([deleted, shown, "Garden", ["delete Garden", "restore Garden", "delete Garden"]]);
+  });
+
+  it("leaves the focus where the person went while an Undo was on its way that brought nothing back", async () => {
+    await showAsync(groupsOf({ Garden: ["Beans"], Trip: ["Trains"] }));
+    await clickAsync(".bin", 1);
+    const undoing: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
+    answer = undoing.promise;
+    await clickAsync(".deleted button");
+    find(".look", 1).blur();
+    undoing.resolve(false);
+    await vi.waitFor(() => expect(texts(".deleted .name")).toEqual(["Trip deleted"]));
+
+    expect(focused()).toBeUndefined();
+  });
+
+  it("shows a group again that came back in another window", async () => {
+    const groups: readonly KeptGroupEntry[] = groupsOf({ Garden: ["Beans"], Trip: ["Trains"] });
+    await showAsync(groups);
+    await clickAsync(".bin");
+    const deleted: readonly unknown[] = texts(".deleted .name");
+    await showAsync(groups);
+
+    expect([deleted, texts(".deleted .name"), texts(".look .name")]).toEqual([["Garden deleted"], [], ["Garden", "Trip"]]);
   });
 
   it("shows the group again when it could not be deleted, and the Undo again when it could not come back", async () => {
@@ -217,7 +297,6 @@ describe("ClosedGroupsComponent", () => {
     await vi.waitFor(() => expect(texts(".look .name")).toEqual(["Garden"]));
     answer = Promise.resolve(true);
     await clickAsync(".bin");
-    await showAsync([]);
     answer = Promise.resolve(false);
     await clickAsync(".deleted button");
     await vi.waitFor(() => expect(texts(".deleted .name")).toEqual(["Garden deleted"]));
@@ -302,6 +381,25 @@ describe("ClosedGroupsComponent", () => {
 
     expect([before, nothing, noCount, found, none, whileTyped, all("input").length]).toEqual([0, 10, 0, [["Kitchen", "Woodwork"], ["Wooden worktops"], ["Wood", "Wood"], ["2 of 10"], "status", ["true", "false"]],
       [["No closed group or tab in one holds this."], ["0 of 10"]], 1, 0]);
+  });
+
+  it("counts neither a deleted group among those found nor among all, and counts it again once it is back", async () => {
+    const many: Record<string, readonly string[]> = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`Group ${index}`, ["Page"]]));
+    await showAsync(groupsOf(many));
+    await searchAsync("group");
+    const counted: unknown[] = [texts(".found")];
+    const deleting: PromiseWithResolvers<boolean> = Promise.withResolvers<boolean>();
+    answer = deleting.promise;
+    await clickAsync(".bin");
+    counted.push(texts(".found"));
+    deleting.resolve(true);
+    await vi.waitFor(() => expect(listed).toHaveLength(9));
+    await fixture.whenStable();
+    counted.push(texts(".found"), all(".deleted").length);
+    await clickAsync(".deleted button");
+    counted.push(texts(".found"));
+
+    expect(counted).toEqual([["10 of 10"], ["9 of 9"], ["9 of 9"], 1, ["10 of 10"]]);
   });
 
   it("folds a group the search opened, and opens it again, and what was open before is open after the search", async () => {

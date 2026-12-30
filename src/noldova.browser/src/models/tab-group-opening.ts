@@ -14,24 +14,39 @@ import type { PageHolder } from "./page-holder.ts";
 export class TabGroupOpening {
   public readonly holder: PageHolder;
   // The new instance of each tab by the one it had.
-  private readonly fresh: ReadonlyMap<string, string>;
+  private readonly fresh: Map<string, string>;
 
-  public constructor(holder: PageHolder, fresh: ReadonlyMap<string, string>) {
+  public constructor(holder: PageHolder, fresh: Iterable<readonly [string, string]> = []) {
     this.holder = holder;
-    this.fresh = fresh;
+    this.fresh = new Map<string, string>(fresh);
   }
 
   public get instances(): readonly string[] {
     return [...this.fresh.values()];
   }
 
-  // Those of the tabs that the group still has.
+  // Each of the tabs that has an instance here, in their order.
   public pairsOf(tabs: readonly ClosedTab[]): readonly (readonly [ClosedTab, string])[] {
-    const current: ReadonlyMap<string, ClosedTab> = new Map<string, ClosedTab>(tabs.map(t => [t.page.instance, t]));
-    return [...this.fresh].flatMap(([before, instance]) => {
-      const tab: ClosedTab | undefined = current.get(before);
-      return Object.isUndefined(tab) ? [] : [[tab, instance] as const];
+    return tabs.flatMap(t => {
+      const instance: string | undefined = this.fresh.get(t.page.instance);
+      return Object.isUndefined(instance) ? [] : [[t, instance] as const];
     });
+  }
+
+  // Each of the tabs that has none, as at first, or since the window closed it.
+  public missingOf(tabs: readonly ClosedTab[]): readonly ClosedTab[] {
+    return tabs.filter(t => !this.fresh.has(t.page.instance));
+  }
+
+  public add(tabs: readonly (readonly [ClosedTab, string])[]): void {
+    for (const [tab, instance] of tabs)
+      this.fresh.set(tab.page.instance, instance);
+  }
+
+  // The window closed the tab, which took its marks, so that instance is never given out again.
+  public forget(instance: string): void {
+    for (const [before] of [...this.fresh].filter(([, t]) => t === instance))
+      this.fresh.delete(before);
   }
 
   // The new instances whose tabs the group lost since, by the ones they had.

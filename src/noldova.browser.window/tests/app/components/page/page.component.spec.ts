@@ -314,7 +314,19 @@ describe("PageComponent", () => {
 
   function keepGroups(count: number): void {
     const page = (index: number): JsonValue => ({ instance: `page-${index}`, url: `https://g${index}.example/`, title: `Page ${index}`, image: null });
-    answerWith(BrowserMethods.readTabGroups, () => ({ groups: Array.from({ length: count }, (_, index) => ({ id: `group-${index}`, name: `Group ${index}`, color: "Blue", pages: [page(index)], keptAt: count - index })) }));
+    let isDeleted: boolean = false;
+    answerWith(BrowserMethods.readTabGroups, () => ({
+      groups: Array.from({ length: count }, (_, index) => ({ id: `group-${index}`, name: `Group ${index}`, color: "Blue", pages: [page(index)], keptAt: count - index })).slice(isDeleted ? 1 : 0),
+      restorable: isDeleted ? ["group-0"] : []
+    }));
+    answerWith(BrowserMethods.deleteTabGroup, () => {
+      isDeleted = true;
+      return null;
+    });
+    answerWith(BrowserMethods.restoreTabGroup, () => {
+      isDeleted = false;
+      return null;
+    });
     answerWith(BrowserMethods.reopenTabGroup, () => ({ id: "group-0", name: "Group 0", color: "Blue", pages: [page(0)], keptAt: 5 }));
     answerWith(BrowserMethods.openTabGroupPage, () => page(0));
   }
@@ -621,6 +633,20 @@ describe("PageComponent", () => {
 
     const three: readonly string[] = ["Group 0", "Group 1", "Group 2"];
     expect([inWorkspace, onNewPage, onPage, opened, whileOff]).toEqual([undefined, [...three, "Pricing"], [...three, "All closed groups", "Pricing"], [["New tab", null]], [...three, "Group 3", "Group 4", "Pricing"]]);
+  });
+
+  it("lists in the menu each of the tabs closed last, also two at one address, and opens the one chosen", async () => {
+    const tabs: readonly JsonValue[] = Array.from({ length: 9 }, (_, index) => ({ instance: `closed-${index}`, url: index < 2 ? "https://example.com/" : `https://c${index}.example/`, title: `Closed ${index}`, image: null }));
+    await openNewPageAsync();
+    answerWith(BrowserMethods.readClosedPages, () => ({ pages: tabs }));
+    await pages.closedPages.readAsync();
+    await stableAsync();
+    const onPage: readonly (string | undefined)[] = closedRows();
+    const inMenu: readonly unknown[] = await openClosedMenuAsync();
+    [...document.querySelectorAll<HTMLButtonElement>(".nol-browser-closed-menu button")].find(t => t.textContent?.includes("Closed 1"))?.click();
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.reopenClosedPage)).toEqual([{ instance: "closed-1" }]));
+
+    expect([onPage.slice(0, 2), inMenu]).toEqual([["Closed 0", "Closed 2"], Array.from({ length: 8 }, (_, index) => `Closed ${index}`)]);
   });
 
   it("goes to a favorite in the tab itself, allowed as typed, with the focus on its page, and opens one behind with Ctrl", async () => {

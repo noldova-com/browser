@@ -127,7 +127,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.removeBookmark", true],
     ["browser.readClosedPages", { pages: [] }],
     ["browser.reopenClosedPage", null],
-    ["browser.readTabGroups", { groups: [] }],
+    ["browser.readTabGroups", { groups: [], restorable: [] }],
     ["browser.keepTabGroup", null],
     ["browser.reopenTabGroup", null],
     ["browser.finishTabGroup", null],

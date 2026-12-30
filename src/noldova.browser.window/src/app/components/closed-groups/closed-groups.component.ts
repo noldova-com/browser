@@ -15,9 +15,12 @@ import type { NewPageEntry } from "../../models/new-page-entry.ts";
 import { LabelMatches } from "../../services/label-matches.ts";
 import { TextPartsComponent } from "../text-parts/text-parts.component.ts";
 
-interface IGroupRow {
+interface IShownGroup {
   readonly group: KeptGroupEntry;
   readonly isDeleted: boolean;
+}
+
+interface IGroupRow extends IShownGroup {
   readonly isOpen: boolean;
   // Unfolded by the person, not by what they search for.
   readonly isUnfolded: boolean;
@@ -29,6 +32,8 @@ interface IDeletedGroup {
   readonly group: KeptGroupEntry;
   // Taken back, and shown from here until the list has it again.
   readonly isBack: boolean;
+  // Whether the last change is over, so the lists alone say what became of the group.
+  readonly isSettled: boolean;
 }
 
 // The groups the person closed, the last one first: a click on one looks inside, and its buttons open all of it or delete it.
@@ -49,6 +54,15 @@ export class ClosedGroupsComponent {
   private readonly foldedFinds: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   // What the person deleted here, the last one at the end. The rows stay until they leave the page.
   private readonly deleted: WritableSignal<readonly IDeletedGroup[]> = signal([]);
+  private readonly kept: Signal<ReadonlySet<string>> = computed(() => new Set<string>(this.groups().map(t => t.id)));
+  // Those of them that can still come back, or whose change is on its way. One the person cleared since, or that came back in another window, is not among them.
+  private readonly left: Signal<readonly IDeletedGroup[]> = computed(() => this.deleted().filter(({ group: { id }, isSettled }) => this.restorable().has(id) || this.kept().has(id) && !isSettled));
+  // Every group that has a row while nobody searches.
+  private readonly shown: Signal<readonly IShownGroup[]> = computed(() => {
+    const own: readonly IDeletedGroup[] = this.left().filter(t => !t.isBack || !this.kept().has(t.group.id));
+    const listed: readonly KeptGroupEntry[] = this.groups().filter(t => !own.some(u => u.group.id === t.id));
+    return [...listed.map(t => ({ group: t, isDeleted: false })), ...own.map(t => ({ group: t.group, isDeleted: !t.isBack }))].sort((a, b) => b.group.keptAt - a.group.keptAt);
+  });
   private readonly reached: WritableSignal<string | null> = signal(null);
 
   protected readonly resources: typeof Resources = Resources;
@@ -59,20 +73,21 @@ export class ClosedGroupsComponent {
   protected readonly words: Signal<string> = computed(() => this.typed().trim());
   protected readonly isSearchable: Signal<boolean> = computed(() => this.groups().length >= Resources.searchableGroups || this.typed() !== "");
   protected readonly rows: Signal<readonly IGroupRow[]> = computed(() => {
-    const deleted: ReadonlyMap<string, IDeletedGroup> = new Map<string, IDeletedGroup>(this.deleted().map(t => [t.group.id, t]));
-    const shown: readonly KeptGroupEntry[] = [...this.groups().filter(t => !deleted.has(t.id)), ...[...deleted.values()].map(t => t.group)];
     const isSearching: boolean = this.words() !== "";
-    return [...shown].sort((a, b) => b.keptAt - a.keptAt)
-      .map(t => ({ group: t, found: isSearching ? t.pages.filter(u => !Object.isNull(this.matchOf(u.name))) : [] }))
+    return this.shown()
+      .map(t => ({ ...t, found: isSearching ? t.group.pages.filter(u => !Object.isNull(this.matchOf(u.name))) : [] }))
       .filter(({ group, found }) => !isSearching || found.length > 0 || !Object.isNull(this.matchOf(group.name)))
-      .map(({ group, found }) => {
+      .map(({ group, isDeleted, found }) => {
         const isUnfolded: boolean = found.length === 0 && this.unfolded().has(group.id);
         return {
-          group, isDeleted: deleted.get(group.id)?.isBack === false, isUnfolded, isOpen: isUnfolded || found.length > 0 && !this.foldedFinds().has(group.id),
+          group, isDeleted, isUnfolded, isOpen: isUnfolded || found.length > 0 && !this.foldedFinds().has(group.id),
           date: Resources.formatClosedDay(group.keptAt), pages: found.length > 0 ? found : group.pages
         };
       });
   });
+  // Neither counts a deleted group, which only offers its Undo.
+  protected readonly foundCount: Signal<number> = computed(() => this.rows().filter(t => !t.isDeleted).length);
+  protected readonly count: Signal<number> = computed(() => this.shown().filter(t => !t.isDeleted).length);
   // One Tab stop for the names and pages, at the one the person was at last.
   protected readonly stop: Signal<string | undefined> = computed(() => {
     const keys: readonly string[] = this.rows().flatMap(t => ClosedGroupsComponent.keysOf(t));
@@ -80,16 +95,19 @@ export class ClosedGroupsComponent {
   });
 
   public readonly groups = input.required<readonly KeptGroupEntry[]>();
-  // Each answers whether it is done.
-  public readonly remove = input.required<(id: string) => Promise<boolean>>();
-  public readonly restore = input.required<(id: string) => Promise<boolean>>();
+  // The ids of the deleted groups that can still come back.
+  public readonly restorable = input.required<ReadonlySet<string>>();
+  // Each ends once the groups and the ids say what became of the group, also when it failed.
+  public readonly remove = input.required<(id: string) => Promise<void>>();
+  public readonly restore = input.required<(id: string) => Promise<void>>();
   public readonly opened = output<string>();
   public readonly pageOpened = output<string>();
 
   public constructor() {
+    // Nothing of a group stays here longer than its row.
     effect(() => {
-      const kept: ReadonlySet<string> = new Set<string>(this.groups().map(t => t.id));
-      untracked(() => this.deleted.update(t => t.filter(u => !u.isBack || !kept.has(u.group.id))));
+      const left: readonly IDeletedGroup[] = this.left();
+      untracked(() => this.deleted.update(t => t.length === left.length ? t : left));
     });
   }
 
@@ -126,23 +144,31 @@ export class ClosedGroupsComponent {
     turned.set(ids);
   }
 
-  // The row changes at once, and back when it could not be done.
-  protected async deleteAsync(group: KeptGroupEntry): Promise<void> {
-    this.mark(group, false);
-    this.focus(group.id);
-    if (!await this.remove()(group.id))
-      this.deleted.update(t => t.filter(u => u.group.id !== group.id));
+  protected deleteAsync(group: KeptGroupEntry): Promise<void> {
+    return this.changeAsync(group, false, this.remove());
   }
 
-  protected async undoAsync(group: KeptGroupEntry): Promise<void> {
-    this.mark(group, true);
+  protected undoAsync(group: KeptGroupEntry): Promise<void> {
+    return this.changeAsync(group, true, this.restore());
+  }
+
+  // The row changes at once, and shows what became of the group once the last change of it is over. An earlier one that ends late changes nothing.
+  private async changeAsync(group: KeptGroupEntry, isBack: boolean, change: (id: string) => Promise<void>): Promise<void> {
+    const marked: IDeletedGroup = { group, isBack, isSettled: false };
+    this.deleted.update(t => [...t.filter(u => u.group.id !== group.id), marked]);
     this.focus(group.id);
-    if (!await this.restore()(group.id))
-      this.mark(group, false);
+    await change(group.id);
+    const active: Element | null = this.host.ownerDocument.activeElement;
+    const isFocused: boolean = active instanceof HTMLElement && this.host.contains(active) && active.dataset["key"] === group.id;
+    if (this.deleted().some(t => t.group.id === group.id && t !== marked))
+      return;
+    this.deleted.update(t => t.map(u => u === marked ? { group, isBack: false, isSettled: true } : u));
+    if (isFocused)
+      this.focus(group.id);
   }
 
   protected press(event: KeyboardEvent): void {
-    const last: IDeletedGroup | undefined = this.deleted().findLast(t => !t.isBack);
+    const last: IDeletedGroup | undefined = this.left().findLast(t => !t.isBack);
     if (event.key.toLowerCase() === Resources.undoKey && (event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey && !Object.isUndefined(last)) {
       event.preventDefault();
       void this.undoAsync(last.group);
@@ -173,12 +199,11 @@ export class ClosedGroupsComponent {
     event.preventDefault();
   }
 
-  private mark(group: KeptGroupEntry, isBack: boolean): void {
-    this.deleted.update(t => [...t.filter(u => u.group.id !== group.id), { group, isBack }]);
-  }
-
-  // The row's name, or its Undo button while it is deleted.
+  // The row's name, or its Undo button while it is deleted. The first row when it is gone.
   private focus(id: string): void {
-    afterNextRender(() => [...this.host.querySelectorAll<HTMLElement>(Resources.closedGroupStopSelector)].find(t => t.dataset["key"] === id)?.focus(), { injector: this.injector });
+    afterNextRender(() => {
+      const stops: readonly HTMLElement[] = [...this.host.querySelectorAll<HTMLElement>(Resources.closedGroupStopSelector)];
+      (stops.find(t => t.dataset["key"] === id) ?? stops.at(0))?.focus();
+    }, { injector: this.injector });
   }
 }

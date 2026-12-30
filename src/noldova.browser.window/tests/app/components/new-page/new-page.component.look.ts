@@ -9,7 +9,7 @@
 import type { DialogRef } from "@angular/cdk/dialog";
 import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { Bookmark, BrowserMethods, ClosedPage, ClosedPageListing, KeptTabGroup, KeptTabGroupListing, SiteIcon } from "@noldova/browser.protocol";
+import { Bookmark, BrowserMethods, ClosedPage, ClosedPageListing, ClosedPageRequest, KeptTabGroup, KeptTabGroupListing, SiteIcon } from "@noldova/browser.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -131,8 +131,13 @@ describe("NewPageComponent in the design's look", () => {
         AppearanceFixture.apply(DefaultTheme.theme, mode);
         const context: WindowContext = new WindowContext();
         const declared: WindowContext["answerRequest"] = context.answerRequest;
-        context.answerRequest = (method, parameters) => method === BrowserMethods.readClosedPages ? Promise.resolve(new ClosedPageListing(CLOSED).toJson())
-          : method === BrowserMethods.readTabGroups ? Promise.resolve(new KeptTabGroupListing(groupsOf(count)).toJson()) : declared(method, parameters);
+        const deleted: Set<string> = new Set<string>();
+        context.answerRequest = (method, parameters) => {
+          if (method === BrowserMethods.deleteTabGroup)
+            deleted.add(String(ClosedPageRequest.fromJson(parameters).instance));
+          return method === BrowserMethods.readClosedPages ? Promise.resolve(new ClosedPageListing(CLOSED).toJson())
+            : method === BrowserMethods.readTabGroups ? Promise.resolve(new KeptTabGroupListing(groupsOf(count).filter(t => !deleted.has(t.id)), [...deleted]).toJson()) : declared(method, parameters);
+        };
         const pages: Pages = new Pages(context);
         TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, { provide: WindowPartTokens.windowInFront, useValue: signal(true) }] });
         const fixture: ComponentFixture<HostComponent> = TestBed.createComponent(HostComponent);

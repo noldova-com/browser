@@ -116,10 +116,13 @@ export class PageComponent implements OnInit {
   });
   protected readonly favorites: Signal<readonly NewPageEntry[]> = computed(() => NewPageEntry.favorites(this.bookmarks.tree(), this.bookmarks.images()));
   protected readonly closedPages: Signal<readonly NewPageEntry[]> = computed(() => NewPageEntry.closed(this.pages.closedPages.pages(), this.bookmarks.images()));
+  protected readonly menuPages: Signal<readonly NewPageEntry[]> = computed(() =>
+    this.pages.closedPages.pages().slice(0, Resources.menuClosedPages).map(t => NewPageEntry.of(t, this.bookmarks.images())));
   protected readonly keptGroups: Signal<readonly KeptGroupEntry[]> = computed(() => {
     const images: ReadonlyMap<string, string> = this.bookmarks.images();
     return this.pages.keptGroups.groups().map(t => new KeptGroupEntry(t, images));
   });
+  protected readonly restorableGroups: Signal<ReadonlySet<string>> = this.pages.keptGroups.restorable;
   // Only the person's own tabs come back, so only they list them.
   protected readonly listsClosed: Signal<boolean> = computed(() => {
     const tab = this.tab();
@@ -150,8 +153,8 @@ export class PageComponent implements OnInit {
     return Object.isNull(tab) || Object.isUndefined(activity) ? null : activity;
   });
   protected readonly blocking: Signal<PageBlocking | null> = computed(() => this.pages.blockings.pages().get(this.instance()) ?? null);
-  protected readonly deleteGroup: (id: string) => Promise<boolean> = t => this.isDoneAsync(this.pages.keptGroups.deleteAsync(t));
-  protected readonly restoreGroup: (id: string) => Promise<boolean> = t => this.isDoneAsync(this.pages.keptGroups.restoreAsync(t));
+  protected readonly deleteGroup: (id: string) => Promise<void> = t => this.settleAsync(this.pages.keptGroups.deleteAsync(t));
+  protected readonly restoreGroup: (id: string) => Promise<void> = t => this.settleAsync(this.pages.keptGroups.restoreAsync(t));
   protected readonly readPermissions: () => Promise<readonly SiteDetail[]> = () => this.pages.readPermissionsAsync(this.tab());
   protected readonly choosePermission: (detail: SiteDetail) => Promise<void> = t => this.pages.choosePermissionAsync(this.tab(), t);
   // Whether an earlier answer to what a page may use doesn't count in the tab until the person opens an address there.
@@ -594,14 +597,12 @@ export class PageComponent implements OnInit {
     });
   }
 
-  private async isDoneAsync(change: Promise<void>): Promise<boolean> {
+  private async settleAsync(change: Promise<void>): Promise<void> {
     try {
       await change;
-      return true;
     }
     catch (error) {
       this.errors.handleError(error);
-      return false;
     }
   }
 

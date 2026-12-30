@@ -665,7 +665,7 @@ describe("PaneToolbarComponent", () => {
     ]);
   });
 
-  it("lists Recently closed in the person's own tabs, unavailable with nothing in it, with the groups by their colors and numbers, All closed groups and the last eight tabs, each of which it asks for", async () => {
+  it("lists Recently closed in the person's own tabs, unavailable with nothing in it, with the groups by their colors and numbers, All closed groups and the tabs, each of which it asks for", async () => {
     const openClosedAsync = async (): Promise<readonly HTMLElement[]> => {
       (await openMenuAsync()).find(t => t.textContent?.includes("Recently closed"))?.click();
       await fixture.whenStable();
@@ -693,7 +693,7 @@ describe("PaneToolbarComponent", () => {
     await fixture.whenStable();
     const onlyGroups: readonly unknown[] = namesOf(await openClosedAsync());
 
-    expect([seen, onlyGroups, fixture.componentInstance.reopened]).toEqual([["true", ["Garden", "All closed groups", ...pages.slice(0, 8).map(t => t.title)], "2", 1, 2, 1], ["Garden"], ["garden", "all", "tab-0"]]);
+    expect([seen, onlyGroups, fixture.componentInstance.reopened]).toEqual([["true", ["Garden", "All closed groups", ...pages.map(t => t.title)], "2", 1, 2, 1], ["Garden"], ["garden", "all", "tab-0"]]);
   });
 
   it("opens the menu from the keyboard, with Enter or Down, with the focus on its first item", async () => {

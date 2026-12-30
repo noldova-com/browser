@@ -38,8 +38,9 @@ export class NewPageComponent {
   public readonly favorites = input.required<readonly NewPageEntry[]>();
   public readonly closed = input.required<readonly NewPageEntry[]>();
   public readonly groups = input.required<readonly KeptGroupEntry[]>();
-  public readonly deleteGroup = input.required<(id: string) => Promise<boolean>>();
-  public readonly restoreGroup = input.required<(id: string) => Promise<boolean>>();
+  public readonly restorable = input.required<ReadonlySet<string>>();
+  public readonly deleteGroup = input.required<(id: string) => Promise<void>>();
+  public readonly restoreGroup = input.required<(id: string) => Promise<void>>();
   public readonly groupOpened = output<string>();
   public readonly groupPageOpened = output<string>();
   public readonly opened = output<NewPageEntry>();

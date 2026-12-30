@@ -10,7 +10,7 @@ LICENSE file in the root directory of this source tree.
   <h2 [id]="titleId">{{ resources.keptGroups }}</h2>
   @if (isSearchable()) {
     @if (words() !== "") {
-      <span class="found" role="status">{{ resources.formatFoundGroups(rows().length, groups().length) }}</span>
+      <span class="found" role="status">{{ resources.formatFoundGroups(foundCount(), count()) }}</span>
     }
     <nol-text-field-box class="search" [icon]="resources.findFieldGlyph">
       <input #field type="search" nol-text-field [placeholder]="resources.searchGroups" [attr.aria-label]="resources.searchGroups" (input)="search()" />

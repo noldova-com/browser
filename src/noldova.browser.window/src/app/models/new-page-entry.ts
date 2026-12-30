@@ -56,7 +56,7 @@ export class NewPageEntry {
     return shown.map(t => new NewPageEntry(t.instance, t.url, t.title, t.image, images, AddressParts.tell(t.url, NewPageEntry.alikeOf(t.url, all))));
   }
 
-  // A page of a closed group.
+  // A page of a closed group, or a closed tab on its own.
   public static of(page: ClosedPage, images: ReadonlyMap<string, string>): NewPageEntry {
     return new NewPageEntry(page.instance, page.url, page.title, page.image, images);
   }

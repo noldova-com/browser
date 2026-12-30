@@ -151,9 +151,12 @@ export class History implements Disposable {
     return this.runAsync(store => store.changeGroups<T>(change));
   }
 
-  // What the person deleted can't come back anymore.
+  // What the person deleted can't come back anymore, and the windows hear of it.
   public forgetDeletedGroups(): void {
+    if (this.groupMemory.listDeleted().length === 0)
+      return;
     this.groupMemory.clearDeleted();
+    this.publishGroups();
   }
 
   // Which of the hosts the address field may still complete, the one the person went to most and lately first, and those the history doesn't hold last.
