@@ -9,6 +9,7 @@
 import type { ElectronApplication } from "playwright/test";
 
 interface IPopUpContents {
+  isDestroyed(): boolean;
   getURL(): string;
   executeJavaScript(code: string, userGesture: boolean): Promise<unknown>;
   once(event: "destroyed", listener: () => void): unknown;
@@ -17,6 +18,7 @@ interface IPopUpContents {
 
 interface IPopUpWindow {
   readonly webContents: IPopUpContents | null;
+  isDestroyed(): boolean;
   getParentWindow(): unknown;
   getTitle(): string;
   close(): void;
@@ -49,8 +51,12 @@ export class PopUps {
   public async listAsync(): Promise<readonly PopUp[]> {
     const records = await this.application.evaluate(({ BrowserWindow }): IPopUpRecord[] => {
       const windows: IPopUpWindow[] = BrowserWindow.getAllWindows();
-      // A window that is closing has no page any more, for a moment before it goes itself.
-      return windows.flatMap(t => t.getParentWindow() === null || t.webContents === null ? [] : [{ title: t.getTitle(), url: t.webContents.getURL() }]);
+      return windows.flatMap(t => {
+        if (t.isDestroyed() || t.getParentWindow() === null)
+          return [];
+        const page = t.webContents;
+        return page === null || page.isDestroyed() ? [] : [{ title: t.getTitle(), url: page.getURL() }];
+      });
     });
     return records.map(t => new PopUp(t.title, t.url));
   }
@@ -59,11 +65,15 @@ export class PopUps {
   public async runAsync(script: string): Promise<string> {
     return this.application.evaluate(async ({ BrowserWindow }, code: string): Promise<string> => {
       const windows: IPopUpWindow[] = BrowserWindow.getAllWindows();
-      const popUps = windows.filter(t => t.getParentWindow() !== null);
-      const [popUp] = popUps;
-      if (popUps.length !== 1 || popUp === undefined || popUp.webContents === null)
-        throw new Error(`The app has ${popUps.length} pop-ups, not one.`);
-      const page = popUp.webContents;
+      const pages = windows.flatMap(t => {
+        if (t.isDestroyed() || t.getParentWindow() === null)
+          return [];
+        const page = t.webContents;
+        return page === null || page.isDestroyed() ? [] : [page];
+      });
+      const [page] = pages;
+      if (pages.length !== 1 || page === undefined)
+        throw new Error(`The app has ${pages.length} pop-ups, not one.`);
       const gone = Promise.withResolvers<never>();
       const end = (): void => gone.reject(new Error("The pop-up closed before its page answered."));
       page.once("destroyed", end);
@@ -85,8 +95,10 @@ export class PopUps {
   public async closeAsync(): Promise<void> {
     await this.application.evaluate(({ BrowserWindow }): void => {
       const windows: IPopUpWindow[] = BrowserWindow.getAllWindows();
-      for (const popUp of windows.filter(t => t.getParentWindow() !== null))
-        popUp.close();
+      for (const popUp of windows) {
+        if (!popUp.isDestroyed() && popUp.getParentWindow() !== null && popUp.webContents?.isDestroyed() === false)
+          popUp.close();
+      }
     });
   }
 }

@@ -146,6 +146,42 @@ class SignInSite {
 }
 
 test.describe("a page's sign-in pop-up", () => {
+  for (const closed of ["window", "page"]) {
+    test(`reads the live sign-in when another pop-up's ${closed} is destroyed after enumeration`, async ({ app, servers }) => {
+      const site = await SignInSite.startAsync(servers);
+      const popUps = new PopUps(app.application);
+      await site.signInAsync(app, popUps);
+      const restore = await app.application.evaluateHandle(async ({ BrowserWindow }, part: string) => {
+        const enumerate = BrowserWindow.getAllWindows;
+        const window = new BrowserWindow({ show: false });
+        const page = window.webContents;
+        const destroyed = Promise.withResolvers<void>();
+        page.once("destroyed", () => destroyed.resolve());
+        const snapshot = enumerate.call(BrowserWindow);
+        window.destroy();
+        await destroyed.promise;
+        const stale = part === "window" ? window : {
+          isDestroyed: () => false,
+          getParentWindow: () => snapshot[0],
+          getTitle: () => "Closing",
+          webContents: page
+        };
+        BrowserWindow.getAllWindows = () => [stale, ...snapshot.filter((t: unknown) => t !== window)];
+        return () => { BrowserWindow.getAllWindows = enumerate; };
+      }, closed);
+      try {
+        await expect.soft(popUps.listAsync()).resolves.toEqual([site.popUp]);
+        expect(await popUps.runAsync(PAINTED)).toBe("true");
+        await popUps.closeAsync();
+      }
+      finally {
+        await restore.evaluate(t => t());
+        await restore.dispose();
+      }
+      await expect.poll(() => popUps.listAsync()).toEqual([]);
+    });
+  }
+
   test("opens on the person's press, titled with its site, answers the page that opened it and closes, with ad blocking on and the tab's count its own", async ({ app, servers }) => {
     const site = await SignInSite.startAsync(servers);
     const popUps = new PopUps(app.application);
