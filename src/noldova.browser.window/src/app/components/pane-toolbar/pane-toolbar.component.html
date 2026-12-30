@@ -7,6 +7,7 @@ LICENSE file in the root directory of this source tree.
 -->
 
 <span #unit class="nol-browser-toolbar-unit" aria-hidden="true"></span>
+<span class="nol-browser-toolbar-taken-frame" aria-hidden="true"><span #taken class="nol-browser-toolbar-taken"></span></span>
 <div #row class="nol-browser-toolbar-row" [class.nol-browser-toolbar-below]="isBelowButtons()" [class.nol-browser-toolbar-narrow]="isNarrow()" [class.nol-browser-toolbar-revealed]="isNarrow() && isRevealed()">
   <div #buttons class="nol-browser-toolbar-buttons" nolToolbar [nolToolbarLabel]="resources.toolbarLabel">
     @if (movedCount() < 2) {

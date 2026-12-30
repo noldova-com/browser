@@ -176,11 +176,11 @@ describe("PaneToolbarComponent in a very narrow pane", () => {
     expect([...element.querySelectorAll(".nol-browser-toolbar-row > *")].filter(t => getComputedStyle(t).getPropertyValue("app-region") !== "no-drag")).toEqual([]);
   });
 
-  for (const [at, start, end] of [["at its start", 138, 0], ["at its end", 0, 138], ["at both ends", 78, 138]] as const)
+  for (const [at, start, end] of [["at its start", 138, 0], ["at its end", 0, 138], ["at both ends", 78, 138], ["at its start, wider than the pane,", 280, 0], ["at its end, wider than the pane,", 0, 280], ["at both ends, together wider than the pane,", 140, 140]] as const)
     it(`stands below the window's buttons ${at} with the pane's whole width where they leave it less than 16rem, every control and the opened field inside it, and beside them again once there is room or they go`, async () => {
       const place = (): readonly number[] => {
-        const [toolbar, row]: [DOMRect, DOMRect] = [element.querySelector("nol-browser-toolbar")?.getBoundingClientRect() ?? new DOMRect(), element.querySelector(".nol-browser-toolbar-row")?.getBoundingClientRect() ?? new DOMRect()];
-        return [row.top - toolbar.top, row.left - toolbar.left, toolbar.right - row.right].map(t => Math.round(t * 100) / 100);
+        const [pane, row]: [DOMRect, DOMRect] = [element.querySelector("nol-browser-toolbar")?.parentElement?.getBoundingClientRect() ?? new DOMRect(), element.querySelector(".nol-browser-toolbar-row")?.getBoundingClientRect() ?? new DOMRect()];
+        return [row.top - pane.top, row.left - pane.left, pane.right - row.right].map(t => Math.round(t * 100) / 100);
       };
       const below: readonly number[] = [AppearanceFixture.toPixels(2.5), 0, 0];
       const field = (): DOMRect => element.querySelector(".nol-browser-toolbar-address")?.getBoundingClientRect() ?? new DOMRect();

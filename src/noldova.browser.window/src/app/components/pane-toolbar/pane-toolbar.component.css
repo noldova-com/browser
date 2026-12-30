@@ -20,9 +20,6 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  /* The room of the window's own buttons, while the tabs are in a panel and the toolbar is the window's row. */
-  padding-right: var(--nol-document-row-end, 0px);
-  padding-left: var(--nol-document-row-start, 0px);
 }
 
 .nol-browser-toolbar-unit {
@@ -33,6 +30,22 @@
   pointer-events: none;
 }
 
+/* Measured, never seen: the room of the window's own buttons, which can be wider than the pane and may not make it wider. */
+.nol-browser-toolbar-taken-frame {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: clip;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.nol-browser-toolbar-taken {
+  display: block;
+  width: calc(var(--nol-document-row-start, 0px) + var(--nol-document-row-end, 0px));
+  height: 0;
+}
+
 .nol-browser-toolbar-row {
   display: flex;
   flex: none;
@@ -40,14 +53,14 @@
   gap: var(--nol-browser-toolbar-gap);
   box-sizing: border-box;
   height: var(--nol-browser-toolbar-height);
+  /* The room of the window's own buttons, while the tabs are in a panel and the toolbar is the window's row. */
+  margin: 0 var(--nol-document-row-end, 0px) 0 var(--nol-document-row-start, 0px);
   padding: 0 var(--nol-field-padding);
 }
 
 /* The window's buttons keep their row to themselves, and the toolbar has the pane's whole width below them. */
 .nol-browser-toolbar-below {
-  margin-block-start: var(--nol-browser-toolbar-height);
-  margin-right: calc(var(--nol-document-row-end, 0px) * -1);
-  margin-left: calc(var(--nol-document-row-start, 0px) * -1);
+  margin: var(--nol-browser-toolbar-height) 0 0;
 }
 
 /* With the tabs in a panel this row is the window's row, which drags the window; its controls don't. */

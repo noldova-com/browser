@@ -69,6 +69,7 @@ export class PaneToolbarComponent {
   private readonly suggestions: Signal<TemplateRef<unknown>> = viewChild.required<TemplateRef<unknown>>("suggestions");
   private readonly moreButton: Signal<ElementRef<HTMLElement>> = viewChild.required("more", { read: ElementRef<HTMLElement> });
   private readonly unit: Signal<ElementRef<HTMLElement>> = viewChild.required("unit", { read: ElementRef<HTMLElement> });
+  private readonly taken: Signal<ElementRef<HTMLElement>> = viewChild.required("taken", { read: ElementRef<HTMLElement> });
   private readonly place: Signal<ElementRef<HTMLElement>> = viewChild.required("place", { read: ElementRef<HTMLElement> });
   private readonly details: Signal<PopoverTriggerDirective | undefined> = viewChild("shield", { read: PopoverTriggerDirective });
   private readonly starTrigger: Signal<PopoverTriggerDirective | undefined> = viewChild("star", { read: PopoverTriggerDirective });
@@ -229,7 +230,7 @@ export class PaneToolbarComponent {
   public constructor() {
     const resizes: ResizeObserver = new ResizeObserver(() => this.measure());
     afterNextRender(() => {
-      for (const target of [this.host, this.unit().nativeElement, this.place().nativeElement])
+      for (const target of [this.host, this.unit().nativeElement, this.taken().nativeElement, this.place().nativeElement])
         resizes.observe(target);
     });
     afterRenderEffect(() => {
@@ -674,9 +675,8 @@ export class PaneToolbarComponent {
     const words: HTMLElement | undefined = this.words()?.nativeElement;
     const place: number = this.place().nativeElement.getBoundingClientRect().width;
     this.listWidth.set(this.addressBox().nativeElement.getBoundingClientRect().width);
-    const { paddingLeft, paddingRight }: CSSStyleDeclaration = getComputedStyle(this.host);
     const width: number = this.host.getBoundingClientRect().width;
-    const taken: number = parseFloat(paddingLeft) + parseFloat(paddingRight);
+    const taken: number = this.taken().nativeElement.getBoundingClientRect().width;
     this.isBelowButtons.set(taken > 0 && width - taken < Resources.narrowToolbarWidth * rem);
     this.isNarrow.set(width < Resources.narrowToolbarWidth * rem);
     this.isCompact.set(!Object.isUndefined(words) && (this.isCompact() ? place - words.scrollWidth - Resources.securityGap * rem : place) < Resources.minimumFieldWidth * rem);
