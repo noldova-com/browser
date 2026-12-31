@@ -857,12 +857,13 @@ export class Pages {
     return Object.isUndefined(place) || !SitePermissions.canAsk(url) ? Promise.resolve([]) : this.sitePermissions.readAsync(place.profileKey, url);
   }
 
-  // A page sees a new choice once it loads again. The choice is for the site its row was read for, so nothing is kept once the tab shows another one.
+  // A page sees a new choice once it loads again, which Noldova Desktop has already seen to when it ended the page's camera or microphone. The choice is for the site its row was read for, so nothing is kept once the tab shows another one.
   public async choosePermissionAsync(tab: PaneTab | null, detail: SiteDetail): Promise<void> {
     const place: PagePlace | undefined = Object.isNull(tab) ? undefined : this.shown.get(tab)?.place;
     if (Object.isNull(tab) || Object.isUndefined(place) || this.isCalledOn(tab.id) || !Pages.shows(tab, detail.origin))
       return;
     const reloadAsync: () => Promise<void> = this.followSetting(tab);
+    const hasEnded: () => boolean = tab.permissions.watchEnds();
     const isKept: boolean = await this.sitePermissions.setAsync(place.profileKey, detail);
     if (!Pages.shows(tab, detail.origin))
       return;
@@ -874,6 +875,8 @@ export class Pages {
       await reloadAsync();
       return;
     }
+    if (hasEnded())
+      return;
     tab.permissions.takeBack(detail.origin, detail.permission);
     const mayStillUse: () => boolean = () => Pages.shows(tab, detail.origin) && tab.permissions.used().includes(detail.permission);
     // Only a new document ends a camera or a microphone the page may still use, so this reload also takes the place of what the person asked for meanwhile.

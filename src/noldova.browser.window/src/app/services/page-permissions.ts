@@ -25,6 +25,8 @@ export class PagePermissions {
   private site: string | null = null;
   // Counts the times a device was let or used, with that number for each device's last one.
   private uses: number = 0;
+  // Counts the times Noldova Desktop ended the page's devices.
+  private ends: number = 0;
   private readonly lastUses: Map<WebViewPermission, number> = new Map<WebViewPermission, number>();
 
   // The devices that go once the document Noldova Desktop told of has loaded.
@@ -33,7 +35,7 @@ export class PagePermissions {
   // The question the person sees; the others wait for its end.
   public readonly question: Signal<PermissionQuestion | null> = computed(() => this.waiting()[0] ?? null);
   // The devices the page may use. Noldova Desktop doesn't tell which ones a page got, which one the system refused, nor when a page stops, so a device stays here whenever the page may
-  // still have it: until the tab leaves the site, an agent acts there, which Noldova Desktop allows only in a page without one, or a new document has loaded after the person took the yes back.
+  // still have it: until the tab leaves the site, an agent acts there, which Noldova Desktop allows only in a page without one, Noldova Desktop ended it, or a new document has loaded after the person took the yes back.
   public readonly used: Signal<readonly WebViewPermission[]> = this.devices.asReadonly();
 
   private constructor(view: IWebViewHandle | null) {
@@ -73,6 +75,12 @@ export class PagePermissions {
           this.use(origin, PagePermissions.read(permissions));
         break;
       }
+      case WebViewEventKind.DevicesEnded:
+        // The page itself has ended, so every device goes, also one the event doesn't name: the page that comes after it tells of its own use.
+        this.ends += 1;
+        if (event.details["origin"] === this.site && this.devices().length > 0)
+          this.setDevices([]);
+        break;
       case WebViewEventKind.State: {
         const { address, isLoading } = event.details;
         if (Object.isString(address) && URL.parse(address)?.origin !== this.site)
@@ -102,8 +110,14 @@ export class PagePermissions {
     }
   }
 
-  // The person takes the site's permission back. The page that is there goes on with the device it has, so the device stays until a new document has loaded, also when the page keeps
-  // itself from loading again. The person's Escape ends the wait, so that the page gets the next one, and the device then stays until the tab leaves the site.
+  // Whether Noldova Desktop has ended the page's devices since now, which also loads the page again.
+  public watchEnds(): () => boolean {
+    const { ends }: PagePermissions = this;
+    return () => this.ends !== ends;
+  }
+
+  // The person takes back the site's permission for a device Noldova Desktop doesn't know the page to have, so it ended none. The device stays until a new document has loaded, also when
+  // the page keeps itself from loading again. The person's Escape ends the wait, so that the page gets the next one, and the device then stays until the tab leaves the site.
   public takeBack(origin: string, permission: WebViewPermission): void {
     this.waitForDocument(new TakenBackDevice(origin, permission, this.uses));
   }
