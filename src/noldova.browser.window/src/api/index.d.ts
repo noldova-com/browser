@@ -2143,6 +2143,22 @@ export declare class PaneController {
     lead?: PageLead | null): Promise<WebViewNavigation>;
 
   /**
+   * Stops an address the person asked for that Noldova Desktop hasn't answered yet, as they enter something else, so its late answer loads nothing and
+   * changes nothing. Any other load goes on.
+   *
+   * @returns Whether there was such an address.
+   * @example
+   * ```ts
+   * import type { PaneController } from "@noldova/browser.window";
+   *
+   * function enterNext(controller: PaneController): string {
+   *   return controller.dropUnanswered() ? "stopped" : "nothing waited";
+   * }
+   * ```
+   */
+  public dropUnanswered(): boolean;
+
+  /**
    * Loads the first page of a tab that is a copy of another: the page of the copied history, or the address when there is no history.
    *
    * @param url The address the first tab shows.
