@@ -20,4 +20,5 @@ export class BrowserEvents {
   public static readonly bookmarksChanged: string = "browser.bookmarksChanged";
   public static readonly closedPagesChanged: string = "browser.closedPagesChanged";
   public static readonly tabGroupsChanged: string = "browser.tabGroupsChanged";
+  public static readonly tabGroupsCleared: string = "browser.tabGroupsCleared";
 }

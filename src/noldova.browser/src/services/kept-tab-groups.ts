@@ -8,7 +8,7 @@
 
 import { randomUUID } from "node:crypto";
 
-import { type ClosedPage, KeptTabGroup, KeptTabGroupListing } from "@noldova/browser.protocol";
+import { type ClosedPage, KeptGroupPages, KeptTabGroup, KeptTabGroupListing } from "@noldova/browser.protocol";
 import type { ClientClosure, RequestContext } from "@noldova/desktop.runtime";
 
 import { HistoryNotOpenedException } from "../exceptions/history-not-opened.exception.ts";
@@ -31,16 +31,19 @@ export class KeptTabGroups {
   private readonly handOver: (tab: ClosedTab, instance: string, window: RequestContext) => ClosedPage;
   // Drops the marks of an instance that no window ever showed.
   private readonly drop: (instance: string) => void;
+  // Tells every window which pages the groups still have after a clearing.
+  private readonly tellCleared: (left: KeptGroupPages) => void;
   private readonly openings: Map<string, TabGroupOpening> = new Map<string, TabGroupOpening>();
   // The single pages that a window opens from a group, and those a group lost while it opened, by their new instance, until the window shows them.
   private readonly pages: Map<string, TabGroupOpening> = new Map<string, TabGroupOpening>();
 
   public constructor(history: History, hold: (tabs: readonly HeldTab[]) => void,
-    handOver: (tab: ClosedTab, instance: string, window: RequestContext) => ClosedPage, drop: (instance: string) => void) {
+    handOver: (tab: ClosedTab, instance: string, window: RequestContext) => ClosedPage, drop: (instance: string) => void, tellCleared: (left: KeptGroupPages) => void) {
     this.history = history;
     this.hold = hold;
     this.handOver = handOver;
     this.drop = drop;
+    this.tellCleared = tellCleared;
   }
 
   // None while the history's file can't be opened.
@@ -135,12 +138,14 @@ export class KeptTabGroups {
   }
 
   // The history takes what the person clears out of the groups in its own turn. A group that closes meanwhile still shows it, so it goes once more.
+  // The windows hear what is left, so they show nothing that was cleared even when they can't read the groups again.
   public async takeOutAsync(change: (groups: TabGroupStore) => void): Promise<void> {
     try {
-      await this.history.changeGroupsAsync(groups => {
+      this.tellCleared(await this.history.changeGroupsAsync(groups => {
         this.forgetDeleted();
         change(groups);
-      });
+        return new KeptGroupPages(groups.list().flatMap(t => t.tabs.map(u => u.page.instance)));
+      }));
     }
     finally {
       // A change that failed leaves the deleted ones as they were.

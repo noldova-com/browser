@@ -40,6 +40,7 @@ export { HistoryListing } from "../models/history-listing.ts";
 export { HistoryRequest } from "../models/history-request.ts";
 export { HistoryVisit } from "../models/history-visit.ts";
 export { KeepTabGroupRequest } from "../models/keep-tab-group-request.ts";
+export { KeptGroupPages } from "../models/kept-group-pages.ts";
 export { KeptTabGroup } from "../models/kept-tab-group.ts";
 export { KeptTabGroupListing } from "../models/kept-tab-group-listing.ts";
 export { ListedPages } from "../models/listed-pages.ts";

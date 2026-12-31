@@ -166,6 +166,43 @@ describe("KeptGroups", () => {
     expect([deleted, shown(groups), [...groups.restorable()]]).toEqual([[["b"], ["deleted", "a"]], ["b"], ["deleted", "a"]]);
   });
 
+  describe("once the person cleared any of the history", () => {
+    function groupWith(id: string, ...pages: readonly string[]): KeptTabGroup {
+      return new KeptTabGroup(id, `Group ${id}`, "Blue", pages.map(t => new ClosedPage(t, `https://${t}.example/`, t, null)), 1);
+    }
+
+    function pagesOf(groups: KeptGroups): readonly (readonly [string, readonly string[]])[] {
+      return groups.groups().map(t => [t.name, t.pages.map(u => u.instance)]);
+    }
+
+    it("takes what went off the list at once, and every Undo, and keeps the rest, also when the groups can't be read after it", async () => {
+      const groups: KeptGroups = new KeptGroups(context);
+      reads[0]?.resolve(new KeptTabGroupListing([groupWith("old", "a"), groupWith("part", "b", "c"), groupWith("new", "d")], ["deleted"]).toJson());
+      await vi.waitFor(() => expect(groups.groups()).toHaveLength(3));
+      context.emit(BrowserEvents.tabGroupsChanged, null);
+      context.emit(BrowserEvents.tabGroupsCleared, { instances: ["c", "d"] });
+      const cleared: readonly unknown[] = [pagesOf(groups), [...groups.restorable()]];
+      reads[1]?.reject(new Error("busy"));
+      await vi.waitFor(() => expect(context.logs).toHaveLength(1));
+
+      expect(cleared).toEqual([[["Group part", ["c"]], ["Group new", ["d"]]], []]);
+      expect([pagesOf(groups), [...groups.restorable()]]).toEqual(cleared);
+    });
+
+    it("brings nothing back with an earlier read that ends after it, and shows what a later read brings", async () => {
+      const groups: KeptGroups = new KeptGroups(context);
+      context.emit(BrowserEvents.tabGroupsCleared, { instances: ["d"] });
+      reads[0]?.resolve(new KeptTabGroupListing([groupWith("old", "a"), groupWith("new", "d")], ["deleted"]).toJson());
+      await vi.waitFor(() => expect(groups.groups()).not.toEqual([]));
+      const early: readonly unknown[] = [pagesOf(groups), [...groups.restorable()]];
+      context.emit(BrowserEvents.tabGroupsChanged, null);
+      reads[1]?.resolve(new KeptTabGroupListing([groupWith("later", "e"), groupWith("new", "d")]).toJson());
+
+      await vi.waitFor(() => expect(pagesOf(groups)).toEqual([["Group later", ["e"]], ["Group new", ["d"]]]));
+      expect(early).toEqual([[["Group new", ["d"]]], []]);
+    });
+  });
+
   it("forgets a deleted group once a read says that it can't come back, so a later failed read doesn't show it", async () => {
     const groups: KeptGroups = new KeptGroups(context);
     reads[0]?.resolve(listingOf("a"));
@@ -250,6 +287,6 @@ describe("KeptGroups", () => {
     await reads[0]?.promise;
     await Promise.resolve();
 
-    expect([shown(groups), context.requests.map(t => t.method), context.listenersOf(BrowserEvents.tabGroupsChanged)]).toEqual([[], [BrowserMethods.readTabGroups], 0]);
+    expect([shown(groups), context.requests.map(t => t.method), context.listenersOf(BrowserEvents.tabGroupsChanged), context.listenersOf(BrowserEvents.tabGroupsCleared)]).toEqual([[], [BrowserMethods.readTabGroups], 0, 0]);
   });
 });

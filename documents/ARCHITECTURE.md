@@ -818,6 +818,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   Delete asks nothing: the row says that the group is deleted, with Undo, which Ctrl+Z, or Cmd+Z on macOS, does too, until the person leaves the page or the group can't come back any more, as once they cleared any of the history.
   A deletion or an Undo that fails turns the row back, and after several of one group the last decides.
   When the window can't read the groups again, those it read last stay with their Undo, so only a read that worked takes one away; what the runtime part answered that it deleted or gave back shows then too, in the order of its answers.
+  Clearing is the exception: once the person cleared any of the history, in whichever window, what went leaves the list at once, with its name and its tabs, without waiting for a read, and an earlier read that ends later doesn't bring it back.
   What the runtime part answers decides what the list shows: a deleted group has its row only while `browser.readTabGroups` names it as one that can come back.
   From ten groups on, a field finds groups by their names and by their tabs' titles, as `LabelMatches` finds letters in a word, and shows only the tabs that match; a deleted group counts neither among those found nor among all.
   The list stands beside Recently closed, and above it in a narrow tab, which leaves out the icons.
@@ -873,6 +874,7 @@ Without that file, as while it can't be opened, no group is kept or listed, and 
   The groups that can come back have the limits of the kept ones, and none comes back once it is too old to be kept.
   One that comes back into full groups counts at its own place, so the oldest goes, which may be itself.
 - **Clearing** the history, or removing a page or a site from it, does the same to the groups as to the closed tabs.
+  Once it is done, the runtime part tells every window with `browser.tabGroupsCleared` which tabs the groups still have, by their instances alone.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#kept-groups) says what is kept of a tab.
 
 ### Ad blocking

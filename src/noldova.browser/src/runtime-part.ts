@@ -162,6 +162,8 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(zoomsChanged);
       const tabGroupsChanged: EventChannel = context.declareEvent(BrowserEvents.tabGroupsChanged);
       registrations.push(tabGroupsChanged);
+      const tabGroupsCleared: EventChannel = context.declareEvent(BrowserEvents.tabGroupsCleared);
+      registrations.push(tabGroupsCleared);
       const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, isRemoval => {
         if (isRemoval)
           historyRemoved.publish(null);
@@ -448,7 +450,7 @@ export class RuntimePart implements IRuntimePart {
       const tabGroups: KeptTabGroups = new KeptTabGroups(history, holdAgain, handOver, instance => RuntimePart.record(() => {
         if (Object.isNull(pages.read(instance)))
           forget(instance);
-      }, Resources.formatTabMarksNotDropped, context.log));
+      }, Resources.formatTabMarksNotDropped, context.log), t => tabGroupsCleared.publish(t.toJson()));
       context.registerMethod(BrowserMethods.readTabGroups, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);

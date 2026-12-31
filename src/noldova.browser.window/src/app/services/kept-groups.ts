@@ -8,7 +8,7 @@
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
 
-import { BrowserEvents, BrowserMethods, ClosedPageRequest, KeepTabGroupRequest, type KeptTabGroup, KeptTabGroupListing } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, KeepTabGroupRequest, KeptTabGroup, KeptTabGroupListing } from "@noldova/browser.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
@@ -24,7 +24,7 @@ export class KeptGroups {
   private latest: Promise<void> = Promise.resolve();
   // The read whose answer is shown. An answer to a read that began later replaces it.
   private shown: number = 0;
-  // What the runtime part changed for this window, each with the last read that began before its answer, which may not have it.
+  // What the runtime part says it changed, each with the last read that began before its answer, which may not have it.
   private changes: readonly (readonly [number, () => void])[] = [];
   // The groups deleted here, for when one comes back and the groups can't be read again.
   private readonly deleted: Map<string, KeptTabGroup> = new Map<string, KeptTabGroup>();
@@ -37,6 +37,7 @@ export class KeptGroups {
     this.context = context;
     this.stops = [
       context.onEvent(BrowserEvents.tabGroupsChanged, () => void this.readAsync()),
+      context.onEvent(BrowserEvents.tabGroupsCleared, t => this.keepOnly(new Set<string>(PageAnswers.readKeptGroupPages(t).instances))),
       context.onTabGroupClosing(Resources.pageDocument, ({ name, color, instances }) =>
         void this.runAsync(BrowserMethods.keepTabGroup, new KeepTabGroupRequest(name, color, instances).toJson()))
     ];
@@ -81,14 +82,28 @@ export class KeptGroups {
   // runtime part says that it made it, so several stand in the order it made them, also when the groups can't be read after them.
   private async changeAsync(method: string, id: string, apply: () => void): Promise<void> {
     try {
-      if (await this.context.requestAsync(method, new ClosedPageRequest(id).toJson()) === true) {
-        this.changes = [...this.changes, [this.serial, apply]];
-        apply();
-      }
+      if (await this.context.requestAsync(method, new ClosedPageRequest(id).toJson()) === true)
+        this.show(apply);
     }
     finally {
       await this.readAsync();
     }
+  }
+
+  private show(change: () => void): void {
+    this.changes = [...this.changes, [this.serial, change]];
+    change();
+  }
+
+  // The person cleared any of the history, so only these pages are left and no deleted group can come back. That shows without a read.
+  private keepOnly(instances: ReadonlySet<string>): void {
+    this.show(() => {
+      this.kept.update(t => t.flatMap(u => {
+        const pages: readonly ClosedPage[] = u.pages.filter(v => instances.has(v.instance));
+        return pages.length === 0 ? [] : [new KeptTabGroup(u.id, u.name, u.color, pages, u.keptAt)];
+      }));
+      this.back.set(new Set<string>());
+    });
   }
 
   // Ends with the newest answer, also when the groups change meanwhile. When they can't be read, those read last stay, so a failed read hides none that

@@ -260,6 +260,11 @@ export declare class BrowserEvents {
    * Tells that the kept groups of tabs changed.
    */
   public static readonly tabGroupsChanged: string;
+
+  /**
+   * Tells that the person cleared any of the history, and with {@link KeptGroupPages} which pages the kept groups of tabs still have.
+   */
+  public static readonly tabGroupsCleared: string;
 }
 
 /**
@@ -4143,6 +4148,63 @@ export declare class Bookmark {
    * import { Bookmark } from "@noldova/browser.protocol";
    *
    * const json: JsonObject = new Bookmark(7, null, "Example", "https://example.com/a", false).toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * Names the pages the kept groups of tabs still have once the person cleared any of the history. It carries no name, title or address.
+ */
+export declare class KeptGroupPages {
+  /**
+   * The instances the pages had before their group closed.
+   */
+  public readonly instances: readonly string[];
+
+  /**
+   * Creates the pages.
+   *
+   * @param instances The instances; the pages keep the array they are given.
+   *
+   * @example
+   * ```ts
+   * import { KeptGroupPages } from "@noldova/browser.protocol";
+   *
+   * const pages: KeptGroupPages = new KeptGroupPages(["0f8fad5b-d9cb-469f-a165-70867728950e"]);
+   * ```
+   */
+  public constructor(instances: readonly string[]);
+
+  /**
+   * Reads the pages from their wire form, `{ instances }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The pages.
+   * @throws JsonException synchronously when the value isn't an object, `instances` is missing or isn't an array of strings, or it holds
+   * another field, with the path of the field or the item.
+   *
+   * @example
+   * ```ts
+   * import { KeptGroupPages } from "@noldova/browser.protocol";
+   *
+   * const pages: KeptGroupPages = KeptGroupPages.fromJson({ instances: [] });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): KeptGroupPages;
+
+  /**
+   * Writes the pages in their wire form.
+   *
+   * @returns A new JSON object with `instances`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { KeptGroupPages } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new KeptGroupPages([]).toJson();
    * ```
    */
   public toJson(): JsonObject;

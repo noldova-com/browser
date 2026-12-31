@@ -580,6 +580,23 @@ describe("RuntimePart's kept groups", () => {
     expect(toldAfter).toBeGreaterThan(told ?? 0);
   });
 
+  it("tells the windows which tabs the groups still have once the person cleared any of the history, by their instances alone", async () => {
+    const now: number = Date.now();
+    vi.useFakeTimers({ now: now - 3_600_000, toFake: ["Date"] });
+    await rememberAsync(FIRST, "https://example.com/a");
+    await closeGroupAsync("Garden", FIRST);
+    vi.useRealTimers();
+    await rememberAsync(SECOND, "https://example.com/b");
+    await rememberAsync(UNKNOWN, "https://other.example/c");
+    await closeGroupAsync("Kitchen", SECOND, UNKNOWN);
+    const before: number | undefined = context.events.get(BrowserEvents.tabGroupsCleared)?.length;
+    await requestAsync(BrowserMethods.removeSiteVisits, { host: "other.example" });
+    await requestAsync(BrowserMethods.clearBrowsingData, { profileKey: "links", part: "History", since: now - 1_800_000 });
+    await requestAsync(BrowserMethods.clearHistory, null);
+
+    expect([before, context.events.get(BrowserEvents.tabGroupsCleared)]).toEqual([0, [{ instances: [SECOND, FIRST] }, { instances: [FIRST] }, { instances: [] }]]);
+  });
+
   it("gives no deleted group back after a clearing that failed in part", async () => {
     await rememberAsync(FIRST, "https://example.com/a");
     await closeGroupAsync("Garden", FIRST);
@@ -597,7 +614,7 @@ describe("RuntimePart's kept groups", () => {
     await deleting;
     await requestAsync(BrowserMethods.restoreTabGroup, { instance: id });
 
-    expect([calls, await listAsync()]).toEqual([2, []]);
+    expect([calls, await listAsync(), context.events.get(BrowserEvents.tabGroupsCleared)]).toEqual([2, [], []]);
   });
 
   it.each([
