@@ -19,7 +19,8 @@ import { SystemInput } from "../packaged/system-input.ts";
 
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const WINDOW_ADDRESS = "desktop-window:";
-const PLACE = { x: 20, y: 60, width: 700, height: 500 };
+// Wide enough that the row of tabs never scrolls, also beside the title bar's "Administrator" on Windows (desktop#1938).
+const PLACE = { x: 20, y: 60, width: 900, height: 500 };
 const BELOW = { ...PLACE, y: 580, height: 400 };
 const GROUP = "Beds";
 const PANEL_TITLE = "Tabs";
