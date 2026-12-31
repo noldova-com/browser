@@ -74,7 +74,8 @@ async function openPagesAsync(app: TestApp, servers: FixtureServers): Promise<st
 
 async function placeWindowAsync(app: TestApp): Promise<void> {
   await app.application.evaluate(({ BrowserWindow }, place) => BrowserWindow.getAllWindows()[0]?.setBounds(place), PLACE);
-  await expect.poll(() => app.window.evaluate(() => outerWidth), { message: "The window didn't take its size." }).toBe(PLACE.width);
+  const width = await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.getContentBounds().width);
+  await expect.poll(() => app.window.evaluate(() => innerWidth), { message: "The window didn't take its size." }).toBe(width);
 }
 
 // Where a point of the first window's page is on the screen, as the system's mouse counts.
