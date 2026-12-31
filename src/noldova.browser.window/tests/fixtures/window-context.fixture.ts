@@ -132,8 +132,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.reopenTabGroup", null],
     ["browser.finishTabGroup", null],
     ["browser.openTabGroupPage", null],
-    ["browser.deleteTabGroup", null],
-    ["browser.restoreTabGroup", null],
+    ["browser.deleteTabGroup", true],
+    ["browser.restoreTabGroup", true],
     ["browser.keepLastPage", null],
     ["browser.reopenLastPage", null],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false, lacksScriptlets: false }]

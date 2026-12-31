@@ -23,8 +23,8 @@ describe("BrowserEvents", () => {
     expect(BrowserEvents.historyRemoved).toBe("browser.historyRemoved");
   });
 
-  it("names the event of the kept groups under the module's id", () => {
-    expect(BrowserEvents.tabGroupsChanged).toBe("browser.tabGroupsChanged");
+  it("names the events of the kept groups under the module's id", () => {
+    expect([BrowserEvents.tabGroupsChanged, BrowserEvents.tabGroupsCleared]).toEqual(["browser.tabGroupsChanged", "browser.tabGroupsCleared"]);
   });
 
   it("names the shared tabs' event under the module's id", () => {
