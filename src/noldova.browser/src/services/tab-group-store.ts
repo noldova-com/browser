@@ -85,25 +85,27 @@ export class TabGroupStore {
       this.remove(id);
   }
 
-  // Deletes a group, which can come back while the runtime part runs, as one of the last that were deleted.
-  public delete(id: string): void {
+  // Deletes a group, which can come back while the runtime part runs, as one of the last that were deleted. Returns whether it can.
+  public delete(id: string): boolean {
     const group: StoredTabGroup | null = this.find(id);
-    if (Object.isNull(group))
-      return;
-    this.remove(id);
-    this.memory.addDeleted(group);
-    for (const one of TabGroupStore.excessOf(this.memory.listDeleted()))
-      this.memory.removeDeleted(one.id);
+    if (!Object.isNull(group)) {
+      this.remove(id);
+      this.memory.addDeleted(group);
+      for (const one of TabGroupStore.excessOf(this.memory.listDeleted()))
+        this.memory.removeDeleted(one.id);
+    }
+    return this.memory.listDeleted().some(t => t.id === id);
   }
 
-  // Gives a deleted group back, unless it closed before then.
-  public restore(id: string, since: number): void {
+  // Gives a deleted group back, unless it closed before then. Returns whether it is kept now.
+  public restore(id: string, since: number): boolean {
     this.cleanDeleted(since);
     const group: StoredTabGroup | undefined = this.memory.listDeleted().find(t => t.id === id);
-    if (Object.isUndefined(group))
-      return;
-    this.keep(group);
-    this.memory.removeDeleted(id);
+    if (!Object.isUndefined(group)) {
+      this.keep(group);
+      this.memory.removeDeleted(id);
+    }
+    return !Object.isNull(this.find(id));
   }
 
   public remove(id: string): void {

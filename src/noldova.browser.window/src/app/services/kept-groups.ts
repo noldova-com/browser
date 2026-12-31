@@ -21,7 +21,11 @@ export class KeptGroups {
   private readonly kept: WritableSignal<readonly KeptTabGroup[]> = signal([]);
   private readonly back: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   private serial: number = 0;
-  private latest: Promise<boolean> = Promise.resolve(false);
+  private latest: Promise<void> = Promise.resolve();
+  // The read whose answer is shown. An answer to a read that began later replaces it.
+  private shown: number = 0;
+  // What the runtime part changed for this window, each with the last read that began before its answer, which may not have it.
+  private changes: readonly (readonly [number, () => void])[] = [];
   // The groups deleted here, for when one comes back and the groups can't be read again.
   private readonly deleted: Map<string, KeptTabGroup> = new Map<string, KeptTabGroup>();
 
@@ -40,7 +44,7 @@ export class KeptGroups {
   }
 
   public close(): void {
-    this.serial++;
+    this.shown = Number.POSITIVE_INFINITY;
     for (const stop of this.stops)
       stop();
   }
@@ -73,34 +77,32 @@ export class KeptGroups {
     });
   }
 
-  // Ends once the groups are read again, also when it failed, so what the window shows says what became of the group. When a change worked and only
-  // the groups can't be read, the change itself is applied to those read last.
+  // Ends once the groups are read again, also when it failed, so what the window shows says what became of the group. A change is shown as soon as the
+  // runtime part says that it made it, so several stand in the order it made them, also when the groups can't be read after them.
   private async changeAsync(method: string, id: string, apply: () => void): Promise<void> {
-    let isChanged: boolean = false;
     try {
-      await this.context.requestAsync(method, new ClosedPageRequest(id).toJson());
-      isChanged = true;
+      if (await this.context.requestAsync(method, new ClosedPageRequest(id).toJson()) === true) {
+        this.changes = [...this.changes, [this.serial, apply]];
+        apply();
+      }
     }
     finally {
-      if (!await this.readAsync() && isChanged)
-        apply();
+      await this.readAsync();
     }
   }
 
-  // Ends with the newest answer, also when the groups change meanwhile, and says whether the groups were read. When they weren't, those read last stay,
-  // so a failed read hides none that is still kept or can still come back.
-  public async readAsync(): Promise<boolean> {
+  // Ends with the newest answer, also when the groups change meanwhile. When they can't be read, those read last stay, so a failed read hides none that
+  // is still kept or can still come back.
+  public async readAsync(): Promise<void> {
     this.latest = this.readOnceAsync();
-    let read: Promise<boolean>;
-    let isRead: boolean;
+    let read: Promise<void>;
     do {
       read = this.latest;
-      isRead = await read;
+      await read;
     } while (read !== this.latest);
-    return isRead;
   }
 
-  private async readOnceAsync(): Promise<boolean> {
+  private async readOnceAsync(): Promise<void> {
     const serial: number = ++this.serial;
     let listing: KeptTabGroupListing;
     try {
@@ -108,15 +110,18 @@ export class KeptGroups {
     }
     catch (error) {
       this.context.log(Resources.formatClosedGroupsNotRead(error));
-      return false;
+      return;
     }
-    if (serial === this.serial) {
-      this.kept.set(listing.groups);
-      this.back.set(new Set<string>(listing.restorable));
-      for (const id of [...this.deleted.keys()].filter(t => !this.back().has(t) && !listing.groups.some(u => u.id === t)))
-        this.deleted.delete(id);
-    }
-    return true;
+    if (serial <= this.shown)
+      return;
+    this.shown = serial;
+    this.kept.set(listing.groups);
+    this.back.set(new Set<string>(listing.restorable));
+    this.changes = this.changes.filter(([began]) => began >= serial);
+    for (const [, apply] of this.changes)
+      apply();
+    for (const id of [...this.deleted.keys()].filter(t => !this.back().has(t) && !this.kept().some(u => u.id === t)))
+      this.deleted.delete(id);
   }
 
   private async runAsync(method: string, payload: Parameters<IWindowPartContext["requestAsync"]>[1]): Promise<void> {

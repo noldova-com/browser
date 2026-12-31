@@ -321,11 +321,11 @@ describe("PageComponent", () => {
     }));
     answerWith(BrowserMethods.deleteTabGroup, () => {
       isDeleted = true;
-      return null;
+      return true;
     });
     answerWith(BrowserMethods.restoreTabGroup, () => {
       isDeleted = false;
-      return null;
+      return true;
     });
     answerWith(BrowserMethods.reopenTabGroup, () => ({ id: "group-0", name: "Group 0", color: "Blue", pages: [page(0)], keptAt: 5 }));
     answerWith(BrowserMethods.openTabGroupPage, () => page(0));

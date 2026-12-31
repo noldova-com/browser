@@ -541,21 +541,22 @@ describe("RuntimePart's kept groups", () => {
     await rememberAsync(FIRST, "https://example.com/a");
     await closeGroupAsync("Garden", FIRST);
     const group: KeptTabGroup = await onlyAsync();
-    await requestAsync(BrowserMethods.deleteTabGroup, { instance: null });
+    const answers: JsonValue[] = [await requestAsync(BrowserMethods.deleteTabGroup, { instance: null })];
     const kept: readonly KeptTabGroup[] = await listAsync();
-    await requestAsync(BrowserMethods.deleteTabGroup, { instance: group.id });
+    answers.push(await requestAsync(BrowserMethods.deleteTabGroup, { instance: group.id }));
     for (const instance of [null, UNKNOWN])
-      await requestAsync(BrowserMethods.restoreTabGroup, { instance });
+      answers.push(await requestAsync(BrowserMethods.restoreTabGroup, { instance }));
     const deleted: readonly KeptTabGroup[] = await listAsync();
     const restorable: (readonly string[])[] = [await restorableAsync()];
-    await requestAsync(BrowserMethods.restoreTabGroup, { instance: group.id });
+    answers.push(await requestAsync(BrowserMethods.restoreTabGroup, { instance: group.id }));
     restorable.push(await restorableAsync());
     const restored: readonly KeptTabGroup[] = await listAsync();
-    await requestAsync(BrowserMethods.deleteTabGroup, { instance: UNKNOWN });
+    answers.push(await requestAsync(BrowserMethods.deleteTabGroup, { instance: UNKNOWN }));
     await requestAsync(BrowserMethods.finishTabGroup, { instance: group.id });
 
     expect([kept, deleted, restored, await listAsync()]).toEqual([[group], [], [group], [group]]);
     expect(restorable).toEqual([[group.id], []]);
+    expect(answers).toEqual([false, true, false, false, true, false]);
   });
 
   it("gives a deleted group back later when it can't be written now, and none once the person cleared any of the history", async () => {

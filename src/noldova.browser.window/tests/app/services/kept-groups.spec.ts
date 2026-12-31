@@ -100,6 +100,72 @@ describe("KeptGroups", () => {
     expect(refused).toEqual(["Error: gone", ["g3", "g2", "g1"], ["g8"]]);
   });
 
+  it.each([[true, ["b"], ["a"]], [false, ["a", "b"], []]] as const)("shows what the last of two changes that overlap made of a group, when the reads after them fail (it is a deletion: %s)", async (isDeletionLast, listed, restorable) => {
+    const groups: KeptGroups = new KeptGroups(context);
+    reads[0]?.resolve(new KeptTabGroupListing(["a", "b"].map(groupOf)).toJson());
+    await vi.waitFor(() => expect(shown(groups)).toEqual(["a", "b"]));
+    if (isDeletionLast) {
+      const deleting: Promise<void> = groups.deleteAsync("a");
+      await vi.waitFor(() => expect(reads).toHaveLength(2));
+      reads[1]?.resolve(new KeptTabGroupListing([groupOf("b")], ["a"]).toJson());
+      await deleting;
+    }
+    const first: number = reads.length;
+    const answers: PromiseWithResolvers<JsonValue>[] = [];
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => {
+      if (method !== BrowserMethods.deleteTabGroup && method !== BrowserMethods.restoreTabGroup)
+        return answer(method, parameters);
+      const change: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      answers.push(change);
+      return change.promise;
+    };
+    const changes: readonly Promise<void>[] = isDeletionLast ? [groups.restoreAsync("a"), groups.deleteAsync("a")] : [groups.deleteAsync("a"), groups.restoreAsync("a")];
+    for (const [index, change] of answers.entries()) {
+      change.resolve(true);
+      await vi.waitFor(() => expect(reads).toHaveLength(first + index + 1));
+    }
+    for (const read of reads.slice(first))
+      read.reject(new Error("busy"));
+    await Promise.all(changes);
+
+    expect([answers.length, shown(groups).toSorted(), [...groups.restorable()]]).toEqual([2, listed, restorable]);
+  });
+
+  it.each([[0, 1], [1, 0]] as const)("shows the answer of a read that worked when one that began after it fails (read %i ends first)", async (...ends) => {
+    const groups: KeptGroups = new KeptGroups(context);
+    context.emit(BrowserEvents.tabGroupsChanged, null);
+    for (const end of ends) {
+      if (end === 0)
+        reads[0]?.resolve(listingOf("a"));
+      else
+        reads[1]?.reject(new Error("busy"));
+      await Promise.allSettled([reads[end]?.promise]);
+    }
+
+    await vi.waitFor(() => expect([shown(groups), [...groups.restorable()], context.logs]).toEqual([["a"], ["deleted"], ["The closed groups weren't read: Error."]]));
+  });
+
+  it("keeps a change on top of a read that began before the runtime part made it, and shows none that it didn't make", async () => {
+    const groups: KeptGroups = new KeptGroups(context);
+    const deleting: Promise<void> = groups.deleteAsync("a");
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    reads[0]?.resolve(listingOf("a", "b"));
+    reads[1]?.reject(new Error("busy"));
+    await deleting;
+    const deleted: readonly unknown[] = [shown(groups), [...groups.restorable()]];
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.deleteTabGroup || method === BrowserMethods.restoreTabGroup ? Promise.resolve(false) : answer(method, parameters);
+    for (const change of [groups.deleteAsync("b"), groups.restoreAsync("deleted")]) {
+      await vi.waitFor(() => expect(reads.length).toBeGreaterThan(3));
+      for (const read of reads.slice(2))
+        read.reject(new Error("busy"));
+      await change;
+    }
+
+    expect([deleted, shown(groups), [...groups.restorable()]]).toEqual([[["b"], ["deleted", "a"]], ["b"], ["deleted", "a"]]);
+  });
+
   it("forgets a deleted group once a read says that it can't come back, so a later failed read doesn't show it", async () => {
     const groups: KeptGroups = new KeptGroups(context);
     reads[0]?.resolve(listingOf("a"));
@@ -153,7 +219,7 @@ describe("KeptGroups", () => {
     await restoring;
     const restored: readonly string[] = shown(groups);
 
-    expect([early, afterwards, restored]).toEqual([[false, []], [true, []], ["a"]]);
+    expect([early, afterwards, restored]).toEqual([[false, ["a"]], [true, []], ["a"]]);
 
     failing = BrowserMethods.finishTabGroup;
     await groups.finishAsync("a");

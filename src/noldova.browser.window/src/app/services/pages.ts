@@ -1018,10 +1018,8 @@ export class Pages {
         open.add(instance);
       return answer;
     }, t => t.pages);
-    if (Object.isNull(group)) {
-      await this.keptGroups.readAsync();
-      return;
-    }
+    if (Object.isNull(group))
+      return await this.keptGroups.readAsync();
     const replaced: string | null = this.unusedOf(empty);
     const fresh: ReadonlySet<ClosedPage> = new Set<ClosedPage>(group.pages.filter(t => !open.has(t.instance) && !this.isOpenHere(t.instance)));
     let beside: string | null = besideOf();

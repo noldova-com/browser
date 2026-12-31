@@ -498,17 +498,13 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.deleteTabGroup, {
         handleAsync: async t => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
-          if (!Object.isNull(instance))
-            await tabGroups.deleteAsync(instance);
-          return null;
+          return !Object.isNull(instance) && await tabGroups.deleteAsync(instance);
         }
       });
       context.registerMethod(BrowserMethods.restoreTabGroup, {
         handleAsync: async t => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
-          if (!Object.isNull(instance))
-            await tabGroups.restoreAsync(instance);
-          return null;
+          return !Object.isNull(instance) && await tabGroups.restoreAsync(instance);
         }
       });
       context.registerMethod(BrowserMethods.openTabGroupPage, {

@@ -901,12 +901,12 @@ export declare class BrowserMethods {
   public static readonly finishTabGroup: string;
 
   /**
-   * Deletes a kept group.
+   * Deletes a kept group, and answers whether it can come back.
    */
   public static readonly deleteTabGroup: string;
 
   /**
-   * Keeps a deleted group again, as long as the app runs.
+   * Keeps a deleted group again, as long as the app runs, and answers whether it is kept now.
    */
   public static readonly restoreTabGroup: string;
 

@@ -119,13 +119,13 @@ export class KeptTabGroups {
       opening.forget(instance);
   }
 
-  // Deletes a group, which can come back until the app stops.
-  public deleteAsync(id: string): Promise<void> {
+  // Deletes a group, which can come back until the app stops, and answers whether it can.
+  public deleteAsync(id: string): Promise<boolean> {
     return this.history.changeGroupsAsync(groups => groups.delete(id));
   }
 
-  // Gives it back, unless it is too old by now or the person cleared it.
-  public restoreAsync(id: string): Promise<void> {
+  // Gives it back, unless it is too old by now or the person cleared it, and answers whether it is kept now.
+  public restoreAsync(id: string): Promise<boolean> {
     return this.history.changeGroupsAsync(groups => groups.restore(id, KeptTabGroups.oldest()));
   }
 
