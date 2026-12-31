@@ -171,8 +171,8 @@ describe("KeptGroups", () => {
       return new KeptTabGroup(id, `Group ${id}`, "Blue", pages.map(t => new ClosedPage(t, `https://${t}.example/`, t, null)), 1);
     }
 
-    function pagesOf(groups: KeptGroups): readonly (readonly [string, readonly string[]])[] {
-      return groups.groups().map(t => [t.name, t.pages.map(u => u.instance)]);
+    function pagesOf(groups: KeptGroups): readonly string[] {
+      return groups.groups().map(t => `${t.name}: ${t.pages.map(u => u.instance).join(", ")}`);
     }
 
     it("takes what went off the list at once, and every Undo, and keeps the rest, also when the groups can't be read after it", async () => {
@@ -185,7 +185,7 @@ describe("KeptGroups", () => {
       reads[1]?.reject(new Error("busy"));
       await vi.waitFor(() => expect(context.logs).toHaveLength(1));
 
-      expect(cleared).toEqual([[["Group part", ["c"]], ["Group new", ["d"]]], []]);
+      expect(cleared).toEqual([["Group part: c", "Group new: d"], []]);
       expect([pagesOf(groups), [...groups.restorable()]]).toEqual(cleared);
     });
 
@@ -198,8 +198,8 @@ describe("KeptGroups", () => {
       context.emit(BrowserEvents.tabGroupsChanged, null);
       reads[1]?.resolve(new KeptTabGroupListing([groupWith("later", "e"), groupWith("new", "d")]).toJson());
 
-      await vi.waitFor(() => expect(pagesOf(groups)).toEqual([["Group later", ["e"]], ["Group new", ["d"]]]));
-      expect(early).toEqual([[["Group new", ["d"]]], []]);
+      await vi.waitFor(() => expect(pagesOf(groups)).toEqual(["Group later: e", "Group new: d"]));
+      expect(early).toEqual([["Group new: d"], []]);
     });
   });
 

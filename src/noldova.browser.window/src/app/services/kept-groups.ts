@@ -12,6 +12,7 @@ import { BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, Keep
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
+import { KeptGroupsChange } from "../models/kept-groups-change.ts";
 import { PageAnswers } from "./page-answers.ts";
 
 // The groups of tabs the person closed, the last one first, as the runtime part keeps them for all windows.
@@ -24,8 +25,7 @@ export class KeptGroups {
   private latest: Promise<void> = Promise.resolve();
   // The read whose answer is shown. An answer to a read that began later replaces it.
   private shown: number = 0;
-  // What the runtime part says it changed, each with the last read that began before its answer, which may not have it.
-  private changes: readonly (readonly [number, () => void])[] = [];
+  private changes: readonly KeptGroupsChange[] = [];
   // The groups deleted here, for when one comes back and the groups can't be read again.
   private readonly deleted: Map<string, KeptTabGroup> = new Map<string, KeptTabGroup>();
 
@@ -90,9 +90,9 @@ export class KeptGroups {
     }
   }
 
-  private show(change: () => void): void {
-    this.changes = [...this.changes, [this.serial, change]];
-    change();
+  private show(apply: () => void): void {
+    this.changes = [...this.changes, new KeptGroupsChange(this.serial, apply)];
+    apply();
   }
 
   // The person cleared any of the history, so only these pages are left and no deleted group can come back. That shows without a read.
@@ -132,9 +132,9 @@ export class KeptGroups {
     this.shown = serial;
     this.kept.set(listing.groups);
     this.back.set(new Set<string>(listing.restorable));
-    this.changes = this.changes.filter(([began]) => began >= serial);
-    for (const [, apply] of this.changes)
-      apply();
+    this.changes = this.changes.filter(t => t.began >= serial);
+    for (const change of this.changes)
+      change.apply();
     for (const id of [...this.deleted.keys()].filter(t => !this.back().has(t) && !this.kept().some(u => u.id === t)))
       this.deleted.delete(id);
   }
