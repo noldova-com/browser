@@ -2420,6 +2420,30 @@ describe("Pages", () => {
     expect(causes).toEqual(["Sites", "Name"]);
   });
 
+  it("says nothing of a listed tab's first page that is refused once the person entered an address, which was refused before it", async () => {
+    const url: string = "https://shop.example.com/";
+    const late: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
+    context.emit(BrowserEvents.listedPages, { held: [RESTORED], opened: [], asking: [] });
+    context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+      ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: { instance: RESTORED, profileKey: "links", url } })
+      : method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: "https://new.example" }) : declared(method, parameters);
+    const tab: PaneTab = shownOf(await pages.showAsync(RESTORED));
+    const first = vi.spyOn(tab.controller, "navigateAsync");
+    const asked: string[] = [];
+    viewOf(tab).navigateAsync = address => {
+      asked.push(address);
+      return address === url ? late.promise : Promise.resolve(WebViewValues.refused("https://new.example"));
+    };
+    place(tab);
+    await vi.waitFor(() => expect(asked).toEqual([url]));
+
+    expect(await pages.goToAsync(tab, "new.example")).toBe(EntryAnswer.Refused);
+    late.resolve(WebViewValues.refused("https://shop.example.com"));
+    await first.mock.results[0]?.value;
+
+    expect(tab.controller.status.refusedOrigin).toBe("https://new.example");
+  });
+
   it("tells the runtime part before the person reloads a tab an agent acted in or opens a link there in a new tab", async () => {
     const tab: PaneTab = await openAsync("https://docs.example.com/", "links");
     await tab.controller.reloadAsync();
@@ -3642,7 +3666,86 @@ describe("Pages", () => {
       expect(await pages.goToAsync(tab, "kept.example")).toBe(EntryAnswer.Gone);
       held.forEach(t => t());
 
-      expect([await first, view.calls]).toEqual([EntryAnswer.Stayed, ["navigate https://kept.example/", "navigate https://new.example/"]]);
+      expect([await first, view.calls]).toEqual([EntryAnswer.Stayed, ["stop", "navigate https://kept.example/", "navigate https://new.example/"]]);
+    });
+
+    describe("two entries whose answers come late", () => {
+      const answers: Map<string, PromiseWithResolvers<WebViewNavigation>> = new Map<string, PromiseWithResolvers<WebViewNavigation>>();
+      const OLD: string = "https://old.example/";
+      const NEW: string = "https://new.example/";
+
+      async function enterBothAsync(first: string, isSearch: boolean): Promise<{ readonly tab: PaneTab; readonly entries: readonly Promise<EntryAnswer>[] }> {
+        answers.clear();
+        context.answerRequest = (method, parameters) => method === BrowserMethods.openSearch ? Promise.resolve({ url: OLD, opensTab: false })
+          : method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: new URL(typedUrlOf(parameters)).origin }) : declared(method, parameters);
+        const tab: PaneTab = await openAsync("https://page.example/", "links");
+        await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loaded));
+        viewOf(tab).navigateAsync = url => {
+          const answer: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
+          answers.set(url, answer);
+          return answer.promise;
+        };
+        const older: Promise<EntryAnswer> = isSearch ? pages.searchAsync(tab, first) : pages.goToAsync(tab, first);
+        await vi.waitFor(() => expect(answers.has(OLD)).toBe(true));
+        const newer: Promise<EntryAnswer> = pages.goToAsync(tab, "new.example");
+        await vi.waitFor(() => expect(answers.has(NEW)).toBe(true));
+        return { tab, entries: [older, newer] };
+      }
+
+      async function answerAsync(url: string, answer: WebViewNavigation, entry: Promise<EntryAnswer> | undefined): Promise<void> {
+        answers.get(url)?.resolve(answer);
+        await entry;
+      }
+
+      it.each([
+        { what: "an address", isSearch: false, isNewerFirst: true }, { what: "an address", isSearch: false, isNewerFirst: false },
+        { what: "a search", isSearch: true, isNewerFirst: true }, { what: "a search", isSearch: true, isNewerFirst: false }
+      ])("names only the address entered last as refused after $what, when the newer one is answered first: $isNewerFirst", async ({ isSearch, isNewerFirst }) => {
+        const { tab, entries } = await enterBothAsync(isSearch ? "words" : "old.example", isSearch);
+        const opened: number = context.opened.length;
+        const steps: readonly (() => Promise<void>)[] = [
+          () => answerAsync(OLD, WebViewValues.refused("https://old.example"), entries[0]), () => answerAsync(NEW, WebViewValues.refused("https://new.example"), entries[1])
+        ];
+        for (const step of isNewerFirst ? steps.toReversed() : steps)
+          await step();
+
+        const { state, refusedName } = tab.controller.status;
+        expect([state, refusedName, await Promise.all(entries), context.opened.length - opened]).toEqual([PaneState.Refused, "https://new.example", [EntryAnswer.Stayed, EntryAnswer.Refused], 0]);
+      });
+
+      it.each([false, true])("says nothing of a search or an address that started once something newer was entered (search: %s)", async isSearch => {
+        const { tab, entries } = await enterBothAsync(isSearch ? "words" : "old.example", isSearch);
+
+        await answerAsync(NEW, WebViewValues.refused("https://new.example"), entries[1]);
+        await answerAsync(OLD, WebViewValues.started, entries[0]);
+
+        expect([tab.controller.status.refusedName, await Promise.all(entries)]).toEqual(["https://new.example", [EntryAnswer.Stayed, EntryAnswer.Refused]]);
+      });
+
+      it("gives the field back to the page when the person pressed a link before the address was refused", async () => {
+        const { tab, entries } = await enterBothAsync("old.example", false);
+        viewOf(tab).emitOther(WebViewEventKind.LinkPressed, { address: "https://link.example/" });
+        viewOf(tab).emit(new ViewStateEvent("https://link.example/", "Link", false, true, false));
+
+        await answerAsync(NEW, WebViewValues.refused("https://new.example"), entries[1]);
+
+        const { state, url, refusedOrigin } = tab.controller.status;
+        expect([await entries[1], state, url, refusedOrigin]).toEqual([EntryAnswer.Left, PaneState.Loaded, "https://link.example/", null]);
+      });
+
+      it("stops an address that waits for its answer as another is entered, also when that one is refused before it goes anywhere", async () => {
+        const { tab, entries } = await enterBothAsync("old.example", false);
+        const stops = (): number => viewOf(tab).calls.filter(t => t === "stop").length;
+        const before: number = stops();
+
+        expect([before, await pages.goToAsync(tab, "ftp://files.example/"), stops()]).toEqual([1, EntryAnswer.Stayed, 2]);
+        await answerAsync(OLD, WebViewValues.started, entries[0]);
+        await answerAsync(NEW, WebViewValues.started, entries[1]);
+        const refused: AddressRefusal | null = tab.controller.status.refusedAddress;
+        await pages.goToAsync(tab, "ftp://files.example/");
+
+        expect([await Promise.all(entries), Object.isNull(refused), tab.controller.status.url, stops()]).toEqual([[EntryAnswer.Stayed, EntryAnswer.Stayed], false, "https://page.example/", 2]);
+      });
     });
 
     it("says so and rejects with the failure when the runtime part's request fails, and loads nothing", async () => {
