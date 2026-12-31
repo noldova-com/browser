@@ -89,7 +89,7 @@ Its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WE
 
 **What this leaves open:** a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
 Other browsers may ask the person before a public site reaches a device on their network; here only macOS itself may ask, once for the whole app.
-A site whose own name leads to the device can read the answer as its own page's, unless the device checks the name it is asked by; any other site can read it only where the device allows it.
+A site whose own name leads to the device may read the answer too, any other site only where the device allows it.
 
 ### Saved web pages
 
