@@ -1,0 +1,155 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+import type { Locator, Page } from "playwright/test";
+
+import { expect } from "../fixtures/app-test.ts";
+import { browserAppTest } from "../fixtures/browser-app-test.ts";
+import { EntryKey } from "../fixtures/entry-key.ts";
+import type { FixtureServers } from "../fixtures/fixture-servers.ts";
+import type { TestApp } from "../fixtures/test-app.ts";
+import { TestProjects } from "../fixtures/test-projects.ts";
+import { WindowFront } from "../fixtures/window-front.ts";
+import { SystemInput } from "../packaged/system-input.ts";
+
+const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
+const WINDOW_ADDRESS = "desktop-window:";
+const PLACE = { x: 20, y: 60, width: 700, height: 500 };
+const GROUP = "Beds";
+const TITLES = ["Garden", "Roses", "Tulips"];
+
+interface IPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+function windowsOf(app: TestApp): readonly Page[] {
+  return app.application.windows().filter(t => t.url().startsWith(WINDOW_ADDRESS));
+}
+
+function tabOf(window: Page, title: string): Locator {
+  return window.locator("nol-tab").filter({ hasText: title, visible: true });
+}
+
+function groupOf(window: Page): Locator {
+  return window.locator("nol-tab-set-head").filter({ hasText: GROUP, visible: true });
+}
+
+async function titlesAsync(window: Page): Promise<readonly string[]> {
+  const shown = await window.locator("nol-tab").filter({ visible: true }).allInnerTexts();
+  return shown.map(t => t.trim());
+}
+
+async function openWindowAsync(app: TestApp, how: string, openAsync: () => Promise<unknown>): Promise<Page> {
+  const before = windowsOf(app);
+  await openAsync();
+  await expect.poll(() => windowsOf(app).length, { message: `No window opened ${how}.` }).toBe(before.length + 1);
+  const opened = windowsOf(app).find(t => !before.includes(t));
+  if (Object.isUndefined(opened))
+    throw new Error(`The window opened ${how} is gone.`);
+  return opened;
+}
+
+// Opens the pages, each in a tab of its own, the last one in front, and gives their address.
+async function openPagesAsync(app: TestApp, servers: FixtureServers): Promise<string> {
+  const server = await servers.startAsync("garden.open.test", Object.fromEntries(TITLES.map(t => [`/${t.toLowerCase()}`, `<!doctype html><title>${t}</title><p>${t}</p>`])));
+  for (const [n, title] of TITLES.entries()) {
+    if (n > 0)
+      await app.window.getByRole("button", { name: "New tab", exact: true }).filter({ visible: true }).first().click();
+    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+    await expect(field).toHaveValue("");
+    await field.fill(server.url(`/${title.toLowerCase()}`));
+    await EntryKey.pressAsync(app.window);
+    await expect(tabOf(app.window, title), `The tab never showed ${title}.`).toHaveCount(1);
+  }
+  return server.url("/");
+}
+
+async function placeWindowAsync(app: TestApp): Promise<void> {
+  await app.application.evaluate(({ BrowserWindow }, place) => BrowserWindow.getAllWindows()[0]?.setBounds(place), PLACE);
+  await expect.poll(() => app.window.evaluate(() => outerWidth), { message: "The window didn't take its size." }).toBe(PLACE.width);
+}
+
+// Where a point of the first window's page is on the screen, as the system's mouse counts.
+function onScreenAsync(app: TestApp, point: IPoint): Promise<IPoint> {
+  return app.application.evaluate(({ BrowserWindow, screen }, { x, y }) => {
+    const area = BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[0]?.getContentBounds() ?? { x: 0, y: 0 };
+    const place = { x: area.x + x, y: area.y + y };
+    const pixel = process.platform === "darwin" ? place : screen.dipToScreenPoint(place);
+    return { x: Math.round(pixel.x), y: Math.round(pixel.y) };
+  }, point);
+}
+
+// Drags what the locator finds out of the window's right side with the system's own mouse.
+async function dragOutAsync(app: TestApp, dragged: Locator): Promise<void> {
+  const box = await dragged.boundingBox();
+  if (Object.isNull(box))
+    throw new Error("What the mouse should drag isn't in view.");
+  const from = { x: box.x + Math.min(30, box.width / 2), y: box.y + box.height / 2 };
+  await new WindowFront(app.application, app.window).bringAsync();
+  await new SystemInput().dragAsync(await onScreenAsync(app, from), await onScreenAsync(app, { x: PLACE.width + 80, y: 220 }));
+}
+
+async function expectPageAsync(window: Page, url: string, title: string, how: string): Promise<void> {
+  await tabOf(window, title).click();
+  await expect(window.locator(ADDRESS_FIELD).filter({ visible: true }), `${title} hasn't its address ${how}.`).toHaveValue(new RegExp(`${title.toLowerCase()}$`, "u"));
+  await expect.poll(() => window.evaluate(async ([address]) => {
+    const view = [...document.querySelectorAll("webview")].find(t => t.getClientRects().length > 0 && t.getAttribute("src") !== null) as (Element & { getURL(): string }) | undefined;
+    return view?.getURL() === address;
+  }, [url] as const), { message: `${title} doesn't show its page ${how}.` }).toBe(true);
+}
+
+browserAppTest.describe("a page's tab that moves to another window", { tag: [TestProjects.BROWSER_APP_TAG, TestProjects.FOREGROUND_FOCUS_TAG] }, () => {
+  for (const side of ["Top", "Panel"])
+    browserAppTest(`opens a window of its own where the system's mouse drops it outside the app, alone and with its group, from the tabs at ${side}`, async ({ app, servers }) => {
+      await app.setSettingAsync("desktop.tabsSide", side);
+      // The setting that opens a new tab at a start, which a window opened for a moved tab must not follow.
+      await app.setSettingAsync("browser.startTabs", "LastTabsAndNewTab");
+      await placeWindowAsync(app);
+      const address = await openPagesAsync(app, servers);
+
+      const second = await openWindowAsync(app, "for the dragged tab", () => dragOutAsync(app, tabOf(app.window, "Garden")));
+
+      await expect(tabOf(app.window, "Garden"), "The tab is still in the window it left.").toHaveCount(0);
+      await expect.poll(() => titlesAsync(second), { message: "The new window has other tabs than the moved one." }).toEqual(["Garden"]);
+      await expectPageAsync(second, `${address}garden`, "Garden", "in the new window");
+
+      await tabOf(app.window, "Roses").click({ button: "right" });
+      await app.window.getByRole("menuitem", { name: "Add to group" }).click();
+      await app.window.getByRole("menuitem", { name: "New group" }).click();
+      const name = app.window.locator(".nol-tab-set-field");
+      await name.fill(GROUP);
+      await name.press("Enter");
+      await expect(groupOf(app.window), "The group didn't get its name.").toHaveCount(1);
+
+      const third = await openWindowAsync(app, "for the dragged group", () => dragOutAsync(app, groupOf(app.window)));
+
+      await expect(groupOf(third), "The group's name didn't come along.").toHaveCount(1);
+      await expect.poll(() => titlesAsync(third), { message: "The new window has other tabs than the group's." }).toEqual(["Roses"]);
+      await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the group's." }).toEqual(["Tulips"]);
+      await expectPageAsync(third, `${address}roses`, "Roses", "in the group's window");
+    });
+
+  browserAppTest("moves to a new window and back by its menu, with its address, and closes the window it leaves empty", async ({ app, servers }) => {
+    const address = await openPagesAsync(app, servers);
+    const chooseAsync = async (window: Page, title: string): Promise<Locator> => {
+      await tabOf(window, title).click({ button: "right" });
+      await window.getByRole("menuitem", { name: "Move to window" }).click();
+      return window.locator("nol-menu").last().getByRole("menuitem");
+    };
+
+    const second = await openWindowAsync(app, "by the tab's menu", async () => await (await chooseAsync(app.window, "Roses")).last().click());
+    await expect(tabOf(app.window, "Roses"), "The tab is still in the window it left.").toHaveCount(0);
+    await expectPageAsync(second, `${address}roses`, "Roses", "in the new window");
+    await (await chooseAsync(second, "Roses")).last().click();
+
+    await expect(tabOf(app.window, "Roses"), "The tab didn't come back.").toHaveCount(1);
+    await expectPageAsync(app.window, `${address}roses`, "Roses", "back in its first window");
+    await expect.poll(() => windowsOf(app).length, { message: "The window that lost its only tab is still open." }).toBe(1);
+  });
+});

@@ -10,7 +10,10 @@ import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
 
-import type { PageReport } from "./page-report.ts";
+interface ISystemPoint {
+  readonly x: number;
+  readonly y: number;
+}
 
 // The mouse and the keyboard of the system, and pictures of its screen. The app sees no difference to a person's own.
 export class SystemInput {
@@ -19,8 +22,14 @@ export class SystemInput {
   // Cmd on a Mac and Ctrl elsewhere, as each system's script reads it.
   private static readonly MAIN: string = "m";
 
-  public async pressAsync({ x, y }: PageReport): Promise<void> {
+  public async pressAsync({ x, y }: ISystemPoint): Promise<void> {
     await this.sendAsync(`move,${x - 3},${y}`, `move,${x},${y}`, "down", "up");
+  }
+
+  // Holds the button down from the one point to the other, on the way there too, as the system's own drags need.
+  public async dragAsync(from: ISystemPoint, to: ISystemPoint): Promise<void> {
+    const way = [0.1, 0.25, 0.5, 0.75, 1, 1].map(t => `move,${Math.round(from.x + (to.x - from.x) * t)},${Math.round(from.y + (to.y - from.y) * t)}`);
+    await this.sendAsync(`move,${from.x},${from.y}`, "down", ...way, "up");
   }
 
   public async newTabAsync(): Promise<void> {
