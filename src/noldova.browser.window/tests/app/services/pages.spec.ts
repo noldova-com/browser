@@ -282,9 +282,10 @@ describe("Pages", () => {
     loading(viewOf(chats), "https://news.example/", false, "News");
 
     const record = { instance: own.id, profileKey: "links", url: "https://docs.example.com/" };
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, { ...record, title: "Docs" }, { ...record, url: "https://docs.example.com/pricing", title: "Pricing" },
+    const chatsRecord = { instance: chats.id, profileKey: "workspace-1", url: "https://news.example/" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, record, { ...record, title: "Docs" }, { ...record, url: "https://docs.example.com/pricing", title: "Pricing" },
       { ...record, url: "https://docs.example.com/slow" }, { ...record, url: "https://docs.example.com/slow", title: "Slow" },
-      { ...record, url: "https://docs.example.com/untitled" }, { instance: chats.id, profileKey: "workspace-1", url: "https://news.example/" }]);
+      { ...record, url: "https://docs.example.com/untitled" }, chatsRecord, chatsRecord]);
   });
 
   it("keeps a restored tab's title, offline too, until its page shows another", async () => {
@@ -926,7 +927,7 @@ describe("Pages", () => {
       .toEqual([null, kept, "Helper · 1 page open", 1, [kept], [{ instance: closing, title: "" }]]);
   });
 
-  it("closes the view, and counts and remembers nothing, for a tab the person closed while its view opened", async () => {
+  it("closes the view, and counts nothing and remembers nothing more, for a tab the person closed while its view opened", async () => {
     const instance: string = pages.open("workspace-1", "https://docs.example.com/");
     const release = surface().holdNextOpen();
     const showing: Promise<PaneTab | null> = pages.showAsync(instance);
@@ -937,7 +938,8 @@ describe("Pages", () => {
     release();
 
     expect(await showing).toBeNull();
-    expect([counted, agentPagesText(), surface().views.map(t => t.isClosed), requestsOf(BrowserMethods.rememberPage)]).toEqual(["Scout · 1 page open", "", [true], []]);
+    expect([counted, agentPagesText(), surface().views.map(t => t.isClosed), requestsOf(BrowserMethods.rememberPage)])
+      .toEqual(["Scout · 1 page open", "", [true], [{ instance, profileKey: "workspace-1", url: "https://docs.example.com/" }]]);
   });
 
   it("doesn't hold apart as elsewhere a restored tab the person closed while its record was read after another window's claim", async () => {
@@ -1168,7 +1170,9 @@ describe("Pages", () => {
     pages.release(old);
 
     expect([isOldShown, pages.isShown(shown), surface().views.map(t => [t.profileKey, t.isClosed])]).toEqual([false, true, [["workspace-1", true], ["workspace-2", false]]]);
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ instance, profileKey: "workspace-1", url: "https://one.example/" }, { instance, profileKey: "workspace-2", url: "https://two.example/" }]);
+    const first = { instance, profileKey: "workspace-1", url: "https://one.example/" };
+    const second = { instance, profileKey: "workspace-2", url: "https://two.example/" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([first, first, second, second]);
     await vi.waitFor(() => expect(viewOf(shown).calls).toContain("navigate https://two.example/"));
   });
 
@@ -1449,6 +1453,21 @@ describe("Pages", () => {
     expect(requestsOf(BrowserMethods.claimPage)).toEqual([{ instance: waiting }]);
   });
 
+  it("keeps a page the person opened again from the closed tabs before its view opens, so closing its tab meanwhile puts it back among them with its address", async () => {
+    answerReopening(REOPENED);
+    const release = surface().holdNextOpen();
+    await pages.reopenAsync(null);
+    const showing: Promise<PaneTab | null> = pages.showAsync(REOPENED.instance);
+
+    context.closeByPerson(REOPENED.instance);
+    release();
+
+    expect(await showing).toBeNull();
+    const kept = context.requests.filter(t => t.method === BrowserMethods.rememberPage || t.method === BrowserMethods.forgetPage);
+    expect(kept.map(t => t.method)).toEqual([BrowserMethods.rememberPage, BrowserMethods.forgetPage]);
+    expect(kept[0]?.parameters).toMatchObject({ instance: REOPENED.instance, profileKey: "links", url: REOPENED.url, title: REOPENED.title });
+  });
+
   it("closes a view that opened while another window took its page, and says so", async () => {
     const instance: string = pages.open("workspace-1", "https://docs.example.com/");
     const release = surface().holdNextOpen();
@@ -1459,7 +1478,8 @@ describe("Pages", () => {
     release();
 
     expect(await showing).toBeNull();
-    expect([surface().views.map(t => t.isClosed), [...pages.elsewhere()], requestsOf(BrowserMethods.rememberPage)]).toEqual([[true], [instance], []]);
+    expect([surface().views.map(t => t.isClosed), [...pages.elsewhere()], requestsOf(BrowserMethods.rememberPage)])
+      .toEqual([[true], [instance], [{ instance, profileKey: "workspace-1", url: "https://docs.example.com/" }]]);
   });
 
   it("logs an answer to the window's open pages that fails or isn't one, and changes no tab, nor counts a reported tab's page for its agent", async () => {
@@ -1556,7 +1576,8 @@ describe("Pages", () => {
     const tab = await openAsync("https://docs.example.com/pricing");
 
     expect([viewOf(tab).pane, viewOf(tab).profileKey, tab.id]).toEqual([WebViewValues.pane("browser.page", lastOpened()), "workspace-1", lastOpened()]);
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/pricing" }]);
+    const record = { instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/pricing" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, record]);
     await vi.waitFor(() => expect(viewOf(tab).calls).toEqual(["navigate https://docs.example.com/pricing"]));
   });
 
@@ -1578,7 +1599,8 @@ describe("Pages", () => {
   it("opens an empty page without going anywhere", async () => {
     const tab = await openAsync();
 
-    expect([viewOf(tab).calls, tab.controller.status, requestsOf(BrowserMethods.rememberPage)]).toEqual([[], PaneStatus.empty, [{ instance: tab.id, profileKey: "workspace-1", url: "" }]]);
+    const record = { instance: tab.id, profileKey: "workspace-1", url: "" };
+    expect([viewOf(tab).calls, tab.controller.status, requestsOf(BrowserMethods.rememberPage)]).toEqual([[], PaneStatus.empty, [record, record]]);
   });
 
   it("keeps no about:blank in an empty page's record or tab, whether or not it heard its view's start there", async () => {
@@ -1590,8 +1612,8 @@ describe("Pages", () => {
     for (const tab of [heard, unheard])
       loading(viewOf(tab), "https://docs.example.com/", false);
 
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([heard, unheard, heard, unheard]
-      .map((t, i) => ({ instance: t.id, profileKey: "workspace-1", url: i < 2 ? "" : "https://docs.example.com/" })));
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([heard, heard, unheard, unheard, heard, unheard]
+      .map((t, i) => ({ instance: t.id, profileKey: "workspace-1", url: i < 4 ? "" : "https://docs.example.com/" })));
     expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => [t.instance, t.update.title]))
       .toEqual([[heard.id, "https://docs.example.com/"], [unheard.id, "https://docs.example.com/"]]);
   });
@@ -1623,7 +1645,7 @@ describe("Pages", () => {
 
     const record = { instance: tab.id, profileKey: "links", url: "https://docs.example.com/" };
     expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)).toEqual(["http://first.example", "Docs", "http://intranet.example", "Docs"]);
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ ...record, url: "" }, record, { ...record, title: "Docs" }]);
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ ...record, url: "" }, { ...record, url: "" }, record, { ...record, title: "Docs" }]);
   });
 
   it("marks a new window with the name of the page that asked, also while that page's tab shows a refusal", async () => {
@@ -1978,9 +2000,8 @@ describe("Pages", () => {
 
     expect(context.working).toEqual([]);
     expect(context.titles).toEqual([new TitleUpdate(tab.id, { image: null }), new TitleUpdate(tab.id, { title: "Plans and pricing" })]);
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([
-      { instance: tab.id, profileKey: "workspace-1", url: "" }, { instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/" }
-    ]);
+    const empty = { instance: tab.id, profileKey: "workspace-1", url: "" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([empty, empty, { ...empty, url: "https://docs.example.com/" }]);
   });
 
   it("restores each tab's saved icon without loading it and keeps it until the view supplies a live icon", async () => {
@@ -2124,7 +2145,8 @@ describe("Pages", () => {
     context.closeByPerson(first);
     view.emit(new ViewFaviconEvent(image));
     expect(context.titles.some(t => t.update.image === image)).toBe(false);
-    expect(requestsOf(BrowserMethods.rememberPage)).toHaveLength(1);
+    const record = { instance: first, profileKey: "workspace-1", url: "https://other.example.com/" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, record]);
     expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: first, title: "" }]);
   });
 
@@ -2302,7 +2324,8 @@ describe("Pages", () => {
 
     loading(viewOf(tab), "", true);
 
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/" }]);
+    const record = { instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, record]);
   });
 
   it("logs a record the runtime part fails to keep, by the failure's kind, and the page goes on", async () => {
@@ -2310,8 +2333,8 @@ describe("Pages", () => {
 
     const tab = await openAsync();
 
-    await vi.waitFor(() => expect(context.logs).toEqual(["The zoom of the sites the person zoomed wasn't read: string.",
-      "A page's record wasn't kept or forgotten, so the window may not restore it: string."]));
+    const failed: string = "A page's record wasn't kept or forgotten, so the window may not restore it: string.";
+    await vi.waitFor(() => expect(context.logs).toEqual([failed, "The zoom of the sites the person zoomed wasn't read: string.", failed]));
     expect(tab.controller.status).toBe(PaneStatus.empty);
   });
 

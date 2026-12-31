@@ -449,9 +449,8 @@ export class Pages {
       this.external.delete(instance);
       throw error;
     }
-    // A tab opened behind may close, or the app end, before the person ever looks at it, so its address is kept at once, though its page loads only then.
-    if (isBehind && !String.isNullOrEmpty(url))
-      this.remember(instance, next, url);
+    // The tab may close, or the app end, before it's ever drawn, also in front, where the next one may cover it at once, so it's kept as it opens.
+    this.remember(instance, next, url);
     this.trackImage(instance, next);
     if (!Object.isNull(opener))
       this.lastAsked.set(opener.id, instance);
@@ -463,8 +462,6 @@ export class Pages {
 
   public openInitialTab(): string {
     const instance: string = this.open(Resources.linkProfile, null);
-    // The person may turn to another tab, or the app end, before this one shows, and the next start uses it again only by its record.
-    this.remember(instance, new PagePlace(Resources.linkProfile, ""), "");
     if (!this.start.isOver())
       this.startupTab = instance;
     return instance;
@@ -561,7 +558,10 @@ export class Pages {
   // A tab of the person's own that came back without ever having gone anywhere; its page opens as the tab shows.
   private async showUnusedAsync(instances: readonly string[]): Promise<boolean> {
     const records: readonly (PageRecord | null)[] = await Promise.all(instances.map(t => this.readAsync(t)));
-    const unused: PageRecord | null | undefined = records.find(t => t?.profileKey === Resources.linkProfile && String.isNullOrEmpty(t.url) && !this.heldElsewhere().has(t.instance));
+    // The person may have closed one while the records were read, and opening it would bring it back.
+    const open: readonly string[] = await this.context.listOpenDocumentsAsync(Resources.pageDocument) ?? [];
+    const unused: PageRecord | null | undefined = records.find(t =>
+      t?.profileKey === Resources.linkProfile && String.isNullOrEmpty(t.url) && open.includes(t.instance) && !this.heldElsewhere().has(t.instance));
     if (Object.isUndefined(unused) || Object.isNull(unused) || this.isClosed)
       return false;
     this.context.openDocument(Resources.pageDocument, unused.instance, Resources.newTab, Pages.pageOptions);
@@ -1024,10 +1024,8 @@ export class Pages {
     const fresh: ReadonlySet<ClosedPage> = new Set<ClosedPage>(group.pages.filter(t => !open.has(t.instance) && !this.isOpenHere(t.instance)));
     let beside: string | null = besideOf();
     for (const page of group.pages) {
-      if (fresh.has(page)) {
+      if (fresh.has(page))
         this.openClosed(page, beside);
-        this.remember(page.instance, new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true, null, page.isLed), page.url);
-      }
       beside = page.instance;
     }
     // Only the page that shows takes the focus.

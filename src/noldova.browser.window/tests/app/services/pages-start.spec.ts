@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, PageRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, PageRecord, PageRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { WebViewZooms } from "@noldova/desktop.protocol";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -84,6 +84,59 @@ describe("Pages' first tab and zoom", () => {
     await pages.startTabs.startAsync();
 
     expect(context.requests.filter(t => t.method === BrowserMethods.rememberPage).map(t => t.parameters)).toEqual([{ instance: context.opened[0]?.instance, profileKey: "links", url: "" }]);
+  });
+
+  it.each([
+    { others: ["other"], left: ["other"], opened: "other", what: "the other unused one" },
+    { others: [], left: [], opened: null, what: "a new tab" },
+    { others: [], left: null, opened: null, what: "a new tab, also when the open tabs can't be read any more" }
+  ])("doesn't bring back an unused tab the person closed while the start read it, and shows $what", async ({ others, left, opened }) => {
+    const reading: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = async (method, parameters) => {
+      if (method !== BrowserMethods.readPage)
+        return await declared(method, parameters);
+      await reading.promise;
+      return { instance: PageRequest.fromJson(parameters).instance, profileKey: "links", url: "" };
+    };
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
+    context.openDocuments = ["unused", ...others];
+
+    const starting: Promise<void> = pages.startTabs.startAsync();
+    await vi.waitFor(() => expect(context.requests.filter(t => t.method === BrowserMethods.readPage)).toHaveLength(1 + others.length));
+    context.openDocuments = left;
+    context.closeByPerson("unused");
+    reading.resolve();
+    await starting;
+
+    const instances: readonly string[] = context.opened.map(t => t.instance);
+    expect([instances.length, instances.includes("unused"), Object.isNull(opened) || instances.includes(opened)]).toEqual([1, false, true]);
+  });
+
+  it("keeps the address of each link from another app as its tab opens, so both pages come back after the app ended without a warning before it drew them", async () => {
+    const links: readonly string[] = ["https://docs.example/first", "https://docs.example/second"];
+    context.answer("isBrowserApp", true);
+    await Promise.all(links.map(t => pages.openBrowserLinkAsync(t)));
+    const records: ReadonlyMap<string, JsonValue> = new Map<string, JsonValue>(context.requests.filter(t => t.method === BrowserMethods.rememberPage)
+      .map(t => [PageRecord.fromJson(t.parameters).instance, t.parameters]));
+    const instances: readonly string[] = context.opened.map(t => t.instance);
+
+    context = new WindowContext();
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+      ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: records.get(PageRequest.fromJson(parameters).instance) ?? null }) : declared(method, parameters);
+    pages = new Pages(context);
+    const addresses: string[] = [];
+    for (const instance of instances) {
+      const tab: PaneTab | null = await pages.showAsync(instance);
+      if (Object.isNull(tab))
+        throw new MissingPartError("shown page");
+      const view: FakeWebView = viewOf(tab);
+      await vi.waitFor(() => expect(view.calls.some(t => t.startsWith("navigate "))).toBe(true));
+      addresses.push(...view.calls.filter(t => t.startsWith("navigate ")));
+    }
+
+    expect(addresses).toEqual(links.map(t => `navigate ${t}`));
   });
 
   it("opens another new tab at a start while another window holds the unused one", async () => {
