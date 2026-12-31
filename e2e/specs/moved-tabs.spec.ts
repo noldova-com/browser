@@ -91,11 +91,18 @@ function onScreenAsync(app: TestApp, point: IPoint, index: number = 0): Promise<
 
 // Drags what the locator finds in the first window to a point of the screen with the system's own mouse.
 async function dragAsync(app: TestApp, dragged: Locator, to: IPoint): Promise<void> {
-  const box = await dragged.boundingBox();
-  if (Object.isNull(box))
-    throw new Error("What the mouse should drag isn't in view.");
-  const from = { x: box.x + Math.min(30, box.width / 2), y: box.y + box.height / 2 };
   await new WindowFront(app.application, app.window).bringAsync();
+  // A row with too little room scrolls, such as beside the title bar's "Administrator" on Windows, and then the tab lies under the menu bar.
+  await dragged.scrollIntoViewIfNeeded();
+  const grabAsync = (): Promise<IPoint | null> => dragged.evaluate(t => {
+    const box = t.getBoundingClientRect();
+    const point = { x: box.x + Math.min(30, box.width / 2), y: box.y + box.height / 2 };
+    return t.contains(document.elementFromPoint(point.x, point.y)) ? point : null;
+  });
+  await expect.poll(grabAsync, { message: "What the mouse should drag isn't in view." }).not.toBeNull();
+  const from = await grabAsync();
+  if (Object.isNull(from))
+    throw new Error("What the mouse should drag left the view.");
   await new SystemInput().dragAsync(await onScreenAsync(app, from), to);
 }
 
