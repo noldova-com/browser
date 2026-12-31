@@ -7,7 +7,7 @@
  */
 
 import { BrowserEvents, BrowserMethods, PageRequest } from "@noldova/browser.protocol";
-import { WebViewEventKind, WebViewPermission, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
+import { WebViewEventKind, WebViewPermission, WebViewPermissionAnswer, WebViewPermissionSetting, WebViewSitePermission } from "@noldova/desktop.protocol";
 import { WebViewDismissal } from "@noldova/desktop.window";
 import type { JsonValue } from "@noldova/context.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AddressRefusal } from "../../../src/app/enums/address-refusal.ts";
 import { RefusedRequest } from "../../../src/app/enums/refused-request.ts";
 import type { PaneTab } from "../../../src/app/models/pane-tab.ts";
+import type { PermissionQuestion } from "../../../src/app/models/permission-question.ts";
 import { SiteDetail } from "../../../src/app/models/site-detail.ts";
 import { ViewRefusalEvent } from "../../../src/app/models/view-refusal-event.ts";
 import { ViewStateEvent } from "../../../src/app/models/view-state-event.ts";
@@ -205,6 +206,32 @@ describe("Pages and what a page may use", () => {
 
     expect(used).toEqual([["Camera", "Microphone"], ["Camera", "Microphone"], ["Camera", "Microphone"], ["Microphone"]]);
   });
+
+  it.each([[WebViewPermission.Camera, "videocam", "camera"], [WebViewPermission.Microphone, "mic", "microphone"]])(
+    "takes the tab's mark away when Noldova Desktop ended the site's %s, loads nothing again, leaves another tab's mark, and shows it again once the site is allowed", async (device, glyph, name) => {
+      const tab: PaneTab = await openAsync();
+      const other: PaneTab | null = await pages.showAsync("3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d");
+      if (Object.isNull(other))
+        throw new MissingPartError("other page");
+      viewOf(other).emitOther(WebViewEventKind.PermissionUsed, { origin: "https://calls.example.com", permissions: [device] });
+      viewOf(tab).emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: [device] });
+      context.webViews.answer("setPermissionAsync", () => {
+        viewOf(tab).emitOther(WebViewEventKind.DevicesEnded, { origin: SITE, permissions: [device] });
+        return Promise.resolve(true);
+      });
+
+      await pages.choosePermissionAsync(tab, new SiteDetail(SITE, device, WebViewPermissionSetting.Block));
+      const ended: unknown[] = [tab.permissions.used(), other.permissions.used(), viewOf(tab).calls.includes("reload"), viewOf(tab).dismissalWatches];
+      viewOf(tab).emitOther(WebViewEventKind.PermissionRequested, { id: "1", origin: SITE, permissions: [device], fromPress: true, canRemember: true });
+      const question: PermissionQuestion | null = tab.permissions.question();
+      if (Object.isNull(question))
+        throw new MissingPartError("question");
+      await tab.permissions.answerAsync(question, WebViewPermissionAnswer.Allow);
+
+      expect(ended).toEqual([[], [device], false, 0]);
+      const mark: unknown = { glyph, label: `This site may use your ${name}` };
+      expect(markers()).toEqual([mark, mark, null, mark]);
+    });
 
   it("keeps no choice for another site than its row's, and loads the tab's next page neither again nor with a message", async () => {
     const tab: PaneTab = await openAsync();

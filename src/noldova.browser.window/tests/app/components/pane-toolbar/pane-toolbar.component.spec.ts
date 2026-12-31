@@ -2103,22 +2103,27 @@ describe("PaneToolbarComponent", () => {
       expect([style.backgroundColor, style.borderTopColor]).toEqual([probe.backgroundColor, probe.outlineColor]);
     });
 
-    it(`draws one line around the edited and the refused address, the same as the kit's text field does, in the ${mode} theme`, async () => {
+    it(`draws one line around the edited address and a thicker one inside the refused one, the same as the kit's text field does, and moves nothing, in the ${mode} theme`, async () => {
       AppearanceFixture.apply(DefaultTheme.theme, mode);
       await showAsync(state("https://docs.example.com/pricing"));
       await measuredAsync();
       const lineOf = (selector: string): readonly string[] => {
         const style: CSSStyleDeclaration = getComputedStyle(find(selector));
-        return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderTopStyle, style.borderTopColor, style.outlineStyle, style.boxShadow];
+        return [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth, style.borderTopStyle, style.borderTopColor, style.outlineStyle, style.boxShadow, style.outlineWidth, style.outlineColor, style.outlineOffset];
       };
       await userEvent.click(field());
       await fixture.whenStable();
       const edited: readonly string[] = lineOf(".nol-browser-toolbar-address");
+      const placeOf = (): string => [find(".nol-browser-toolbar-address"), field()].map(t => JSON.stringify(t.getBoundingClientRect())).join(" ");
       field().select();
-      await userEvent.keyboard("file:///etc/hosts{Enter}");
+      await userEvent.keyboard("file:///etc/hosts");
+      await fixture.whenStable();
+      const typedPlace: string = placeOf();
+      await userEvent.keyboard("{Enter}");
       controller.refuseAddress(TypedAddressRefusal.NotWeb);
       await fixture.whenStable();
       const refused: readonly string[] = lineOf(".nol-browser-toolbar-address");
+      const refusedPlace: string = placeOf();
       const [accent, error]: string[] = [getComputedStyle(find(".probe")).outlineColor, getComputedStyle(find(".error")).borderTopColor];
       // A second component takes the first one off the page.
       const kit: ComponentFixture<KitFieldsComponent> = TestBed.createComponent(KitFieldsComponent);
@@ -2130,7 +2135,9 @@ describe("PaneToolbarComponent", () => {
       kit.destroy();
 
       expect([edited, refused]).toEqual([kitFocused, kitRefused]);
-      expect([edited.slice(4), refused.slice(4)]).toEqual([["solid", accent, "none", "none"], ["solid", error, "none", "none"]]);
+      expect([edited.slice(4, 8), refused.slice(4, 8)]).toEqual([["solid", accent, "none", "none"], ["solid", error, "solid", "none"]]);
+      expect(refused[9]).toBe(error);
+      expect(refusedPlace).toBe(typedPlace);
     });
 
     it(`draws the site's name stronger than the rest of the address, and a stronger fill of the same size under the pointer, all readable, in the ${mode} theme`, async () => {

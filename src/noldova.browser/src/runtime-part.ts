@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, type BookmarkRequest, BrowserEvents,
   BrowserMethods, type BrowsingDataLeft, BrowsingDataPart, BrowsingDataRequest, ClosedPage, type ClosedPageRequest, type KeepTabGroupRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
-  type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
+  SiteList, type SiteListingRequest, type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -162,6 +162,8 @@ export class RuntimePart implements IRuntimePart {
       registrations.push(zoomsChanged);
       const tabGroupsChanged: EventChannel = context.declareEvent(BrowserEvents.tabGroupsChanged);
       registrations.push(tabGroupsChanged);
+      const tabGroupsCleared: EventChannel = context.declareEvent(BrowserEvents.tabGroupsCleared);
+      registrations.push(tabGroupsCleared);
       const history: History = new History(context.moduleFolder, () => context.settings.read(Resources.saveHistorySetting) === true, isRemoval => {
         if (isRemoval)
           historyRemoved.publish(null);
@@ -461,7 +463,7 @@ export class RuntimePart implements IRuntimePart {
       const tabGroups: KeptTabGroups = new KeptTabGroups(history, holdAgain, handOver, instance => RuntimePart.record(() => {
         if (Object.isNull(pages.read(instance)))
           forget(instance);
-      }, Resources.formatTabMarksNotDropped, context.log));
+      }, Resources.formatTabMarksNotDropped, context.log), t => tabGroupsCleared.publish(t.toJson()));
       context.registerMethod(BrowserMethods.readTabGroups, {
         handleAsync: async t => {
           RuntimePart.fromWindow(t);
@@ -511,17 +513,13 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.deleteTabGroup, {
         handleAsync: async t => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
-          if (!Object.isNull(instance))
-            await tabGroups.deleteAsync(instance);
-          return null;
+          return !Object.isNull(instance) && await tabGroups.deleteAsync(instance);
         }
       });
       context.registerMethod(BrowserMethods.restoreTabGroup, {
         handleAsync: async t => {
           const { instance }: ClosedPageRequest = PageRequests.readClosedPage(RuntimePart.fromWindow(t).payload);
-          if (!Object.isNull(instance))
-            await tabGroups.restoreAsync(instance);
-          return null;
+          return !Object.isNull(instance) && await tabGroups.restoreAsync(instance);
         }
       });
       context.registerMethod(BrowserMethods.openTabGroupPage, {
@@ -663,6 +661,19 @@ export class RuntimePart implements IRuntimePart {
             history.rememberZoom(view.profileKey, host, zoom);
           return null;
         })
+      });
+      // Read and written in one go here, so that a change from another window, whose own copy of the list may be older, loses nothing.
+      context.registerMethod(BrowserMethods.listSite, {
+        handleAsync: async t => {
+          const { setting, host, isListed }: SiteListingRequest = PageRequests.readSiteListing(RuntimePart.fromWindow(t).payload);
+          const text: string = String(context.settings.read(setting));
+          const changed: string = isListed ? SiteList.append(text, host) : SiteList.remove(text, `https://${host}`);
+          if (changed !== text)
+            context.settings.write(setting, changed);
+          // Noldova Desktop answers for all the module's settings together, so another one's failed save fails this request too.
+          await context.settings.savedAsync();
+          return null;
+        }
       });
       context.registerMethod(BrowserMethods.readBookmarks, {
         handleAsync: t => RuntimePart.answer(() => {

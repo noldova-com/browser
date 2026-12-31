@@ -156,6 +156,12 @@ export class BrowserContext extends FakeRuntimePartContext {
         throw new SettingUnknownException(name);
       return value;
     });
+    this.settings.answer("write", (name, value) => {
+      if (!this.settingValues.has(name))
+        throw new SettingUnknownException(name);
+      this.changeSetting(name, value);
+    });
+    this.settings.answer("savedAsync", () => Promise.resolve());
     this.answer("registerMethod", (name, handler) => {
       if (this.methods.has(name))
         throw new MethodRegisteredException(name);

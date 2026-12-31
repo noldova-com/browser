@@ -7,7 +7,7 @@
  */
 
 import { signal } from "@angular/core";
-import { BrowserMethods, SiteZooms, ZoomRequest } from "@noldova/browser.protocol";
+import { BrowserMethods, SiteList, SiteListingRequest, SiteZooms, ZoomRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { type CommandContribution, type DocumentContribution, type IDocumentMarker, type IDocumentUpdate, type IKeptTabGroup, type IWindowPartContext, type LinkPlace,
@@ -72,7 +72,7 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
     "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory", "browser.settleRemovals",
-    "browser.readSiteZooms", "browser.rememberZoom",
+    "browser.readSiteZooms", "browser.rememberZoom", "browser.listSite",
     "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage",
     "browser.readTabGroups", "browser.keepTabGroup", "browser.reopenTabGroup", "browser.finishTabGroup", "browser.openTabGroupPage", "browser.deleteTabGroup", "browser.restoreTabGroup"
   ]);
@@ -134,8 +134,8 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.reopenTabGroup", null],
     ["browser.finishTabGroup", null],
     ["browser.openTabGroupPage", null],
-    ["browser.deleteTabGroup", null],
-    ["browser.restoreTabGroup", null],
+    ["browser.deleteTabGroup", true],
+    ["browser.restoreTabGroup", true],
     ["browser.keepLastPage", null],
     ["browser.reopenLastPage", null],
     ["browser.updateFilterLists", { titles: ["EasyList"], updatedAt: 5, isUpdating: false, hasFailed: false, lacksScriptlets: false }]
@@ -234,14 +234,6 @@ export class WindowContext extends FakeWindowPartContext {
         throw new UnansweredCallException(t);
       return this.settings.has(t) ? this.settings.get(t) : WindowContext.settingDefaults.get(t);
     });
-    this.answer("writeSettingAsync", (name, value) => {
-      if (!WindowContext.settingDefaults.has(name))
-        return Promise.reject(new UnansweredCallException(name));
-      if (!Object.isNull(this.settingFailure))
-        return Promise.reject(this.settingFailure);
-      this.settings.set(name, value);
-      return Promise.resolve();
-    });
     const context: FakeWindowPartContext = this;
     const registerInAppBrowser: IWindowPartContext["registerInAppBrowser"] = this.registerInAppBrowser;
     vi.spyOn(context, "registerInAppBrowser").mockImplementation(browser => {
@@ -335,6 +327,16 @@ export class WindowContext extends FakeWindowPartContext {
         this.siteZooms.delete(host);
       else
         this.siteZooms.set(host, zoom);
+      return Promise.resolve(null);
+    }
+    if (method === BrowserMethods.listSite) {
+      if (!Object.isNull(this.settingFailure))
+        return Promise.reject(this.settingFailure);
+      const { setting, host, isListed }: SiteListingRequest = SiteListingRequest.fromJson(parameters);
+      // Noldova Desktop gives the runtime part a setting's default in place of a value of another kind.
+      const stored: JsonValue | undefined = this.settings.get(setting);
+      const text: string = Object.isString(stored) ? stored : "";
+      this.settings.set(setting, isListed ? SiteList.append(text, host) : SiteList.remove(text, `https://${host}`));
       return Promise.resolve(null);
     }
     const answer: JsonValue | undefined = WindowContext.requestAnswers.get(method);

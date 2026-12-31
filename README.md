@@ -16,7 +16,7 @@ Each workspace keeps a list of the sites the person allows, which decides where 
 | A tab of the person's own that they share with an agent | Any public site until the agent first navigates, clicks, types or presses a key there; from then on only the listed sites, also between its calls, until the person takes the tab over, stops the agent or stops sharing, or, once the agent is gone, goes on in the tab themself. |
 
 An address on the person's computer or network opens in none of them unless the app's settings name it.
-In an app that is a browser and has no agents, one the person opens themselves loads too.
+In Noldova Browser, which has no agents, one opens in a tab of the person's own browsing too, and a page may ask for one; [documents/SECURITY-MODEL.md](documents/SECURITY-MODEL.md#an-app-without-agents) says what that leaves open, and what holds in another app without agents.
 
 It targets Windows, macOS and Linux on x64 and ARM64.
 Every package is below 1.0 for now, and its API may change from one version to the next.

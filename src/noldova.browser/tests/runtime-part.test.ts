@@ -169,6 +169,40 @@ describe("RuntimePart", () => {
     expect(await context.tools.openSession("conversation-1", {}).callAsync("browser_snapshot", {})).toMatchObject({ isFailure: true, code: "Unavailable", moduleCode: "browser.toolsOff" });
   });
 
+  it.each(["browser.popupSites", "browser.unblockedSites", "browser.trackingSites"])("keeps what two windows change in %s at the same time, in either order, and takes a site off with each entry that covers it", async setting => {
+    const context: BrowserContext = new BrowserContext();
+    await new RuntimePart().activateAsync(context);
+    const listAsync = (host: string, isListed: boolean, window: number): Promise<JsonValue> => requestAsync(context, BrowserMethods.listSite, { setting, host, isListed }, ShellClients.mainProcess, window);
+    const listed: JsonValue[] = [];
+    for (const windows of [[1, 2], [2, 1]] as const) {
+      context.settingValues.set(setting, "wiki.example");
+      await Promise.all(windows.map(t => listAsync(`site-${String(t)}.example`, true, t)));
+      listed.push(context.settingValues.get(setting) ?? null);
+    }
+    const write: MockInstance = vi.spyOn(context.settings, "write");
+    await listAsync("site-1.example", true, 1);
+    const again: number = write.mock.calls.length;
+    await listAsync("www.site-1.example", false, 2);
+
+    expect([listed, again, context.settingValues.get(setting)]).toEqual([["wiki.example, site-1.example, site-2.example", "wiki.example, site-2.example, site-1.example"], 0, "wiki.example, site-2.example"]);
+    await expect(requestAsync(context, BrowserMethods.listSite, { setting: "browser.localSites", host: "site-1.example", isListed: true })).rejects.toThrow("$.setting");
+    await expect(requestAsync(context, BrowserMethods.listSite, { setting, host: "site-3.example", isListed: true }, ShellClients.mainProcess, null)).rejects.toThrow();
+    expect(context.settingValues.get(setting)).toBe("wiki.example, site-2.example");
+  });
+
+  it("fails a window's change of a list of sites when Noldova Desktop couldn't save it, and answers the next one that it saves", async () => {
+    const context: BrowserContext = new BrowserContext();
+    await new RuntimePart().activateAsync(context);
+    const failure: Error = new Error("The disk is full.");
+    const listAsync = (host: string): Promise<JsonValue> => requestAsync(context, BrowserMethods.listSite, { setting: "browser.popupSites", host, isListed: true });
+    context.settings.answer("savedAsync", () => Promise.reject(failure));
+
+    await expect(listAsync("site-1.example")).rejects.toBe(failure);
+    context.settings.answer("savedAsync", () => Promise.resolve());
+
+    expect(await listAsync("site-2.example")).toBeNull();
+  });
+
   it("registers the nine built tools with Noldova Desktop's registry, and withdraws them when it deactivates", async () => {
     const context: BrowserContext = new BrowserContext();
     const part: RuntimePart = new RuntimePart();

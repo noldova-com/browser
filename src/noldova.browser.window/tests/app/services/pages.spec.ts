@@ -282,9 +282,10 @@ describe("Pages", () => {
     loading(viewOf(chats), "https://news.example/", false, "News");
 
     const record = { instance: own.id, profileKey: "links", url: "https://docs.example.com/" };
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, { ...record, title: "Docs" }, { ...record, url: "https://docs.example.com/pricing", title: "Pricing" },
+    const chatsRecord = { instance: chats.id, profileKey: "workspace-1", url: "https://news.example/" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, record, { ...record, title: "Docs" }, { ...record, url: "https://docs.example.com/pricing", title: "Pricing" },
       { ...record, url: "https://docs.example.com/slow" }, { ...record, url: "https://docs.example.com/slow", title: "Slow" },
-      { ...record, url: "https://docs.example.com/untitled" }, { instance: chats.id, profileKey: "workspace-1", url: "https://news.example/" }]);
+      { ...record, url: "https://docs.example.com/untitled" }, chatsRecord, chatsRecord]);
   });
 
   it("keeps a restored tab's title, offline too, until its page shows another", async () => {
@@ -926,7 +927,7 @@ describe("Pages", () => {
       .toEqual([null, kept, "Helper · 1 page open", 1, [kept], [{ instance: closing, title: "" }]]);
   });
 
-  it("closes the view, and counts and remembers nothing, for a tab the person closed while its view opened", async () => {
+  it("closes the view, and counts nothing and remembers nothing more, for a tab the person closed while its view opened", async () => {
     const instance: string = pages.open("workspace-1", "https://docs.example.com/");
     const release = surface().holdNextOpen();
     const showing: Promise<PaneTab | null> = pages.showAsync(instance);
@@ -937,7 +938,8 @@ describe("Pages", () => {
     release();
 
     expect(await showing).toBeNull();
-    expect([counted, agentPagesText(), surface().views.map(t => t.isClosed), requestsOf(BrowserMethods.rememberPage)]).toEqual(["Scout · 1 page open", "", [true], []]);
+    expect([counted, agentPagesText(), surface().views.map(t => t.isClosed), requestsOf(BrowserMethods.rememberPage)])
+      .toEqual(["Scout · 1 page open", "", [true], [{ instance, profileKey: "workspace-1", url: "https://docs.example.com/" }]]);
   });
 
   it("doesn't hold apart as elsewhere a restored tab the person closed while its record was read after another window's claim", async () => {
@@ -1168,7 +1170,9 @@ describe("Pages", () => {
     pages.release(old);
 
     expect([isOldShown, pages.isShown(shown), surface().views.map(t => [t.profileKey, t.isClosed])]).toEqual([false, true, [["workspace-1", true], ["workspace-2", false]]]);
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ instance, profileKey: "workspace-1", url: "https://one.example/" }, { instance, profileKey: "workspace-2", url: "https://two.example/" }]);
+    const first = { instance, profileKey: "workspace-1", url: "https://one.example/" };
+    const second = { instance, profileKey: "workspace-2", url: "https://two.example/" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([first, first, second, second]);
     await vi.waitFor(() => expect(viewOf(shown).calls).toContain("navigate https://two.example/"));
   });
 
@@ -1449,6 +1453,21 @@ describe("Pages", () => {
     expect(requestsOf(BrowserMethods.claimPage)).toEqual([{ instance: waiting }]);
   });
 
+  it("keeps a page the person opened again from the closed tabs before its view opens, so closing its tab meanwhile puts it back among them with its address", async () => {
+    answerReopening(REOPENED);
+    const release = surface().holdNextOpen();
+    await pages.reopenAsync(null);
+    const showing: Promise<PaneTab | null> = pages.showAsync(REOPENED.instance);
+
+    context.closeByPerson(REOPENED.instance);
+    release();
+
+    expect(await showing).toBeNull();
+    const kept = context.requests.filter(t => t.method === BrowserMethods.rememberPage || t.method === BrowserMethods.forgetPage);
+    expect(kept.map(t => t.method)).toEqual([BrowserMethods.rememberPage, BrowserMethods.forgetPage]);
+    expect(kept[0]?.parameters).toMatchObject({ instance: REOPENED.instance, profileKey: "links", url: REOPENED.url, title: REOPENED.title });
+  });
+
   it("closes a view that opened while another window took its page, and says so", async () => {
     const instance: string = pages.open("workspace-1", "https://docs.example.com/");
     const release = surface().holdNextOpen();
@@ -1459,7 +1478,8 @@ describe("Pages", () => {
     release();
 
     expect(await showing).toBeNull();
-    expect([surface().views.map(t => t.isClosed), [...pages.elsewhere()], requestsOf(BrowserMethods.rememberPage)]).toEqual([[true], [instance], []]);
+    expect([surface().views.map(t => t.isClosed), [...pages.elsewhere()], requestsOf(BrowserMethods.rememberPage)])
+      .toEqual([[true], [instance], [{ instance, profileKey: "workspace-1", url: "https://docs.example.com/" }]]);
   });
 
   it("logs an answer to the window's open pages that fails or isn't one, and changes no tab, nor counts a reported tab's page for its agent", async () => {
@@ -1556,7 +1576,8 @@ describe("Pages", () => {
     const tab = await openAsync("https://docs.example.com/pricing");
 
     expect([viewOf(tab).pane, viewOf(tab).profileKey, tab.id]).toEqual([WebViewValues.pane("browser.page", lastOpened()), "workspace-1", lastOpened()]);
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/pricing" }]);
+    const record = { instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/pricing" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, record]);
     await vi.waitFor(() => expect(viewOf(tab).calls).toEqual(["navigate https://docs.example.com/pricing"]));
   });
 
@@ -1578,7 +1599,8 @@ describe("Pages", () => {
   it("opens an empty page without going anywhere", async () => {
     const tab = await openAsync();
 
-    expect([viewOf(tab).calls, tab.controller.status, requestsOf(BrowserMethods.rememberPage)]).toEqual([[], PaneStatus.empty, [{ instance: tab.id, profileKey: "workspace-1", url: "" }]]);
+    const record = { instance: tab.id, profileKey: "workspace-1", url: "" };
+    expect([viewOf(tab).calls, tab.controller.status, requestsOf(BrowserMethods.rememberPage)]).toEqual([[], PaneStatus.empty, [record, record]]);
   });
 
   it("keeps no about:blank in an empty page's record or tab, whether or not it heard its view's start there", async () => {
@@ -1590,8 +1612,8 @@ describe("Pages", () => {
     for (const tab of [heard, unheard])
       loading(viewOf(tab), "https://docs.example.com/", false);
 
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([heard, unheard, heard, unheard]
-      .map((t, i) => ({ instance: t.id, profileKey: "workspace-1", url: i < 2 ? "" : "https://docs.example.com/" })));
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([heard, heard, unheard, unheard, heard, unheard]
+      .map((t, i) => ({ instance: t.id, profileKey: "workspace-1", url: i < 4 ? "" : "https://docs.example.com/" })));
     expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => [t.instance, t.update.title]))
       .toEqual([[heard.id, "https://docs.example.com/"], [unheard.id, "https://docs.example.com/"]]);
   });
@@ -1623,7 +1645,7 @@ describe("Pages", () => {
 
     const record = { instance: tab.id, profileKey: "links", url: "https://docs.example.com/" };
     expect(context.titles.filter(t => !Object.isUndefined(t.update.title)).map(t => t.update.title)).toEqual(["http://first.example", "Docs", "http://intranet.example", "Docs"]);
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ ...record, url: "" }, record, { ...record, title: "Docs" }]);
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ ...record, url: "" }, { ...record, url: "" }, record, { ...record, title: "Docs" }]);
   });
 
   it("marks a new window with the name of the page that asked, also while that page's tab shows a refusal", async () => {
@@ -1978,9 +2000,8 @@ describe("Pages", () => {
 
     expect(context.working).toEqual([]);
     expect(context.titles).toEqual([new TitleUpdate(tab.id, { image: null }), new TitleUpdate(tab.id, { title: "Plans and pricing" })]);
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([
-      { instance: tab.id, profileKey: "workspace-1", url: "" }, { instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/" }
-    ]);
+    const empty = { instance: tab.id, profileKey: "workspace-1", url: "" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([empty, empty, { ...empty, url: "https://docs.example.com/" }]);
   });
 
   it("restores each tab's saved icon without loading it and keeps it until the view supplies a live icon", async () => {
@@ -2124,7 +2145,8 @@ describe("Pages", () => {
     context.closeByPerson(first);
     view.emit(new ViewFaviconEvent(image));
     expect(context.titles.some(t => t.update.image === image)).toBe(false);
-    expect(requestsOf(BrowserMethods.rememberPage)).toHaveLength(1);
+    const record = { instance: first, profileKey: "workspace-1", url: "https://other.example.com/" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, record]);
     expect(requestsOf(BrowserMethods.forgetPage)).toEqual([{ instance: first, title: "" }]);
   });
 
@@ -2302,7 +2324,8 @@ describe("Pages", () => {
 
     loading(viewOf(tab), "", true);
 
-    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([{ instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/" }]);
+    const record = { instance: tab.id, profileKey: "workspace-1", url: "https://docs.example.com/" };
+    expect(requestsOf(BrowserMethods.rememberPage)).toEqual([record, record]);
   });
 
   it("logs a record the runtime part fails to keep, by the failure's kind, and the page goes on", async () => {
@@ -2310,8 +2333,8 @@ describe("Pages", () => {
 
     const tab = await openAsync();
 
-    await vi.waitFor(() => expect(context.logs).toEqual(["The zoom of the sites the person zoomed wasn't read: string.",
-      "A page's record wasn't kept or forgotten, so the window may not restore it: string."]));
+    const failed: string = "A page's record wasn't kept or forgotten, so the window may not restore it: string.";
+    await vi.waitFor(() => expect(context.logs).toEqual([failed, "The zoom of the sites the person zoomed wasn't read: string.", failed]));
     expect(tab.controller.status).toBe(PaneStatus.empty);
   });
 
@@ -2395,6 +2418,30 @@ describe("Pages", () => {
     }
 
     expect(causes).toEqual(["Sites", "Name"]);
+  });
+
+  it("says nothing of a listed tab's first page that is refused once the person entered an address, which was refused before it", async () => {
+    const url: string = "https://shop.example.com/";
+    const late: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
+    context.emit(BrowserEvents.listedPages, { held: [RESTORED], opened: [], asking: [] });
+    context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage
+      ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: { instance: RESTORED, profileKey: "links", url } })
+      : method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: "https://new.example" }) : declared(method, parameters);
+    const tab: PaneTab = shownOf(await pages.showAsync(RESTORED));
+    const first = vi.spyOn(tab.controller, "navigateAsync");
+    const asked: string[] = [];
+    viewOf(tab).navigateAsync = address => {
+      asked.push(address);
+      return address === url ? late.promise : Promise.resolve(WebViewValues.refused("https://new.example"));
+    };
+    place(tab);
+    await vi.waitFor(() => expect(asked).toEqual([url]));
+
+    expect(await pages.goToAsync(tab, "new.example")).toBe(EntryAnswer.Refused);
+    late.resolve(WebViewValues.refused("https://shop.example.com"));
+    await first.mock.results[0]?.value;
+
+    expect(tab.controller.status.refusedOrigin).toBe("https://new.example");
   });
 
   it("tells the runtime part before the person reloads a tab an agent acted in or opens a link there in a new tab", async () => {
@@ -2492,6 +2539,20 @@ describe("Pages", () => {
     viewOf(tab).emit(new ViewNewWindowEvent("https://status.example.com/", false, null));
 
     expect([context.opened.slice(1).map(t => t.title), tab.controller.status.popup]).toEqual([["https://ads.example.com/", "https://status.example.com/"], null]);
+  });
+
+  it("asks for its own site alone to be allowed pop-ups, so that a list another window changed meanwhile loses nothing", async () => {
+    const tab = await openAsync(null, "workspace-2");
+    loading(viewOf(tab), "https://docs.example.com/pricing", false);
+
+    pages.allowPopups(tab, "https://ads.example.com/");
+    await pages.turnBlockingAsync(tab, false);
+    await pages.turnTrackingAsync(tab, true);
+
+    expect(requestsOf(BrowserMethods.listSite)).toEqual([
+      { setting: "browser.popupSites", host: "docs.example.com", isListed: true }, { setting: "browser.unblockedSites", host: "docs.example.com", isListed: true },
+      { setting: "browser.trackingSites", host: "docs.example.com", isListed: false }
+    ]);
   });
 
   it("opens the blocked pop-up when the site can't be added, logging a refused write and saying so in the tab's notice, and adds nothing for a page that isn't a web page's", async () => {
@@ -3619,7 +3680,86 @@ describe("Pages", () => {
       expect(await pages.goToAsync(tab, "kept.example")).toBe(EntryAnswer.Gone);
       held.forEach(t => t());
 
-      expect([await first, view.calls]).toEqual([EntryAnswer.Stayed, ["navigate https://kept.example/", "navigate https://new.example/"]]);
+      expect([await first, view.calls]).toEqual([EntryAnswer.Stayed, ["stop", "navigate https://kept.example/", "navigate https://new.example/"]]);
+    });
+
+    describe("two entries whose answers come late", () => {
+      const answers: Map<string, PromiseWithResolvers<WebViewNavigation>> = new Map<string, PromiseWithResolvers<WebViewNavigation>>();
+      const OLD: string = "https://old.example/";
+      const NEW: string = "https://new.example/";
+
+      async function enterBothAsync(first: string, isSearch: boolean): Promise<{ readonly tab: PaneTab; readonly entries: readonly Promise<EntryAnswer>[] }> {
+        answers.clear();
+        context.answerRequest = (method, parameters) => method === BrowserMethods.openSearch ? Promise.resolve({ url: OLD, opensTab: false })
+          : method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: new URL(typedUrlOf(parameters)).origin }) : declared(method, parameters);
+        const tab: PaneTab = await openAsync("https://page.example/", "links");
+        await vi.waitFor(() => expect(tab.controller.status.state).toBe(PaneState.Loaded));
+        viewOf(tab).navigateAsync = url => {
+          const answer: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
+          answers.set(url, answer);
+          return answer.promise;
+        };
+        const older: Promise<EntryAnswer> = isSearch ? pages.searchAsync(tab, first) : pages.goToAsync(tab, first);
+        await vi.waitFor(() => expect(answers.has(OLD)).toBe(true));
+        const newer: Promise<EntryAnswer> = pages.goToAsync(tab, "new.example");
+        await vi.waitFor(() => expect(answers.has(NEW)).toBe(true));
+        return { tab, entries: [older, newer] };
+      }
+
+      async function answerAsync(url: string, answer: WebViewNavigation, entry: Promise<EntryAnswer> | undefined): Promise<void> {
+        answers.get(url)?.resolve(answer);
+        await entry;
+      }
+
+      it.each([
+        { what: "an address", isSearch: false, isNewerFirst: true }, { what: "an address", isSearch: false, isNewerFirst: false },
+        { what: "a search", isSearch: true, isNewerFirst: true }, { what: "a search", isSearch: true, isNewerFirst: false }
+      ])("names only the address entered last as refused after $what, when the newer one is answered first: $isNewerFirst", async ({ isSearch, isNewerFirst }) => {
+        const { tab, entries } = await enterBothAsync(isSearch ? "words" : "old.example", isSearch);
+        const opened: number = context.opened.length;
+        const steps: readonly (() => Promise<void>)[] = [
+          () => answerAsync(OLD, WebViewValues.refused("https://old.example"), entries[0]), () => answerAsync(NEW, WebViewValues.refused("https://new.example"), entries[1])
+        ];
+        for (const step of isNewerFirst ? steps.toReversed() : steps)
+          await step();
+
+        const { state, refusedName } = tab.controller.status;
+        expect([state, refusedName, await Promise.all(entries), context.opened.length - opened]).toEqual([PaneState.Refused, "https://new.example", [EntryAnswer.Stayed, EntryAnswer.Refused], 0]);
+      });
+
+      it.each([false, true])("says nothing of a search or an address that started once something newer was entered (search: %s)", async isSearch => {
+        const { tab, entries } = await enterBothAsync(isSearch ? "words" : "old.example", isSearch);
+
+        await answerAsync(NEW, WebViewValues.refused("https://new.example"), entries[1]);
+        await answerAsync(OLD, WebViewValues.started, entries[0]);
+
+        expect([tab.controller.status.refusedName, await Promise.all(entries)]).toEqual(["https://new.example", [EntryAnswer.Stayed, EntryAnswer.Refused]]);
+      });
+
+      it("gives the field back to the page when the person pressed a link before the address was refused", async () => {
+        const { tab, entries } = await enterBothAsync("old.example", false);
+        viewOf(tab).emitOther(WebViewEventKind.LinkPressed, { address: "https://link.example/" });
+        viewOf(tab).emit(new ViewStateEvent("https://link.example/", "Link", false, true, false));
+
+        await answerAsync(NEW, WebViewValues.refused("https://new.example"), entries[1]);
+
+        const { state, url, refusedOrigin } = tab.controller.status;
+        expect([await entries[1], state, url, refusedOrigin]).toEqual([EntryAnswer.Left, PaneState.Loaded, "https://link.example/", null]);
+      });
+
+      it("stops an address that waits for its answer as another is entered, also when that one is refused before it goes anywhere", async () => {
+        const { tab, entries } = await enterBothAsync("old.example", false);
+        const stops = (): number => viewOf(tab).calls.filter(t => t === "stop").length;
+        const before: number = stops();
+
+        expect([before, await pages.goToAsync(tab, "ftp://files.example/"), stops()]).toEqual([1, EntryAnswer.Stayed, 2]);
+        await answerAsync(OLD, WebViewValues.started, entries[0]);
+        await answerAsync(NEW, WebViewValues.started, entries[1]);
+        const refused: AddressRefusal | null = tab.controller.status.refusedAddress;
+        await pages.goToAsync(tab, "ftp://files.example/");
+
+        expect([await Promise.all(entries), Object.isNull(refused), tab.controller.status.url, stops()]).toEqual([[EntryAnswer.Stayed, EntryAnswer.Stayed], false, "https://page.example/", 2]);
+      });
     });
 
     it("says so and rejects with the failure when the runtime part's request fails, and loads nothing", async () => {
@@ -3905,7 +4045,8 @@ describe("Pages", () => {
       }
 
       function holdSettings(): void {
-        context.answer("writeSettingAsync", () => saved.promise.then(() => undefined));
+        const answer: WindowContext["answerRequest"] = context.answerRequest;
+        context.answerRequest = (method, parameters) => method === BrowserMethods.listSite ? saved.promise.then(() => null) : answer(method, parameters);
       }
 
       const changes: readonly (readonly [string, (tab: PaneTab) => Promise<void>])[] = [

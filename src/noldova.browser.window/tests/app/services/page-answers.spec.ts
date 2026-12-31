@@ -199,13 +199,15 @@ describe("PageAnswers", () => {
   it("fails a search's opening, an engine's phrases and the typed sites that aren't them, each as its own exception at the failure's path", () => {
     const reads: readonly (() => unknown)[] = [() => PageAnswers.readSearchOpening({}), () => PageAnswers.readPhrases({}), () => PageAnswers.readTypedSites({}), () => PageAnswers.readHistoryListing({}),
       () => PageAnswers.readBookmarkListing({}), () => PageAnswers.readBookmark({}),
-      () => PageAnswers.readClosedPages({}), () => PageAnswers.readClosedPage({}), () => PageAnswers.readTabGroups({}), () => PageAnswers.readTabGroup({})];
+      () => PageAnswers.readClosedPages({}), () => PageAnswers.readClosedPage({}), () => PageAnswers.readTabGroups({}), () => PageAnswers.readTabGroup({}),
+      () => PageAnswers.readKeptGroupPages({})];
 
     expect(reads.map(t => factsOf(failureOf(t)))).toEqual([["SearchOpeningMalformedException", "$.opensTab", true], ["SuggestedPhrasesMalformedException", "$.phrases", true],
       ["TypedSitesMalformedException", "$.hosts", true], ["HistoryListingMalformedException", "$.visits", true],
       ["BookmarksMalformedException", "$.bookmarks", true], ["BookmarksMalformedException", "$.id", true],
       ["ClosedPagesMalformedException", "$.pages", true], ["ClosedPagesMalformedException", "$.instance", true],
-      ["ClosedPagesMalformedException", "$.groups", true], ["ClosedPagesMalformedException", "$.id", true]]);
+      ["ClosedPagesMalformedException", "$.groups", true], ["ClosedPagesMalformedException", "$.id", true],
+      ["ClosedPagesMalformedException", "$.instances", true]]);
   });
 
   it("reads the closed tabs, and the one that comes back, null when it is gone", () => {

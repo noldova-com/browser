@@ -39,6 +39,7 @@ import type { AddressReading } from "../models/address-reading.ts";
 import { FileNotice } from "../models/file-notice.ts";
 import { OpenTab } from "../models/open-tab.ts";
 import { OpenedPage } from "../models/opened-page.ts";
+import { OpenerPage } from "../models/opener-page.ts";
 import { OpeningPage } from "../models/opening-page.ts";
 import { PageCopy } from "../models/page-copy.ts";
 import { PageLead } from "../models/page-lead.ts";
@@ -435,10 +436,10 @@ export class Pages {
   }
 
   public open(profileKey: string, url: string | null, picked: string | null = null, opener: PaneTab | null = null, isBehind: boolean = false): string {
-    return this.openAt(new PagePlace(profileKey, url ?? ""), picked, opener, isBehind);
+    return this.openAt(new PagePlace(profileKey, url ?? ""), picked, Object.isNull(opener) ? null : new OpenerPage(opener), isBehind);
   }
 
-  private openAt(next: PagePlace, picked: string | null, opener: PaneTab | null, isBehind: boolean, beside: string | null = null): string {
+  private openAt(next: PagePlace, picked: string | null, opener: OpenerPage | null, isBehind: boolean, beside: string | null = null): string {
     const { profileKey, url } = next;
     const instance: string = picked ?? crypto.randomUUID();
     const shown: ShownPage | undefined = this.shownPage(instance);
@@ -460,12 +461,11 @@ export class Pages {
       this.external.delete(instance);
       throw error;
     }
-    // A tab opened behind may close, or the app end, before the person ever looks at it, so its address is kept at once, though its page loads only then.
-    if (isBehind && !String.isNullOrEmpty(url))
-      this.remember(instance, next, url);
+    // The tab may close, or the app end, before it's ever drawn, also in front, where the next one may cover it at once, so it's kept as it opens.
+    this.remember(instance, next, url);
     this.trackImage(instance, next);
     if (!Object.isNull(opener))
-      this.lastAsked.set(opener.id, instance);
+      this.lastAsked.set(opener.instance, instance);
     this.agentPages.openTabs([instance]);
     if (!this.heldElsewhere().has(instance))
       this.lastOpened.set(new OpenedPage(instance));
@@ -474,8 +474,6 @@ export class Pages {
 
   public openInitialTab(): string {
     const instance: string = this.open(Resources.linkProfile, null);
-    // The person may turn to another tab, or the app end, before this one shows, and the next start uses it again only by its record.
-    this.remember(instance, new PagePlace(Resources.linkProfile, ""), "");
     if (!this.start.isOver())
       this.startupTab = instance;
     return instance;
@@ -576,7 +574,10 @@ export class Pages {
   // A tab of the person's own that came back without ever having gone anywhere; its page opens as the tab shows.
   private async showUnusedAsync(instances: readonly string[]): Promise<boolean> {
     const records: readonly (PageRecord | null)[] = await Promise.all(instances.map(t => this.readAsync(t)));
-    const unused: PageRecord | null | undefined = records.find(t => t?.profileKey === Resources.linkProfile && String.isNullOrEmpty(t.url) && !this.heldElsewhere().has(t.instance));
+    // The person may have closed one while the records were read, and opening it would bring it back.
+    const open: readonly string[] = await this.context.listOpenDocumentsAsync(Resources.pageDocument) ?? [];
+    const unused: PageRecord | null | undefined = records.find(t =>
+      t?.profileKey === Resources.linkProfile && String.isNullOrEmpty(t.url) && open.includes(t.instance) && !this.heldElsewhere().has(t.instance));
     if (Object.isUndefined(unused) || Object.isNull(unused) || this.isClosed)
       return false;
     this.context.openDocument(Resources.pageDocument, unused.instance, Resources.newTab, Pages.pageOptions);
@@ -631,6 +632,9 @@ export class Pages {
     if (tab.controller.status.isWaiting)
       this.stopFirstLoad(tab);
     NavigationStarts.take(tab.controller);
+    const typing: TypedLoad | undefined = this.typing.get(tab);
+    if (tab.controller.dropUnanswered() && !Object.isUndefined(typing))
+      this.leaveTyping(tab, place, typing);
     const entry: TypedEntry = new TypedEntry();
     this.entries.set(tab, entry);
     let isAnswered: boolean = false;
@@ -674,16 +678,17 @@ export class Pages {
     }
     if (!opening.opensTab && !this.isCalledOn(tab.id) && !this.searchesBeside(tab)) {
       entry.awaitAnswer();
-      if ((await this.navigateOwnAsync(tab, opening.url, false, false, opening.url)).kind === WebViewNavigationKind.Started)
+      const { kind }: WebViewNavigation = await this.navigateOwnAsync(tab, opening.url, false, false, opening.url);
+      if (!this.isLatest(tab, entry))
+        return EntryAnswer.Stayed;
+      if (kind === WebViewNavigationKind.Started)
         return EntryAnswer.Gone;
       // A load that came although the search's own didn't start is another navigation's, which the person left the search for.
-      if (this.isLatest(tab, entry) && entry.hasLoaded) {
+      if (entry.hasLoaded) {
         this.leaveEntry(tab);
         return EntryAnswer.Left;
       }
     }
-    if (!this.isLatest(tab, entry))
-      return EntryAnswer.Stayed;
     this.openSearch(tab, opening.url);
     return EntryAnswer.Left;
   }
@@ -749,6 +754,7 @@ export class Pages {
     // A link on a page an agent has controlled is no address of the person's own.
     const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey), isPressed ? null : reading.address);
     this.typing.set(tab, typing);
+    const isWanted: () => boolean = NavigationStarts.watchRequests(tab.controller);
     let navigation: WebViewNavigation | null = null;
     try {
       typing.start(reading.address, tab.controller.status);
@@ -759,8 +765,15 @@ export class Pages {
     }
     if (!isLatest())
       return EntryAnswer.Stayed;
+    if (navigation.kind === WebViewNavigationKind.Started)
+      return EntryAnswer.Gone;
+    // The person pressed a link meanwhile, so the pane doesn't show the refusal and the field follows the page again.
+    if (!isWanted()) {
+      this.leaveEntry(tab);
+      return EntryAnswer.Left;
+    }
     // A navigation Noldova Desktop doesn't start leaves the typed text in the field, marked by the refusal, for the person to correct.
-    return navigation.kind === WebViewNavigationKind.Started ? EntryAnswer.Gone : EntryAnswer.Refused;
+    return EntryAnswer.Refused;
   }
 
   // A link the person opens from the page's menu, behind the page, as their own press with Ctrl or Cmd does.
@@ -859,12 +872,13 @@ export class Pages {
     return Object.isUndefined(place) || !SitePermissions.canAsk(url) ? Promise.resolve([]) : this.sitePermissions.readAsync(place.profileKey, url);
   }
 
-  // A page sees a new choice once it loads again. The choice is for the site its row was read for, so nothing is kept once the tab shows another one.
+  // A page sees a new choice once it loads again, which Noldova Desktop has already seen to when it ended the page's camera or microphone. The choice is for the site its row was read for, so nothing is kept once the tab shows another one.
   public async choosePermissionAsync(tab: PaneTab | null, detail: SiteDetail): Promise<void> {
     const place: PagePlace | undefined = Object.isNull(tab) ? undefined : this.shown.get(tab)?.place;
     if (Object.isNull(tab) || Object.isUndefined(place) || this.isCalledOn(tab.id) || !Pages.shows(tab, detail.origin))
       return;
     const reloadAsync: () => Promise<void> = this.followSetting(tab);
+    const hasEnded: () => boolean = tab.permissions.watchEnds();
     const isKept: boolean = await this.sitePermissions.setAsync(place.profileKey, detail);
     if (!Pages.shows(tab, detail.origin))
       return;
@@ -876,6 +890,8 @@ export class Pages {
       await reloadAsync();
       return;
     }
+    if (hasEnded())
+      return;
     tab.permissions.takeBack(detail.origin, detail.permission);
     const mayStillUse: () => boolean = () => Pages.shows(tab, detail.origin) && tab.permissions.used().includes(detail.permission);
     // Only a new document ends a camera or a microphone the page may still use, so this reload also takes the place of what the person asked for meanwhile.
@@ -1039,10 +1055,8 @@ export class Pages {
     const fresh: ReadonlySet<ClosedPage> = new Set<ClosedPage>(group.pages.filter(t => !open.has(t.instance) && !this.isOpenHere(t.instance)));
     let beside: string | null = besideOf();
     for (const page of group.pages) {
-      if (fresh.has(page)) {
+      if (fresh.has(page))
         this.openClosed(page, beside);
-        this.remember(page.instance, new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true, null, page.isLed), page.url);
-      }
       beside = page.instance;
     }
     // Only the page that shows takes the focus.
@@ -1431,11 +1445,11 @@ export class Pages {
     return [...document.querySelectorAll(Resources.pageSelector)].find(t => t.contains(document.activeElement))?.getAttribute(Resources.pageInstanceAttribute) ?? null;
   }
 
-  private documentOptions(opener: PaneTab | null, isBehind: boolean): IDocumentOptions {
+  private documentOptions(opener: OpenerPage | null, isBehind: boolean): IDocumentOptions {
     if (!Object.isNull(opener)) {
-      const last: string | undefined = this.lastAsked.get(opener.id);
-      const after: string = !Object.isUndefined(last) && this.holds(last) ? last : opener.id;
-      const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.pageTitle), tone: DocumentMarkerTone.Neutral };
+      const last: string | undefined = this.lastAsked.get(opener.instance);
+      const after: string = !Object.isUndefined(last) && this.holds(last) ? last : opener.instance;
+      const marker: IDocumentMarker = { glyph: Resources.openerGlyph, label: Resources.formatOpenedFrom(opener.title), tone: DocumentMarkerTone.Neutral };
       return isBehind ? { ...Pages.pageOptions, after, marker, activate: false } : { ...Pages.pageOptions, after, marker };
     }
     return isBehind ? { ...Pages.pageOptions, activate: false } : Pages.pageOptions;
@@ -1955,8 +1969,9 @@ export class Pages {
       unsubscribe();
       tab.startAddress.set(null);
     });
+    const isWanted: () => boolean = NavigationStarts.watchRequests(tab.controller);
     const answer: WebViewNavigation = await NavigationStarts.goOn(tab.controller, () => this.startFirstAsync(tab, place, url));
-    if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
+    if (isListed && isWanted() && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
       tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, !answer.isUnreachable));
   }
 
@@ -2202,17 +2217,18 @@ export class Pages {
   }
 
   // Noldova Desktop hears which page chose the address, so one on this computer or its network opens as other browsers open it for a page.
-  private openWindow(tab: PaneTab, place: PagePlace, url: string, lead: PageLead, isBehind: boolean = false, isAsked: boolean = false): void {
+  private openWindow(tab: PaneTab, place: PagePlace, url: string, lead: PageLead, isBehind: boolean = false, isAsked: boolean = false,
+    opener: OpenerPage = new OpenerPage(tab)): void {
     const refuse = (error: unknown): void => {
       this.context.log(Resources.formatNewWindowNotOpened(error));
       tab.controller.refuseRequest(RefusedRequest.NewWindow, url);
     };
     if (place.profileKey === Resources.linkProfile) {
-      this.openFromAsync(tab, place, url, lead, isBehind, isAsked).catch(refuse);
+      this.openFromAsync(opener, place, url, lead, isBehind, isAsked).catch(refuse);
       return;
     }
     try {
-      this.open(place.profileKey, url, null, tab, isBehind);
+      this.openAt(new PagePlace(place.profileKey, url), null, opener, isBehind);
     }
     catch (error) {
       refuse(error);
@@ -2226,25 +2242,26 @@ export class Pages {
 
   // The runtime part hears which of the person's tabs a new one comes from before it opens, since a tab an agent acts on opens only tabs that
   // keep to the workspace's sites too. When it doesn't take that, nothing opens.
-  private async openFromAsync(tab: PaneTab, place: PagePlace, url: string, lead: PageLead, isBehind: boolean, isAsked: boolean): Promise<void> {
+  private async openFromAsync(opener: OpenerPage, place: PagePlace, url: string, lead: PageLead, isBehind: boolean, isAsked: boolean): Promise<void> {
     const instance: string = crypto.randomUUID();
-    await this.noteOpeningAsync(instance, tab.id, !isAsked);
+    await this.noteOpeningAsync(instance, opener.instance, !isAsked);
     if (isAsked) {
       this.asked.add(instance);
-      this.fileTabs.set(instance, tab.controller.status.url);
+      this.fileTabs.set(instance, opener.url);
     }
     this.leads.set(instance, lead);
-    this.openAt(new PagePlace(place.profileKey, url, null, "", false, null, this.waitsForPerson(place.profileKey, url)), instance, tab, isBehind);
+    this.openAt(new PagePlace(place.profileKey, url, null, "", false, null, this.waitsForPerson(place.profileKey, url)), instance, opener, isBehind);
   }
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order
   // of the presses, and the press is their own next step in the tab.
   private openLinkTab(tab: PaneTab, place: PagePlace, url: string, isBehind: boolean, lead: PageLead): void {
+    const opener: OpenerPage = new OpenerPage(tab);
     this.linkTabs = this.linkTabs
       .then(() => this.context.requestAsync(BrowserMethods.allowTypedAddress, new TypedAddressRequest(place.profileKey, url, null, true).toJson()))
       .then(() => undefined, (error: unknown) => this.context.log(Resources.formatLinkNotAllowed(error)))
       .then(() => this.listings.resume(tab.id))
-      .then(() => this.openWindow(tab, place, url, lead, isBehind, true));
+      .then(() => this.openWindow(tab, place, url, lead, isBehind, true, opener));
   }
 
   // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.

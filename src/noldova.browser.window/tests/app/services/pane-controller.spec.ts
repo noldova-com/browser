@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { WebViewAction, WebViewEventKind, WebViewZooms } from "@noldova/desktop.protocol";
+import { WebViewAction, WebViewEventKind, type WebViewNavigation, WebViewZooms } from "@noldova/desktop.protocol";
 import { TypedAddressRefusal } from "@noldova/browser.protocol";
 import type { IWebViewFound } from "@noldova/desktop.window";
 import { describe, expect, it, vi } from "vitest";
@@ -96,6 +96,45 @@ describe("PaneController", () => {
     await controller.navigateAsync("https://four.example/").catch(() => undefined);
 
     expect(seen).toEqual(["start after 0 calls", "other", "start after 1 calls", "other", "start after 2 calls", "other", "start after 3 calls", "other", "start after 4 calls", "other", "other"]);
+  });
+
+  it.each([
+    { what: "Reload", name: "reloadAsync", ask: (t: PaneController): Promise<unknown> => t.reloadAsync() },
+    { what: "Back", name: "goBackAsync", ask: (t: PaneController): Promise<unknown> => t.goBackAsync() },
+    { what: "Forward", name: "goForwardAsync", ask: (t: PaneController): Promise<unknown> => t.goForwardAsync() },
+    { what: "a copy's first page", name: "navigateAsync", ask: (t: PaneController): Promise<unknown> => t.openCopyAsync("https://late.example/", false, false) },
+    { what: "an address", name: "navigateAsync", ask: (t: PaneController): Promise<unknown> => t.navigateAsync("https://late.example/") }
+  ] as const)("shows a late refusal of $what only while the person asked for nothing newer", async ({ name, ask }) => {
+    const refusals: (string | null)[] = [];
+    for (const isNewer of [false, true]) {
+      const { surface, view, controller } = open();
+      surface.script("https://newer.example/", { kind: "refuse" });
+      await controller.navigateAsync("https://one.example/");
+      const answer: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
+      vi.spyOn(view, name).mockReturnValueOnce(answer.promise);
+      const asked: Promise<unknown> = ask(controller);
+      if (isNewer)
+        await controller.navigateAsync("https://newer.example/");
+      answer.resolve(WebViewValues.refused("https://late.example"));
+      expect(await asked).toEqual(WebViewValues.refused("https://late.example"));
+      refusals.push(controller.status.refusedOrigin);
+    }
+
+    expect(refusals).toEqual(["https://late.example", "https://newer.example"]);
+  });
+
+  it("says that it left a waiting address also when Noldova Desktop's Stop fails, and nothing without one", async () => {
+    const { view, controller } = open();
+    const answer: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
+    vi.spyOn(view, "navigateAsync").mockReturnValueOnce(answer.promise);
+    const stop = vi.spyOn(view, "stopAsync").mockRejectedValueOnce(new Error("The web view is closed."));
+    const without: boolean = controller.dropUnanswered();
+    const going: Promise<WebViewNavigation> = controller.navigateAsync("https://late.example/", true);
+
+    expect([without, controller.dropUnanswered(), stop.mock.calls.length]).toEqual([false, true, 1]);
+    answer.resolve(WebViewValues.refused("https://late.example"));
+    await going;
+    expect(controller.status.state).toBe(PaneState.Empty);
   });
 
   it("shows a refused answer to a navigation or a move, a refused redirect, and a crash", async () => {
@@ -617,6 +656,23 @@ describe("PaneController", () => {
     await controller.askFormAsync();
 
     expect([controller.asksForm, controller.status.state]).toEqual([false, PaneState.Failed]);
+  });
+
+  it("shows no late refusal of a form's question once the person went to another address", async () => {
+    const { surface, view, controller } = open();
+    surface.script("https://gone.example/", { kind: "fail", code: -105, description: "ERR_NAME_NOT_RESOLVED" });
+    surface.script("https://newer.example/", { kind: "refuse" });
+    await controller.navigateAsync("https://gone.example/");
+    view.holdsForm = true;
+    await controller.reloadAsync();
+    const answer: PromiseWithResolvers<WebViewNavigation> = Promise.withResolvers<WebViewNavigation>();
+    vi.spyOn(view, "reloadAsync").mockReturnValueOnce(answer.promise);
+    const asking: Promise<void> = controller.askFormAsync();
+    await controller.navigateAsync("https://newer.example/");
+    answer.resolve(WebViewValues.refused("https://gone.example"));
+    await asking;
+
+    expect([controller.asksForm, controller.status.refusedOrigin]).toEqual([false, "https://newer.example"]);
   });
 
   it("ends the question for a form when it can't be asked, and asks again after the next try", async () => {

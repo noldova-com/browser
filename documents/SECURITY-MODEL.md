@@ -68,6 +68,29 @@ The address checks apply to every request the page makes, whatever its type: nav
 The navigation checks apply on top of them to every navigation of the page or of a subframe.
 The first check that fails refuses the request.
 
+They hold as written here in an app with agents.
+An [app without agents](#an-app-without-agents) limits less.
+
+### An app without agents
+
+An app that names no `permissionsModule`, such as Noldova Browser, has no agents to protect the person from.
+In a tab of the person's own, Noldova Desktop opens every `http:` and `https:` address there, whatever its name leads to: this computer, a router, or a company's site inside a VPN.
+Its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#an-app-without-agents) has the whole rule, and Noldova Desktop decides which of the two an app is, never the window part.
+
+- It holds however the tab gets there: a typed address, a link, a bookmark, the history, a redirect, a new tab, a pop-up, a tab that comes back or a link from another program.
+- A page's own requests aren't judged by where they lead either: its frames, pictures, scripts, fetches and WebSockets, `ws:` included.
+- So of the [address checks](#address-checks), those on parsing and on local schemes stay, those on user names and passwords and on loopback, private, link-local and unspecified addresses don't, and [Connected addresses](#connected-addresses) refuses nothing.
+  The [navigation check](#navigation-checks) of the scheme stays too.
+- The ports of the app's own endpoints stay closed to every page: on exactly those ports Noldova Desktop refuses every name and every loopback or unspecified address, before anything is sent.
+- Browser's runtime part is stricter in every app: it refuses an address with a user name or a password, or whose host is a link-local or unspecified address, when the person types it, opens it from the bookmarks, the history or the new tab page, or another program hands it over, as [Typed addresses](#typed-addresses) says.
+  A page's own link to one opens, and so does a tab that comes back with one.
+- In an app that is a browser, such as Noldova Browser, a tab that comes back with a loopback or private address, or a `localhost` name, waits for the person's Reload; one with any other address loads at once, also one with a name that leads there.
+- In another app without agents, a loopback or private address, or a `localhost` name, that the person types or opens from those lists still needs its entry in Sites on this computer or network, and a tab that comes back with one loads at once.
+
+**What this leaves open:** a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
+Other browsers may ask the person before a public site reaches a device on their network; here only macOS itself may ask, once for the whole app.
+A site whose own name leads to the device may read the answer too, any other site only where the device allows it.
+
 ### Saved web pages
 
 From this computer, a saved web page can load only the file itself and pictures and styles from its own sibling `<name>_files` folder.
@@ -182,6 +205,7 @@ The allowed origins protect the person from an agent, not from their own browsin
 - Opening a site allows it nowhere: an origin joins `links` only by an address the person types, a link they press, as Noldova Desktop reports with `LinkPressed`, or a link they open from the page's right-click menu, never by where a page forwards to or by a picture they open from that menu. So an agent the person shares the tab with later still can't go back to a site the tab only visited.
 - The frames in such a page follow its tab, since a payment or a sign-in often sits in another site's frame, and so do its `wss:` WebSockets. A `ws:` one still needs its site on the list: a socket's answer doesn't say which address the engine connected to, so only a certificate shows that the server is the site's own and not a service on the person's computer or network. A frame or a socket that was already sent when an agent's first action puts the tab on its list goes on until the page's next navigation.
 - Every other check applies to these tabs as to any page: the [address checks](#address-checks) with their never-allowed, loopback and private addresses, and the scheme, user name, password and length rules. An unlisted name must resolve, and only to public addresses, also after a redirect and in a new window.
+  In an [app without agents](#an-app-without-agents), these tabs open every address instead, and their frames and WebSockets, `ws:` included, reach any too.
 
 ### Searches
 
@@ -216,10 +240,14 @@ An address the person types in a page's address field and enters is the person's
 - The runtime part takes the requests `browser.allowTypedAddress`, `browser.passTypedRedirect`, `browser.endTypedRedirects`, `browser.readyPage` and `browser.openFromPage` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, such as the command line or a module's own entry, or without a window, which Noldova Desktop also routes methods from.
 - The runtime part judges the address itself before it adds anything, whatever the window part read: it refuses an address that isn't `http:` or `https:`, one with a user name or a password, one over the length limit, a host that holds `*`, written, full-width or percent-encoded, which would be kept as a wildcard entry, and a link-local or unspecified host; an origin with `*` or `%` that an earlier version kept is dropped by a migration when the module updates.
 - A loopback or private origin is never added by typing: it loads only when the app's settings, Sites on this computer or network (`browser.localSites`), already name it exactly when the address takes its workspace's turn to be kept, and otherwise the tab's notice names that setting; so typing never gives an entry the local mark, even when Settings drops the origin while the address waits.
-  In an app that is a browser and has no agents, such an address the person opens themself loads too, for that load alone, and joins nothing. A page may lead its own tab there too, or open a new tab or a pop-up there, as in other browsers: many sign-ins come back to a tool that waits on this computer.
-  The local server then gets the request as another site's, without its `SameSite=Strict` cookies. No other request of a page reaches such an address, such as a frame's, a script's or a picture's, and no tab that comes back opens one by itself, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
+  In an app that is a browser and has no agents, such an address the person opens themself loads too, and joins nothing.
+  A page may lead its own tab there too, or open a new tab or a pop-up there: many sign-ins come back to a tool that waits on this computer.
+  The local server then gets the request as another site's, without its `SameSite=Strict` cookies, and a tab that comes back with such an address waits for the person, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
+  When they go to another address there instead, the server may still get one request, as [What comes back with a tab](ARCHITECTURE.md#kept-tabs) says.
+  A name that leads to such an address counts as any site's name there: it opens, also when its tab comes back.
   An address a page led to stays that page's choice when its tab comes back in any way, so neither a crash nor a restart nor opening a closed tab turns it into the person's own.
-  What this leaves open, as in other browsers: a site can lead the person to a page of their router, and can send a form there. Noldova Desktop decides whether the app is one, never the window part.
+  What this leaves open: a site can lead the person to a page of their router and send a form there, and it can ask a device or a program on this computer for something by itself, as [An app without agents](#an-app-without-agents) says.
+  Noldova Desktop decides whether the app is one, never the window part.
 - An origin is allowed only once the module's database has kept it: until its write succeeds, no view gets it and it stays new to the workspace, and a failed write allows nothing, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
 - The navigation that follows goes through the bridge and passes every check of [Where the checks run](#where-the-checks-run), so the base refuses a redirect out of the allowed origins, as in any navigation.
   While the typed address loads, the window part takes such a redirect as the person's own, as any browser follows it: it sends the redirect's address to `browser.passTypedRedirect`, which judges it by every check of this list, and the tab goes there, or shows the not-allowed page naming the origin the runtime part refuses.
@@ -235,7 +263,7 @@ An address the person types in a page's address field and enters is the person's
 
 An address from another program is untrusted.
 Only the window of a browser app without a permissions module can prepare a link through `browser.prepareBrowserLink`.
-The runtime part checks the web address with the same rules as for a typed address, allowing a local web address for this load alone.
+The runtime part checks the web address with the same rules as for a typed address, allowing an address on this computer or its network for this load alone.
 A refusal opens a tab with the reason and no address to load.
 For an allowed address, the runtime part adds no origin to a workspace and records the new tab in the list that must ask again for site permissions before the window opens it.
 The first navigation sets `opensLocal` and `keepsAsking` and counts no press.
@@ -260,7 +288,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   `browser.leavePage` changes nothing of a page another window has, so no window can offer up another's page, and it writes a record only where there is none.
 - A record holds a page's instance, its workspace's profile key, checked as a profile key, and its last address, at most 32,768 characters; a malformed request is refused and keeps nothing.
 - The optional tab image must have a PNG data URL prefix, a PNG signature in base64 and at most 21,870 characters. Restoring a tab never fetches an icon URL. The image belongs to one page record and is discarded on an origin change, when a successfully loaded page reports no icon, when the tab closes or when the person clears the workspace's browsing data.
-- For an address on this computer or its network, the record says whether a page led the tab there, `isLed`, and nothing on which page it was.
+- For an address on this computer or its network, as its host alone shows, the record says whether a page led the tab there, `isLed`, and nothing on which page it was.
 - The title the tab last showed is kept for the person's own tabs only, cut and cleaned as in the [history](#history), so a tab closed before its content came back stands under its title among the [closed tabs](#closed-tabs).
   It goes with the record when the tab closes.
 - For a tab of the person's own that has shown no page yet, the database holds its instance and whether the person or a page opened it, until its first page shows or the tab closes.
@@ -305,8 +333,10 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   While an agent acts in a tab, its page is refused, and only the page's console says so.
   An earlier answer doesn't count in a page an agent has controlled: the person is asked again there, and the question then offers no Allow.
 - A page the person let use the camera or the microphone takes no agent until it loads again: the agent's call fails with `browser.devicesInUse`, and Browser never loads the page by itself.
-- The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or a new page has loaded after the person took the choice back in Site details.
-  When Browser can't tell, the mark stays: a page that keeps itself from loading again after Block keeps it, and so does one whose request the system refused.
+- The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or the person takes the choice back in Site details or clears their answers to sites, which ends the device at once and loads the page again.
+  The page can't keep itself from that, and the mark comes back once the site uses a device again.
+  When Browser can't tell, the mark stays, as for a page whose request the system refused.
+  It also stays on a page that loaded again with a saved Allow and hasn't used the device yet, when the person clears their answers or takes the choice back in another tab: the page has no device then, so nothing ends there.
 
 ### Security keys
 
@@ -338,6 +368,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   "Open picture in a new tab" joins nothing: the page chooses a picture's address and the person doesn't see it, so its tab opens as a page's own window does, and a page that opens only the sites on its list shows the refusal for a site outside them.
   The engine gives a page's own `window.open`, run in the handler of the person's middle or Ctrl click, the same disposition and `fromPress` but never `fromLink`, so such a window opens its tab and joins nothing, and in a tab that keeps to the list it shows the refusal as it loads for a site outside the allowed origins; the page never chooses a site that joins.
 - Only the person changes `browser.popupSites`, in Settings or with Always allow, the person's own click in the toolbar; no tool, page or agent output writes it, and it keys on the asking page's own host, never the referrer's origin, which a page can leave out.
+  The runtime part changes the list for `browser.listSite` from a window alone, one host at a time and only in the three lists the windows' own menus change.
 - The new page's view is the module's own, with the page's isolation and defaults; the opener keeps no reference to it, so neither page can script the other.
 
 ### Sign-in pop-ups
@@ -429,7 +460,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - A group of tabs the person closes stays in the history's file, `history.sqlite`, until they open or delete it, at most 90 days, as an entry of the [history](#history), and at most the last 100 groups, with its name, its color and, for each tab of the person's own with an address, what a [closed tab](#closed-tabs) has, whether it was held, whether the person is asked again there, and who opened it when it never showed a page.
   With Save history off as a group closes or as its turn to be written comes, it stays in memory only, until the runtime part stops, and nothing of it is written; the groups already in the file stay, as its entries do.
   That file is no part of the module's database, so no copy of the database that Noldova Desktop makes holds a group, and a restored one brings none back; a damaged file is deleted, and the groups with it.
-- The runtime part takes `browser.readTabGroups`, `browser.keepTabGroup`, `browser.reopenTabGroup`, `browser.finishTabGroup`, `browser.deleteTabGroup`, `browser.restoreTabGroup` and `browser.openTabGroupPage` only from the app's main process, for one of its windows; no tool answers with a kept group, and `browser.tabGroupsChanged` carries nothing.
+- The runtime part takes `browser.readTabGroups`, `browser.keepTabGroup`, `browser.reopenTabGroup`, `browser.finishTabGroup`, `browser.deleteTabGroup`, `browser.restoreTabGroup` and `browser.openTabGroupPage` only from the app's main process, for one of its windows; no tool answers with a kept group, `browser.tabGroupsChanged` carries nothing, and `browser.tabGroupsCleared` only the instances of the tabs that are left.
 - **Opening a group, or one page of it, is no step of the person's in its pages**, as with a closed tab: each page comes back under a new instance, held as it was, with its mark written before the window hears of it; when a mark can't be kept, none is, the group stays and nothing opens.
   The group stays until the window says that it has the tabs, so an answer that gets lost loses no group; the marks of tabs no window got, those of a single page too, go when that window closes.
   A tab's marks go with it as it closes, so when the same window asks for the group again, each tab it closed since gets a new instance with the marks the group keeps for it, written before the answer, all or none; the tabs still open keep theirs.
@@ -496,7 +527,7 @@ What the person typed in the last seconds before the app quits may not come back
 
 ### Blocked origins
 
-Each row is a named test in [TESTING.md](TESTING.md).
+Each row is a named test in [TESTING.md](TESTING.md), in an app with agents; [An app without agents](#an-app-without-agents) says which rows don't hold there.
 The allowed origins hold `https://example.com` unless the row says otherwise.
 The hosts and ports are examples of each row's relation to an allowed origin, such as another port, a subdomain, a look-alike or an address literal; a test may build the same relation from its own origins.
 
@@ -757,8 +788,8 @@ A secret field is an `<input type="password">`, or a field whose `autocomplete` 
 
 No answer from the person makes the module do these:
 
-- navigate to a scheme other than `https:`, `http:`, `about:blank` and, in a subframe, `about:srcdoc`, or load a local scheme or a URL with credentials;
-- load a host that [URL policy](#url-policy) never allows;
+- navigate to a scheme other than `https:`, `http:`, `about:blank` and, in a subframe, `about:srcdoc`, or load a local scheme or, in an app with agents, a URL with credentials;
+- load a host that [URL policy](#url-policy) never allows in the app;
 - mark an entry as local because of a permission request's answer;
 - make a call on the view outside [Calls on the view](#calls-on-the-view), including running the agent's script in the page;
 - press one of the app's shortcuts through agent input;

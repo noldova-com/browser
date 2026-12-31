@@ -4,6 +4,60 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.33
+
+Noldova Browser 0.0.8 has this version.
+
+**Groups of tabs**
+
+- Put tabs that belong together into a group with a name and a color (noldova-com/desktop#1787).
+  Use Add to group in a tab's menu, or drop one tab on the middle of another.
+- Click a group's name to fold it. Right-click the name to rename the group, change its color or close it.
+- Groups come back when you start Browser again.
+- When you close a group, Browser keeps it for you (#800, #819).
+  A new tab lists your closed groups. Open all of a group's tabs, open just one, or delete the group.
+
+**Tabs**
+
+- Keep your tabs in a panel at the side of the window: Settings, Appearance, Layout, Tabs (noldova-com/desktop#1759).
+  The address bar then moves up into the window's top row (#822).
+- Turn on Auto-hide in that panel's menu to keep only the tabs' icons in view (noldova-com/desktop#1920).
+  Rest the pointer on them, and the panel opens over the page.
+- A tab you close while Browser starts stays closed (#847).
+- A new tab no longer shows the page before it for a moment (noldova-com/desktop#1820).
+
+**Addresses**
+
+- Web addresses on your own network open too, also by name, such as `router.local` (noldova-com/desktop#1902).
+- If you enter another address before the first one has loaded, Browser goes to the last one you entered (#816, #844).
+- A page that starts to load no longer takes the keyboard while you are back in the address field (#816).
+- A link from another app is no longer lost if Browser closes while it starts (#847).
+
+**Sites**
+
+- When you take back a site's camera or microphone, it ends at once (noldova-com/desktop#1904).
+  The site's page loads again.
+- When you change a site's setting and go on to another page right away, the change no longer brings you back (#821).
+- Browser keeps every site you add to its lists, such as Always allow for pop-ups, also when you use two windows at the same time (#846).
+- A security key with several accounts for a site always lets you choose one (noldova-com/desktop#1863).
+  Before, the choice could be missing and the sign-in failed.
+
+**Developer tools**
+
+- A page's developer tools open below the page (noldova-com/desktop#1874).
+  Their own menu moves them to the left, to the right or into a window of their own, and Browser remembers the place and the size.
+
+**The window**
+
+- At the smallest and the greatest zoom, one more step shows the zoom panel again, so you see that the end is reached (#805).
+- The edge between two pages follows a quick drag over a page (noldova-com/desktop#1833).
+- On a Mac, a video goes into full screen and out of it in one calm move (noldova-com/desktop#1877).
+- On a Mac, a notification shows Browser's icon once, not twice (noldova-com/desktop#1880).
+
+**For an app that uses the module**
+
+- Browser needs Desktop in the range `>=0.0.100 <0.1.0` and pins `@noldova/ui.components.angular` to 0.0.146 (#849, #834).
+
 ## 0.0.32
 
 Noldova Browser 0.0.7 has this version.

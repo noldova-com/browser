@@ -24,6 +24,8 @@ const PLACE = { x: 20, y: 60, width: 900, height: 500 };
 const BELOW = { ...PLACE, y: 580, height: 400 };
 const GROUP = "Beds";
 const PANEL_TITLE = "Tabs";
+const PANEL = "nol-tab-group[data-side=Left]";
+const PANEL_STRIP_VIEW = "nol-dock[data-side=Left] .nol-dock-strip-view";
 const TITLES = ["Garden", "Roses", "Tulips"];
 
 interface IPoint {
@@ -152,6 +154,27 @@ browserAppTest.describe("a page's tab that moves to another window", { tag: [Tes
       await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the group's." }).toEqual(["Tulips"]);
       await expectPageAsync(third, `${address}roses`, "Roses", "in the group's window");
     });
+
+  browserAppTest("opens a window of its own where the system's mouse drops it outside the app, from a panel that hides by itself", async ({ app, servers }) => {
+    await app.setSettingAsync("desktop.tabsSide", "Panel");
+    await placeWindowAsync(app);
+    const address = await openPagesAsync(app, servers);
+    const panel = app.window.locator(PANEL);
+    await panel.getByRole("tab", { name: PANEL_TITLE, exact: true }).click({ button: "right" });
+    await app.window.getByRole("menuitemcheckbox", { name: "Auto-hide" }).click();
+    await expect(panel, "The panel didn't hide.").toHaveCount(0);
+    await app.window.locator(PANEL_STRIP_VIEW).first().click();
+    await expect(panel, "The panel didn't open over the page.").toHaveAttribute("data-over");
+
+    const second = await openWindowAsync(app, "for the dragged tab", () => dragOutAsync(app, tabOf(app.window, "Garden")));
+
+    await expectPageAsync(second, `${address}garden`, "Garden", "in the new window");
+    await expect.poll(() => titlesAsync(second), { message: "The new window has other tabs than the moved one." }).toEqual(["Garden"]);
+    await app.window.bringToFront();
+    if (await panel.count() === 0)
+      await app.window.locator(PANEL_STRIP_VIEW).first().click();
+    await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the moved one." }).toEqual(["Roses", "Tulips"]);
+  });
 
   for (const side of ["Top", "Panel"])
     browserAppTest(`lands where the line shows when the system's mouse drops it on another window's tabs at ${side}`, async ({ app, servers }) => {

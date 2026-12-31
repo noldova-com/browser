@@ -167,6 +167,28 @@ describe("Pages' downloads", () => {
     expect([early, context.closed, pages.isShown(tab), pages.downloads.rows().map(t => [t.state, t.page])]).toEqual([[], [tab.id], false, [["Progressing", "https://docs.example.com/"]]]);
   });
 
+  it.each([BrowserMethods.allowTypedAddress, BrowserMethods.openFromPage])("names the page the link was pressed on, for the download and on the new tab, when the tab goes on while %s waits", async method => {
+    context.views.script("https://files.example.com/report.pdf", { kind: "pending" });
+    const from: PaneTab = await openAsync("links");
+    viewOf(from).emit(new ViewStateEvent("https://docs.example.com/", "Docs", false, false, false));
+    const waiting: PromiseWithResolvers<void> = Promise.withResolvers<void>();
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = async (asked, parameters) => {
+      if (asked === method)
+        await waiting.promise;
+      return await declared(asked, parameters);
+    };
+    const opening: Promise<PaneTab> = openFromLinkAsync(from);
+    await vi.waitFor(() => expect(context.requests.some(t => t.method === method)).toBe(true));
+    viewOf(from).emit(new ViewStateEvent("https://news.example.com/", "News", false, true, false));
+    waiting.resolve();
+    const tab: PaneTab = await opening;
+    raise(tab, WebViewDownloadState.Progressing);
+
+    expect([from.controller.status.url, pages.downloads.rows().map(t => t.page), context.opened.at(-1)?.marker?.label])
+      .toEqual(["https://news.example.com/", ["https://docs.example.com/"], "Opened from Docs"]);
+  });
+
   it.each([
     ["the person typed in its address field", (tab: PaneTab): void => pages.keepFileTab(tab.id)],
     ["it showed a page", (tab: PaneTab): void => viewOf(tab).emit(new ViewStateEvent("https://files.example.com/", "Files", false, false, false))]

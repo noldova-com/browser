@@ -39,12 +39,12 @@ describe("module.json", () => {
       "browser.stopPage", "browser.readActivities", "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.leavePage", "browser.sharePage",
       "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage", "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
       "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites", "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory", "browser.settleRemovals",
-      "browser.readSiteZooms", "browser.rememberZoom", "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.readTabGroups", "browser.keepTabGroup", "browser.reopenTabGroup", "browser.finishTabGroup", "browser.deleteTabGroup", "browser.restoreTabGroup", "browser.openTabGroupPage", "browser.keepLastPage", "browser.reopenLastPage"] } });
+      "browser.readSiteZooms", "browser.rememberZoom", "browser.listSite", "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.readTabGroups", "browser.keepTabGroup", "browser.reopenTabGroup", "browser.finishTabGroup", "browser.deleteTabGroup", "browser.restoreTabGroup", "browser.openTabGroupPage", "browser.keepLastPage", "browser.reopenLastPage"] } });
   });
 
   it("declares the page activity, shared tabs, ad blocker, cleared icon, history, site zoom, bookmark, closed tab and kept group events the runtime part publishes, and no other", async () => {
     expect(await readDeclarationAsync("../module.json")).toMatchObject({ contributes: { events: ["browser.pageActivity", "browser.pageShares", "browser.listedPages", "browser.targetSharesChanged",
-      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.historyRemoved", "browser.siteZoomsChanged", "browser.bookmarksChanged", "browser.closedPagesChanged", "browser.tabGroupsChanged"] } });
+      "browser.pageBlocking", "browser.filterListsChanged", "browser.iconsCleared", "browser.historyChanged", "browser.historyRemoved", "browser.siteZoomsChanged", "browser.bookmarksChanged", "browser.closedPagesChanged", "browser.tabGroupsChanged", "browser.tabGroupsCleared"] } });
   });
 
   it("declares the one notification the runtime part posts, that something wasn't cleared where the window that would say so is gone", async () => {
