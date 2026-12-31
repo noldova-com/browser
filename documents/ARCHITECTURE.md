@@ -817,6 +817,7 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   Under the pointer, with the focus and while its tabs show, the row has Open all, which opens the group in the new tab's place, or beside it once the person typed there, entered an address or let an agent act in it, and Delete, in the date's place, so nothing moves.
   Delete asks nothing: the row says that the group is deleted, with Undo, which Ctrl+Z, or Cmd+Z on macOS, does too, until the person leaves the page or the group can't come back any more, as once they cleared any of the history.
   A deletion or an Undo that fails turns the row back, and after several of one group the last decides.
+  When the window can't read the groups again, those it read last stay with their Undo, so only a read that worked takes one away.
   What the runtime part answers decides what the list shows: a deleted group has its row only while `browser.readTabGroups` names it as one that can come back.
   From ten groups on, a field finds groups by their names and by their tabs' titles, as `LabelMatches` finds letters in a word, and shows only the tabs that match; a deleted group counts neither among those found nor among all.
   The list stands beside Recently closed, and above it in a narrow tab, which leaves out the icons.

@@ -58,16 +58,62 @@ describe("KeptGroups", () => {
     expect([shown(groups), [...groups.restorable()], reads.length, context.logs]).toEqual([["b", "a"], ["deleted"], 2, []]);
   });
 
-  it("shows none and logs it when they can't be read, without what the answer held", async () => {
+  it("keeps those read last, and those that can still come back, and logs it when they can't be read, without what the answer held", async () => {
     const groups: KeptGroups = new KeptGroups(context);
     reads[0]?.resolve(listingOf("a"));
     await vi.waitFor(() => expect(shown(groups)).toEqual(["a"]));
     context.emit(BrowserEvents.tabGroupsChanged, null);
     reads[1]?.resolve({ groups: [{ name: "Secret" }] });
-    await vi.waitFor(() => expect(shown(groups)).toEqual([]));
+    await vi.waitFor(() => expect(context.logs).toEqual(["The closed groups weren't read: ClosedPagesMalformedException."]));
+    const unread: readonly unknown[] = [shown(groups), [...groups.restorable()]];
+    context.emit(BrowserEvents.tabGroupsChanged, null);
+    reads[2]?.resolve(new KeptTabGroupListing([groupOf("b")]).toJson());
+    await vi.waitFor(() => expect(shown(groups)).toEqual(["b"]));
 
-    expect(groups.restorable().size).toBe(0);
-    expect(context.logs).toEqual(["The closed groups weren't read: ClosedPagesMalformedException."]);
+    expect([unread, groups.restorable().size]).toEqual([[["a"], ["deleted"]], 0]);
+  });
+
+  it("says that a group was deleted, or came back in its place, when only the read after it fails, and changes nothing when the deletion failed too", async () => {
+    const groups: KeptGroups = new KeptGroups(context);
+    const listed: readonly KeptTabGroup[] = [3, 2, 1].map(t => new KeptTabGroup(`g${t}`, `Group ${t}`, "Blue", groupOf(`g${t}`).pages, t));
+    reads[0]?.resolve(new KeptTabGroupListing(listed).toJson());
+    await vi.waitFor(() => expect(shown(groups)).toEqual(["g3", "g2", "g1"]));
+    const changeAsync = async (change: () => Promise<void>): Promise<readonly unknown[]> => {
+      const count: number = reads.length;
+      const changing: Promise<unknown> = change().catch((error: unknown) => String(error));
+      await vi.waitFor(() => expect(reads).toHaveLength(count + 1));
+      reads[count]?.reject(new Error("busy"));
+      return [await changing, shown(groups), [...groups.restorable()]];
+    };
+
+    const deleted: readonly unknown[] = await changeAsync(() => groups.deleteAsync("g2"));
+    const restored: readonly unknown[] = await changeAsync(() => groups.restoreAsync("g2"));
+    const absent: readonly unknown[] = await changeAsync(() => groups.restoreAsync("g9"));
+    const unlisted: readonly unknown[] = await changeAsync(() => groups.deleteAsync("g8"));
+    failing = BrowserMethods.deleteTabGroup;
+    const refused: readonly unknown[] = await changeAsync(() => groups.deleteAsync("g1"));
+
+    expect(deleted).toEqual([undefined, ["g3", "g1"], ["g2"]]);
+    expect(restored).toEqual([undefined, ["g3", "g2", "g1"], []]);
+    expect(absent).toEqual([undefined, ["g3", "g2", "g1"], []]);
+    expect(unlisted).toEqual([undefined, ["g3", "g2", "g1"], ["g8"]]);
+    expect(refused).toEqual(["Error: gone", ["g3", "g2", "g1"], ["g8"]]);
+  });
+
+  it("forgets a deleted group once a read says that it can't come back, so a later failed read doesn't show it", async () => {
+    const groups: KeptGroups = new KeptGroups(context);
+    reads[0]?.resolve(listingOf("a"));
+    await vi.waitFor(() => expect(shown(groups)).toEqual(["a"]));
+    const deleting: Promise<void> = groups.deleteAsync("a");
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    reads[1]?.resolve(new KeptTabGroupListing([], []).toJson());
+    await deleting;
+    const restoring: Promise<void> = groups.restoreAsync("a");
+    await vi.waitFor(() => expect(reads).toHaveLength(3));
+    reads[2]?.reject(new Error("busy"));
+    await restoring;
+
+    expect(shown(groups)).toEqual([]);
   });
 
   it("keeps a group of pages the person closes, name, color and tabs in their order, and only logs when that fails", async () => {
