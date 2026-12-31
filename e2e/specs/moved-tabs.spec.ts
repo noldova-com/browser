@@ -21,6 +21,7 @@ const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const WINDOW_ADDRESS = "desktop-window:";
 const PLACE = { x: 20, y: 60, width: 700, height: 500 };
 const GROUP = "Beds";
+const PANEL_TITLE = "Tabs";
 const TITLES = ["Garden", "Roses", "Tulips"];
 
 interface IPoint {
@@ -40,9 +41,10 @@ function groupOf(window: Page): Locator {
   return window.locator("nol-tab-set-head").filter({ hasText: GROUP, visible: true });
 }
 
+// The titles of a window's page tabs, without their icon's and close button's text and without the side panel's own tab.
 async function titlesAsync(window: Page): Promise<readonly string[]> {
   const shown = await window.locator("nol-tab").filter({ visible: true }).allInnerTexts();
-  return shown.map(t => t.trim());
+  return shown.map(t => t.split("\n")[1]?.trim() ?? t).filter(t => t !== PANEL_TITLE);
 }
 
 async function openWindowAsync(app: TestApp, how: string, openAsync: () => Promise<unknown>): Promise<Page> {
@@ -99,8 +101,8 @@ async function expectPageAsync(window: Page, url: string, title: string, how: st
   await tabOf(window, title).click();
   await expect(window.locator(ADDRESS_FIELD).filter({ visible: true }), `${title} hasn't its address ${how}.`).toHaveValue(new RegExp(`${title.toLowerCase()}$`, "u"));
   await expect.poll(() => window.evaluate(async ([address]) => {
-    const view = [...document.querySelectorAll("webview")].find(t => t.getClientRects().length > 0 && t.getAttribute("src") !== null) as (Element & { getURL(): string }) | undefined;
-    return view?.getURL() === address;
+    const views = [...document.querySelectorAll("webview")].filter(t => t.checkVisibility({ visibilityProperty: true })) as (Element & { getURL(): string })[];
+    return views.length === 1 && views[0]?.getURL() === address;
   }, [url] as const), { message: `${title} doesn't show its page ${how}.` }).toBe(true);
 }
 
