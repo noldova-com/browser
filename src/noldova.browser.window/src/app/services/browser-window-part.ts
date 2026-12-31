@@ -44,6 +44,7 @@ export class BrowserWindowPart implements IWindowPart {
     context.registerDocument(new DocumentContribution(Resources.pageDocument,
       () => import("../components/page/page.component.ts").then(t => t.PageComponent), ContentPadding.None, {
         tabRowPlace: Resources.pageTabRowPlace,
+        drawsWindowRow: true,
         ...(context.isBrowserApp ? { loadWhenNone: () => import("../components/no-tab/no-tab.component.ts").then(t => t.NoTabComponent) } : {})
       }));
     context.registerCommand(new CommandContribution(Resources.openPageCommand, Resources.openPageTitle, null, null, async (commandArguments: JsonValue) => {

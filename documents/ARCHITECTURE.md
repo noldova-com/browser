@@ -222,8 +222,10 @@ Its look follows the app's design, whose rules this section writes out.
   It says the person's zoom politely half a second after their last step, not each one of a row, those from the keys and the wheel too, and nothing of a page that went meanwhile.
   Its number is as wide as the widest zoom, so nothing moves from step to step, and it has no animation; in a pane too narrow for one row, Reset wraps under the rest.
 - **Toolbar:** a 2.5rem row, 0.375rem in from the document's sides, its controls 0.125rem apart: the UI kit's toolbar with Back, Forward and Reload, one tab stop with the arrow keys moving inside it, then the address field, then More.
+  While the person has the tabs in a panel, the page document draws the window's row (`drawsWindowRow`): the toolbar stands at the window's top, level with the window's own buttons and clear of them by the lengths Noldova Desktop gives, and its empty parts drag the window.
+  Where the window's buttons leave it less than 16rem, as in a narrow split, it stands below them instead and has the pane's whole width.
   A tab that opens with an address shows it there from the start, without a word on its security, until its page says its own.
-  The address field shrinks beside the buttons down to 16rem wide, and below that, as at 200% zoom, it hides behind More, an `http:` page keeping "Not secure"'s glyph beside More.
+  The address field shrinks beside the buttons down to a row 16rem wide, and below that, as at 200% zoom, it hides behind More, an `http:` page keeping "Not secure"'s glyph beside More.
   The toolbar measures its width before its first paint and again as its width or the panel text size changes; a hidden element 1rem wide, which its `ResizeObserver` watches beside the toolbar, tells it the text size changed.
   Back, Forward and Reload are `max(0.125rem, 24.5px - 1.5rem)` apart, so at a small text size the gap keeps their targets the 24px apart that WCAG 2.5.8 asks.
   The buttons keep the kit's toolbar button colours, and the toolbar's own styles give the accent only to the address field while it has the focus.
@@ -502,10 +504,15 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Noldova Desktop sends a view's `Opened` event before it answers the window's open, on the same connection, so the runtime part knows the view by then, and logs a page it finds no view for.
   The window part waits at most 5 seconds: with no answer by then, or a failed one, it logs that and sends the view to its address anyway, which the view may refuse, rather than leave the tab blank.
   Back, Forward and Reload in a tab an agent acted in, which wait for the runtime part's answer, and a waiting tab's Reload give way to an address the person enters or a link they press after them, even an address that was refused, the first three to Stop too, and take the place of one entered before them at once.
-  The reload that brings a site's changed setting into its page doesn't take the place of a navigation the person asked for since the change, while that waits or loads.
+  The reload that brings a site's changed setting into its page starts nothing once the person asked for another page since the change, by a step, a Reload, a link or an address: that page gets the setting at its next load.
+  Another setting's reload is no such page, so each of two settings changed together loads the page again once it is saved.
+  It never reaches another site, also when the page left its site while the reload waited.
+  When the choice takes back a camera or a microphone the page may still use, the reload wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
+  The browser asks Noldova Desktop for that reload once, and [desktop#1879](https://github.com/noldova-com/desktop/issues/1879) brings the confirmation that the device has ended.
+  For everything else the person's press wins.
   A new tab's first page, asked for before any address entered in it, takes no such address's place, and the address then takes the page's.
   A site's setting that changes in such a tab loads nothing there, since only the person starts it.
-  In any other tab it loads the page again once it is saved, unless another site shows by then or the person entered an address meanwhile. Another page of the same site loads again too, since it may have loaded without the setting.
+  In any other tab it loads the page again once it is saved, unless another site shows by then or the person asked for another page since the change. Another page of the same site loads again too, since it may have loaded without the setting.
 - A tab of the person's own browsing, `links`, opens any public site, allowed or not, until an agent acts in it, as [SECURITY-MODEL.md](SECURITY-MODEL.md#the-persons-own-tabs) says: `WorkspaceOrigins` gives each view its origins together with whether it is open to any site.
   The tool kit closes a shared tab with `holdAsync` before an agent's call that can move it, and opens it with `releaseAsync` when `PageStops` frees it: at Take over, Stop teammate, Stop sharing or a share with another recipient. A share that ends without the person leaves the tab closed until `resumeAsync` hears their own next step there.
   `browser.listedPages` takes the tab off only once its view is open, so the bar shows Take over until then, and the person's own step in that moment waits for it.
