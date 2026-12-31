@@ -190,6 +190,19 @@ describe("RuntimePart", () => {
     expect(context.settingValues.get(setting)).toBe("wiki.example, site-2.example");
   });
 
+  it("fails a window's change of a list of sites when Noldova Desktop couldn't save it, and answers the next one that it saves", async () => {
+    const context: BrowserContext = new BrowserContext();
+    await new RuntimePart().activateAsync(context);
+    const failure: Error = new Error("The disk is full.");
+    const listAsync = (host: string): Promise<JsonValue> => requestAsync(context, BrowserMethods.listSite, { setting: "browser.popupSites", host, isListed: true });
+    context.settings.answer("savedAsync", () => Promise.reject(failure));
+
+    await expect(listAsync("site-1.example")).rejects.toBe(failure);
+    context.settings.answer("savedAsync", () => Promise.resolve());
+
+    expect(await listAsync("site-2.example")).toBeNull();
+  });
+
   it("registers the nine built tools with Noldova Desktop's registry, and withdraws them when it deactivates", async () => {
     const context: BrowserContext = new BrowserContext();
     const part: RuntimePart = new RuntimePart();

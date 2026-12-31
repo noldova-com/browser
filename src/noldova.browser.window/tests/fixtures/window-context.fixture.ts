@@ -229,14 +229,6 @@ export class WindowContext extends FakeWindowPartContext {
         throw new UnansweredCallException(t);
       return this.settings.has(t) ? this.settings.get(t) : WindowContext.settingDefaults.get(t);
     });
-    this.answer("writeSettingAsync", (name, value) => {
-      if (!WindowContext.settingDefaults.has(name))
-        return Promise.reject(new UnansweredCallException(name));
-      if (!Object.isNull(this.settingFailure))
-        return Promise.reject(this.settingFailure);
-      this.settings.set(name, value);
-      return Promise.resolve();
-    });
     const context: FakeWindowPartContext = this;
     const registerInAppBrowser: IWindowPartContext["registerInAppBrowser"] = this.registerInAppBrowser;
     vi.spyOn(context, "registerInAppBrowser").mockImplementation(browser => {

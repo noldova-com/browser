@@ -659,6 +659,7 @@ export class RuntimePart implements IRuntimePart {
           const changed: string = isListed ? SiteList.append(text, host) : SiteList.remove(text, `https://${host}`);
           if (changed !== text)
             context.settings.write(setting, changed);
+          // Noldova Desktop answers for all the module's settings together, so another one's failed save fails this request too.
           await context.settings.savedAsync();
           return null;
         }
