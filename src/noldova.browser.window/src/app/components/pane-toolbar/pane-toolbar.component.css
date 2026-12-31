@@ -162,7 +162,8 @@
   border-radius: var(--nol-radius-small) var(--nol-radius-small) 0 0;
 }
 
-.nol-browser-toolbar-address-invalid {
+/* While the list is open, the one line around both stands for the address, also for a refused one. */
+.nol-browser-toolbar-address-invalid:not(.nol-browser-toolbar-address-open) {
   border-color: var(--nol-error);
 
   @media (forced-colors: active) {
@@ -170,6 +171,14 @@
     border-width: calc(var(--nol-border-width) * 2);
     border-style: dashed;
     border-color: CanvasText;
+  }
+}
+
+/* As the kit's text field: a line twice as thick, over the error border, says where one types, and moves nothing. */
+.nol-browser-toolbar-address-invalid.nol-browser-toolbar-address-editing:not(.nol-browser-toolbar-address-open) {
+  @media not (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid var(--nol-error);
+    outline-offset: calc(var(--nol-border-width) * -2);
   }
 }
 
