@@ -29,7 +29,7 @@ export class HeldPages {
     const reader: JsonReader = JsonReader.fromValue(value, path);
     WireContract.requireKnownFields(reader, HeldPages.FIELDS);
     const refused: readonly string[] = reader.readStringArray(Resources.refusedField);
-    return new HeldPages(refused, reader.readObjectArray(Resources.agentsField).map(t => PageAgent.fromJson(t.toJson(), t.path)), reader.readOptionalBoolean(Resources.hasArrivedField) === true);
+    return new HeldPages(refused, reader.readObjectArray(Resources.agentsField).map(t => PageAgent.fromJson(t.toJson(), t.path)), reader.hasField(Resources.hasArrivedField) && reader.readBoolean(Resources.hasArrivedField));
   }
 
   public toJson(): JsonObject {
