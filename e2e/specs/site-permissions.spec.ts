@@ -298,9 +298,11 @@ test.describe("what a page may use", { tag: TestProjects.FOREGROUND_FOCUS_TAG },
   test("a site that was allowed the camera once asks again after the person cleared their answers to sites", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
+    const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
     await site.pressAsync(50);
     await PersonAnswer.pressAsync(app, site.question, "Allow once");
     await site.expectGotAsync("camera");
+    await expect(mark, "The tab has no camera mark.").toHaveCount(1);
     await site.pressAsync(50);
     await site.expectGotAsync("camera, camera");
     await site.leaveAsync();
@@ -312,9 +314,13 @@ test.describe("what a page may use", { tag: TestProjects.FOREGROUND_FOCUS_TAG },
     await dialog.getByRole("button", { name: "Clear", exact: true }).click();
     await expect(dialog, "The window stays after the clearing.").toHaveCount(0);
     await site.waitForPageAsync();
+    await expect(mark, "The mark stayed after the clearing.").toHaveCount(0);
     await site.pressAsync(50);
 
     await expect(site.question, "The answer for once still counts.").toBeVisible();
     await site.expectGotAsync("");
+    await PersonAnswer.pressAsync(app, site.question, "Allow once");
+    await site.expectGotAsync("camera");
+    await expect(mark, "The mark didn't come back with the camera.").toHaveCount(1);
   });
 });

@@ -513,8 +513,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The reload that brings a site's changed setting into its page starts nothing once the person asked for another page since the change, by a step, a Reload, a link or an address: that page gets the setting at its next load.
   Another setting's reload is no such page, so each of two settings changed together loads the page again once it is saved.
   It never reaches another site, also when the page left its site while the reload waited.
-  When the choice takes back a camera or a microphone the page may still use, the reload wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
-  The browser asks Noldova Desktop for that reload once, and [desktop#1879](https://github.com/noldova-com/desktop/issues/1879) brings the confirmation that the device has ended.
+  When the choice takes back a camera or a microphone the page has, Noldova Desktop ends it and loads the page again before it answers, and raises `DevicesEnded`, so Browser loads nothing itself.
+  Only for a device Noldova Desktop doesn't know the page to have, while the tab still shows its mark, Browser asks for the reload, which then wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
   For everything else the person's press wins.
   A new tab's first page, asked for before any address entered in it, takes no such address's place, and the address then takes the page's.
   A site's setting that changes in such a tab loads nothing there, since only the person starts it.

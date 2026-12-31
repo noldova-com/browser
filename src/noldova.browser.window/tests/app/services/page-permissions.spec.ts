@@ -195,6 +195,21 @@ describe("PagePermissions", () => {
     expect(used).toEqual([["Camera"], []]);
   });
 
+  it("takes every device away that ended with its page, and shows one again once the site uses it", () => {
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera", "Microphone"] });
+    const hasEnded: () => boolean = permissions.watchEnds();
+    view.emitOther(WebViewEventKind.DevicesEnded, { origin: "https://other.example", permissions: ["Camera"] });
+    const other = permissions.used();
+    view.emitOther(WebViewEventKind.DevicesEnded, { origin: SITE, permissions: ["Camera"] });
+    const camera = permissions.used();
+    view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
+    const again = permissions.used();
+    view.emitOther(WebViewEventKind.DevicesEnded, { origin: SITE, permissions: ["Camera", "Microphone"] });
+
+    expect([other, camera, again, permissions.used()]).toEqual([["Camera", "Microphone"], ["Microphone"], ["Camera", "Microphone"], []]);
+    expect([hasEnded(), permissions.watchEnds()()]).toEqual([true, false]);
+  });
+
   it("ends everything once the page crashes or its view closes", () => {
     for (const end of [() => view.crash(), () => view.emit(new ViewCloseEvent())]) {
       view.emitOther(WebViewEventKind.PermissionUsed, { origin: SITE, permissions: ["Camera"] });
