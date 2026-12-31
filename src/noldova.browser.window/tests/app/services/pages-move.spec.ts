@@ -138,7 +138,7 @@ describe("Pages' tabs that move to another window", () => {
     expect(requestsOf(BrowserMethods.holdPages).slice(reported)).toEqual([{ instances: ["behind"] }]);
     const images = (): readonly unknown[] => context.titles.filter(t => t.instance === "behind" && !Object.isUndefined(t.update.image)).map(t => t.update.image);
     const before: readonly unknown[] = images();
-    context.emit(BrowserEvents.iconsCleared, null);
+    context.emit(BrowserEvents.iconsCleared, "links");
     expect([before, images()]).toEqual([[image], [image, null]]);
     expect(agentPages()).toContain("Helper");
     expect(pages.isShown(shown)).toBe(true);
