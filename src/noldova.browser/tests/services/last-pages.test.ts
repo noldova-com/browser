@@ -42,6 +42,20 @@ describe("LastPages", () => {
     const pages: LastPages = new LastPages(store);
     pages.take([], windowOf("window-3", 3));
 
-    expect([windowOf("main"), windowOf("main"), windowOf("window-2", 2), windowOf("window-2", 4), windowOf("window-3", 3)].map(t => pages.begin(t))).toEqual([true, false, true, false, false]);
+    expect([windowOf("main"), windowOf("main"), windowOf("window-2", 2), windowOf("window-2", 4), windowOf("window-3", 3)].map(t => pages.begin([], t))).toEqual([true, false, true, false, false]);
+  });
+
+  it("begins no window that opened with a tab that moved to it, and tells that one apart from a window a tab moved to later", () => {
+    const pages: LastPages = new LastPages(store);
+    const [first, moved, reported]: readonly RequestContext[] = [windowOf("main"), windowOf("window-2", 2), windowOf("window-3", 3)];
+    const begun: boolean[] = [pages.begin(["own-1", "own-2"], windowOf("main"))];
+    pages.leave("own-1");
+    begun.push(pages.begin(["own-1"], windowOf("window-2", 2)));
+    pages.leave("own-2");
+    pages.take(["own-2"], windowOf("window-3", 3));
+    pages.leave("own-2");
+    pages.take(["own-2"], windowOf("main"));
+
+    expect([begun, [first, moved, reported].map(t => !Object.isUndefined(t) && pages.hasArrived(t))]).toEqual([[true, false], [false, true, true]]);
   });
 });

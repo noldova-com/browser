@@ -514,7 +514,7 @@ export class Pages {
     if (wasAsleep)
       this.context.updateDocument(Resources.pageDocument, instance, { dimmed: null });
     // The tab moved and came back, or stayed after all, and the runtime part has what its page needs either way.
-    const hasLeft: boolean = this.left.delete(instance);
+    const hasLeft: boolean = this.left.has(instance);
     if (hasLeft)
       this.drop(instance);
     // A tab that slept asks for its page as after a restart, so the runtime part knows that its page comes back and is no new visit.
@@ -1526,20 +1526,18 @@ export class Pages {
     void this.startTabs.keepAsync();
   }
 
-  // The other window opens the page from what the runtime part keeps of it, and of a tab that never went anywhere it keeps nothing before this.
+  // The other window opens the page from what the runtime part keeps of it, and of a tab that hasn't gone anywhere yet it keeps nothing before this.
   private async leaveAsync(instance: string): Promise<void> {
-    const profileKey: string = this.knownPlace(instance)?.profileKey ?? Resources.linkProfile;
-    await this.context.requestAsync(BrowserMethods.leavePage, new PageRecord(instance, profileKey, "").toJson());
+    const place: PagePlace = this.knownPlace(instance) ?? new PagePlace(Resources.linkProfile, "");
+    await this.context.requestAsync(BrowserMethods.leavePage, Pages.recordOf(instance, place, place.url).toJson());
     this.left.add(instance);
   }
 
   // What this window knows of the tabs that moved away goes, as with a close, and the runtime part keeps the rest for the window that has them now.
   private dropMoved(): void {
     for (const instance of this.left)
-      if (this.hasMoved(instance)) {
-        this.left.delete(instance);
+      if (this.hasMoved(instance))
         this.drop(instance);
-      }
   }
 
   private hasMoved(instance: string): boolean {
@@ -1547,6 +1545,7 @@ export class Pages {
   }
 
   private drop(instance: string): void {
+    this.left.delete(instance);
     this.noteGone(instance);
     this.clearStartupTab(instance);
     this.markElsewhere(instance, false);
@@ -2047,8 +2046,12 @@ export class Pages {
     return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true, null, record.isLed === true);
   }
 
-  private remember(instance: string, { profileKey, image, title, isLed }: PagePlace, url: string): void {
-    this.request(BrowserMethods.rememberPage, new PageRecord(instance, profileKey, url, image ?? undefined, title, isLed).toJson(), Resources.formatNotKept);
+  private static recordOf(instance: string, { profileKey, image, title, isLed }: PagePlace, url: string): PageRecord {
+    return new PageRecord(instance, profileKey, url, image ?? undefined, title, isLed);
+  }
+
+  private remember(instance: string, place: PagePlace, url: string): void {
+    this.request(BrowserMethods.rememberPage, Pages.recordOf(instance, place, url).toJson(), Resources.formatNotKept);
   }
 
   private follow(tab: PaneTab, place: PagePlace): () => void {

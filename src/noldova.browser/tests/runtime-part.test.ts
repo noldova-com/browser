@@ -465,6 +465,30 @@ describe("RuntimePart", () => {
     expect(await from(2, BrowserMethods.claimPage, { instance })).toEqual({ agentName: null, isClaimed: true, isHere: false, record });
   });
 
+  it("lets another window take a page whose tab is about to move, with its record, keeps it here until then, and leaves another window's page alone", async () => {
+    const context: BrowserContext = new BrowserContext(viewsOf([]));
+    await new RuntimePart().activateAsync(context);
+    const instance: string = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const empty: string = "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d";
+    const record = { instance, profileKey: "workspace-1", url: "https://docs.example.com/" };
+    const from = (window: number, method: string, payload: JsonValue): Promise<JsonValue> => requestAsync(context, method, payload, ShellClients.mainProcess, window);
+    await from(1, BrowserMethods.rememberPage, record);
+    await from(1, BrowserMethods.claimPage, { instance: empty });
+
+    await from(2, BrowserMethods.leavePage, { ...record, url: "" });
+    const refused: JsonValue = await from(2, BrowserMethods.claimPage, { instance });
+    const left: readonly JsonValue[] = [await from(1, BrowserMethods.leavePage, { ...record, url: "" }), await from(1, BrowserMethods.leavePage, { instance: empty, profileKey: "links", url: "" })];
+    const stayed: JsonValue = await from(1, BrowserMethods.claimPage, { instance });
+    const moved: readonly JsonValue[] = [await from(2, BrowserMethods.claimPage, { instance }), await from(2, BrowserMethods.claimPage, { instance: empty })];
+
+    expect([refused, left, stayed, moved, await from(1, BrowserMethods.claimPage, { instance })]).toEqual([
+      { agentName: null, isClaimed: false, isHere: false, record: null }, [null, null],
+      { agentName: null, isClaimed: true, isHere: true, record },
+      [{ agentName: null, isClaimed: true, isHere: false, record }, { agentName: null, isClaimed: true, isHere: false, record: { instance: empty, profileKey: "links", url: "" } }],
+      { agentName: null, isClaimed: false, isHere: false, record: null }
+    ]);
+  });
+
   it("clears what a workspace's sites saved and its tabs' icons, and keeps what the person answered the sites", async () => {
     const surface: ScriptedViews = viewsOf(["view-1"]);
     const context: BrowserContext = new BrowserContext(surface);
@@ -556,6 +580,7 @@ describe("RuntimePart", () => {
       new MethodRequest(BrowserMethods.claimPage, { instance }),
       new MethodRequest(BrowserMethods.holdPages, { instances: [instance] }),
       new MethodRequest(BrowserMethods.letGoPage, { instance }),
+      new MethodRequest(BrowserMethods.leavePage, { instance, profileKey: "workspace-1", url: "" }),
       new MethodRequest(BrowserMethods.passTypedRedirect, { instance, profileKey: "workspace-1", url: "https://example.com/" }),
       new MethodRequest(BrowserMethods.endTypedRedirects, { instance }),
       new MethodRequest(BrowserMethods.readyPage, { instance }),
@@ -594,7 +619,7 @@ describe("RuntimePart", () => {
       ...[BrowserMethods.readPage, BrowserMethods.forgetPage, BrowserMethods.claimPage, BrowserMethods.letGoPage, BrowserMethods.endTypedRedirects, BrowserMethods.readyPage,
         BrowserMethods.resumePage]
         .map(t => new MalformedRequestCase(t, PageInstanceInvalidException)),
-      ...[BrowserMethods.rememberPage, BrowserMethods.stopPage, BrowserMethods.passTypedRedirect, BrowserMethods.clearBrowsingData, BrowserMethods.holdPages, BrowserMethods.openFromPage]
+      ...[BrowserMethods.rememberPage, BrowserMethods.leavePage, BrowserMethods.stopPage, BrowserMethods.passTypedRedirect, BrowserMethods.clearBrowsingData, BrowserMethods.holdPages, BrowserMethods.openFromPage]
         .map(t => new MalformedRequestCase(t, WindowRequestUnreadException))
     ];
     for (const { method, failure } of failures)

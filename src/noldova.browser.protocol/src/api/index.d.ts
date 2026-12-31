@@ -529,7 +529,7 @@ export declare class BrowserMethods {
   /**
    * The request a window makes for a page document whose tab is about to move to another window. From then on another window may claim the
    * page, and it stays the asking window's until one does, since the tab may stay after all. It carries a {@link PageRecord} and is answered
-   * with null; the module keeps that record only for a page it has none of, such as a new tab, so the tab opens in the other window. A page
+   * with null; the module keeps that record only for a page it has none of, such as a tab whose page hasn't opened yet, so the tab opens in the other window. A page
    * another window has stays as it is.
    *
    * @example

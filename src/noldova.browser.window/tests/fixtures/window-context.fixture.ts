@@ -6,6 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { signal } from "@angular/core";
 import { BrowserMethods, SiteZooms, ZoomRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
@@ -67,7 +68,7 @@ export class WindowContext extends FakeWindowPartContext {
   private static readonly declaredMethods: ReadonlySet<string> = new Set<string>([
     "browser.allowTypedAddress", "browser.passTypedRedirect", "browser.endTypedRedirects", "browser.readyPage", "browser.prepareBrowserLink", "browser.openFromPage", "browser.rememberPage",
     "browser.readPage", "browser.forgetPage", "browser.clearBrowsingData", "browser.sayNotCleared", "browser.readAppName", "browser.stopPage", "browser.readActivities",
-    "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
+    "browser.claimPage", "browser.holdPages", "browser.putAwayPages", "browser.letGoPage", "browser.leavePage", "browser.sharePage", "browser.stopSharing", "browser.readShares", "browser.readListedPages", "browser.resumePage",
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
     "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory", "browser.settleRemovals",
@@ -100,6 +101,7 @@ export class WindowContext extends FakeWindowPartContext {
     ["browser.sayNotCleared", null],
     ["browser.stopPage", null],
     ["browser.letGoPage", null],
+    ["browser.leavePage", null],
     ["browser.readTargetShares", { version: 1, epoch: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d", revision: 0, tabs: [] }],
     ["browser.sharePageWithTarget", null],
     ["browser.stopTargetShare", { outcome: "stopped", revision: 2 }],
@@ -184,10 +186,13 @@ export class WindowContext extends FakeWindowPartContext {
   public readonly menuGroups: Map<string, Parameters<IWindowPartContext["provideMenuGroup"]>[1]> = new Map<string, Parameters<IWindowPartContext["provideMenuGroup"]>[1]>();
   public readonly settingChecks: Map<string, (value: string) => string | null> = new Map<string, (value: string) => string | null>();
 
+  private readonly away: Set<string> = new Set<string>();
+
   public constructor() {
     super();
     this.webViews = this.views.webViews;
     this.answer("isBrowserApp", false);
+    this.answer("documentGroupOf", (_name, instance) => signal(this.away.has(instance) ? null : "1"));
     this.answer("registerDocument", t => {
       WindowContext.requireDeclared(t.name, WindowContext.declaredDocuments, this.documents);
       if (!Object.isNull(t.tabRowPlace) && !WindowContext.declaredMenuPlaces.has(t.tabRowPlace))
@@ -265,7 +270,7 @@ export class WindowContext extends FakeWindowPartContext {
       return provideMenuGroup(group, provider);
     });
     this.beStrict();
-    this.allow("markWorking", "onDocumentClosed", "onEvent", "onSettingChanged", "onTabGroupClosing", "provideMenuGroup", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingNote", "setSettingsRows");
+    this.allow("markWorking", "onDocumentClosed", "onDocumentLeaving", "onEvent", "onSettingChanged", "onTabGroupClosing", "provideMenuGroup", "provideSettingCheck", "registerInAppBrowser", "registerSettingsPage", "setSettingNote", "setSettingsRows");
   }
 
   public get row(): string[] {
@@ -295,6 +300,20 @@ export class WindowContext extends FakeWindowPartContext {
     const thrown: readonly unknown[] = this.errors.slice(before);
     if (thrown.length > 0)
       throw new AggregateError(thrown, `A listener threw when the person closed ${instance}.`);
+  }
+
+  // Asks the part about a page's tab as the person moves it to another window, before the tab goes.
+  public async leaveAsync(instance: string): Promise<void> {
+    await Promise.all(this.activeCallsOf("onDocumentLeaving").map(([, listener]) => listener(instance)));
+  }
+
+  // The tab is in the other window now, so no group here holds it.
+  public takeAway(instance: string): void {
+    this.away.add(instance);
+  }
+
+  public bringBack(instance: string): void {
+    this.away.delete(instance);
   }
 
   public emit(name: string, payload: JsonValue): void {
