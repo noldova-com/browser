@@ -307,6 +307,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or the person takes the choice back in Site details or clears their answers to sites, which ends the device at once and loads the page again.
   The page can't keep itself from that, and the mark comes back once the site uses a device again.
   When Browser can't tell, the mark stays, as for a page whose request the system refused.
+  It also stays on a page that loaded again with a saved Allow and hasn't used the device yet, when the person clears their answers or takes the choice back in another tab: the page has no device then, so nothing ends there.
 
 ### Security keys
 

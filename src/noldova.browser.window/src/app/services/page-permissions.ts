@@ -75,15 +75,12 @@ export class PagePermissions {
           this.use(origin, PagePermissions.read(permissions));
         break;
       }
-      case WebViewEventKind.DevicesEnded: {
-        // All the page's devices ended with it, also one whose answer stays: the page that comes after it tells of its own use.
-        const { origin, permissions } = event.details;
-        const ended: readonly WebViewPermission[] = PagePermissions.read(permissions);
+      case WebViewEventKind.DevicesEnded:
+        // The page itself has ended, so every device goes, also one the event doesn't name: the page that comes after it tells of its own use.
         this.ends += 1;
-        if (origin === this.site && this.devices().some(t => ended.includes(t)))
-          this.setDevices(this.devices().filter(t => !ended.includes(t)));
+        if (event.details["origin"] === this.site && this.devices().length > 0)
+          this.setDevices([]);
         break;
-      }
       case WebViewEventKind.State: {
         const { address, isLoading } = event.details;
         if (Object.isString(address) && URL.parse(address)?.origin !== this.site)
