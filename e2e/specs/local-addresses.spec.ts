@@ -26,7 +26,7 @@ const AGAIN = "Again";
 const SIGNED_IN = "Signed in";
 const NEW_TAB_KEY = "ControlOrMeta+KeyT";
 const REOPEN_KEY = "ControlOrMeta+Shift+KeyT";
-const INTRANET = "http://intranet.private.test";
+const INTRANET = "Intranet";
 
 function pageOf(title: string, body: string = ""): string {
   return `<!doctype html><title>${title}</title><link rel="icon" href="data:,"><body style="margin:0">${body}`;
@@ -108,12 +108,11 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       expect(router.pagePaths).toEqual(["/"]);
     });
 
-    await browserAppTest.step("a tab whose address is refused is named by it, and by its page again once the person goes back", async () => {
-      await typeAsync(app, `${INTRANET}/`);
-      await expect(app.window.locator(STATE_HEADING).filter({ visible: true }), "The tab doesn't say which address it can't open.").toContainText(INTRANET);
-      await expect(app.window.getByRole("tab").filter({ hasText: INTRANET }), "The tab kept the name of the page before.").toHaveCount(1);
-      await app.window.locator("nol-browser-page-state").filter({ visible: true }).getByRole("button", { name: "Back", exact: true }).click();
-      await expect(tabOf(app, SHOP), "The page that came back doesn't show its name.").toHaveCount(1);
+    await browserAppTest.step("a typed name that leads to the local network opens", async () => {
+      const intranet = await servers.startAsync("intranet.private.test", { "/": pageOf(INTRANET, INTRANET) });
+      await typeAsync(app, intranet.url("/"));
+      await expect(tabOf(app, INTRANET), "The typed name didn't open.").toHaveCount(1);
+      expect(intranet.pagePaths).toEqual(["/"]);
       await typeAsync(app, router.url("/"));
       await expect(tabOf(app, ROUTER), "The typed address didn't open again.").toHaveCount(1);
       expect(router.pagePaths).toEqual(["/", "/"]);

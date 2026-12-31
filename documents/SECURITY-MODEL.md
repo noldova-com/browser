@@ -332,8 +332,10 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   While an agent acts in a tab, its page is refused, and only the page's console says so.
   An earlier answer doesn't count in a page an agent has controlled: the person is asked again there, and the question then offers no Allow.
 - A page the person let use the camera or the microphone takes no agent until it loads again: the agent's call fails with `browser.devicesInUse`, and Browser never loads the page by itself.
-- The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or a new page has loaded after the person took the choice back in Site details.
-  When Browser can't tell, the mark stays: a page that keeps itself from loading again after Block keeps it, and so does one whose request the system refused.
+- The tab shows a camera or a microphone whenever its page may still use one: until the tab leaves the site, an agent acts there, or the person takes the choice back in Site details or clears their answers to sites, which ends the device at once and loads the page again.
+  The page can't keep itself from that, and the mark comes back once the site uses a device again.
+  When Browser can't tell, the mark stays, as for a page whose request the system refused.
+  It also stays on a page that loaded again with a saved Allow and hasn't used the device yet, when the person clears their answers or takes the choice back in another tab: the page has no device then, so nothing ends there.
 
 ### Security keys
 
@@ -457,7 +459,7 @@ After a restore, an app that stops between the reports of two windows leaves a t
 - A group of tabs the person closes stays in the history's file, `history.sqlite`, until they open or delete it, at most 90 days, as an entry of the [history](#history), and at most the last 100 groups, with its name, its color and, for each tab of the person's own with an address, what a [closed tab](#closed-tabs) has, whether it was held, whether the person is asked again there, and who opened it when it never showed a page.
   With Save history off as a group closes or as its turn to be written comes, it stays in memory only, until the runtime part stops, and nothing of it is written; the groups already in the file stay, as its entries do.
   That file is no part of the module's database, so no copy of the database that Noldova Desktop makes holds a group, and a restored one brings none back; a damaged file is deleted, and the groups with it.
-- The runtime part takes `browser.readTabGroups`, `browser.keepTabGroup`, `browser.reopenTabGroup`, `browser.finishTabGroup`, `browser.deleteTabGroup`, `browser.restoreTabGroup` and `browser.openTabGroupPage` only from the app's main process, for one of its windows; no tool answers with a kept group, and `browser.tabGroupsChanged` carries nothing.
+- The runtime part takes `browser.readTabGroups`, `browser.keepTabGroup`, `browser.reopenTabGroup`, `browser.finishTabGroup`, `browser.deleteTabGroup`, `browser.restoreTabGroup` and `browser.openTabGroupPage` only from the app's main process, for one of its windows; no tool answers with a kept group, `browser.tabGroupsChanged` carries nothing, and `browser.tabGroupsCleared` only the instances of the tabs that are left.
 - **Opening a group, or one page of it, is no step of the person's in its pages**, as with a closed tab: each page comes back under a new instance, held as it was, with its mark written before the window hears of it; when a mark can't be kept, none is, the group stays and nothing opens.
   The group stays until the window says that it has the tabs, so an answer that gets lost loses no group; the marks of tabs no window got, those of a single page too, go when that window closes.
   A tab's marks go with it as it closes, so when the same window asks for the group again, each tab it closed since gets a new instance with the marks the group keeps for it, written before the answer, all or none; the tabs still open keep theirs.

@@ -165,14 +165,15 @@ describe("TabGroupStore", () => {
   it.each([["file", true], ["memory", false]] as const)("counts a group that comes back into the full %s at its own place, so the oldest goes, also when that is the one that comes back", (_name, isSaving) => {
     again(isSaving);
     fill();
-    store.delete("Group 50");
+    const answers: boolean[] = [store.delete("Group 50")];
     keepAt(1_000, "Last", tab("a"));
-    store.restore("Group 50", 0);
+    answers.push(store.restore("Group 50", 0));
     const middle: readonly unknown[] = [store.list().length, store.find("Group 1"), groups().at(-1), groups()[51]];
-    store.delete("Group 2");
+    answers.push(store.delete("Group 2"));
     keepAt(2_000, "Next", tab("a"));
-    store.restore("Group 2", 0);
+    answers.push(store.restore("Group 2", 0));
 
+    expect(answers).toEqual([true, true, true, false]);
     expect(middle).toEqual([Resources.maximumTabGroups, null, "Group 2: a", "Group 50: a"]);
     expect([store.list().length, store.find("Group 2"), groups().at(-1)]).toEqual([Resources.maximumTabGroups, null, "Group 3: a"]);
   });

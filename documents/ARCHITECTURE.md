@@ -516,8 +516,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The reload that brings a site's changed setting into its page starts nothing once the person asked for another page since the change, by a step, a Reload, a link or an address: that page gets the setting at its next load.
   Another setting's reload is no such page, so each of two settings changed together loads the page again once it is saved.
   It never reaches another site, also when the page left its site while the reload waited.
-  When the choice takes back a camera or a microphone the page may still use, the reload wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
-  The browser asks Noldova Desktop for that reload once, and [desktop#1879](https://github.com/noldova-com/desktop/issues/1879) brings the confirmation that the device has ended.
+  When the choice takes back a camera or a microphone the page has, Noldova Desktop ends it and loads the page again before it answers, and raises `DevicesEnded`, so Browser loads nothing itself.
+  Only for a device Noldova Desktop doesn't know the page to have, while the tab still shows its mark, Browser asks for the reload, which then wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
   For everything else the person's press wins.
   A new tab's first page, asked for before any address entered in it, takes no such address's place, and the address then takes the page's.
   A site's setting that changes in such a tab loads nothing there, since only the person starts it.
@@ -827,6 +827,8 @@ The address field keeps the focus, as in any empty tab, and says "Search or type
   Under the pointer, with the focus and while its tabs show, the row has Open all, which opens the group in the new tab's place, or beside it once the person typed there, entered an address or let an agent act in it, and Delete, in the date's place, so nothing moves.
   Delete asks nothing: the row says that the group is deleted, with Undo, which Ctrl+Z, or Cmd+Z on macOS, does too, until the person leaves the page or the group can't come back any more, as once they cleared any of the history.
   A deletion or an Undo that fails turns the row back, and after several of one group the last decides.
+  When the window can't read the groups again, those it read last stay with their Undo, so only a read that worked takes one away; what the runtime part answered that it deleted or gave back shows then too, in the order of its answers.
+  Clearing is the exception: once the person cleared any of the history, in whichever window, what went leaves the list at once, with its name and its tabs, without waiting for a read, and an earlier read that ends later doesn't bring it back.
   What the runtime part answers decides what the list shows: a deleted group has its row only while `browser.readTabGroups` names it as one that can come back.
   From ten groups on, a field finds groups by their names and by their tabs' titles, as `LabelMatches` finds letters in a word, and shows only the tabs that match; a deleted group counts neither among those found nor among all.
   The list stands beside Recently closed, and above it in a narrow tab, which leaves out the icons.
@@ -878,10 +880,11 @@ Without that file, as while it can't be opened, no group is kept or listed, and 
   A window that closes while the history is read gets nothing.
   `browser.openTabGroupPage` answers one of its pages, and the group stays; the same window gets the same instance until it shows the page, and the marks of one it never showed go when it closes.
   Each page comes with a new instance, as a closed tab does, and the marks of all pages of a group are written together or not at all.
-- **Deleting one:** `browser.deleteTabGroup` deletes it, and `browser.restoreTabGroup` gives it back at its place, in the file or in memory as it was, until the runtime part stops.
+- **Deleting one:** `browser.deleteTabGroup` deletes it, and `browser.restoreTabGroup` gives it back at its place, in the file or in memory as it was, until the runtime part stops; the first answers whether the group can come back, the second whether it is kept now.
   The groups that can come back have the limits of the kept ones, and none comes back once it is too old to be kept.
   One that comes back into full groups counts at its own place, so the oldest goes, which may be itself.
 - **Clearing** the history, or removing a page or a site from it, does the same to the groups as to the closed tabs.
+  Once it is done, the runtime part tells every window with `browser.tabGroupsCleared` which tabs the groups still have, by their instances alone.
   [SECURITY-MODEL.md](SECURITY-MODEL.md#kept-groups) says what is kept of a tab.
 
 ### Ad blocking

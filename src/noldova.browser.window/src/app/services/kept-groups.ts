@@ -8,10 +8,11 @@
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
 
-import { BrowserEvents, BrowserMethods, ClosedPageRequest, KeepTabGroupRequest, type KeptTabGroup, KeptTabGroupListing } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, KeepTabGroupRequest, KeptTabGroup, KeptTabGroupListing } from "@noldova/browser.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
+import { KeptGroupsChange } from "../models/kept-groups-change.ts";
 import { PageAnswers } from "./page-answers.ts";
 
 // The groups of tabs the person closed, the last one first, as the runtime part keeps them for all windows.
@@ -22,6 +23,11 @@ export class KeptGroups {
   private readonly back: WritableSignal<ReadonlySet<string>> = signal(new Set<string>());
   private serial: number = 0;
   private latest: Promise<void> = Promise.resolve();
+  // The read whose answer is shown. An answer to a read that began later replaces it.
+  private shown: number = 0;
+  private changes: readonly KeptGroupsChange[] = [];
+  // The groups deleted here, for when one comes back and the groups can't be read again.
+  private readonly deleted: Map<string, KeptTabGroup> = new Map<string, KeptTabGroup>();
 
   public readonly groups: Signal<readonly KeptTabGroup[]> = this.kept.asReadonly();
   // The ids of the deleted groups that can still come back.
@@ -31,6 +37,7 @@ export class KeptGroups {
     this.context = context;
     this.stops = [
       context.onEvent(BrowserEvents.tabGroupsChanged, () => void this.readAsync()),
+      context.onEvent(BrowserEvents.tabGroupsCleared, t => this.keepOnly(new Set<string>(PageAnswers.readKeptGroupPages(t).instances))),
       context.onTabGroupClosing(Resources.pageDocument, ({ name, color, instances }) =>
         void this.runAsync(BrowserMethods.keepTabGroup, new KeepTabGroupRequest(name, color, instances).toJson()))
     ];
@@ -38,7 +45,7 @@ export class KeptGroups {
   }
 
   public close(): void {
-    this.serial++;
+    this.shown = Number.POSITIVE_INFINITY;
     for (const stop of this.stops)
       stop();
   }
@@ -53,24 +60,54 @@ export class KeptGroups {
   }
 
   public deleteAsync(id: string): Promise<void> {
-    return this.changeAsync(BrowserMethods.deleteTabGroup, id);
+    const group: KeptTabGroup | undefined = this.kept().find(t => t.id === id);
+    if (!Object.isUndefined(group))
+      this.deleted.set(id, group);
+    return this.changeAsync(BrowserMethods.deleteTabGroup, id, () => {
+      this.kept.update(t => t.filter(u => u.id !== id));
+      this.back.update(t => new Set<string>([...t, id]));
+    });
   }
 
   public restoreAsync(id: string): Promise<void> {
-    return this.changeAsync(BrowserMethods.restoreTabGroup, id);
+    return this.changeAsync(BrowserMethods.restoreTabGroup, id, () => {
+      const group: KeptTabGroup | undefined = this.deleted.get(id);
+      if (!Object.isUndefined(group))
+        this.kept.update(t => [...t.filter(u => u.id !== id), group].sort((a, b) => b.keptAt - a.keptAt));
+      this.back.update(t => new Set<string>([...t].filter(u => u !== id)));
+    });
   }
 
-  // Ends once the groups are read again, also when it failed, so what the window shows says what became of the group.
-  private async changeAsync(method: string, id: string): Promise<void> {
+  // Ends once the groups are read again, also when it failed, so what the window shows says what became of the group. A change is shown as soon as the
+  // runtime part says that it made it, so several stand in the order it made them, also when the groups can't be read after them.
+  private async changeAsync(method: string, id: string, apply: () => void): Promise<void> {
     try {
-      await this.context.requestAsync(method, new ClosedPageRequest(id).toJson());
+      if (await this.context.requestAsync(method, new ClosedPageRequest(id).toJson()) === true)
+        this.show(apply);
     }
     finally {
       await this.readAsync();
     }
   }
 
-  // Ends with the newest answer, also when the groups change meanwhile.
+  private show(apply: () => void): void {
+    this.changes = [...this.changes, new KeptGroupsChange(this.serial, apply)];
+    apply();
+  }
+
+  // The person cleared any of the history, so only these pages are left and no deleted group can come back. That shows without a read.
+  private keepOnly(instances: ReadonlySet<string>): void {
+    this.show(() => {
+      this.kept.update(t => t.flatMap(u => {
+        const pages: readonly ClosedPage[] = u.pages.filter(v => instances.has(v.instance));
+        return pages.length === 0 ? [] : [new KeptTabGroup(u.id, u.name, u.color, pages, u.keptAt)];
+      }));
+      this.back.set(new Set<string>());
+    });
+  }
+
+  // Ends with the newest answer, also when the groups change meanwhile. When they can't be read, those read last stay, so a failed read hides none that
+  // is still kept or can still come back.
   public async readAsync(): Promise<void> {
     this.latest = this.readOnceAsync();
     let read: Promise<void>;
@@ -82,17 +119,24 @@ export class KeptGroups {
 
   private async readOnceAsync(): Promise<void> {
     const serial: number = ++this.serial;
-    let listing: KeptTabGroupListing = new KeptTabGroupListing([]);
+    let listing: KeptTabGroupListing;
     try {
       listing = PageAnswers.readTabGroups(await this.context.requestAsync(BrowserMethods.readTabGroups, null));
     }
     catch (error) {
       this.context.log(Resources.formatClosedGroupsNotRead(error));
-    }
-    if (serial !== this.serial)
       return;
+    }
+    if (serial <= this.shown)
+      return;
+    this.shown = serial;
     this.kept.set(listing.groups);
     this.back.set(new Set<string>(listing.restorable));
+    this.changes = this.changes.filter(t => t.began >= serial);
+    for (const change of this.changes)
+      change.apply();
+    for (const id of [...this.deleted.keys()].filter(t => !this.back().has(t) && !this.kept().some(u => u.id === t)))
+      this.deleted.delete(id);
   }
 
   private async runAsync(method: string, payload: Parameters<IWindowPartContext["requestAsync"]>[1]): Promise<void> {

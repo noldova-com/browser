@@ -11,14 +11,13 @@ import type { Locator } from "playwright/test";
 import { expect, test } from "../fixtures/app-test.ts";
 import { browserAppTest } from "../fixtures/browser-app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
-import type { FixtureHalf, FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
+import type { FixtureServer, FixtureServers } from "../fixtures/fixture-servers.ts";
 import { PersonAnswer } from "../fixtures/person-answer.ts";
 import { SharedAgent } from "../fixtures/shared-agent.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { TestProjects } from "../fixtures/test-projects.ts";
 import { WindowFront } from "../fixtures/window-front.ts";
 
-const PAGE_STATE_HEADING = ".nol-browser-page-state-heading";
 const VIEW = ".nol-browser-page-view";
 const AGENT_BAR = "nol-browser-agent-bar";
 const ADDRESS = "input.nol-browser-toolbar-field";
@@ -84,7 +83,7 @@ class PhotosSite {
 
   // Marks the page, so that the next wait is for the one that comes after it.
   public async leaveAsync(): Promise<void> {
-    await this.app.viewPages.runAsync("window.old = true; \"left\"");
+    await this.runAsync("window.old = true; \"left\"");
   }
 
   public async enterAsync(): Promise<void> {
@@ -96,16 +95,14 @@ class PhotosSite {
   }
 
   // Loads the page again, of which only the first half comes.
-  public async enterHalfAsync(): Promise<FixtureHalf> {
-    const half = this.server.serveHalf("/", PAGE.padEnd(2 * PAGE.length), { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+  public async enterHalfAsync(): Promise<void> {
+    this.server.serveHalf("/", PAGE.padEnd(2 * PAGE.length), { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
     this.isLoading = true;
     await this.enterAsync();
-    return half;
   }
 
   public serveWhole(): void {
     this.server.serve("/", PAGE);
-    this.isLoading = false;
   }
 
   // Goes to a part of the page and back, which loads nothing.
@@ -118,9 +115,9 @@ class PhotosSite {
     await expect.poll(() => this.app.viewPages.runAsync("location.hash"), { message: "The page didn't go back." }).toBe("");
   }
 
-  // Makes the page ask before it is left, or stops it, and notes each time it asked.
-  public async holdAsync(isHeld: boolean): Promise<void> {
-    await this.runAsync(isHeld ? "window.onbeforeunload = t => { got.push('stayed'); t.preventDefault(); }; \"held\"" : "window.onbeforeunload = null; \"free\"");
+  // Makes the page ask before it is left.
+  public async holdAsync(): Promise<void> {
+    await this.runAsync("window.onbeforeunload = t => t.preventDefault(); \"held\"");
   }
 
   public async pressAsync(left: number): Promise<void> {
@@ -186,49 +183,45 @@ test.describe("what a page may use", { tag: TestProjects.FOREGROUND_FOCUS_TAG },
     await expect(site.question, "A blocked site asked.").toHaveCount(0);
   });
 
-  test("the tab keeps the camera's mark after the person's Block while the page stays, until a new one has loaded", async ({ app, servers }) => {
+  test("the person's Block takes the camera from a page that asks to stay", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
     await site.pressAsync(50);
     await PersonAnswer.pressAsync(app, site.question, "Allow");
     await site.expectGotAsync("camera");
-    await site.holdAsync(true);
+    await site.holdAsync();
+    await site.leaveAsync();
 
     await app.window.locator(".nol-browser-toolbar-blocking").filter({ visible: true }).click();
     await app.window.locator("nol-browser-site-details").getByRole("button", { name: /^Camera/u }).click();
     await app.window.getByRole("option", { name: "Block" }).click();
-    await site.expectGotAsync("camera, stayed");
-    await site.pressAsync(250);
-    await site.expectGotAsync("camera, stayed, pressed");
-    await expect(mark, "The mark went while the page may still use the camera.").toHaveCount(1);
-    await site.holdAsync(false);
-    await site.enterAsync();
+    await site.waitForPageAsync();
+    await expect(mark, "The mark stayed after the person's Block.").toHaveCount(0);
+    await site.pressAsync(50);
 
-    await expect(mark, "The mark stayed in the new page.").toHaveCount(0);
+    await site.expectGotAsync("NotAllowedError");
   });
 
-  test("the tab keeps the camera's mark after the person's Block through a load that fails, until a new one has loaded", async ({ app, servers }) => {
+  test("the person's Block takes the camera from a page that is still loading and asks to stay", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
-    const half = await site.enterHalfAsync();
+    await site.enterHalfAsync();
     await site.pressAsync(50);
     await PersonAnswer.pressAsync(app, site.question, "Allow");
     await site.expectGotAsync("camera");
-    await site.holdAsync(true);
+    await expect(mark, "The tab has no camera mark.").toHaveCount(1);
+    await site.holdAsync();
+    await site.leaveAsync();
+    site.serveWhole();
 
     await app.window.locator(".nol-browser-toolbar-blocking").filter({ visible: true }).click();
     await app.window.locator("nol-browser-site-details").getByRole("button", { name: /^Camera/u }).click();
     await app.window.getByRole("option", { name: "Block" }).click();
-    await site.expectGotAsync("camera, stayed");
-    half.breakOff();
-    await expect(app.window.locator(PAGE_STATE_HEADING), "The pane didn't tell of the load that failed.").toContainText("Can't reach");
-    site.serveWhole();
-    await site.expectGotAsync("camera, stayed");
-    await expect(mark, "The mark went while the page may still use the camera.").toHaveCount(1);
-    await site.holdAsync(false);
-    await site.enterAsync();
+    await site.waitForPageAsync();
+    await expect(mark, "The mark stayed after the person's Block.").toHaveCount(0);
+    await site.pressAsync(50);
 
-    await expect(mark, "The mark stayed in the new page.").toHaveCount(0);
+    await site.expectGotAsync("NotAllowedError");
   });
 
   test("no agent acts in a page that used the camera until it loads again, and after an agent used the tab the person is asked again until they type an address", async ({ app, servers }) => {
@@ -305,11 +298,14 @@ test.describe("what a page may use", { tag: TestProjects.FOREGROUND_FOCUS_TAG },
   test("a site that was allowed the camera once asks again after the person cleared their answers to sites", async ({ app, servers }) => {
     const site = await PhotosSite.openAsync(app, servers);
     const dialog = app.window.getByRole("dialog", { name: "Clear browsing data", exact: true });
+    const mark = app.window.getByRole("tab", { name: /This site may use your camera/u });
     await site.pressAsync(50);
     await PersonAnswer.pressAsync(app, site.question, "Allow once");
     await site.expectGotAsync("camera");
+    await expect(mark, "The tab has no camera mark.").toHaveCount(1);
     await site.pressAsync(50);
     await site.expectGotAsync("camera, camera");
+    await site.leaveAsync();
 
     await app.window.getByRole("button", { name: "More", exact: true }).filter({ visible: true }).click();
     await app.window.getByRole("menuitem", { name: "Clear browsing data…", exact: true }).click();
@@ -317,9 +313,14 @@ test.describe("what a page may use", { tag: TestProjects.FOREGROUND_FOCUS_TAG },
       await dialog.getByRole("checkbox", { name }).setChecked(isChosen);
     await dialog.getByRole("button", { name: "Clear", exact: true }).click();
     await expect(dialog, "The window stays after the clearing.").toHaveCount(0);
+    await site.waitForPageAsync();
+    await expect(mark, "The mark stayed after the clearing.").toHaveCount(0);
     await site.pressAsync(50);
 
     await expect(site.question, "The answer for once still counts.").toBeVisible();
-    await site.expectGotAsync("camera, camera");
+    await site.expectGotAsync("");
+    await PersonAnswer.pressAsync(app, site.question, "Allow once");
+    await site.expectGotAsync("camera");
+    await expect(mark, "The mark didn't come back with the camera.").toHaveCount(1);
   });
 });
