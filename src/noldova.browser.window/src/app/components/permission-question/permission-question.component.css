@@ -36,3 +36,11 @@
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* The system's own colors drop the surface, so an edge that takes no room shows where the bar is. */
+@media (forced-colors: active) {
+  .nol-browser-permission-question-row {
+    outline: var(--nol-border-width) solid;
+    outline-offset: calc(-1 * var(--nol-border-width));
+  }
+}

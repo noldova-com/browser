@@ -28,7 +28,7 @@ import { ZoomFixture } from "../../../fixtures/zoom.fixture.ts";
   imports: [RequestNoticeComponent],
   template: `<div class="frame" style="width: 640px"><nol-browser-request-notice [controller]="controller()" [browserName]="browserName()" [isHeld]="isHeld()" [isAgents]="isAgents()" [isBrowserApp]="isBrowserApp()" (focusLeaving)="leaves = leaves + 1"
     (externalOpened)="links.push($event)" (pdfAsked)="asks = asks + 1" (siteAllowed)="sites.push($event)" /></div>
-    <div class="probe" style="background: var(--nol-raised); border: 1px solid var(--nol-card-border); color: var(--nol-warning)"></div>`
+    <div class="probe" style="background: var(--nol-raised); color: var(--nol-warning)"></div>`
 })
 class HostComponent {
   public readonly controller: WritableSignal<PaneController> = signal(new PaneController(null));
@@ -449,7 +449,7 @@ describe("RequestNoticeComponent", () => {
       const bar: DOMRect = find(".nol-browser-request-notice-bar").getBoundingClientRect();
       const close: DOMRect = find("button.nol-browser-request-notice-close").getBoundingClientRect();
       heights.push(rem(bar.height));
-      expect([Math.round(close.top - bar.top) === Math.round(bar.bottom - close.bottom), rem(bar.right - close.right)]).toEqual([true, 0.8125]);
+      expect([Math.round(close.top - bar.top) === Math.round(bar.bottom - close.bottom), rem(bar.right - close.right)]).toEqual([true, 0.5]);
     }
 
     expect([heights[1], shown()[2]]).toEqual([heights[0], []]);
@@ -571,11 +571,10 @@ describe("RequestNoticeComponent", () => {
     const style: CSSStyleDeclaration = getComputedStyle(bar);
     const text: string = ForcedColorsFixture.resolve("CanvasText");
 
-    expect([rem(box.left - frame.left), rem(frame.right - box.right), rem(mark.left - box.left), rem(box.right - action.right)]).toEqual([0.25, 0.25, 0.8125, 0.8125]);
-    expect([style.borderTopStyle, style.borderRightStyle, style.borderBottomStyle, style.borderLeftStyle, Number.parseFloat(style.borderLeftWidth)])
-      .toEqual(["solid", "solid", "solid", "solid", 1]);
-    expect([style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor, getComputedStyle(find(".nol-browser-request-notice-glyph")).color,
-      getComputedStyle(find(".nol-browser-request-notice-message")).color]).toEqual([text, text, text, text, text, text]);
+    expect([rem(box.left - frame.left), rem(frame.right - box.right), rem(mark.left - box.left), rem(box.right - action.right)]).toEqual([0.25, 0.25, 0.75, 0.5]);
+    expect([style.outlineStyle, Number.parseFloat(style.outlineWidth), Number.parseFloat(style.outlineOffset)]).toEqual(["solid", 1, -1]);
+    expect([style.outlineColor, getComputedStyle(find(".nol-browser-request-notice-glyph")).color,
+      getComputedStyle(find(".nol-browser-request-notice-message")).color]).toEqual([text, text, text]);
   });
 
   for (const mode of [ThemeMode.Light, ThemeMode.Dark]) {
@@ -593,10 +592,10 @@ describe("RequestNoticeComponent", () => {
       const style: CSSStyleDeclaration = getComputedStyle(bar);
       const probe: CSSStyleDeclaration = getComputedStyle(find(".probe"));
 
-      expect([rem(box.left - frame.left), rem(frame.right - box.right), rem(mark.left - box.left), rem(box.right - action.right)]).toEqual([0.25, 0.25, 0.8125, 0.8125]);
+      expect([rem(box.left - frame.left), rem(frame.right - box.right), rem(mark.left - box.left), rem(box.right - action.right)]).toEqual([0.25, 0.25, 0.75, 0.5]);
       expect([rem(message.left - mark.right), rem(Number.parseFloat(style.paddingTop)), rem(Number.parseFloat(style.marginBottom)), Math.round(action.top - box.top) === Math.round(box.bottom - action.bottom)])
         .toEqual([0.5, 0.375, 0.25, true]);
-      expect([style.backgroundColor, style.borderTopColor, getComputedStyle(glyph).color]).toEqual([probe.backgroundColor, probe.borderTopColor, probe.color]);
+      expect([style.backgroundColor, Number.parseFloat(style.borderTopWidth), style.outlineStyle, getComputedStyle(glyph).color]).toEqual([probe.backgroundColor, 0, "none", probe.color]);
     });
   }
 });

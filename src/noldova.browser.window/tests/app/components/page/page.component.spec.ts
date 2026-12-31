@@ -878,6 +878,31 @@ describe("PageComponent", () => {
     });
   }
 
+  it("keeps the page in its place when a notice, with a button or without, takes the place of a question", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const view: FakeWebView = await placeAsync();
+    fixture?.componentInstance.width.set(1200);
+    await stableAsync();
+    const measured: unknown[] = [];
+    const measure = (bar: string, part: string): void => {
+      const area = find(".nol-browser-page-area").getBoundingClientRect();
+      const box = find(bar).getBoundingClientRect();
+      const starts = [`${part}-glyph`, `${part}-message`].map(t => rem(find(t).getBoundingClientRect().left - area.left));
+      measured.push([rem(box.left - area.left), rem(area.right - box.right), rem(box.height), rem(find(".nol-browser-page-view").getBoundingClientRect().top - area.top), ...starts]);
+    };
+    view.emitOther(WebViewEventKind.PermissionRequested, { id: "1", origin: "https://one.example", permissions: ["Camera"], fromPress: true, canRemember: true });
+    await stableAsync();
+    measure(".nol-browser-permission-question-row", ".nol-browser-permission-question");
+    view.emitOther(WebViewEventKind.PermissionSettled, { id: "1" });
+    for (const request of [RefusedRequest.FileChooser, RefusedRequest.Permission]) {
+      view.emit(new ViewRequestRefusalEvent(request, "https://one.example"));
+      await stableAsync();
+      measure(".nol-browser-request-notice-bar", ".nol-browser-request-notice");
+    }
+
+    expect(measured).toEqual([measured[0], measured[0], measured[0]]);
+  });
+
   it("opens the page in the external browser from a refused request's notice, through the window part's link call in the system's place, whatever the Links settings say", async () => {
     const view: FakeWebView = await placeAsync();
     view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example"));
@@ -2953,7 +2978,7 @@ describe("PageComponent colors", () => {
     await loadingPageAsync();
     const bar = getComputedStyle(find(".nol-browser-request-notice-bar"));
     const cues: unknown[] = [
-      ["notice", bar.borderTopStyle, bar.borderTopColor],
+      ["notice", bar.outlineStyle, bar.outlineColor],
       ["address field", getComputedStyle(find(".nol-browser-toolbar-address")).borderTopStyle, getComputedStyle(find(".nol-browser-toolbar-address")).borderTopColor]
     ];
     for (const row of [
