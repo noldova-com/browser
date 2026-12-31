@@ -66,12 +66,14 @@ export class NavigationStarts {
     }
   }
 
-  // Whether nobody ever asked anything of the pane: from the first address on it is in use, also before its load shows.
+  // Whether nobody ever asked anything of the pane: from the first address on it is in use, also before its load shows and once that ended empty.
   public static isUntouched(controller: PaneController): boolean {
     return !NavigationStarts.touched.has(controller);
   }
 
+  // A navigation starts in the pane, also one that takes no turn, such as the first page of a tab's copy.
   public static tell(controller: PaneController): void {
+    NavigationStarts.touched.add(controller);
     for (const listener of [...NavigationStarts.listeners.get(controller) ?? []])
       listener();
   }
