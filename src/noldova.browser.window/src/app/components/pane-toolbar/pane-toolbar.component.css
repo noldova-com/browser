@@ -173,6 +173,14 @@
   }
 }
 
+/* As the kit's text field: a line twice as thick, over the error border, says where one types, and moves nothing. */
+.nol-browser-toolbar-address-invalid.nol-browser-toolbar-address-editing {
+  @media not (forced-colors: active) {
+    outline: calc(var(--nol-border-width) * 2) solid var(--nol-error);
+    outline-offset: calc(var(--nol-border-width) * -2);
+  }
+}
+
 .nol-browser-toolbar-glyph {
   flex: none;
   width: var(--nol-icon);
