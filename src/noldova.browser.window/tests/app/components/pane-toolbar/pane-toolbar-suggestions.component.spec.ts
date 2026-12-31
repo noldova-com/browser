@@ -13,6 +13,7 @@ import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
+import { AddressRefusal } from "../../../../src/app/enums/address-refusal.ts";
 import { PaneToolbarComponent } from "../../../../src/app/components/pane-toolbar/pane-toolbar.component.ts";
 import { SuggestedSite } from "../../../../src/app/models/suggested-site.ts";
 import { ViewStateEvent } from "../../../../src/app/models/view-state-event.ts";
@@ -187,6 +188,37 @@ describe("PaneToolbarComponent's suggestions", () => {
       await ForcedColorsFixture.resetAsync();
     }
   });
+
+  it.each([["under", false, false], ["above", true, false], ["under", false, true], ["above", true, true]])(
+    "is the same surface with the list %s the field when one types on after a refused address (above: %s, contrast theme: %s)", async (_place, isAbove, isForced) => {
+      if (isForced)
+        await ForcedColorsFixture.activateAsync();
+      try {
+        if (isAbove)
+          moveToBottom();
+        const box: HTMLElement = find(".nol-browser-toolbar-address");
+        const lineOf = (): string[] => {
+          const style: CSSStyleDeclaration = getComputedStyle(box);
+          return [style.borderWidth, style.borderStyle, style.borderColor, style.paddingInline, style.outlineStyle, style.outlineWidth, style.outlineOffset, style.boxShadow];
+        };
+        await typeAsync("nold");
+        const plain: string[] = lineOf();
+        await typeAsync("file:///etc/hosts");
+        await pressAsync("{Enter}");
+        controller.refuseAddress(AddressRefusal.Failed);
+        await fixture.whenStable();
+        const refused: string[] = lineOf();
+        await typeAsync("nold");
+
+        expect([box.classList.contains("nol-browser-toolbar-address-invalid"), options().length > 0]).toEqual([true, true]);
+        expect(refused).not.toEqual(plain);
+        expect(lineOf()).toEqual(plain);
+      }
+      finally {
+        if (isForced)
+          await ForcedColorsFixture.resetAsync();
+      }
+    });
 
   it("searches or opens with Enter, moves with Up and Down, and closes the list with it", async () => {
     await typeAsync("nold{Enter}");
