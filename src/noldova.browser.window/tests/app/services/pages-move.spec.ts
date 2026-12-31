@@ -120,6 +120,41 @@ describe("Pages' tabs that move to another window", () => {
     expect([pages.isShown(tab), viewOf(tab).isClosed, pages.isWaiting(behind)]).toEqual([true, false, true]);
   });
 
+  it("takes in every tab of a group that moved here once one of them shows: the address field offers it, its icon comes and its agent counts", async () => {
+    const image: string = "data:image/png;base64,iVBORw0KGgo=";
+    const agentPages = (): string => context.statusBarItems.map(t => t.state().text).join();
+    await pages.start.startAsync();
+    const typing: PaneTab = await openAsync("https://news.example.net/");
+    const declared: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.claimPage ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: { instance: "front", profileKey: "links", url: "https://front.example.com/" } })
+      : method === BrowserMethods.readPage ? Promise.resolve({ instance: "behind", profileKey: "links", url: DOCS, image, title: "Docs" })
+        : method === BrowserMethods.holdPages ? Promise.resolve({ agents: [{ agentName: "Helper", instance: "behind" }], refused: [] }) : declared(method, parameters);
+    context.openDocuments = [typing.id, "front", "behind"];
+    const reported: number = requestsOf(BrowserMethods.holdPages).length;
+
+    const shown: PaneTab = shownOf(await pages.showAsync("front"));
+
+    await vi.waitFor(() => expect(offered(typing)).toContain("behind"));
+    expect(requestsOf(BrowserMethods.holdPages).slice(reported)).toEqual([{ instances: ["behind"] }]);
+    expect(context.titles.filter(t => t.instance === "behind").map(t => t.update)).toContainEqual({ image });
+    expect(agentPages()).toContain("Helper");
+    expect(pages.isShown(shown)).toBe(true);
+  });
+
+  it("asks nothing more for a tab that moved here alone, or while the open tabs aren't known, and logs it when they can't be read", async () => {
+    await pages.start.startAsync();
+    const reported: number = requestsOf(BrowserMethods.holdPages).length;
+    context.openDocuments = ["one"];
+    await pages.showAsync("one");
+    context.openDocuments = null;
+    await pages.showAsync("two");
+    context.openDocuments = new TypeError("The window went away.");
+    await pages.showAsync("three");
+
+    await vi.waitFor(() => expect(context.logs).toHaveLength(1));
+    expect(requestsOf(BrowserMethods.holdPages)).toHaveLength(reported);
+  });
+
   it("opens the page of a tab that moved here again from what the runtime part keeps, and of one that stayed without being seen", async () => {
     const back: PaneTab = await openAsync(DOCS);
     const unseen: string = pages.open("workspace-1", "https://docs.example.org/");

@@ -27,6 +27,9 @@ const PANEL_TITLE = "Tabs";
 const PANEL = "nol-tab-group[data-side=Left]";
 const PANEL_STRIP_VIEW = "nol-dock[data-side=Left] .nol-dock-strip-view";
 const TITLES = ["Garden", "Roses", "Tulips"];
+// Opened once the group is made, so that a tab stays in the window the group leaves.
+const LATER = "Lilies";
+const OFFERED = ".nol-browser-toolbar-suggestions [role=option]";
 
 interface IPoint {
   readonly x: number;
@@ -65,19 +68,58 @@ async function openWindowAsync(app: TestApp, how: string, openAsync: () => Promi
   return opened;
 }
 
+async function openPageAsync(app: TestApp, address: string, title: string): Promise<void> {
+  const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
+  await expect(field).toHaveValue("");
+  await field.fill(`${address}${title.toLowerCase()}`);
+  await EntryKey.pressAsync(app.window);
+  await expect(tabOf(app.window, title), `The tab never showed ${title}.`).toHaveCount(1);
+}
+
+async function pressNewTabAsync(app: TestApp): Promise<void> {
+  await app.window.getByRole("button", { name: "New tab", exact: true }).filter({ visible: true }).first().click();
+}
+
 // Opens the pages, each in a tab of its own, the last one in front, and gives their address.
 async function openPagesAsync(app: TestApp, servers: FixtureServers): Promise<string> {
-  const server = await servers.startAsync("garden.open.test", Object.fromEntries(TITLES.map(t => [`/${t.toLowerCase()}`, `<!doctype html><title>${t}</title><p>${t}</p>`])));
+  const server = await servers.startAsync("garden.open.test", Object.fromEntries([...TITLES, LATER].map(t => [`/${t.toLowerCase()}`, `<!doctype html><title>${t}</title><p>${t}</p>`])));
   for (const [n, title] of TITLES.entries()) {
     if (n > 0)
-      await app.window.getByRole("button", { name: "New tab", exact: true }).filter({ visible: true }).first().click();
-    const field = app.window.locator(ADDRESS_FIELD).filter({ visible: true });
-    await expect(field).toHaveValue("");
-    await field.fill(server.url(`/${title.toLowerCase()}`));
-    await EntryKey.pressAsync(app.window);
-    await expect(tabOf(app.window, title), `The tab never showed ${title}.`).toHaveCount(1);
+      await pressNewTabAsync(app);
+    await openPageAsync(app, server.url("/"), title);
   }
   return server.url("/");
+}
+
+// Puts Roses and Tulips into a group, and opens a tab beside it.
+async function groupAsync(app: TestApp, address: string): Promise<void> {
+  for (const [title, choice] of [["Roses", "New group"], ["Tulips", GROUP]] as const) {
+    await tabOf(app.window, title).click({ button: "right" });
+    await app.window.getByRole("menuitem", { name: "Add to group" }).click();
+    await app.window.getByRole("menuitem", { name: choice, exact: true }).click();
+    if (choice === GROUP)
+      continue;
+    const name = app.window.locator(".nol-tab-set-field");
+    await name.fill(GROUP);
+    await name.press("Enter");
+    await expect(groupOf(app.window), "The group didn't get its name.").toHaveCount(1);
+  }
+  await pressNewTabAsync(app);
+  await openPageAsync(app, address, LATER);
+  await expect.poll(() => titlesAsync(app.window), { message: "The tabs aren't in their order beside the group." }).toEqual(["Roses", "Tulips", LATER]);
+}
+
+// Drags Garden out into a window of its own below the first one, so that neither covers the other's tabs, and gives the point where a drop lands before it.
+async function openSecondAsync(app: TestApp, address: string): Promise<readonly [Page, IPoint]> {
+  const second = await openWindowAsync(app, "for the dragged tab", () => dragOutAsync(app, tabOf(app.window, "Garden")));
+  await expectPageAsync(second, `${address}garden`, "Garden", "in the new window");
+  await app.application.evaluate(({ BrowserWindow }, place) => BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[1]?.setBounds(place), BELOW);
+  const width = await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[1]?.getContentBounds().width);
+  await expect.poll(() => second.evaluate(() => innerWidth), { message: "The new window didn't take its size." }).toBe(width);
+  const box = await tabOf(second, "Garden").boundingBox();
+  if (Object.isNull(box))
+    throw new Error("The new window's tab isn't in view.");
+  return [second, await onScreenAsync(app, { x: box.x + box.width * 0.15, y: box.y + box.height * 0.15 }, 1)];
 }
 
 async function placeWindowAsync(app: TestApp): Promise<void> {
@@ -143,20 +185,15 @@ browserAppTest.describe("a page's tab that moves to another window", { tag: [Tes
 
       // The new window is where the next drop goes, and a drop on it would move the group into it.
       await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[1]?.hide());
-      await tabOf(app.window, "Roses").click({ button: "right" });
-      await app.window.getByRole("menuitem", { name: "Add to group" }).click();
-      await app.window.getByRole("menuitem", { name: "New group" }).click();
-      const name = app.window.locator(".nol-tab-set-field");
-      await name.fill(GROUP);
-      await name.press("Enter");
-      await expect(groupOf(app.window), "The group didn't get its name.").toHaveCount(1);
+      await groupAsync(app, address);
 
       const third = await openWindowAsync(app, "for the dragged group", () => dragOutAsync(app, groupOf(app.window)));
 
       await expect(groupOf(third), "The group's name didn't come along.").toHaveCount(1);
-      await expect.poll(() => titlesAsync(third), { message: "The new window has other tabs than the group's." }).toEqual(["Roses"]);
-      await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the group's." }).toEqual(["Tulips"]);
-      await expectPageAsync(third, `${address}roses`, "Roses", "in the group's window");
+      await expect.poll(() => titlesAsync(third), { message: "The new window has other tabs than the group's." }).toEqual(["Roses", "Tulips"]);
+      await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the group's." }).toEqual([LATER]);
+      for (const title of ["Roses", "Tulips"])
+        await expectPageAsync(third, `${address}${title.toLowerCase()}`, title, "in the group's window");
     });
 
   browserAppTest("opens a window of its own where the system's mouse drops it outside the app, from a panel that hides by itself", async ({ app, servers }) => {
@@ -185,21 +222,38 @@ browserAppTest.describe("a page's tab that moves to another window", { tag: [Tes
       await app.setSettingAsync("desktop.tabsSide", side);
       await placeWindowAsync(app);
       const address = await openPagesAsync(app, servers);
-      const second = await openWindowAsync(app, "for the dragged tab", () => dragOutAsync(app, tabOf(app.window, "Garden")));
-      await expectPageAsync(second, `${address}garden`, "Garden", "in the new window");
-      // Below the first window, so that neither covers the other's tabs.
-      await app.application.evaluate(({ BrowserWindow }, place) => BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[1]?.setBounds(place), BELOW);
-      const width = await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[1]?.getContentBounds().width);
-      await expect.poll(() => second.evaluate(() => innerWidth), { message: "The new window didn't take its size." }).toBe(width);
-      const box = await tabOf(second, "Garden").boundingBox();
-      if (Object.isNull(box))
-        throw new Error("The new window's tab isn't in view.");
+      const [second, before] = await openSecondAsync(app, address);
 
-      await dragAsync(app, tabOf(app.window, "Roses"), await onScreenAsync(app, { x: box.x + box.width * 0.15, y: box.y + box.height * 0.15 }, 1));
+      await dragAsync(app, tabOf(app.window, "Roses"), before);
 
       await expect.poll(() => titlesAsync(second), { message: "The tab didn't land before the one under the mouse." }).toEqual(["Roses", "Garden"]);
       await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the moved one." }).toEqual(["Tulips"]);
       await expectPageAsync(second, `${address}roses`, "Roses", "in the other window");
+    });
+
+  for (const side of ["Top", "Panel"])
+    browserAppTest(`lands with its whole group when the system's mouse drops that on another window's tabs at ${side}, and that window offers each of its pages at once`, async ({ app, servers }) => {
+      await app.setSettingAsync("desktop.tabsSide", side);
+      await placeWindowAsync(app);
+      const address = await openPagesAsync(app, servers);
+      const [second, before] = await openSecondAsync(app, address);
+      await groupAsync(app, address);
+
+      await dragAsync(app, groupOf(app.window), before);
+
+      await expect(groupOf(second), "The group's name didn't come along.").toHaveCount(1);
+      await expect.poll(() => titlesAsync(second), { message: "The group didn't land before the tab under the mouse, in its order." }).toEqual(["Roses", "Tulips", "Garden"]);
+      await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the group's." }).toEqual([LATER]);
+      const field = second.locator(ADDRESS_FIELD).filter({ visible: true });
+      await expect(field, "None of the group's tabs came to the front.").toHaveValue(/(?:roses|tulips)$/u);
+      const unseen = (await field.inputValue()).endsWith("roses") ? "Tulips" : "Roses";
+      await field.fill(unseen.toLowerCase());
+      await expect(second.locator(OFFERED).filter({ hasText: "Open tab" }), "The address field doesn't offer the group's tab that nobody looked at yet.").toContainText(unseen);
+      // The first closes the list, and the second puts the page's address back.
+      await field.press("Escape");
+      await field.press("Escape");
+      for (const title of ["Roses", "Tulips"])
+        await expectPageAsync(second, `${address}${title.toLowerCase()}`, title, "in the other window");
     });
 
   browserAppTest("moves to a new window and back by its menu, with its address, and closes the window it leaves empty", async ({ app, servers }) => {

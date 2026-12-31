@@ -107,6 +107,7 @@ Its look follows the app's design, whose rules this section writes out.
   Before a tab goes, its window sends `browser.leavePage` with the page's record, which the runtime part keeps only for a page it has none of, such as one whose address hasn't opened yet; a request that fails keeps the tab in its window.
   From then on another window may claim the page, and until one does it stays its window's, since the tab may stay after all.
   The other window opens the page as a restored tab, from its record, and Noldova Desktop brings its history, its scroll position and its form texts as after a restart, so the page loads again: its address, title, icon, workspace and the agent last on it come along, the site's zoom is every window's, and the group's name and color are Noldova Desktop's to move.
+  Of a group that moves to an open window, only one tab shows there, so that window then reports each of its tabs it doesn't know yet with `browser.holdPages`, and knows their pages as those of restored tabs.
   An agent's share of the tab ends with the move, as when its page closes.
   The first window drops what it knew of the tab once the tab is gone, and neither forgets its record nor lists it among the closed tabs.
   A window that opened for a moved tab begins with that tab alone: the runtime part knows it by the page it reports first, and answers `browser.holdPages` with `hasArrived`, so the setting for the start's tabs doesn't apply to it.

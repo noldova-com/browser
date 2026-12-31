@@ -306,11 +306,18 @@ export class Pages {
     }
     if (Object.isNull(open))
       return true;
-    for (const instance of open) {
+    for (const instance of open)
       if (open.length === 1 && !this.start.isOver() && this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabs)
         this.startupTab = instance;
+    const held: HeldPages | null = await this.holdTabsAsync(open);
+    this.hasTabFromElsewhere = held?.hasArrived === true;
+    return !Object.isNull(held);
+  }
+
+  // Tells the runtime part that this window has the tabs, and takes in what it keeps of each. Null when it isn't known or the part closed.
+  private async holdTabsAsync(open: readonly string[]): Promise<HeldPages | null> {
+    for (const instance of open)
       this.context.updateDocument(Resources.pageDocument, instance, { imageGlyph: Resources.pageImageGlyph });
-    }
     let held: HeldPages;
     try {
       // Also without a page, so the runtime part knows that this window has started.
@@ -318,11 +325,10 @@ export class Pages {
     }
     catch (error) {
       this.context.log(Resources.formatOpenPagesNotHeld(error));
-      return false;
+      return null;
     }
     if (this.isClosed)
-      return false;
-    this.hasTabFromElsewhere = held.hasArrived;
+      return null;
     for (const instance of held.refused)
       this.yieldPage(instance);
     const accepted: readonly string[] = open.filter(t => !held.refused.includes(t));
@@ -330,7 +336,20 @@ export class Pages {
     for (const agent of held.agents)
       this.agentPages.noteAgent(agent.instance, agent.agentName);
     await Promise.all(accepted.filter(t => !this.holds(t)).map(t => this.restoreImageAsync(t)));
-    return true;
+    return held;
+  }
+
+  // Noldova Desktop shows one tab of a group that moved here, and the window hears nothing of the others.
+  private async holdArrivedAsync(): Promise<void> {
+    try {
+      const open: readonly string[] = await this.context.listOpenDocumentsAsync(Resources.pageDocument) ?? [];
+      const unknown: readonly string[] = open.filter(t => !this.agentPages.has(t) && !this.heldElsewhere().has(t));
+      if (unknown.length > 0 && !this.isClosed)
+        await this.holdTabsAsync(unknown);
+    }
+    catch (error) {
+      this.context.log(Resources.formatOpenPagesNotRead(error));
+    }
   }
 
   // Whether this window began with a tab that moved to it from another window, which is known once the open tabs are reported.
@@ -525,7 +544,10 @@ export class Pages {
     if (showing.isClosedMeanwhile)
       return null;
     if (claim.isClaimed) {
+      const isNew: boolean = !this.agentPages.has(instance);
       this.agentPages.openTabs([instance]);
+      if (isNew && this.start.isOver())
+        void this.holdArrivedAsync();
       if (!Object.isNull(claim.agentName))
         this.agentPages.noteAgent(instance, claim.agentName);
       return await this.openViewAsync(instance, (hasLeft ? undefined : opened) ?? Pages.placeOf(claim.record, showing), showing);
