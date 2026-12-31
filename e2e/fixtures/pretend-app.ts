@@ -84,6 +84,10 @@ export class PretendApp {
     await this.loadAsync("first");
   }
 
+  public dragAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+
   public async pressAsync(_place: PageReport): Promise<void> {
     if (this.popUp === "stuck")
       return;

@@ -304,7 +304,7 @@ export class WindowContext extends FakeWindowPartContext {
 
   // Asks the part about a page's tab as the person moves it to another window, before the tab goes.
   public async leaveAsync(instance: string): Promise<void> {
-    await Promise.all(this.activeCallsOf("onDocumentLeaving").map(([, listener]) => listener(instance)));
+    await Promise.all(this.activeCallsOf("onDocumentLeaving").map(([, listener]) => Object.isFunction(listener) ? listener(instance) : null));
   }
 
   // The tab is in the other window now, so no group here holds it.
