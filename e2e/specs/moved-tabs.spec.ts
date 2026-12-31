@@ -20,6 +20,7 @@ import { SystemInput } from "../packaged/system-input.ts";
 const ADDRESS_FIELD = "input.nol-browser-toolbar-field";
 const WINDOW_ADDRESS = "desktop-window:";
 const PLACE = { x: 20, y: 60, width: 700, height: 500 };
+const BELOW = { ...PLACE, y: 580, height: 400 };
 const GROUP = "Beds";
 const PANEL_TITLE = "Tabs";
 const TITLES = ["Garden", "Roses", "Tulips"];
@@ -78,24 +79,28 @@ async function placeWindowAsync(app: TestApp): Promise<void> {
   await expect.poll(() => app.window.evaluate(() => innerWidth), { message: "The window didn't take its size." }).toBe(width);
 }
 
-// Where a point of the first window's page is on the screen, as the system's mouse counts.
-function onScreenAsync(app: TestApp, point: IPoint): Promise<IPoint> {
-  return app.application.evaluate(({ BrowserWindow, screen }, { x, y }) => {
-    const area = BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[0]?.getContentBounds() ?? { x: 0, y: 0 };
+// Where a point of a window's page is on the screen, as the system's mouse counts; the windows count from the first one opened.
+function onScreenAsync(app: TestApp, point: IPoint, index: number = 0): Promise<IPoint> {
+  return app.application.evaluate(({ BrowserWindow, screen }, { x, y, place: nth }) => {
+    const area = BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[nth]?.getContentBounds() ?? { x: 0, y: 0 };
     const place = { x: area.x + x, y: area.y + y };
     const pixel = process.platform === "darwin" ? place : screen.dipToScreenPoint(place);
     return { x: Math.round(pixel.x), y: Math.round(pixel.y) };
-  }, point);
+  }, { ...point, place: index });
 }
 
-// Drags what the locator finds out of the window's right side with the system's own mouse.
-async function dragOutAsync(app: TestApp, dragged: Locator): Promise<void> {
+// Drags what the locator finds in the first window to a point of the screen with the system's own mouse.
+async function dragAsync(app: TestApp, dragged: Locator, to: IPoint): Promise<void> {
   const box = await dragged.boundingBox();
   if (Object.isNull(box))
     throw new Error("What the mouse should drag isn't in view.");
   const from = { x: box.x + Math.min(30, box.width / 2), y: box.y + box.height / 2 };
   await new WindowFront(app.application, app.window).bringAsync();
-  await new SystemInput().dragAsync(await onScreenAsync(app, from), await onScreenAsync(app, { x: PLACE.width + 80, y: 220 }));
+  await new SystemInput().dragAsync(await onScreenAsync(app, from), to);
+}
+
+async function dragOutAsync(app: TestApp, dragged: Locator): Promise<void> {
+  await dragAsync(app, dragged, await onScreenAsync(app, { x: PLACE.width + 80, y: 220 }));
 }
 
 async function expectPageAsync(window: Page, url: string, title: string, how: string): Promise<void> {
@@ -138,6 +143,28 @@ browserAppTest.describe("a page's tab that moves to another window", { tag: [Tes
       await expect.poll(() => titlesAsync(third), { message: "The new window has other tabs than the group's." }).toEqual(["Roses"]);
       await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the group's." }).toEqual(["Tulips"]);
       await expectPageAsync(third, `${address}roses`, "Roses", "in the group's window");
+    });
+
+  for (const side of ["Top", "Panel"])
+    browserAppTest(`lands where the line shows when the system's mouse drops it on another window's tabs at ${side}`, async ({ app, servers }) => {
+      await app.setSettingAsync("desktop.tabsSide", side);
+      await placeWindowAsync(app);
+      const address = await openPagesAsync(app, servers);
+      const second = await openWindowAsync(app, "for the dragged tab", () => dragOutAsync(app, tabOf(app.window, "Garden")));
+      await expectPageAsync(second, `${address}garden`, "Garden", "in the new window");
+      // Below the first window, so that neither covers the other's tabs.
+      await app.application.evaluate(({ BrowserWindow }, place) => BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[1]?.setBounds(place), BELOW);
+      const width = await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[1]?.getContentBounds().width);
+      await expect.poll(() => second.evaluate(() => innerWidth), { message: "The new window didn't take its size." }).toBe(width);
+      const box = await tabOf(second, "Garden").boundingBox();
+      if (Object.isNull(box))
+        throw new Error("The new window's tab isn't in view.");
+
+      await dragAsync(app, tabOf(app.window, "Roses"), await onScreenAsync(app, { x: box.x + box.width * 0.15, y: box.y + box.height * 0.15 }, 1));
+
+      await expect.poll(() => titlesAsync(second), { message: "The tab didn't land before the one under the mouse." }).toEqual(["Roses", "Garden"]);
+      await expect.poll(() => titlesAsync(app.window), { message: "The first window lost another tab, or kept the moved one." }).toEqual(["Tulips"]);
+      await expectPageAsync(second, `${address}roses`, "Roses", "in the other window");
     });
 
   browserAppTest("moves to a new window and back by its menu, with its address, and closes the window it leaves empty", async ({ app, servers }) => {
