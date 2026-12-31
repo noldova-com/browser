@@ -303,6 +303,7 @@ test.describe("what a page may use", { tag: TestProjects.FOREGROUND_FOCUS_TAG },
     await site.expectGotAsync("camera");
     await site.pressAsync(50);
     await site.expectGotAsync("camera, camera");
+    await site.leaveAsync();
 
     await app.window.getByRole("button", { name: "More", exact: true }).filter({ visible: true }).click();
     await app.window.getByRole("menuitem", { name: "Clear browsing data…", exact: true }).click();
@@ -310,9 +311,10 @@ test.describe("what a page may use", { tag: TestProjects.FOREGROUND_FOCUS_TAG },
       await dialog.getByRole("checkbox", { name }).setChecked(isChosen);
     await dialog.getByRole("button", { name: "Clear", exact: true }).click();
     await expect(dialog, "The window stays after the clearing.").toHaveCount(0);
+    await site.waitForPageAsync();
     await site.pressAsync(50);
 
     await expect(site.question, "The answer for once still counts.").toBeVisible();
-    await site.expectGotAsync("camera, camera");
+    await site.expectGotAsync("");
   });
 });
