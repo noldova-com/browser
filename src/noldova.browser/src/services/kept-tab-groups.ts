@@ -46,7 +46,8 @@ export class KeptTabGroups {
   // None while the history's file can't be opened.
   public async listAsync(): Promise<KeptTabGroupListing> {
     try {
-      return new KeptTabGroupListing(await this.history.changeGroupsAsync(groups => groups.list().map(t => new KeptTabGroup(t.id, t.name, t.color, t.tabs.map(u => u.page), t.keptAt))));
+      return await this.history.changeGroupsAsync(groups => new KeptTabGroupListing(groups.list().map(t => new KeptTabGroup(t.id, t.name, t.color, t.tabs.map(u => u.page), t.keptAt)),
+        groups.listRestorable(KeptTabGroups.oldest())));
     }
     catch (error) {
       if (!(error instanceof HistoryNotOpenedException))
@@ -59,7 +60,8 @@ export class KeptTabGroups {
     return this.history.changeGroupsAsync(groups => groups.keep(new StoredTabGroup(null, randomUUID(), name, color, tabs, Date.now())));
   }
 
-  // The first window that asks gets the group, and the same answer when it asks again. The group stays until that window finishes.
+  // The first window that asks gets the group, and the same answer when it asks again, but for a tab it closed by then: that one's marks went with it,
+  // so it comes back under another new instance, with its marks written again. The group stays until that window finishes.
   // The marks are in another file, so they are written after the history's turn: damage there must not start the history over.
   public async openAsync(id: string, window: RequestContext): Promise<KeptTabGroup | null> {
     const group: StoredTabGroup | null = await this.history.changeGroupsAsync(groups => groups.find(id));
@@ -67,7 +69,8 @@ export class KeptTabGroups {
     // A window that closed while the history was read gets nothing, so the group is free for the next one.
     if (window.signal.aborted || Object.isNull(group) || before?.holder.isOf(window) === false)
       return null;
-    const opening: TabGroupOpening = before ?? this.begin(group.tabs.map(t => [t, randomUUID()]), window);
+    const opening: TabGroupOpening = before ?? new TabGroupOpening(new PageHolder(window));
+    this.fill(opening, group.tabs);
     this.openings.set(id, opening);
     return new KeptTabGroup(id, group.name, group.color, opening.pairsOf(group.tabs).map(([tab, instance]) => this.handOver(tab, instance, window)), group.keptAt);
   }
@@ -77,17 +80,17 @@ export class KeptTabGroups {
     const opening: TabGroupOpening | undefined = this.openings.get(id);
     if (opening?.holder.isOf(window) !== true)
       return;
-    const leftOut: readonly (readonly [string, string])[] = await this.history.changeGroupsAsync(groups => {
-      const tabs: readonly ClosedTab[] = groups.find(id)?.tabs ?? [];
+    const tabs: readonly ClosedTab[] = await this.history.changeGroupsAsync(groups => {
+      const found: readonly ClosedTab[] = groups.find(id)?.tabs ?? [];
       groups.remove(id);
-      return opening.leftOutOf(tabs);
+      return found;
     });
     // The window may have closed meanwhile, which dropped all of them.
     if (this.openings.get(id) !== opening)
       return;
     this.openings.delete(id);
-    for (const [before, fresh] of leftOut)
-      this.pages.set(fresh, new TabGroupOpening(opening.holder, new Map<string, string>([[before, fresh]])));
+    for (const [before, fresh] of opening.leftOutOf(tabs))
+      this.pages.set(fresh, new TabGroupOpening(opening.holder, [[before, fresh]]));
   }
 
   // The group stays. The window gets the same answer when it asks again before it shows the page.
@@ -99,13 +102,21 @@ export class KeptTabGroups {
     if (!Object.isUndefined(before))
       return this.handOver(...before, window);
     const fresh: string = randomUUID();
-    this.pages.set(fresh, this.begin([[tab, fresh]], window));
+    this.hold([[tab, fresh]]);
+    this.pages.set(fresh, new TabGroupOpening(new PageHolder(window), [[instance, fresh]]));
     return this.handOver(tab, fresh, window);
   }
 
-  // The window shows the page, or closed it.
+  // The window shows the page.
   public finishPage(instance: string): void {
     this.pages.delete(instance);
+  }
+
+  // The window closed the page, whose marks go with it.
+  public forgetPage(instance: string): void {
+    this.pages.delete(instance);
+    for (const opening of this.openings.values())
+      opening.forget(instance);
   }
 
   // Deletes a group, which can come back until the app stops.
@@ -113,9 +124,9 @@ export class KeptTabGroups {
     return this.history.changeGroupsAsync(groups => groups.delete(id));
   }
 
-  // Gives it back, unless it is too old by now.
+  // Gives it back, unless it is too old by now or the person cleared it.
   public restoreAsync(id: string): Promise<void> {
-    return this.history.changeGroupsAsync(groups => groups.restore(id, Date.now() - Resources.keptHistoryMilliseconds));
+    return this.history.changeGroupsAsync(groups => groups.restore(id, KeptTabGroups.oldest()));
   }
 
   // As the person starts to clear any of the history.
@@ -147,8 +158,16 @@ export class KeptTabGroups {
       }
   }
 
-  private begin(tabs: readonly HeldTab[], window: RequestContext): TabGroupOpening {
-    this.hold(tabs);
-    return new TabGroupOpening(new PageHolder(window), new Map<string, string>(tabs.map(([tab, fresh]) => [tab.page.instance, fresh])));
+  // Gives a new instance to each tab that has none there, with its marks. The opening stays as it was when they can't be written.
+  private fill(opening: TabGroupOpening, tabs: readonly ClosedTab[]): void {
+    const fresh: readonly HeldTab[] = opening.missingOf(tabs).map(t => [t, randomUUID()]);
+    if (fresh.length > 0)
+      this.hold(fresh);
+    opening.add(fresh);
+  }
+
+  // The time before which a group that closed is too old to be kept.
+  private static oldest(): number {
+    return Date.now() - Resources.keptHistoryMilliseconds;
   }
 }

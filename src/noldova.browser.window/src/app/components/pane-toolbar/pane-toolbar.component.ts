@@ -22,6 +22,8 @@ import { Resources } from "../../../resources.ts";
 import { EntryRowKind } from "../../enums/entry-row-kind.ts";
 import { PaneState } from "../../enums/pane-state.ts";
 import { ZoomStep } from "../../enums/zoom-step.ts";
+import type { KeptGroupEntry } from "../../models/kept-group-entry.ts";
+import type { NewPageEntry } from "../../models/new-page-entry.ts";
 import type { EntryRow } from "../../models/entry-row.ts";
 import { FieldEdit } from "../../models/field-edit.ts";
 import { PaneStatus } from "../../models/pane-status.ts";
@@ -208,6 +210,14 @@ export class PaneToolbarComponent {
   // Keeps the page the tab shows, and answers null when it can't be kept.
   public readonly addBookmark = input<(() => Promise<Bookmark | null>) | null>(null);
   public readonly bookmarksRequested = output<void>();
+  public readonly listsClosed = input<boolean>(false);
+  public readonly closedPages = input<readonly NewPageEntry[]>([]);
+  public readonly closedGroups = input<readonly KeptGroupEntry[]>([]);
+  // Whether the new tab page has a list of all groups to go to.
+  public readonly offersAllGroups = input<boolean>(false);
+  public readonly closedPageRequested = output<NewPageEntry>();
+  public readonly closedGroupRequested = output<string>();
+  public readonly closedGroupsRequested = output<void>();
   public readonly historyRequested = output<void>();
   public readonly clearBrowsingData = output<void>();
   public readonly settingsRequested = output<void>();

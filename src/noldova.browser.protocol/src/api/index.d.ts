@@ -4194,7 +4194,7 @@ export declare class KeptTabGroup {
 }
 
 /**
- * The kept groups, the one closed last first.
+ * The kept groups, the one closed last first, and which deleted ones can still come back.
  */
 export declare class KeptTabGroupListing {
   /**
@@ -4203,9 +4203,14 @@ export declare class KeptTabGroupListing {
   public readonly groups: readonly KeptTabGroup[];
 
   /**
-   * Creates the message.
+   * The ids of the deleted groups that can still come back.
    */
-  public constructor(groups: readonly KeptTabGroup[]);
+  public readonly restorable: readonly string[];
+
+  /**
+   * Creates the message, by default with no deleted group that can come back.
+   */
+  public constructor(groups: readonly KeptTabGroup[], restorable?: readonly string[]);
 
   /**
    * Reads the message from its wire form.

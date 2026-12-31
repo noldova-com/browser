@@ -74,6 +74,8 @@ export class Resources {
   public static readonly openPageTitle: string = "Open a page";
   public static readonly closePageTitle: string = "Close a page";
   public static readonly searchTitle: string = "Search the web";
+  public static readonly newPageInGroupCommand: string = "browser.newPageInGroup";
+  public static readonly newPageInGroupTitle: string = "New tab in this group";
   public static readonly newPageGlyph: IconName = "add";
   public static readonly historyDocument: string = "browser.history";
   public static readonly historyInstance: string = "history";
@@ -149,6 +151,32 @@ export class Resources {
   public static readonly emptyPageHint: string = "Search or type an address";
   public static readonly favorites: string = "Favorites";
   public static readonly recentlyClosed: string = "Recently closed";
+  public static readonly keptGroups: string = "Closed groups";
+  public static readonly closedGroupsId: string = "nol-browser-closed-groups-";
+  public static readonly closedGroupStopSelector: string = "[data-key]";
+  public static readonly unnamedGroup: string = "Unnamed group";
+  public static readonly unknownGroupColor: string = "light-dark(#727272, #9D9D9D)";
+  public static readonly searchableGroups: number = 10;
+  public static readonly shownGroupIcons: number = 5;
+  public static readonly menuGroups: number = 3;
+  public static readonly menuClosedPages: number = 8;
+  public static readonly undoKey: string = "z";
+  public static readonly undo: string = "Undo";
+  public static readonly deleteGroup: string = "Delete";
+  public static readonly deleteGlyph: IconName = "delete";
+  public static readonly foldedGlyph: IconName = "chevron_right";
+  public static readonly unfoldedGlyph: IconName = "keyboard_arrow_down";
+  public static readonly searchGroups: string = "Search closed groups";
+  public static readonly noClosedGroups: string = "No closed groups yet";
+  public static readonly noGroupFound: string = "No closed group or tab in one holds this.";
+  public static readonly allClosedGroups: string = "All closed groups";
+  public static readonly groupsTitle: string = "Groups";
+  public static readonly tabsTitle: string = "Tabs";
+  public static readonly millisecondsADay: number = 86_400_000;
+  public static readonly groupColors: Readonly<Record<string, string>> = {
+    Green: "light-dark(#1B7A4B, #3FB97A)", Blue: "light-dark(#3451B2, #7C9BFF)", Purple: "light-dark(#7C4DDB, #B79BFF)", Orange: "light-dark(#A85A00, #E3A33B)", Red: "light-dark(#B3261E, #F48771)",
+    Grey: "light-dark(#727272, #9D9D9D)"
+  };
   public static readonly newPageId: string = "nol-browser-new-page-";
   public static readonly closedPagesId: string = "-closed";
   public static readonly newPageButtonSelector: string = "button";
@@ -952,6 +980,56 @@ export class Resources {
 
   public static formatNothingFound(words: string): string {
     return `No page in the history holds “${words}”.`;
+  }
+
+  public static formatTabCount(count: number): string {
+    return count === 1 ? "1 tab" : `${count} tabs`;
+  }
+
+  public static formatDeleteGroup(name: string): string {
+    return `Delete the group ${name}`;
+  }
+
+  public static formatOpenGroup(name: string): string {
+    return `Open all tabs of the group ${name}`;
+  }
+
+  public static formatRestoreGroup(name: string): string {
+    return `Undo: bring the group ${name} back`;
+  }
+
+  public static formatDeletedGroup(name: string): string {
+    return `${name} deleted`;
+  }
+
+  public static formatGroupLabel(name: string, count: number): string {
+    return `${name}, ${Resources.formatTabCount(count)}`;
+  }
+
+  public static formatFoundGroups(found: number, all: number): string {
+    return `${found} of ${all}`;
+  }
+
+  public static halfOf(count: number): number {
+    return Math.ceil(count / 2);
+  }
+
+  // Today, Yesterday, the weekday of the last week, or the day.
+  public static formatClosedDay(at: number): string {
+    const days: number = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / Resources.millisecondsADay);
+    if (days <= 0)
+      return Resources.today;
+    if (days === 1)
+      return Resources.yesterday;
+    return new Intl.DateTimeFormat("en", days < 7 ? { weekday: "long" } : { month: "short", day: "numeric" }).format(at);
+  }
+
+  public static formatClosedGroupsNotRead(error: unknown): string {
+    return `The closed groups weren't read: ${Resources.kindOf(error)}.`;
+  }
+
+  public static formatGroupNotKept(error: unknown): string {
+    return `A closed group wasn't kept or finished: ${Resources.kindOf(error)}.`;
   }
 
   public static formatClosedPagesNotRead(error: unknown): string {

@@ -14,6 +14,7 @@ export class NavigationStarts {
   private static readonly listeners: WeakMap<PaneController, Set<() => void>> = new WeakMap<PaneController, Set<() => void>>();
   private static readonly turns: WeakMap<PaneController, number> = new WeakMap<PaneController, number>();
   private static readonly requests: WeakMap<PaneController, number> = new WeakMap<PaneController, number>();
+  private static readonly touched: WeakSet<PaneController> = new WeakSet<PaneController>();
   private static readonly goingOn: WeakSet<PaneController> = new WeakSet<PaneController>();
   private static readonly rules: WeakMap<PaneController, (isLatest: boolean) => boolean> = new WeakMap<PaneController, (isLatest: boolean) => boolean>();
 
@@ -28,6 +29,7 @@ export class NavigationStarts {
   // since, or what its own rule says. What goes on with something asked for earlier keeps that one's turn.
   public static take(controller: PaneController): () => boolean {
     const mayGoOn: ((isLatest: boolean) => boolean) | undefined = NavigationStarts.rules.get(controller);
+    NavigationStarts.touched.add(controller);
     if (!NavigationStarts.goingOn.has(controller)) {
       NavigationStarts.advance(NavigationStarts.turns, controller);
       if (Object.isUndefined(mayGoOn))
@@ -64,7 +66,14 @@ export class NavigationStarts {
     }
   }
 
+  // Whether nobody ever asked anything of the pane: from the first address on it is in use, also before its load shows and once that ended empty.
+  public static isUntouched(controller: PaneController): boolean {
+    return !NavigationStarts.touched.has(controller);
+  }
+
+  // A navigation starts in the pane, also one that takes no turn, such as the first page of a tab's copy.
   public static tell(controller: PaneController): void {
+    NavigationStarts.touched.add(controller);
     for (const listener of [...NavigationStarts.listeners.get(controller) ?? []])
       listener();
   }

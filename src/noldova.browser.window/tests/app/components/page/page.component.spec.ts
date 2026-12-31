@@ -312,6 +312,33 @@ describe("PageComponent", () => {
     answerWith(BrowserMethods.reopenClosedPage, () => ({ instance: crypto.randomUUID(), url: "https://shop.example/pricing", title: "Pricing", image: null }));
   }
 
+  function keepGroups(count: number): void {
+    const page = (index: number): JsonValue => ({ instance: `page-${index}`, url: `https://g${index}.example/`, title: `Page ${index}`, image: null });
+    let isDeleted: boolean = false;
+    answerWith(BrowserMethods.readTabGroups, () => ({
+      groups: Array.from({ length: count }, (_, index) => ({ id: `group-${index}`, name: `Group ${index}`, color: "Blue", pages: [page(index)], keptAt: count - index })).slice(isDeleted ? 1 : 0),
+      restorable: isDeleted ? ["group-0"] : []
+    }));
+    answerWith(BrowserMethods.deleteTabGroup, () => {
+      isDeleted = true;
+      return null;
+    });
+    answerWith(BrowserMethods.restoreTabGroup, () => {
+      isDeleted = false;
+      return null;
+    });
+    answerWith(BrowserMethods.reopenTabGroup, () => ({ id: "group-0", name: "Group 0", color: "Blue", pages: [page(0)], keptAt: 5 }));
+    answerWith(BrowserMethods.openTabGroupPage, () => page(0));
+  }
+
+  async function openClosedMenuAsync(): Promise<readonly (string | undefined)[]> {
+    button("More").click();
+    await stableAsync();
+    menuItem("Recently closed")?.click();
+    await stableAsync();
+    return [...document.querySelectorAll(".nol-browser-closed-menu .nol-menu-item-label")].map(t => t.textContent?.trim());
+  }
+
   function tiles(): readonly (string | undefined)[] {
     return [...element.querySelectorAll(".nol-browser-new-page .tile .name")].map(t => t.textContent?.trim());
   }
@@ -524,12 +551,12 @@ describe("PageComponent", () => {
     expect([tiles(), closedRows(), heading()]).toEqual([[], [], "Search or type an address"]);
   });
 
-  it("shows neither on a workspace's new tab, nor on the person's own with nothing to show", async () => {
+  it("shows neither on a workspace's new tab, and only that there are no closed groups yet on the person's own with nothing to show", async () => {
     keepNewPage();
     await pages.bookmarks.readAsync();
     await pages.closedPages.readAsync();
     await openAsync();
-    const inWorkspace: readonly unknown[] = [tiles(), closedRows(), heading()];
+    const inWorkspace: readonly unknown[] = [tiles(), closedRows(), heading(), element.querySelector("nol-browser-closed-groups")];
     fixture?.destroy();
     answerWith(BrowserMethods.readBookmarks, () => ({ bookmarks: [], icons: [] }));
     answerWith(BrowserMethods.readClosedPages, () => ({ pages: [] }));
@@ -537,7 +564,89 @@ describe("PageComponent", () => {
     await pages.closedPages.readAsync();
     await showAsync(pages.open("links", null));
 
-    expect([inWorkspace, heading()]).toEqual([[[], [], "Search or type an address"], "Search or type an address"]);
+    expect([inWorkspace, tiles(), closedRows(), heading(), find("nol-browser-closed-groups .none").textContent?.trim()]).toEqual([[[], [], "Search or type an address", null], [], [], undefined, "No closed groups yet"]);
+  });
+
+  it("opens a closed group from the new tab page, or one page of it, and deletes one and brings it back, and shows it again when that fails", async () => {
+    keepGroups(1);
+    await pages.keptGroups.readAsync();
+    await openNewPageAsync();
+    find(".bin").click();
+    await stableAsync();
+    find(".deleted button").click();
+    await stableAsync();
+    const failure: Error = new Error("The history is locked.");
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.deleteTabGroup ? Promise.reject(failure) : answer(method, parameters);
+    find(".bin").click();
+    await vi.waitFor(() => expectErrors([failure]));
+    await vi.waitFor(() => expect(element.querySelector(".look")).not.toBeNull());
+    find(".look").click();
+    await stableAsync();
+    find(".page").click();
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.openTabGroupPage)).toEqual([{ instance: "page-0" }]));
+    find(".acts button").click();
+    await vi.waitFor(() => expect(context.openedGroups.map(t => t.name)).toEqual(["Group 0"]));
+
+    expect([requestsOf(BrowserMethods.deleteTabGroup), requestsOf(BrowserMethods.restoreTabGroup)]).toEqual([[{ instance: "group-0" }, { instance: "group-0" }], [{ instance: "group-0" }]]);
+  });
+
+  it("reports a closed group or a page of one that can't be opened", async () => {
+    keepGroups(1);
+    await pages.keptGroups.readAsync();
+    await openNewPageAsync();
+    const failure: Error = new Error("The history is locked.");
+    const answer: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.reopenTabGroup || method === BrowserMethods.openTabGroupPage ? Promise.reject(failure) : answer(method, parameters);
+    find(".look").click();
+    await stableAsync();
+    find(".page").click();
+    find(".acts button").click();
+
+    await vi.waitFor(() => expectErrors([failure, failure]));
+  });
+
+  it("has the last three closed groups under More, where All closed groups opens a new tab of the person's own, which lists them, and all of them while the new tab page is off", async () => {
+    keepGroups(5);
+    await pages.keptGroups.readAsync();
+    await openAsync();
+    button("More").click();
+    await stableAsync();
+    const inWorkspace: unknown = menuItem("Recently closed");
+    await userEvent.keyboard("{Escape}");
+    fixture?.destroy();
+    await openNewPageAsync();
+    const onNewPage: readonly unknown[] = await openClosedMenuAsync();
+    await userEvent.keyboard("{Escape}{Escape}");
+    fixture?.destroy();
+    await showAsync(pages.open("links", "https://docs.example.com/"));
+    const onPage: readonly unknown[] = await openClosedMenuAsync();
+    const before: number = context.opened.length;
+    [...document.querySelectorAll<HTMLButtonElement>(".nol-browser-closed-menu button")].find(t => t.textContent?.includes("All closed groups"))?.click();
+    const opened: readonly unknown[] = context.opened.slice(before).map(t => [t.title, t.after]);
+    context.settings.set("browser.newTabPage", false);
+    context.raiseSettingChanged("browser.newTabPage", false, null, true);
+    await stableAsync();
+    const whileOff: readonly unknown[] = await openClosedMenuAsync();
+    [...document.querySelectorAll<HTMLButtonElement>(".nol-browser-closed-menu button")].at(0)?.click();
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.reopenTabGroup)).toEqual([{ instance: "group-0" }]));
+
+    const three: readonly string[] = ["Group 0", "Group 1", "Group 2"];
+    expect([inWorkspace, onNewPage, onPage, opened, whileOff]).toEqual([undefined, [...three, "Pricing"], [...three, "All closed groups", "Pricing"], [["New tab", null]], [...three, "Group 3", "Group 4", "Pricing"]]);
+  });
+
+  it("lists in the menu each of the tabs closed last, also two at one address, and opens the one chosen", async () => {
+    const tabs: readonly JsonValue[] = Array.from({ length: 9 }, (_, index) => ({ instance: `closed-${index}`, url: index < 2 ? "https://example.com/" : `https://c${index}.example/`, title: `Closed ${index}`, image: null }));
+    await openNewPageAsync();
+    answerWith(BrowserMethods.readClosedPages, () => ({ pages: tabs }));
+    await pages.closedPages.readAsync();
+    await stableAsync();
+    const onPage: readonly (string | undefined)[] = closedRows();
+    const inMenu: readonly unknown[] = await openClosedMenuAsync();
+    [...document.querySelectorAll<HTMLButtonElement>(".nol-browser-closed-menu button")].find(t => t.textContent?.includes("Closed 1"))?.click();
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.reopenClosedPage)).toEqual([{ instance: "closed-1" }]));
+
+    expect([onPage.slice(0, 2), inMenu]).toEqual([["Closed 0", "Closed 2"], Array.from({ length: 8 }, (_, index) => `Closed ${index}`)]);
   });
 
   it("goes to a favorite in the tab itself, allowed as typed, with the focus on its page, and opens one behind with Ctrl", async () => {

@@ -387,7 +387,7 @@ describe("BrowserWindowPart", () => {
     await new BrowserWindowPart().activateAsync(context);
     const command: CommandContribution = commandAt(context, 0);
 
-    expect([context.commands.length, command.name, command.title]).toEqual([20, "browser.openPage", "Open a page"]);
+    expect([context.commands.length, command.name, command.title]).toEqual([21, "browser.openPage", "Open a page"]);
     const answers: JsonValue[] = [
       await command.runAsync({ profileKey: "workspace-1", url: "https://docs.example.com/" }),
       await command.runAsync({ profileKey: "workspace-2" }),
@@ -564,6 +564,22 @@ describe("BrowserWindowPart", () => {
     expect([whileNone, command.isEnabled(row), command.isEnabled({ tabGroup: "2" }), command.isEnabled(null)]).toEqual([false, true, false, false]);
     expect([await command.runAsync(row), context.opened.at(-1)?.instance, context.requests.filter(t => t.method === BrowserMethods.reopenClosedPage).map(t => t.parameters)])
       .toEqual([null, closed["instance"], [{ instance: null }]]);
+  });
+
+  it("registers browser.newPageInGroup, New tab in this group, which opens a tab of the person's own right after the group's last tab, also one that never showed", async () => {
+    const context: WindowContext = new WindowContext();
+    await new BrowserWindowPart().activateAsync(context);
+    const command: CommandContribution | undefined = context.commands.find(t => t.name === "browser.newPageInGroup");
+    if (Object.isUndefined(command))
+      throw new MissingPartError("browser.newPageInGroup");
+    const row: JsonObject = { document: "browser.page", instance: "3f2b8c1e-9a4d-4e7b-8c21-5d6f7a8b9c0d" };
+
+    expect([command.title, command.icon, command.isEnabled(row), command.isEnabled(null), command.isEnabled({ document: "other.page", instance: "a" })]).toEqual(["New tab in this group", "add", true, false, false]);
+    expect([await command.runAsync(row), context.opened.map(t => [t.title, t.after])]).toEqual([null, [["New tab", row["instance"]]]]);
+    vi.spyOn(context, "openDocument").mockImplementation(() => {
+      throw new Error("Not now.");
+    });
+    expect([await command.runAsync(row), context.logs]).toEqual([null, ["The new page didn't open: Error."]]);
   });
 
   it("enables browser.newPage for a tab row's page as its page shows and disables it once the page goes, so a tab row that reads it in a computed follows", async () => {

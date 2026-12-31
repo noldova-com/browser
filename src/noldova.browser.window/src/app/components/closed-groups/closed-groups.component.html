@@ -1,0 +1,76 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+<div class="top">
+  <h2 [id]="titleId">{{ resources.keptGroups }}</h2>
+  @if (isSearchable()) {
+    @if (words() !== "") {
+      <span class="found" role="status">{{ resources.formatFoundGroups(foundCount(), count()) }}</span>
+    }
+    <nol-text-field-box class="search" [icon]="resources.findFieldGlyph">
+      <input #field type="search" nol-text-field [placeholder]="resources.searchGroups" [attr.aria-label]="resources.searchGroups" (input)="search()" />
+    </nol-text-field-box>
+  }
+</div>
+<ul class="groups" [attr.aria-labelledby]="titleId" (keydown)="press($event)">
+  @for (row of rows(); track row.group.id) {
+    @let group = row.group;
+    @if (row.isDeleted) {
+      <li class="deleted">
+        <span class="name">{{ resources.formatDeletedGroup(group.name) }}</span>
+        <button nol-button type="button" class="act" [variant]="text" [size]="compact" [attr.data-key]="group.id" [attr.tabindex]="stop() === group.id ? 0 : -1" [attr.aria-label]="resources.formatRestoreGroup(group.name)" (focus)="reach(group.id)" (click)="undoAsync(group)">{{ resources.undo }}</button>
+      </li>
+    } @else {
+      <li class="group" [class.unfolded]="row.isUnfolded" [style.--group]="group.color">
+        <div class="head">
+          <button type="button" class="look" [attr.data-key]="group.id" [attr.aria-expanded]="row.isOpen" [attr.aria-label]="resources.formatGroupLabel(group.name, group.count)" [tabIndex]="stop() === group.id ? 0 : -1"
+            (focus)="reach(group.id)" (click)="turn(row)">
+            <span class="fold material-symbols-rounded" aria-hidden="true">{{ row.isOpen ? resources.unfoldedGlyph : resources.foldedGlyph }}</span>
+            <span class="dot" aria-hidden="true"></span>
+            <nol-browser-text-parts class="name" [text]="group.name" [match]="matchOf(group.name)" />
+            @if (!row.isOpen) {
+              <span class="icons" aria-hidden="true">
+                @for (page of group.pages.slice(0, resources.shownGroupIcons); track page.key) {
+                  @if (page.image; as image) {
+                    <img class="image" draggable="false" [src]="image" alt="" />
+                  } @else {
+                    <span class="image material-symbols-rounded">{{ resources.pageImageGlyph }}</span>
+                  }
+                }
+              </span>
+            }
+            <span class="count" aria-hidden="true">{{ group.count }}</span>
+            <span class="date">{{ row.date }}</span>
+          </button>
+          <span class="acts">
+            <button nol-button type="button" class="act" [variant]="text" [size]="compact" [attr.tabindex]="isStop(row) ? 0 : -1" [attr.aria-label]="resources.formatOpenGroup(group.name)" (click)="opened.emit(group.id)">{{ resources.openAll }}</button>
+            <button type="button" class="act bin" [tabIndex]="isStop(row) ? 0 : -1" [attr.aria-label]="resources.formatDeleteGroup(group.name)" [nolTooltip]="resources.deleteGroup" (click)="deleteAsync(group)"><span class="glyph material-symbols-rounded" aria-hidden="true">{{ resources.deleteGlyph }}</span></button>
+          </span>
+        </div>
+        @if (row.isOpen) {
+          <ul class="inside" [style.--rows]="resources.halfOf(row.pages.length)">
+            @for (page of row.pages; track page.key) {
+              <li>
+                <button type="button" class="page" [attr.data-key]="page.key" [tabIndex]="stop() === page.key ? 0 : -1" [nolTooltip]="page.tooltip" (focus)="reach(page.key)" (click)="pageOpened.emit(page.key)">
+                  @if (page.image; as image) {
+                    <img class="image" draggable="false" [src]="image" alt="" />
+                  } @else {
+                    <span class="image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
+                  }
+                  <nol-browser-text-parts class="name" [text]="page.name" [match]="matchOf(page.name)" />
+                </button>
+              </li>
+            }
+          </ul>
+        }
+      </li>
+    }
+  } @empty {
+    <li class="none">{{ words() === "" ? resources.noClosedGroups : resources.noGroupFound }}</li>
+  }
+</ul>

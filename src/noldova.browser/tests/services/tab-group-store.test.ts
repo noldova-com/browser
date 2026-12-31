@@ -7,6 +7,7 @@
  */
 
 import { ClosedPage } from "@noldova/browser.protocol";
+import type { JsonObject } from "@noldova/context.json";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { TabOpener } from "../../src/enums/tab-opener.ts";
@@ -125,6 +126,16 @@ describe("TabGroupStore", () => {
     expect([groups(), store.isChanged, store.hasRemoved]).toEqual([left, isChanged, isChanged]);
   });
 
+  it("reads a tab stored twice once, as the first of them, in the list and on its own", () => {
+    keepAt(1_000, "First", tab("a"), tab("b"));
+    const pages: readonly JsonObject[] = [["a", "One"], ["b", "Two"], ["a", "Three"]].map(([instance = "", title = ""]) => ({
+      [Resources.pageField]: new ClosedPage(instance, `https://example.com/${title}`, title, null).toJson(), [Resources.groupHeldField]: true, [Resources.groupAskingField]: false, [Resources.openerColumn]: null
+    }));
+    database.run(Resources.writeTabGroupTabsStatement, JSON.stringify(pages), "First");
+
+    expect([groupOf("First").tabs.map(t => t.page.title), store.findTab("a")?.page.title]).toEqual([["One", "Two"], "One"]);
+  });
+
   it("keeps at most the hundred closed last", () => {
     fill();
     const hasRemoved: boolean = store.hasRemoved;
@@ -200,13 +211,16 @@ describe("TabGroupStore", () => {
     store.delete("First");
     store.delete("Second");
     again();
+    const listed: readonly (readonly string[])[] = [store.listRestorable(1_000), store.listRestorable(1_001)];
     store.restore("First", 1_001);
     const isChanged: boolean = store.isChanged;
     store.clean(2_001);
+    const isCleaned: boolean = store.isChanged;
     store.restore("Second", 0);
     store.delete("Second");
 
-    expect([isChanged, groups(), memory.listDeleted()]).toEqual([false, [], []]);
+    expect([listed, isChanged, groups(), memory.listDeleted()]).toEqual([[["Second", "First"], ["Second"]], false, [], []]);
+    expect(isCleaned).toBe(true);
   });
 
   it("can give back only the hundred deleted last, and only as many as fit in what the groups may take", () => {

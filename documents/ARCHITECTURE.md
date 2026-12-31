@@ -801,22 +801,34 @@ A tab of the person's own that nobody has looked at for a while gives back its p
 
 ### New tab page
 
-A new tab of the person's own shows their favorites and the tabs they closed last, until it has an address.
+A new tab of the person's own shows their favorites, the groups of tabs they closed and the tabs they closed last, until it has an address.
 It is `NewPageComponent`, a part of the app's window and not a page in a view, so no agent reads it, and it asks no site for anything.
 The address field keeps the focus, as in any empty tab, and says "Search or type an address" itself, since the page has a list in that place.
 
-- **When it shows:** in the person's own browsing only, while there is a favorite or a closed tab to show and the setting Show favorites on a new tab, `browser.newTabPage` on the Browser page's New tab group, is on, as it is by default.
+- **When it shows:** in the person's own browsing only, while the setting Show favorites on a new tab, `browser.newTabPage` on the Browser page's New tab group, is on, as it is by default.
   Else the tab says "Search or type an address", as an empty page of a chat's workspace always does.
 - **Favorites:** the first 12 marked bookmarks in the order of the Bookmarks page, each with its site's icon and its name.
   They stand as tiles, and in a tab too narrow for two tiles side by side as rows, like the closed tabs.
   A press opens one in the same tab as a typed address, and a middle, Ctrl or Cmd click opens it behind.
+- **Closed groups:** the [kept groups](#kept-groups), each a row in its color with its name, up to five of its tabs' icons, how many tabs it has and the day it was closed; with none, the list says "No closed groups yet".
+  A press on the name shows its tabs in the row's place, and a press on one of those opens that tab alone, while the group stays.
+  Under the pointer, with the focus and while its tabs show, the row has Open all, which opens the group in the new tab's place, or beside it once the person typed there, entered an address or let an agent act in it, and Delete, in the date's place, so nothing moves.
+  Delete asks nothing: the row says that the group is deleted, with Undo, which Ctrl+Z, or Cmd+Z on macOS, does too, until the person leaves the page or the group can't come back any more, as once they cleared any of the history.
+  A deletion or an Undo that fails turns the row back, and after several of one group the last decides.
+  What the runtime part answers decides what the list shows: a deleted group has its row only while `browser.readTabGroups` names it as one that can come back.
+  From ten groups on, a field finds groups by their names and by their tabs' titles, as `LabelMatches` finds letters in a word, and shows only the tabs that match; a deleted group counts neither among those found nor among all.
+  The list stands beside Recently closed, and above it in a narrow tab, which leaves out the icons.
 - **Recently closed:** the last 8 pages whose tabs the person closed, each with its icon, title and host.
+  The title takes the room it needs and the address what is left; where that is less than 4rem, the row shows no address.
   An address stands there once, at the place of its tab closed last, while the key and the menu's row still open every closed tab.
-  Rows with the same title and host also show the shortest part of their addresses that differs, as `AddressParts` finds it, such as `/home` and `/explore`, in every width; what they all start with is "/…", and a long part is cut at its end.
+  Rows with the same title and host also show the shortest part of their addresses that differs, as `AddressParts` finds it, such as `/home` and `/explore`, in every width that leaves room beside the title; what they all start with is "/…", and a long part is cut at its end.
   The host is left out where the title is missing or the same, and in a tab so narrow that the favorites stand as rows; the tooltip always has the address.
-  A press opens one again in the new tab's place, also between two other tabs.
+  A press opens one again in the new tab's place, also between two other tabs, or beside it once it is in use.
   Ctrl+Shift+T, or Cmd+Shift+T on macOS, opens the one closed last in a tab of its own.
 - **Keys:** each section is one Tab stop, in which the arrow keys, Home and End move.
+  In the closed groups, Right shows a group's tabs, Left hides them, Delete deletes the group, and Tab goes from a row to its buttons.
+- **More's Recently closed,** in the person's own tabs, has the last three groups, which it opens whole, All closed groups, which opens a new tab, and the last 8 closed tabs.
+  With the new tab page off there is no such page to open, so the menu has every kept group.
 - **What is kept:** `ClosedTabs` holds the last 25 in the runtime part's memory, for all windows, and nothing on disk, so the list is empty after a restart, but for the tab the [last window closed with](#tabs-at-the-start).
   The tabs a start [puts away](#tabs-at-the-start) come on top of those.
   The window part sends the tab's title with `browser.forgetPage` only when the person closed the tab, so one that an app closes isn't on the list, nor is a tab without an address.
@@ -839,12 +851,18 @@ Those closed while Save history is off, or while it changes, stay in memory only
 A change reaches the file and the memory both, or neither.
 Without that file, as while it can't be opened, no group is kept or listed, and the tabs of a group that closes go to the closed tabs.
 
-- **Keeping one:** a window names the group, its color and its tabs with `browser.keepTabGroup` before it closes them, and those tabs aren't among the [closed tabs](#new-tab-page) too.
+- **Keeping one:** a window names the group, its color and its tabs with `browser.keepTabGroup` before it closes them, and those tabs aren't among the [closed tabs](#new-tab-page) too, also while the group is still being saved.
+  When it can't be saved, those the window closed meanwhile are closed tabs.
   Only the person's own tabs with an address are kept, and a group with none isn't.
   They stay as long as an entry of the history, and only the latest ones do, as [Buffers and limits](#8-buffers-and-limits) says; a group that is too large is kept without its icons.
-- **Reading them:** `browser.tabGroupsChanged`, which carries nothing, has each window ask `browser.readTabGroups` again.
+  A tab stored twice in a group counts once, as the first of the two, wherever the group is listed or opened.
+- **From the tab row:** Noldova Desktop tells the window part that the person closes a group with `onTabGroupClosing`, before its tabs close, and Delete the group in the group's card keeps nothing.
+  The card's New tab in this group, `browser.newPageInGroup`, opens a tab of the person's own after the group's last one.
+- **Reading them:** `browser.tabGroupsChanged`, which carries nothing, has each window ask `browser.readTabGroups` again, which answers the groups and the ids of the deleted ones that can still come back.
 - **Opening one:** `browser.reopenTabGroup` answers the group to the first window that asks, and that window says with `browser.finishTabGroup` that it has the tabs, which takes the group off the disk.
   Until then the group stays, the same window gets the same instances when it asks again, and another gets nothing; when the window closes first, the group is there for the next one.
+  A tab of it that the window closed, or could not open, comes back under another new instance with its marks written again, and the window leaves the tabs it still has as they are.
+  A window asks once more when a tab in the answer closed there while the answer was on its way.
   A window that closes while the history is read gets nothing.
   `browser.openTabGroupPage` answers one of its pages, and the group stays; the same window gets the same instance until it shows the page, and the marks of one it never showed go when it closes.
   Each page comes with a new instance, as a closed tab does, and the marks of all pages of a group are written together or not at all.

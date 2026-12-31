@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserEvents, BrowserMethods, PageRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, ClosedPage, KeptTabGroup, PageRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -82,6 +82,26 @@ describe("Pages' copies of tabs", () => {
     expect(context.views.options.map(t => [t?.historyOf, t?.keepsFormText])).toEqual([[undefined, true], [viewOf(tab).id, true]]);
     expect([pages.takeFocus(copy.id), viewOf(copy).keptAsking, viewOf(copy).openedLocal, viewOf(tab).calls]).toEqual([true, [], [], calls]);
     expect(copy.id).not.toBe(tab.id);
+  });
+
+  it.each([
+    ["a closed group", BrowserMethods.reopenTabGroup, (page: ClosedPage) => new KeptTabGroup("1", "Garden", "Green", [page], 5).toJson(), (tab: PaneTab) => pages.reopenGroupAsync("1", tab)],
+    ["a closed tab", BrowserMethods.reopenClosedPage, (page: ClosedPage) => page.toJson(), (tab: PaneTab) => pages.reopenAsync(null, tab)],
+    ["one tab of a closed group", BrowserMethods.openTabGroupPage, (page: ClosedPage) => page.toJson(), (tab: PaneTab) => pages.openKeptPageAsync(RESTORED, tab)]
+  ] as const)("keeps a copy whose first load ended empty, and opens %s right beside it", async (_, method, answer, openAgainAsync) => {
+    const tab: PaneTab = await openAsync(URL_SHOWN);
+    const copy: PaneTab = await duplicateAsync(tab.id);
+    await vi.waitFor(() => expect(viewOf(copy).openings).toEqual([URL_SHOWN]));
+    viewOf(copy).emit(new ViewStateEvent("", "", true, false, false));
+    viewOf(copy).emit(new ViewStateEvent("", "", false, false, false));
+    await vi.waitFor(() => expect(copy.startAddress()).toBeNull());
+    const state: PaneState = copy.controller.status.state;
+    const page: JsonValue = answer(new ClosedPage(RESTORED, "https://example.com/pricing", "Pricing", null));
+    context.answerRequest = (asked, parameters) => asked === method ? Promise.resolve(page) : declared(asked, parameters);
+
+    await openAgainAsync(copy);
+
+    expect([state, context.closed, context.opened.find(t => t.instance === RESTORED)?.after]).toEqual([PaneState.Empty, [], copy.id]);
   });
 
   it("keeps the copy's pages for the next start under its own tab, never the first one's, and none of a copy in a chat's workspace", async () => {

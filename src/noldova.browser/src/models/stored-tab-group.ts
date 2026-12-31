@@ -15,6 +15,7 @@ export class StoredTabGroup {
   public readonly id: string;
   public readonly name: string;
   public readonly color: string;
+  // Each once, whatever was stored: the first of those with one instance.
   public readonly tabs: readonly ClosedTab[];
   public readonly keptAt: number;
   // Closed while the person had saving off, so it never goes to the disk.
@@ -25,7 +26,8 @@ export class StoredTabGroup {
     this.id = id;
     this.name = name;
     this.color = color;
-    this.tabs = tabs;
+    const instances: Set<string> = new Set<string>();
+    this.tabs = tabs.filter(({ page: { instance } }) => !instances.has(instance) && instances.add(instance).has(instance));
     this.keptAt = keptAt;
     this.isUnsaved = isUnsaved;
   }

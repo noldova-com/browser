@@ -19,6 +19,7 @@ import { Resources } from "../../../resources.ts";
 import { EntryAnswer } from "../../enums/entry-answer.ts";
 import { PaneState } from "../../enums/pane-state.ts";
 import { EnteredLoad } from "../../models/entered-load.ts";
+import { KeptGroupEntry } from "../../models/kept-group-entry.ts";
 import { NewPageEntry } from "../../models/new-page-entry.ts";
 import type { OpenedPage } from "../../models/opened-page.ts";
 import type { PaneTab } from "../../models/pane-tab.ts";
@@ -115,13 +116,28 @@ export class PageComponent implements OnInit {
   });
   protected readonly favorites: Signal<readonly NewPageEntry[]> = computed(() => NewPageEntry.favorites(this.bookmarks.tree(), this.bookmarks.images()));
   protected readonly closedPages: Signal<readonly NewPageEntry[]> = computed(() => NewPageEntry.closed(this.pages.closedPages.pages(), this.bookmarks.images()));
-  // Whether the tab shows the new tab page: one of the person's own without an address, while there is something to show.
+  protected readonly menuPages: Signal<readonly NewPageEntry[]> = computed(() =>
+    this.pages.closedPages.pages().slice(0, Resources.menuClosedPages).map(t => NewPageEntry.of(t, this.bookmarks.images())));
+  protected readonly keptGroups: Signal<readonly KeptGroupEntry[]> = computed(() => {
+    const images: ReadonlyMap<string, string> = this.bookmarks.images();
+    return this.pages.keptGroups.groups().map(t => new KeptGroupEntry(t, images));
+  });
+  protected readonly restorableGroups: Signal<ReadonlySet<string>> = this.pages.keptGroups.restorable;
+  // Only the person's own tabs come back, so only they list them.
+  protected readonly listsClosed: Signal<boolean> = computed(() => {
+    const tab = this.tab();
+    this.version();
+    return !Object.isNull(tab) && this.pages.isOwn(tab);
+  });
+  // Whether the tab shows the new tab page: one of the person's own without an address.
   protected readonly isNewPage: Signal<boolean> = computed(() => {
     const tab = this.tab();
     this.version();
-    return this.showsNewPage() && !Object.isNull(tab) && !this.pages.isBlank(tab.id) && tab.controller.status.state === PaneState.Empty && this.pages.isOwn(tab) && Object.isNull(this.refusal())
-      && this.favorites().length + this.closedPages().length > 0;
+    return this.showsNewPage() && !Object.isNull(tab) && !this.pages.isBlank(tab.id) && tab.controller.status.state === PaneState.Empty && this.pages.isOwn(tab) && Object.isNull(this.refusal());
   });
+  // The new tab page lists them all, so the menu does when that is off.
+  protected readonly menuGroups: Signal<readonly KeptGroupEntry[]> = computed(() => this.showsNewPage() ? this.keptGroups().slice(0, Resources.menuGroups) : this.keptGroups());
+  protected readonly offersAllGroups: Signal<boolean> = computed(() => this.showsNewPage() && !this.isNewPage());
   protected readonly hint: Signal<string | null> = computed(() => this.isNewPage() ? Resources.emptyPageHint : null);
   protected readonly isLoading: Signal<boolean> = computed(() => {
     const tab = this.tab();
@@ -137,6 +153,8 @@ export class PageComponent implements OnInit {
     return Object.isNull(tab) || Object.isUndefined(activity) ? null : activity;
   });
   protected readonly blocking: Signal<PageBlocking | null> = computed(() => this.pages.blockings.pages().get(this.instance()) ?? null);
+  protected readonly deleteGroup: (id: string) => Promise<void> = t => this.settleAsync(this.pages.keptGroups.deleteAsync(t));
+  protected readonly restoreGroup: (id: string) => Promise<void> = t => this.settleAsync(this.pages.keptGroups.restoreAsync(t));
   protected readonly readPermissions: () => Promise<readonly SiteDetail[]> = () => this.pages.readPermissionsAsync(this.tab());
   protected readonly choosePermission: (detail: SiteDetail) => Promise<void> = t => this.pages.choosePermissionAsync(this.tab(), t);
   // Whether an earlier answer to what a page may use doesn't count in the tab until the person opens an address there.
@@ -499,6 +517,18 @@ export class PageComponent implements OnInit {
     this.pages.reopenAsync(entry.key, tab).catch((error: unknown) => this.errors.handleError(error));
   }
 
+  protected reopenGroup(tab: PaneTab, id: string): void {
+    this.pages.reopenGroupAsync(id, tab).catch((error: unknown) => this.errors.handleError(error));
+  }
+
+  protected showClosedGroups(): void {
+    this.pages.openOwn();
+  }
+
+  protected openGroupPage(tab: PaneTab, instance: string): void {
+    this.pages.openKeptPageAsync(instance, tab).catch((error: unknown) => this.errors.handleError(error));
+  }
+
   protected openBehind(entry: NewPageEntry): void {
     this.pages.openLinkAsync(entry.url, true, true).catch((error: unknown) => this.errors.handleError(error));
   }
@@ -570,6 +600,15 @@ export class PageComponent implements OnInit {
       watch.destroy();
       this.pages.sleeping.noteView(this.instance(), false);
     });
+  }
+
+  private async settleAsync(change: Promise<void>): Promise<void> {
+    try {
+      await change;
+    }
+    catch (error) {
+      this.errors.handleError(error);
+    }
   }
 
   private readNewPage(): boolean {

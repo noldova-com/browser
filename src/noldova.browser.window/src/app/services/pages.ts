@@ -7,7 +7,7 @@
  */
 
 import { type Signal, type WritableSignal, computed, signal } from "@angular/core";
-import { type Bookmark, BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, type HeldPages, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
+import { type Bookmark, BrowserEvents, BrowserMethods, type ClosedPage, ClosedPageRequest, type HeldPages, type KeptTabGroup, LocalSites, OpenPagesRequest, PageAction, type PageActivity, PageActivityState, type PageClaim,
   PageClosingRequest, PageOpeningRequest, PageRecord, type PageRefusal, PageRefusalCause, PageRequest, type PageShare, PageShareRequest, PageStopRequest, type SearchOpening, SearchRequest, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressRequest,
   TypedRedirectRequest } from "@noldova/browser.protocol";
 import { QualifiedName, WebViewDownloads, type WebViewNavigation, WebViewNavigationKind, WebViewPane, type WebViewPermission, WebViewPermissionSetting, WebViewZooms } from "@noldova/desktop.protocol";
@@ -57,6 +57,7 @@ import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { Bookmarks } from "./bookmarks.ts";
 import { ClosedPages } from "./closed-pages.ts";
+import { KeptGroups } from "./kept-groups.ts";
 import { CompletableSites } from "./completable-sites.ts";
 import { DataClearing } from "./data-clearing.ts";
 import { Downloads } from "./downloads.ts";
@@ -86,6 +87,8 @@ export class Pages {
   private readonly shown: Map<PaneTab, ShownPage> = new Map<PaneTab, ShownPage>();
   private readonly lastAsked: Map<string, string> = new Map<string, string>();
   private readonly entries: WeakMap<PaneTab, TypedEntry> = new WeakMap<PaneTab, TypedEntry>();
+  // The tabs that closed here since each question for tabs to open again went out, until its answer is here.
+  private readonly goneSince: Set<Set<string>> = new Set<Set<string>>();
   private readonly typing: WeakMap<PaneTab, TypedLoad> = new WeakMap<PaneTab, TypedLoad>();
   private readonly passing: WeakSet<PaneTab> = new WeakSet<PaneTab>();
   private readonly name: WritableSignal<string | null> = signal(null);
@@ -149,6 +152,7 @@ export class Pages {
   public readonly downloads: Downloads;
   public readonly bookmarks: Bookmarks;
   public readonly closedPages: ClosedPages;
+  public readonly keptGroups: KeptGroups;
   public readonly completableSites: CompletableSites;
   public readonly listings: PageListings;
   public readonly siteZooms: SiteZoomBook;
@@ -177,6 +181,7 @@ export class Pages {
     this.downloads = new Downloads(context, t => this.pageOf(t), () => this.closeFileTabs());
     this.bookmarks = new Bookmarks(context);
     this.closedPages = new ClosedPages(context);
+    this.keptGroups = new KeptGroups(context);
     this.completableSites = new CompletableSites(context);
     this.startTabs = new StartTabs(context, () => this.openInitialTab(), t => this.showUnusedAsync(t), () => this.hasReopenedLastAsync(),
       () => this.settleArrivalsAsync());
@@ -900,7 +905,19 @@ export class Pages {
       this.openNew(tab);
   }
 
-  private openOwn(): void {
+  // Right after the tab the arguments name, also one that has not been looked at yet, so it joins that tab's group.
+  public openAfter(commandArguments: JsonValue): void {
+    const instance: string | null = Pages.instanceOf(commandArguments);
+    try {
+      this.openAt(new PagePlace(Resources.linkProfile, ""), null, null, false, instance);
+    }
+    catch (error) {
+      this.context.log(Resources.formatNewPageNotOpened(error));
+    }
+  }
+
+  // The person's own new tab, as the + opens it.
+  public openOwn(): void {
     try {
       this.open(Resources.linkProfile, null);
     }
@@ -919,17 +936,111 @@ export class Pages {
     return this.arriveAsync(this.reopenClosedAsync(instance, empty));
   }
 
-  private async reopenClosedAsync(instance: string | null, empty: PaneTab | null): Promise<void> {
-    const page: ClosedPage | null = PageAnswers.readClosedPage(await this.context.requestAsync(BrowserMethods.reopenClosedPage, new ClosedPageRequest(instance).toJson()));
+  // Opens one page of a kept group, which keeps it.
+  public openKeptPageAsync(instance: string, empty: PaneTab | null = null): Promise<void> {
+    return this.arriveAsync(this.reopenClosedAsync(instance, empty, BrowserMethods.openTabGroupPage));
+  }
+
+  private async reopenClosedAsync(instance: string | null, empty: PaneTab | null, method: string = BrowserMethods.reopenClosedPage): Promise<void> {
+    const besideOf: () => string | null = this.followEmpty(empty);
+    const page: ClosedPage | null = await this.receiveAsync(async () => PageAnswers.readClosedPage(await this.context.requestAsync(method, new ClosedPageRequest(instance).toJson())), t => [t]);
     // The runtime part has it no more, so what this window shows of it is out of date.
-    if (Object.isNull(page))
-      return await this.closedPages.readAsync();
-    const replaced: PaneTab | null = !Object.isNull(empty) && this.shown.has(empty) && empty.controller.status.state === PaneState.Empty ? empty : null;
-    this.openClosed(page, replaced?.id ?? null);
-    if (Object.isNull(replaced))
+    if (Object.isNull(page)) {
+      await Promise.all([this.closedPages.readAsync(), this.keptGroups.readAsync()]);
       return;
-    this.context.closeDocument(Resources.pageDocument, replaced.id);
-    this.forget(replaced.id);
+    }
+    const replaced: string | null = this.unusedOf(empty);
+    this.openClosed(page, besideOf());
+    this.closeReplaced(replaced);
+  }
+
+  // A tab that closed here while the answer was on its way lost its marks with it, so the runtime part is asked again and gives it a new instance.
+  private async receiveAsync<T>(ask: () => Promise<T | null>, pagesOf: (answer: T) => readonly ClosedPage[]): Promise<T | null> {
+    const gone: Set<string> = new Set<string>();
+    this.goneSince.add(gone);
+    try {
+      let answer: T | null = await ask();
+      while (!Object.isNull(answer) && pagesOf(answer).some(t => gone.has(t.instance))) {
+        gone.clear();
+        answer = await ask();
+      }
+      return answer;
+    }
+    finally {
+      this.goneSince.delete(gone);
+    }
+  }
+
+  private noteGone(instance: string): void {
+    for (const gone of this.goneSince)
+      gone.add(instance);
+  }
+
+  // The id of the tab when another may take its place: it shows no page and never was asked for one, no agent acts in it and the person typed nothing there.
+  private unusedOf(tab: PaneTab | null): string | null {
+    if (Object.isNull(tab) || !this.shown.has(tab) || tab.controller.status.state !== PaneState.Empty || tab.hasDraft())
+      return null;
+    return !NavigationStarts.isUntouched(tab.controller) || this.firstLoads.has(tab) || !Object.isNull(tab.startAddress()) || this.isCalledOn(tab.id) ? null : tab.id;
+  }
+
+  // Where what the person opens from an empty tab goes, right beside that tab, also once they use it. Null for another tab, and when it closed meanwhile.
+  private followEmpty(tab: PaneTab | null): () => string | null {
+    const empty: PaneTab | null = tab?.controller.status.state === PaneState.Empty ? tab : null;
+    return () => Object.isNull(empty) || !this.shown.has(empty) ? null : empty.id;
+  }
+
+  private closeReplaced(instance: string | null): void {
+    if (Object.isNull(instance))
+      return;
+    this.context.closeDocument(Resources.pageDocument, instance);
+    this.forget(instance);
+  }
+
+  // Whether the tab is open in this window, also when nobody has looked at it yet.
+  private isOpenHere(instance: string): boolean {
+    return !Object.isUndefined(this.heldPlace(instance)) || this.unshown.has(instance);
+  }
+
+  // Opens a kept group again, with its tabs in their order and the first one shown. It takes the place of the given tab when that still has no page.
+  // A tab that an earlier try opened stays as it is by now.
+  public reopenGroupAsync(id: string, empty: PaneTab | null = null): Promise<void> {
+    return this.arriveAsync(this.reopenKeptGroupAsync(id, empty));
+  }
+
+  private async reopenKeptGroupAsync(id: string, empty: PaneTab | null): Promise<void> {
+    const besideOf: () => string | null = this.followEmpty(empty);
+    // Also those the window has open without knowing their pages yet.
+    const open: Set<string> = new Set<string>();
+    const group: KeptTabGroup | null = await this.receiveAsync(async () => {
+      const answer: KeptTabGroup | null = await this.keptGroups.takeAsync(id);
+      open.clear();
+      for (const instance of await this.context.listOpenDocumentsAsync(Resources.pageDocument) ?? [])
+        open.add(instance);
+      return answer;
+    }, t => t.pages);
+    if (Object.isNull(group))
+      return await this.keptGroups.readAsync();
+    const replaced: string | null = this.unusedOf(empty);
+    const fresh: ReadonlySet<ClosedPage> = new Set<ClosedPage>(group.pages.filter(t => !open.has(t.instance) && !this.isOpenHere(t.instance)));
+    let beside: string | null = besideOf();
+    for (const page of group.pages) {
+      if (fresh.has(page)) {
+        this.openClosed(page, beside);
+        this.remember(page.instance, new PagePlace(Resources.linkProfile, page.url, page.image, page.title, true, null, page.isLed), page.url);
+      }
+      beside = page.instance;
+    }
+    // Only the page that shows takes the focus.
+    for (const { instance } of group.pages.slice(1))
+      this.focusing.delete(instance);
+    this.context.openTabGroup(Resources.pageDocument, { name: group.name, color: group.color, instances: group.pages.map(t => t.instance) });
+    for (const first of group.pages.slice(0, 1))
+      this.showTab(first.instance);
+    for (const { instance, url, title } of fresh)
+      this.context.updateDocument(Resources.pageDocument, instance, { title: String.isNullOrEmpty(title) ? Resources.formatTabTitle(url) : title });
+    // At once, while nobody can have used it.
+    this.closeReplaced(replaced);
+    await this.keptGroups.finishAsync(id);
   }
 
   // Whether the tab shows a page, or has one to come back to.
@@ -1011,6 +1122,7 @@ export class Pages {
     }
     catch (error) {
       // The runtime part has the tab as open by now, so it closes again, which puts it back into the list and drops its mark.
+      this.noteGone(page.instance);
       this.request(BrowserMethods.rememberPage, new PageRecord(page.instance, Resources.linkProfile, page.url, page.image ?? undefined, undefined, page.isLed).toJson(), Resources.formatNotKept);
       this.request(BrowserMethods.forgetPage, new PageClosingRequest(page.instance, page.title).toJson(), Resources.formatNotKept);
       throw error;
@@ -1161,6 +1273,7 @@ export class Pages {
     this.downloads.close();
     this.bookmarks.close();
     this.closedPages.close();
+    this.keptGroups.close();
     this.completableSites.close();
     this.startTabs.close();
     this.start.close();
@@ -1386,6 +1499,7 @@ export class Pages {
   }
 
   private forget(instance: string, isPersons: boolean = false): void {
+    this.noteGone(instance);
     this.clearStartupTab(instance);
     const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title
       ?? this.asleepPlace(instance)?.title ?? "";

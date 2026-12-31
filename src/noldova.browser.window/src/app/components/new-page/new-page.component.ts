@@ -10,12 +10,14 @@ import { Component, ElementRef, type Signal, type WritableSignal, computed, inje
 import { TooltipDirective } from "@noldova/ui.components.angular";
 
 import { Resources } from "../../../resources.ts";
+import type { KeptGroupEntry } from "../../models/kept-group-entry.ts";
 import type { NewPageEntry } from "../../models/new-page-entry.ts";
+import { ClosedGroupsComponent } from "../closed-groups/closed-groups.component.ts";
 
 // What a new tab of the person's own shows until it has an address. It is part of the app's window, so no agent reads it and it asks no site for anything.
 @Component({
   selector: "nol-browser-new-page",
-  imports: [TooltipDirective],
+  imports: [ClosedGroupsComponent, TooltipDirective],
   templateUrl: "./new-page.component.html",
   styleUrl: "./new-page.component.css",
   host: { "class": "nol-browser-new-page" }
@@ -35,6 +37,12 @@ export class NewPageComponent {
 
   public readonly favorites = input.required<readonly NewPageEntry[]>();
   public readonly closed = input.required<readonly NewPageEntry[]>();
+  public readonly groups = input.required<readonly KeptGroupEntry[]>();
+  public readonly restorable = input.required<ReadonlySet<string>>();
+  public readonly deleteGroup = input.required<(id: string) => Promise<void>>();
+  public readonly restoreGroup = input.required<(id: string) => Promise<void>>();
+  public readonly groupOpened = output<string>();
+  public readonly groupPageOpened = output<string>();
   public readonly opened = output<NewPageEntry>();
   public readonly openedBehind = output<NewPageEntry>();
   public readonly reopened = output<NewPageEntry>();

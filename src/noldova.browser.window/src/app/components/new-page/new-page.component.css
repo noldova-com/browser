@@ -7,10 +7,11 @@
  */
 
 :host {
-  --nol-browser-new-page-column: 46rem;
+  --nol-browser-new-page-column: 56rem;
   --nol-browser-new-page-tile: 6.5rem;
   --nol-browser-new-page-row: 1.5rem;
   --nol-browser-new-page-gap: 0.125rem;
+  --nol-browser-new-page-place: 4rem;
 
   display: block;
   box-sizing: border-box;
@@ -97,6 +98,26 @@ button:focus-visible {
   line-height: 1;
 }
 
+.lists {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nol-space-6);
+
+  > nol-browser-closed-groups {
+    flex: 1000 1 24rem;
+  }
+
+  > section {
+    flex: 1 1 15.5rem;
+    min-width: 0;
+  }
+
+  h2 {
+    margin-bottom: var(--nol-space-1);
+    line-height: var(--nol-browser-new-page-row);
+  }
+}
+
 .name,
 .host,
 .part {
@@ -110,17 +131,32 @@ button:focus-visible {
   min-width: 0;
 }
 
+/* The name takes the room it needs and the address what is left. Where that is less than the address needs to say anything, it wraps to a second line, which the row doesn't show. */
+.words {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  column-gap: var(--nol-space-2);
+  min-width: 0;
+  height: var(--nol-browser-new-page-row);
+  overflow: hidden;
+  line-height: var(--nol-browser-new-page-row);
+
+  .name {
+    max-width: 100%;
+  }
+}
+
 .place {
   display: none;
-  flex: none;
-  max-width: 40%;
+  flex: 1 1 var(--nol-browser-new-page-place);
+  min-width: 0;
   color: var(--nol-text-muted);
   font-size: var(--nol-text-small);
 }
 
 .place:has(.part) {
   display: flex;
-  max-width: 50%;
 }
 
 /* A long host gives way first, since the part after it is what tells two rows apart. */

@@ -110,11 +110,46 @@ LICENSE file in the root directory of this source tree.
     <button nol-menu-item [label]="resources.developerTools" [icon]="resources.developerToolsGlyph" [shortcut]="developerToolsKey" [disabled]="!hasPage()"
       (triggered)="toggleDeveloperTools()"></button>
     <nol-menu-separator />
+    @if (listsClosed()) {
+      <button nol-menu-item [label]="resources.recentlyClosed" [icon]="resources.reopenGlyph" [disabled]="closedPages().length + closedGroups().length === 0" [nolMenuTriggerFor]="closedMenu"></button>
+    }
     <button nol-menu-item [label]="resources.bookmarksTitle" [icon]="resources.bookmarksGlyph" (triggered)="bookmarksRequested.emit()"></button>
     <button nol-menu-item [label]="resources.historyTitle" [icon]="resources.historyGlyph" (triggered)="historyRequested.emit()"></button>
     <nol-menu-separator />
     <button nol-menu-item [label]="resources.clearBrowsingData" [icon]="resources.clearGlyph" [disabled]="!isAvailable()" (triggered)="clearBrowsingData.emit()"></button>
     <button nol-menu-item [label]="resources.settingsTitle" [icon]="resources.settingsGlyph" (triggered)="settingsRequested.emit()"></button>
+  </nol-menu>
+</ng-template>
+<ng-template #closedMenu>
+  <nol-menu class="nol-browser-toolbar-menu nol-browser-closed-menu">
+    @if (closedGroups().length > 0) {
+      <nol-menu-group [label]="resources.groupsTitle">
+        @for (group of closedGroups(); track group.id) {
+          <button nol-menu-item [label]="group.name" [value]="group.count.toString()" (triggered)="closedGroupRequested.emit(group.id)">
+            <span nolMenuItemLead class="dot" [style.background-color]="group.color"></span>
+          </button>
+        }
+        @if (offersAllGroups()) {
+          <button nol-menu-item [label]="resources.allClosedGroups" (triggered)="closedGroupsRequested.emit()"></button>
+        }
+      </nol-menu-group>
+    }
+    @if (closedGroups().length > 0 && closedPages().length > 0) {
+      <nol-menu-separator />
+    }
+    @if (closedPages().length > 0) {
+      <nol-menu-group [label]="resources.tabsTitle">
+        @for (page of closedPages(); track page.key) {
+          <button nol-menu-item [label]="page.name" (triggered)="closedPageRequested.emit(page)">
+            @if (page.image; as image) {
+              <img nolMenuItemLead class="closed-image" draggable="false" [src]="image" alt="" />
+            } @else {
+              <span nolMenuItemLead class="closed-image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
+            }
+          </button>
+        }
+      </nol-menu-group>
+    }
   </nol-menu>
 </ng-template>
 <ng-template #bookmarkBox>

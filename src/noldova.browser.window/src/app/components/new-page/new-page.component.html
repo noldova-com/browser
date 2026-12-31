@@ -27,33 +27,38 @@ LICENSE file in the root directory of this source tree.
       </ul>
     </section>
   }
-  @if (closed().length > 0) {
-    <section [attr.aria-labelledby]="closedId">
-      <h2 [id]="closedId">{{ resources.recentlyClosed }}</h2>
-      <ul class="rows" (keydown)="step($event)">
-        @for (entry of closed(); track entry.key) {
-          <li>
-            <button type="button" class="row" [tabIndex]="entry === closedStop() ? 0 : -1" [nolTooltip]="entry.tooltip" (focus)="reachClosed(entry)" (click)="reopened.emit(entry)">
-              @if (entry.image; as image) {
-                <img class="image" draggable="false" [src]="image" alt="" />
-              } @else {
-                <span class="image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
-              }
-              <bdi class="name">{{ entry.name }}</bdi>
-              @if (entry.host + entry.part) {
-                <span class="place" dir="ltr">
-                  @if (entry.host; as site) {
-                    <bdi class="host">{{ site }}</bdi>
-                  }
-                  @if (entry.part; as part) {
-                    <bdi class="part">{{ part }}</bdi>
+  <div class="lists">
+    <nol-browser-closed-groups [groups]="groups()" [restorable]="restorable()" (opened)="groupOpened.emit($event)" (pageOpened)="groupPageOpened.emit($event)" [remove]="deleteGroup()" [restore]="restoreGroup()" />
+    @if (closed().length > 0) {
+      <section [attr.aria-labelledby]="closedId">
+        <h2 [id]="closedId">{{ resources.recentlyClosed }}</h2>
+        <ul class="rows" (keydown)="step($event)">
+          @for (entry of closed(); track entry.key) {
+            <li>
+              <button type="button" class="row" [tabIndex]="entry === closedStop() ? 0 : -1" [nolTooltip]="entry.tooltip" (focus)="reachClosed(entry)" (click)="reopened.emit(entry)">
+                @if (entry.image; as image) {
+                  <img class="image" draggable="false" [src]="image" alt="" />
+                } @else {
+                  <span class="image material-symbols-rounded" aria-hidden="true">{{ resources.pageImageGlyph }}</span>
+                }
+                <span class="words">
+                  <bdi class="name">{{ entry.name }}</bdi>
+                  @if (entry.host + entry.part) {
+                    <span class="place" dir="ltr">
+                      @if (entry.host; as site) {
+                        <bdi class="host">{{ site }}</bdi>
+                      }
+                      @if (entry.part; as part) {
+                        <bdi class="part">{{ part }}</bdi>
+                      }
+                    </span>
                   }
                 </span>
-              }
-            </button>
-          </li>
-        }
-      </ul>
-    </section>
-  }
+              </button>
+            </li>
+          }
+        </ul>
+      </section>
+    }
+  </div>
 </div>

@@ -351,3 +351,21 @@
   color: var(--nol-text-muted);
   opacity: 1;
 }
+
+.dot {
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: calc((var(--nol-icon) - 0.5rem) / 2);
+  border-radius: 50%;
+  forced-color-adjust: none;
+}
+
+.closed-image {
+  display: block;
+  width: var(--nol-icon);
+  height: var(--nol-icon);
+  color: var(--nol-icon-color);
+  font-size: var(--nol-icon);
+  line-height: 1;
+}

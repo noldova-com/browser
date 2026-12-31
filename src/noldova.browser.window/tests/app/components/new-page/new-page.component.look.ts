@@ -9,7 +9,7 @@
 import type { DialogRef } from "@angular/cdk/dialog";
 import { Component, type WritableSignal, signal } from "@angular/core";
 import { type ComponentFixture, TestBed } from "@angular/core/testing";
-import { Bookmark, BrowserMethods, ClosedPage, ClosedPageListing, SiteIcon } from "@noldova/browser.protocol";
+import { Bookmark, BrowserMethods, ClosedPage, ClosedPageListing, ClosedPageRequest, KeptTabGroup, KeptTabGroupListing, SiteIcon } from "@noldova/browser.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { DefaultTheme, DialogService, ThemeMode } from "@noldova/ui.components.angular";
 import { AppearanceFixture } from "@noldova/ui.components.angular/testing";
@@ -92,8 +92,8 @@ describe("NewPageComponent in the design's look", () => {
         fixture.componentInstance.width.set(width);
         fixture.componentInstance.instance.set(pages.open("links", null));
         fixture.autoDetectChanges();
-        await vi.waitFor(() => expect([document.querySelectorAll(".tile").length, document.querySelectorAll(".row").length, document.querySelectorAll("nol-browser-page-state").length])
-          .toEqual([bookmarks.filter(t => t.isFavorite).length, new Set(closed.map(t => t.url)).size, bookmarks.length + closed.length === 0 ? 1 : 0]));
+        await vi.waitFor(() => expect([document.querySelectorAll(".tile").length, document.querySelectorAll(".row").length, document.querySelectorAll(".none").length])
+          .toEqual([bookmarks.filter(t => t.isFavorite).length, new Set(closed.map(t => t.url)).size, 1]));
         await vi.waitFor(() => expect(document.activeElement?.matches("input.nol-browser-toolbar-field")).toBe(true));
         await fixture.whenStable();
         // The picture before can leave the pointer over an entry, so it goes to the empty edge first.
@@ -104,6 +104,65 @@ describe("NewPageComponent in the design's look", () => {
         for (const part of name === "full" ? ["tile", "row"] : []) {
           await userEvent.hover(document.querySelector(`.${part}`) as HTMLElement);
           await page.screenshot({ element: document.querySelector(".frame") as HTMLElement, path: `${screenshots}/new-page-${part}-hover-${mode}.png` });
+        }
+        fixture.destroy();
+        pages.close();
+      });
+
+  const DAY: number = 86_400_000;
+  const LETTERS: readonly string[] = ["#b3261e", "#18794e", "#0b7285", "#ad5700", "#3451b2", "#8250df"];
+
+  function groupsOf(count: number): readonly KeptTabGroup[] {
+    const groups: readonly [string, string, number, readonly string[]][] = [
+      ["Balcony garden", "Purple", 0, ["Herbs for shade", "Pots that drain", "When to sow", "Rain or tap water"]],
+      ["Kitchen", "Orange", 1, ["Kitchen plans for small rooms", "How high should a worktop be?", "Wooden worktops, cut to size", "Quiet extractor fans", "Tiles: thirty kinds of white", "Used ovens near you",
+        "Drawers or doors?", "Looking after wood", "Lamps over a worktop", "Sinks, one bowl or two", "Moving a water pipe", "Handles and knobs", "What a fitter costs", "Our kitchen, the shared list"]],
+      ["Birthday ideas for Grandma, her sister and everyone who comes along", "Red", 4, ["Garden gloves", "Large print books", "Opera", "Photo frames", "A day out", "Bouquets"]],
+      ["Old flat", "Grey", 18, ["Moving day", "Boxes", "Meters"]], ["Tax papers", "Blue", 30, ["Forms"]], ["Choir", "Green", 52, ["Notes", "Rehearsals", "Dates", "Bus", "Bakery"]]
+    ];
+    const more: readonly [string, string, number, readonly string[]][] = Array.from({ length: Math.max(0, count - groups.length) }, (_, index) => [`Trip ${index + 1}`, "Green", 60 + index, index === 3 ? ["Wood stoves for small rooms", "Map"] : ["Map", "Train"]]);
+    return [...groups, ...more].slice(0, count).map(([name, color, days, titles], index) => new KeptTabGroup(`${index}`, name, color,
+      titles.map((t, at) => new ClosedPage(`${index}-${at}`, `https://site-${index}-${at}.example/`, t, iconOf(t.slice(0, 1), `${LETTERS[(index + at) % LETTERS.length]}`))), Date.now() - days * DAY));
+  }
+
+  for (const mode of [ThemeMode.Light, ThemeMode.Dark])
+    for (const [name, count, width] of [["wide", 6, 60], ["narrow", 6, 30], ["many", 40, 60]] as const)
+      it(`draws ${name} closed groups in the ${mode} theme, folded, looked into, searched and with one deleted`, async () => {
+        AppearanceFixture.apply(DefaultTheme.theme, mode);
+        const context: WindowContext = new WindowContext();
+        const declared: WindowContext["answerRequest"] = context.answerRequest;
+        const deleted: Set<string> = new Set<string>();
+        context.answerRequest = (method, parameters) => {
+          if (method === BrowserMethods.deleteTabGroup)
+            deleted.add(String(ClosedPageRequest.fromJson(parameters).instance));
+          return method === BrowserMethods.readClosedPages ? Promise.resolve(new ClosedPageListing(CLOSED).toJson())
+            : method === BrowserMethods.readTabGroups ? Promise.resolve(new KeptTabGroupListing(groupsOf(count).filter(t => !deleted.has(t.id)), [...deleted]).toJson()) : declared(method, parameters);
+        };
+        const pages: Pages = new Pages(context);
+        TestBed.configureTestingModule({ providers: [{ provide: WindowPartTokens.context, useValue: context }, { provide: WindowPartTokens.shown, useValue: signal(true) }, { provide: WindowPartTokens.windowInFront, useValue: signal(true) }] });
+        const fixture: ComponentFixture<HostComponent> = TestBed.createComponent(HostComponent);
+        fixture.componentInstance.width.set(width);
+        fixture.componentInstance.instance.set(pages.open("links", null));
+        fixture.autoDetectChanges();
+        const saveAsync = async (state: string): Promise<void> => {
+          await fixture.whenStable();
+          await page.screenshot({ element: document.querySelector(".frame") as HTMLElement, path: `${screenshots}/closed-groups-${name}-${state}-${mode}.png` });
+        };
+        await vi.waitFor(() => expect(document.querySelectorAll("nol-browser-closed-groups .group")).toHaveLength(count));
+        await userEvent.hover(document.querySelectorAll(".group .look")[3] as HTMLElement);
+        await saveAsync("folded");
+        (document.querySelectorAll(".group .look")[1] as HTMLElement).click();
+        await fixture.whenStable();
+        await userEvent.hover(document.querySelectorAll(".inside .page")[2] as HTMLElement);
+        await saveAsync("inside");
+        (document.querySelectorAll(".group .look")[1] as HTMLElement).click();
+        await fixture.whenStable();
+        (document.querySelectorAll(".group .bin")[3] as HTMLElement).click();
+        await vi.waitFor(() => expect(document.querySelectorAll(".deleted")).toHaveLength(1));
+        await saveAsync("deleted");
+        if (name === "many") {
+          await userEvent.fill(document.querySelector("nol-browser-closed-groups input") as HTMLElement, "wood");
+          await saveAsync("searched");
         }
         fixture.destroy();
         pages.close();
