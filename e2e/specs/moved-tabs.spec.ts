@@ -33,6 +33,10 @@ interface IPoint {
   readonly y: number;
 }
 
+interface IOpenWindow {
+  readonly id: number;
+}
+
 function windowsOf(app: TestApp): readonly Page[] {
   return app.application.windows().filter(t => t.url().startsWith(WINDOW_ADDRESS));
 }
@@ -85,7 +89,7 @@ async function placeWindowAsync(app: TestApp): Promise<void> {
 // Where a point of a window's page is on the screen, as the system's mouse counts; the windows count from the first one opened.
 function onScreenAsync(app: TestApp, point: IPoint, index: number = 0): Promise<IPoint> {
   return app.application.evaluate(({ BrowserWindow, screen }, { x, y, place: nth }) => {
-    const area = BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[nth]?.getContentBounds() ?? { x: 0, y: 0 };
+    const area = BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[nth]?.getContentBounds() ?? { x: 0, y: 0 };
     const place = { x: area.x + x, y: area.y + y };
     const pixel = process.platform === "darwin" ? place : screen.dipToScreenPoint(place);
     return { x: Math.round(pixel.x), y: Math.round(pixel.y) };
@@ -138,7 +142,7 @@ browserAppTest.describe("a page's tab that moves to another window", { tag: [Tes
       await expectPageAsync(second, `${address}garden`, "Garden", "in the new window");
 
       // The new window is where the next drop goes, and a drop on it would move the group into it.
-      await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[1]?.hide());
+      await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[1]?.hide());
       await tabOf(app.window, "Roses").click({ button: "right" });
       await app.window.getByRole("menuitem", { name: "Add to group" }).click();
       await app.window.getByRole("menuitem", { name: "New group" }).click();
@@ -184,8 +188,8 @@ browserAppTest.describe("a page's tab that moves to another window", { tag: [Tes
       const second = await openWindowAsync(app, "for the dragged tab", () => dragOutAsync(app, tabOf(app.window, "Garden")));
       await expectPageAsync(second, `${address}garden`, "Garden", "in the new window");
       // Below the first window, so that neither covers the other's tabs.
-      await app.application.evaluate(({ BrowserWindow }, place) => BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[1]?.setBounds(place), BELOW);
-      const width = await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[1]?.getContentBounds().width);
+      await app.application.evaluate(({ BrowserWindow }, place) => BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[1]?.setBounds(place), BELOW);
+      const width = await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a: IOpenWindow, b: IOpenWindow) => a.id - b.id)[1]?.getContentBounds().width);
       await expect.poll(() => second.evaluate(() => innerWidth), { message: "The new window didn't take its size." }).toBe(width);
       const box = await tabOf(second, "Garden").boundingBox();
       if (Object.isNull(box))
