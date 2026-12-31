@@ -784,6 +784,18 @@ export declare class BrowserMethods {
   public static readonly rememberZoom: string;
 
   /**
+   * Puts a site on one of the lists of sites in the settings, or takes it off, for the person. It carries a {@link SiteListingRequest} and is answered with null once the list is saved.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods } from "@noldova/browser.protocol";
+   *
+   * const name: string = BrowserMethods.listSite;
+   * ```
+   */
+  public static readonly listSite: string;
+
+  /**
    * Reads the bookmarks. It carries null and is answered with a {@link BookmarkListing}.
    *
    * @example
@@ -3932,6 +3944,74 @@ export declare class SiteZoomsRequest {
    * import { SiteZoomsRequest } from "@noldova/browser.protocol";
    *
    * const json: JsonObject = new SiteZoomsRequest("workspace-1").toJson();
+   * ```
+   */
+  public toJson(): JsonObject;
+}
+
+/**
+ * The person put a site on one of the lists of sites in the settings, or took it off.
+ */
+export declare class SiteListingRequest {
+  /**
+   * The list's setting, `browser.popupSites`, `browser.unblockedSites` or `browser.trackingSites`.
+   */
+  public readonly setting: string;
+
+  /**
+   * The site's host name, without a port.
+   */
+  public readonly host: string;
+
+  /**
+   * Whether the list has the site from now on. When it doesn't, each entry that covers the host goes.
+   */
+  public readonly isListed: boolean;
+
+  /**
+   * Creates the message.
+   *
+   * @param setting The list's setting.
+   * @param host The site's host name, without a port.
+   * @param isListed Whether the list has the site from now on.
+   *
+   * @example
+   * ```ts
+   * import { SiteListingRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SiteListingRequest = new SiteListingRequest("browser.popupSites", "docs.example.com", true);
+   * ```
+   */
+  public constructor(setting: string, host: string, isListed: boolean);
+
+  /**
+   * Reads the message from its wire form, `{ setting, host, isListed }`.
+   *
+   * @param value The parsed JSON value.
+   * @param path The JSON path a rejection reports; `$` by default.
+   * @returns The message.
+   * @throws JsonException synchronously when the value isn't an object, a field is missing or has another type, or it holds another field, with the path of the field.
+   *
+   * @example
+   * ```ts
+   * import { SiteListingRequest } from "@noldova/browser.protocol";
+   *
+   * const message: SiteListingRequest = SiteListingRequest.fromJson({ setting: "browser.popupSites", host: "docs.example.com", isListed: true });
+   * ```
+   */
+  public static fromJson(value: unknown, path?: string): SiteListingRequest;
+
+  /**
+   * Writes the message in its wire form.
+   *
+   * @returns A new JSON object with `setting`, `host` and `isListed`.
+   *
+   * @example
+   * ```ts
+   * import type { JsonObject } from "@noldova/context.json";
+   * import { SiteListingRequest } from "@noldova/browser.protocol";
+   *
+   * const json: JsonObject = new SiteListingRequest("browser.popupSites", "docs.example.com", true).toJson();
    * ```
    */
   public toJson(): JsonObject;

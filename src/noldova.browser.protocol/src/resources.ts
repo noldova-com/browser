@@ -67,6 +67,8 @@ export class Resources {
   public static readonly heightField: string = "height";
   public static readonly hostField: string = "host";
   public static readonly hostsField: string = "hosts";
+  public static readonly settingField: string = "setting";
+  public static readonly isListedField: string = "isListed";
   public static readonly iconsField: string = "icons";
   public static readonly idField: string = "id";
   public static readonly folderField: string = "folder";

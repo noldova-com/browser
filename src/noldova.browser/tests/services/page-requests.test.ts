@@ -103,6 +103,18 @@ describe("PageRequests", () => {
     expect(() => PageRequests.readOpenPages({ instances: [instance, "page"] })).toThrow(PageInstanceInvalidException);
   });
 
+  it("reads a site for one of the lists the windows' menus change, and fails another setting and what is no site", () => {
+    const request = { setting: "browser.popupSites", host: "example.com", isListed: true };
+
+    for (const setting of ["browser.popupSites", "browser.unblockedSites", "browser.trackingSites"])
+      expect(PageRequests.readSiteListing({ ...request, setting })).toEqual({ ...request, setting });
+    for (const setting of ["browser.localSites", "browser.saveHistory", ""])
+      expect(() => PageRequests.readSiteListing({ ...request, setting }), setting).toThrow("$.setting");
+    for (const host of ["", "Example.com", "example.com:8080", "example.com, other.example", "https://example.com", "[::1]", `${"h".repeat(252)}.com`])
+      expect(() => PageRequests.readSiteListing({ ...request, host }), host).toThrow("$.host");
+    expect(() => PageRequests.readSiteListing({ ...request, isListed: 1 })).toThrow(WindowRequestUnreadException);
+  });
+
   it("reads a zoom from 0.25 to 5 with a host name of up to 255 characters, or none, and fails any other", () => {
     const taken: readonly JsonValue[] = [{ instance, host: "h".repeat(255), zoom: 0.25 }, { instance, host: "example.com", zoom: 5 }];
 

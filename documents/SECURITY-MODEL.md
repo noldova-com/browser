@@ -337,6 +337,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   "Open picture in a new tab" joins nothing: the page chooses a picture's address and the person doesn't see it, so its tab opens as a page's own window does, and a page that opens only the sites on its list shows the refusal for a site outside them.
   The engine gives a page's own `window.open`, run in the handler of the person's middle or Ctrl click, the same disposition and `fromPress` but never `fromLink`, so such a window opens its tab and joins nothing, and in a tab that keeps to the list it shows the refusal as it loads for a site outside the allowed origins; the page never chooses a site that joins.
 - Only the person changes `browser.popupSites`, in Settings or with Always allow, the person's own click in the toolbar; no tool, page or agent output writes it, and it keys on the asking page's own host, never the referrer's origin, which a page can leave out.
+  The runtime part changes the list for `browser.listSite` from a window alone, one host at a time and only in the three lists the windows' own menus change.
 - The new page's view is the module's own, with the page's isolation and defaults; the opener keeps no reference to it, so neither page can script the other.
 
 ### Sign-in pop-ups

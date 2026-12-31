@@ -2541,6 +2541,20 @@ describe("Pages", () => {
     expect([context.opened.slice(1).map(t => t.title), tab.controller.status.popup]).toEqual([["https://ads.example.com/", "https://status.example.com/"], null]);
   });
 
+  it("asks for its own site alone to be allowed pop-ups, so that a list another window changed meanwhile loses nothing", async () => {
+    const tab = await openAsync(null, "workspace-2");
+    loading(viewOf(tab), "https://docs.example.com/pricing", false);
+
+    pages.allowPopups(tab, "https://ads.example.com/");
+    await pages.turnBlockingAsync(tab, false);
+    await pages.turnTrackingAsync(tab, true);
+
+    expect(requestsOf(BrowserMethods.listSite)).toEqual([
+      { setting: "browser.popupSites", host: "docs.example.com", isListed: true }, { setting: "browser.unblockedSites", host: "docs.example.com", isListed: true },
+      { setting: "browser.trackingSites", host: "docs.example.com", isListed: false }
+    ]);
+  });
+
   it("opens the blocked pop-up when the site can't be added, logging a refused write and saying so in the tab's notice, and adds nothing for a page that isn't a web page's", async () => {
     const tab = await openAsync(null, "workspace-2");
     const blank = await openAsync(null, "workspace-2");
@@ -4031,7 +4045,8 @@ describe("Pages", () => {
       }
 
       function holdSettings(): void {
-        context.answer("writeSettingAsync", () => saved.promise.then(() => undefined));
+        const answer: WindowContext["answerRequest"] = context.answerRequest;
+        context.answerRequest = (method, parameters) => method === BrowserMethods.listSite ? saved.promise.then(() => null) : answer(method, parameters);
       }
 
       const changes: readonly (readonly [string, (tab: PaneTab) => Promise<void>])[] = [

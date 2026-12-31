@@ -23,11 +23,6 @@ export class SiteSetting {
     this.formatIgnored = formatIgnored;
   }
 
-  public readText(): string {
-    const stored: JsonValue | undefined = this.context.readSetting(this.name);
-    return typeof stored === "string" ? stored : "";
-  }
-
   public read(): SiteList {
     const text: string = this.readText();
     if (text !== this.sitesText) {
@@ -37,5 +32,10 @@ export class SiteSetting {
         this.context.log(this.formatIgnored(this.sites.ignored));
     }
     return this.sites;
+  }
+
+  private readText(): string {
+    const stored: JsonValue | undefined = this.context.readSetting(this.name);
+    return typeof stored === "string" ? stored : "";
   }
 }

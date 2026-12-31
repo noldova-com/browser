@@ -68,6 +68,7 @@ export { SearchRequest } from "../models/search-request.ts";
 export { SiteFit } from "../models/site-fit.ts";
 export { SiteIcon } from "../models/site-icon.ts";
 export { SiteList } from "../models/site-list.ts";
+export { SiteListingRequest } from "../models/site-listing-request.ts";
 export { SiteRequest } from "../models/site-request.ts";
 export { SuggestedPhrases } from "../models/suggested-phrases.ts";
 export { SuggestibleText } from "../models/suggestible-text.ts";
