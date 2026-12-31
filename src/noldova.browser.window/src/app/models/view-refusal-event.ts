@@ -8,6 +8,7 @@
 
 import { Resources } from "../../resources.ts";
 import { PaneState } from "../enums/pane-state.ts";
+import { RefusalCause } from "../enums/refusal-cause.ts";
 import { ViewEventKind } from "../enums/view-event-kind.ts";
 import type { PaneHearing } from "../services/pane-hearing.ts";
 import type { PaneStatus } from "./pane-status.ts";
@@ -20,8 +21,10 @@ export class ViewRefusalEvent extends ViewEvent {
   public readonly isRedirect: boolean;
   public readonly isFromPress: boolean;
   public readonly isUnreachable: boolean;
+  public readonly isAppPort: boolean;
 
-  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress: boolean = false, isUnreachable: boolean = false) {
+  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress: boolean = false, isUnreachable: boolean = false,
+    isAppPort: boolean = false) {
     super();
     this.kind = ViewEventKind.NavigationRefused;
     this.address = address;
@@ -29,11 +32,13 @@ export class ViewRefusalEvent extends ViewEvent {
     this.isRedirect = isRedirect;
     this.isFromPress = isFromPress;
     this.isUnreachable = isUnreachable;
+    this.isAppPort = isAppPort;
   }
 
   public applyTo(status: PaneStatus, keepsToList: boolean = true): PaneStatus {
     const isBeforeItsLoad: boolean = status.state !== PaneState.Loading;
-    return status.refuse(this.origin, isBeforeItsLoad, this.address, Resources.refusalCauseOf(this.address, keepsToList && !this.isUnreachable));
+    return status.refuse(this.origin, isBeforeItsLoad, this.address, this.isAppPort ? RefusalCause.AppPort
+      : Resources.refusalCauseOf(this.address, keepsToList && !this.isUnreachable));
   }
 
   public followIn(hearing: PaneHearing): void {

@@ -52,6 +52,8 @@ describe("AddressReader", () => {
     new ReadCase("[::2]", "https://[::2]/"),
     new ReadCase("localhost.example.com", "https://localhost.example.com/"),
     new ReadCase("user@example.com", "https://user@example.com/"),
+    new ReadCase("admin:secret@example.com/a", "https://admin:secret@example.com/a"),
+    new ReadCase("admin:secret@192.168.1.1", "http://admin:secret@192.168.1.1/"),
     new ReadCase("//example.com/a", "https://example.com/a")
   ])("reads $text as the web address $url", (row: ReadCase) => {
     expect(AddressReader.read(row.text, [])).toStrictEqual(new AddressReading(row.url, null));

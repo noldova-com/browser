@@ -17,6 +17,7 @@ import { Resources } from "../../resources.ts";
 import type { ISiteSource } from "../interfaces/i-site-source.ts";
 import { BookmarkRow } from "../models/bookmark-row.ts";
 import { SuggestedSite } from "../models/suggested-site.ts";
+import { AddressLogins } from "./address-logins.ts";
 import { PageAnswers } from "./page-answers.ts";
 
 // The bookmarks as this window knows them, kept current while any window changes them. A change ends once this window has read it.
@@ -60,12 +61,8 @@ export class Bookmarks implements ISiteSource {
 
   // The bookmark of the page an address shows. None holds a user name or a password.
   public findPage(address: string): Bookmark | null {
-    const url: URL | null = URL.parse(address);
-    if (Object.isNull(url))
-      return null;
-    url.username = "";
-    url.password = "";
-    return this.tree().findPage(url.href);
+    const url: URL | null = URL.parse(AddressLogins.without(address));
+    return Object.isNull(url) ? null : this.tree().findPage(url.href);
   }
 
   // The folders the bookmark can lie in, or a new one for null, each after the one it lies in.

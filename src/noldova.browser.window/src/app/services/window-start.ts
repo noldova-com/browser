@@ -131,11 +131,11 @@ export class WindowStart {
   }
 
   private async hasOpenedChosenAsync(): Promise<boolean> {
-    const url: string | null = StartPage.read(String(this.context.readSetting(Resources.startPageSetting)), this.pages.localOrigins);
+    const url: string | null = StartPage.read(String(this.context.readSetting(Resources.startPageSetting)), this.pages.localOrigins, this.context.isBrowserApp);
     if (Object.isNull(url))
       return false;
     try {
-      await this.pages.openLinkAsync(url);
+      await this.pages.openLinkAsync(url, false, true);
       return true;
     }
     catch (error) {

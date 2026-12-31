@@ -147,7 +147,7 @@ export class BrowserWindowPart implements IWindowPart {
     context.provideSettingCheck(Resources.awakeSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.popupSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.localSitesSetting, t => LocalSiteCheck.check(t));
-    context.provideSettingCheck(Resources.startPageSetting, t => StartPage.check(t, pages.localOrigins, pages.browserName()));
+    context.provideSettingCheck(Resources.startPageSetting, t => StartPage.check(t, pages.localOrigins, pages.browserName(), context.isBrowserApp));
     context.provideSettingCheck(Resources.unblockedSitesSetting, t => LinkPlaces.checkSites(t));
     context.provideSettingCheck(Resources.trackingSitesSetting, t => LinkPlaces.checkSites(t) ?? PageBlockings.checkTrackingSites(t));
     this.updates = new FilterListUpdates(context);

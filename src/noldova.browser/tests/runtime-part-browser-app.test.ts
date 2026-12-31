@@ -55,13 +55,14 @@ describe("RuntimePart in an app that is a browser", () => {
 
   it("marks a tab from another program before it opens so a saved Allow cannot carry over", async () => {
     const request = { profileKey: "links", instance: OWN, url: "http://localhost:3000/" };
-    for (const [url, reason] of [["file:///page", "NotWeb"], ["javascript:void(0)", "NotWeb"], ["https://user@example.com", "Credentials"], ["http://169.254.1.1", "NeverAllowed"]] as const)
+    for (const [url, reason] of [["file:///page", "NotWeb"], ["javascript:void(0)", "NotWeb"], ["https://user@example.com", "Credentials"]] as const)
       expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url })).toEqual({ kind: "Refused", reason });
     expect(await requestAsync(BrowserMethods.prepareBrowserLink, { profileKey: request.profileKey, url: request.url })).toEqual({ kind: "Left" });
     expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, profileKey: "other" })).toEqual({ kind: "Left" });
     expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [] });
 
-    expect(await requestAsync(BrowserMethods.prepareBrowserLink, request)).toEqual({ kind: "Allowed", origin: "http://localhost:3000" });
+    for (const origin of ["http://localhost:3000", "http://169.254.1.1", "http://0.0.0.0:3000"])
+      expect(await requestAsync(BrowserMethods.prepareBrowserLink, { ...request, url: `${origin}/` })).toEqual({ kind: "Allowed", origin });
 
     expect(await requestAsync(BrowserMethods.readListedPages, null)).toMatchObject({ asking: [OWN], held: [], opened: [] });
   });

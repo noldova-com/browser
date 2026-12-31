@@ -54,6 +54,7 @@ import { TypedEntry } from "../models/typed-entry.ts";
 import { TypedLoad } from "../models/typed-load.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import type { ViewRefusalEvent } from "../models/view-refusal-event.ts";
+import { AddressLogins } from "./address-logins.ts";
 import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
 import { Bookmarks } from "./bookmarks.ts";
@@ -74,7 +75,6 @@ import { SitePermissions } from "./site-permissions.ts";
 import { SiteZoomBook } from "./site-zoom-book.ts";
 import { SleepingTabs } from "./sleeping-tabs.ts";
 import { StartTabs } from "./start-tabs.ts";
-import { WaitingReloads } from "./waiting-reloads.ts";
 import { WindowStart } from "./window-start.ts";
 
 export class Pages {
@@ -109,6 +109,8 @@ export class Pages {
   private readonly blank: Set<string> = new Set<string>();
   private startupTab: string | null = null;
   private readonly replacements = new Map<string, FileNotice>();
+  // The addresses a new tab goes to that hold a user name or a password, until their first load.
+  private readonly logins: Map<string, string> = new Map<string, string>();
   private readonly external: Map<string, AddressRefusal | null> = new Map<string, AddressRefusal | null>();
   // The pages opened from the person's own press on a link, until their first load.
   private readonly asked: Set<string> = new Set<string>();
@@ -351,7 +353,8 @@ export class Pages {
     const instance = isFile ? fileInstance : crypto.randomUUID();
     if (Object.isUndefined(instance))
       return;
-    const request = new TypedAddressRequest(Resources.linkProfile, address, instance);
+    const bare: string = AddressLogins.without(address);
+    const request = new TypedAddressRequest(Resources.linkProfile, bare, instance);
     if (!this.context.isBrowserApp)
       return;
     let refusal: AddressRefusal | null;
@@ -367,10 +370,11 @@ export class Pages {
     if (this.isClosed)
       return;
     this.external.set(instance, refusal);
+    this.keepLogin(instance, address);
     const beside = !Object.isUndefined(notice) && this.shown.has(notice.tab) && notice.tab.controller.status === notice.status;
     if (beside && Object.isNull(refusal) && !notice.status.canGoBack && !notice.status.canGoForward)
       this.replacements.set(instance, notice);
-    this.openAt(new PagePlace(Resources.linkProfile, Object.isNull(refusal) ? address : ""), instance, null, false, beside ? notice.tab.id : null);
+    this.openAt(new PagePlace(Resources.linkProfile, Object.isNull(refusal) ? bare : ""), instance, null, false, beside ? notice.tab.id : null);
     if (isStartup && !Object.isNull(this.startupTab))
       await this.closeUnusedAsync(this.startupTab);
   }
@@ -390,16 +394,17 @@ export class Pages {
   }
 
   private async openCheckedLinkAsync(url: string, isBehind: boolean, isChosen: boolean): Promise<void> {
-    const opensLocal: boolean = isChosen && this.waitsForPerson(Resources.linkProfile, url);
+    const opensLocal: boolean = this.isOwnLocal(Resources.linkProfile, url);
     const answer: TypedAddressAnswer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress,
-      new TypedAddressRequest(Resources.linkProfile, url, null, false, opensLocal).toJson()));
+      new TypedAddressRequest(Resources.linkProfile, this.withoutLogin(Resources.linkProfile, url), null, false, opensLocal).toJson()));
     if (answer.kind === TypedAddressAnswerKind.Refused)
       throw new LinkRefusedException(answer.reason);
     if (this.isClosed)
       throw new PagesInactiveException(this.browserName());
-    const instance: string = this.open(Resources.linkProfile, url, null, null, isBehind);
+    const instance: string = this.open(Resources.linkProfile, AddressLogins.without(url), null, null, isBehind);
+    this.keepLogin(instance, url);
     if (opensLocal)
-      this.chosen.add(instance);
+      this.noteChoice(instance, !isChosen);
   }
 
   public showHistory(): void {
@@ -614,8 +619,6 @@ export class Pages {
     if (Object.isUndefined(place) || tab.controller.status.state === PaneState.Unavailable)
       return EntryAnswer.Stayed;
     this.clearStartupTab(tab.id);
-    if (tab.controller.status.isWaiting)
-      this.stopFirstLoad(tab);
     NavigationStarts.take(tab.controller);
     const typing: TypedLoad | undefined = this.typing.get(tab);
     if (tab.controller.dropUnanswered() && !Object.isUndefined(typing))
@@ -692,10 +695,21 @@ export class Pages {
     return LocalSites.read(String(this.context.readSetting(Resources.localSitesSetting))).origins;
   }
 
-  // In an app that is a browser, an address on this computer or its network opens only when the person asks for it themself, unless Settings
-  // names its site. Noldova Desktop holds to that as well, and to the address's own origin.
-  private waitsForPerson(profileKey: string, url: string): boolean {
+  // Whether an address on this computer or its network opens in a tab of the person's own without Settings naming its site, as in an app that is a
+  // browser. The runtime part hears that the person asked for it, and Noldova Desktop holds to what the app may open.
+  private isOwnLocal(profileKey: string, url: string): boolean {
     return this.context.isBrowserApp && profileKey === Resources.linkProfile && Resources.isLocalAddress(url) && !this.localOrigins.includes(new URL(url).origin);
+  }
+
+  // The address as the runtime part gets it: a user name and a password in it go to Noldova Desktop alone, where the app takes them.
+  private withoutLogin(profileKey: string, url: string): string {
+    return this.context.isBrowserApp && profileKey === Resources.linkProfile ? AddressLogins.without(url) : url;
+  }
+
+  // Until the tab's first load, in memory alone.
+  private keepLogin(instance: string, url: string): void {
+    if (AddressLogins.holds(url))
+      this.logins.set(instance, url);
   }
 
   // Whether the runtime part answers a search in the tab with a new one: a tab of an app's workspace, or one held to its sites by an agent that
@@ -716,11 +730,12 @@ export class Pages {
       tab.controller.refuseAddress(reading.refusal);
       return EntryAnswer.Stayed;
     }
-    const opensLocal: boolean = !isPressed && this.waitsForPerson(place.profileKey, reading.address);
+    const address: string = this.withoutLogin(place.profileKey, reading.address);
+    const opensLocal: boolean = !isPressed && this.isOwnLocal(place.profileKey, address);
     let answer: TypedAddressAnswer;
     try {
       answer = PageAnswers.readTypedAddress(await this.context.requestAsync(BrowserMethods.allowTypedAddress,
-        new TypedAddressRequest(place.profileKey, reading.address, tab.id, isPressed, opensLocal).toJson()));
+        new TypedAddressRequest(place.profileKey, address, tab.id, isPressed, opensLocal).toJson()));
     } catch (error: unknown) {
       if (isLatest())
         tab.controller.refuseAddress(AddressRefusal.Failed);
@@ -733,16 +748,16 @@ export class Pages {
       return EntryAnswer.Left;
     }
     if (answer.kind === TypedAddressAnswerKind.Refused) {
-      tab.controller.refuseAddress(answer.reason, new URL(reading.address).origin);
+      tab.controller.refuseAddress(answer.reason, new URL(address).origin);
       return EntryAnswer.Stayed;
     }
     // A link on a page an agent has controlled is no address of the person's own.
-    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey), isPressed ? null : reading.address);
+    const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey), isPressed ? null : address);
     this.typing.set(tab, typing);
     const isWanted: () => boolean = NavigationStarts.watchRequests(tab.controller);
     let navigation: WebViewNavigation | null = null;
     try {
-      typing.start(reading.address, tab.controller.status);
+      typing.start(address, tab.controller.status);
       navigation = await this.navigateOwnAsync(tab, reading.address, opensLocal, typing.keepsAsking, typing.address);
     }
     finally {
@@ -1085,7 +1100,7 @@ export class Pages {
       throw new PagesInactiveException(this.browserName());
     this.copies.set(instance, copy);
     // The person asks for the page here, as they did for the first tab's, also for one on this computer or its network, unless a page led the first tab there.
-    if (!place.isRestored && !place.isLed && this.waitsForPerson(place.profileKey, place.url))
+    if (!place.isLed && this.isOwnLocal(place.profileKey, place.url))
       this.chosen.add(instance);
     try {
       this.openAt(place, instance, null, false, source);
@@ -1536,6 +1551,7 @@ export class Pages {
     this.asked.delete(instance);
     this.leads.delete(instance);
     this.chosen.delete(instance);
+    this.logins.delete(instance);
     this.copies.delete(instance);
     this.external.delete(instance);
     this.replacements.delete(instance);
@@ -1550,10 +1566,9 @@ export class Pages {
   }
 
   // What Browser itself knows of that keeps a tab awake. Noldova Desktop knows of the rest, such as a page that plays sound or holds typed text.
-  // A page on this computer or its network stays too, since one only opens again on the person's word.
   private isInUse(tab: PaneTab): boolean {
-    const { state, url }: PaneStatus = tab.controller.status;
-    return !this.isOwn(tab) || state !== PaneState.Loaded || this.waitsForPerson(Resources.linkProfile, url) || this.isAgents(tab.id) || tab.hasDraft()
+    const { state }: PaneStatus = tab.controller.status;
+    return !this.isOwn(tab) || state !== PaneState.Loaded || this.isAgents(tab.id) || tab.hasDraft()
       || tab.permissions.used().length > 0 || !Object.isNull(tab.permissions.question()) || !Object.isNull(tab.securityKeys.request())
       || this.downloads.rows().some(t => !t.isEnded && t.download.view === tab.view?.id);
   }
@@ -1614,7 +1629,7 @@ export class Pages {
 
   private followRedirect(tab: PaneTab, place: PagePlace, event: ViewRefusalEvent): boolean {
     const typing: TypedLoad | undefined = this.typing.get(tab);
-    if (Object.isUndefined(typing) || this.entries.get(tab) !== typing.entry || this.isCalledOn(tab.id) || typing.hops >= Resources.redirectLimit) {
+    if (event.isAppPort || Object.isUndefined(typing) || this.entries.get(tab) !== typing.entry || this.isCalledOn(tab.id) || typing.hops >= Resources.redirectLimit) {
       this.endTyping(tab, place);
       return false;
     }
@@ -1717,7 +1732,7 @@ export class Pages {
     if (this.opening.get(instance) === opening)
       this.opening.delete(instance);
     const tab: PaneTab = new PaneTab(instance, view, () => this.listings.keepsToList(instance, place.profileKey), () => this.listings.resume(instance),
-      () => this.listings.keepsAsking(instance, place.profileKey), t => this.waitsForPerson(place.profileKey, t));
+      () => this.listings.keepsAsking(instance, place.profileKey), t => this.isOwnLocal(place.profileKey, t));
     if (this.isClosed || isTaken || showing.isClosedMeanwhile) {
       tab.controller.close();
       if (isTaken && !showing.isClosedMeanwhile)
@@ -1743,13 +1758,25 @@ export class Pages {
       this.external.delete(instance);
       tab.controller.refuseAddress(refusal);
     }
-    else if (place.isRestored && this.waitsForPerson(place.profileKey, place.url)) {
-      WaitingReloads.listen(tab.controller, () => this.readyReload(tab));
-      tab.controller.waitForPerson(place.url, place.title, place.isLed);
-    }
-    else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view))
+    else if (!String.isNullOrEmpty(place.url) && !Object.isNull(view)) {
+      if (place.isRestored)
+        this.comeBack(instance, place);
       this.goFirst(tab, place);
+    }
     return tab;
+  }
+
+  // An address on this computer or its network comes back as what it was: the person's choice, or that of a page that led the tab there.
+  private comeBack(instance: string, place: PagePlace): void {
+    if (this.isOwnLocal(place.profileKey, place.url))
+      this.noteChoice(instance, place.isLed);
+  }
+
+  private noteChoice(instance: string, isLed: boolean): void {
+    if (isLed)
+      this.leads.set(instance, new PageLead(null));
+    else
+      this.chosen.add(instance);
   }
 
   // Whether nothing the person removed is left in what is kept of their own tabs. A tab that comes back waits for the answer. While that can't be said, it comes back with
@@ -1850,17 +1877,17 @@ export class Pages {
     }
   }
 
-  // Loads the page again for a setting that changes now, once it is saved. A tab that waits for the person loaded nothing yet, so only they start it,
-  // and a site or an address that came meanwhile isn't the one the setting was changed on. Another page of the same site may have loaded without the
-  // setting, so it loads again too, but a page the person asked for since the change gets it at its next load, so nothing takes that one's place.
-  // Another setting's reload is no such page: it may have come before this setting was saved.
+  // Loads the page again for a setting that changes now, once it is saved. A site or an address that came meanwhile isn't the one the setting was
+  // changed on. Another page of the same site may have loaded without the setting, so it loads again too, but a page the person asked for since the
+  // change gets it at its next load, so nothing takes that one's place. Another setting's reload is no such page: it may have come before this setting
+  // was saved.
   private followSetting(tab: PaneTab): () => Promise<void> {
-    const { url, isWaiting }: PaneStatus = tab.controller.status;
+    const { url }: PaneStatus = tab.controller.status;
     const origin: string | undefined = Pages.originOf(url);
     const isUnasked: () => boolean = NavigationStarts.watchRequests(tab.controller);
     const isOnSite: () => boolean = () => Pages.originOf(tab.controller.status.url) === origin;
     return async () => {
-      if (!isWaiting && isUnasked() && isOnSite())
+      if (isUnasked() && isOnSite())
         await NavigationStarts.startBy(tab.controller, t => t && isOnSite(), () => tab.controller.reloadAsync());
     };
   }
@@ -1868,23 +1895,16 @@ export class Pages {
   private goFirst(tab: PaneTab, place: PagePlace): void {
     const { url }: PagePlace = place;
     tab.startAddress.set(url);
-    this.startReadyAsync(tab, null, () => this.loadFirstAsync(tab, place, url))
+    this.startReadyAsync(tab, () => this.loadFirstAsync(tab, place, url))
       .catch((error: unknown) => {
         tab.startAddress.set(null);
         this.context.log(Resources.formatNotOpened(error));
       });
   }
 
-  // The Reload of a tab that waits for the person is its view's first load, and they may press it before the runtime part heard of the view. It
-  // takes the place of an address entered before it, and one entered after it takes its place.
-  private readyReload(tab: PaneTab): Promise<boolean> {
-    this.leaveEntry(tab);
-    return this.startReadyAsync(tab, this.listings.resume(tab.id), () => true).then(t => t === true);
-  }
-
   // Starts the view's first load once the runtime part has given the view its workspace's origins, or didn't in time, unless something else took the
-  // load's place meanwhile, which answers null.
-  private startReadyAsync<T>(tab: PaneTab, resuming: Promise<void> | null, start: () => T | Promise<T>): Promise<T | null> {
+  // load's place meanwhile.
+  private startReadyAsync(tab: PaneTab, start: () => Promise<void>): Promise<void> {
     this.firstLoads.get(tab)?.();
     const over: PromiseWithResolvers<void> = Promise.withResolvers<void>();
     const timer: ReturnType<typeof setTimeout> = setTimeout(() => {
@@ -1902,10 +1922,10 @@ export class Pages {
         if (isWaiting())
           this.context.log(Resources.formatNotReady(error));
       });
-    return Promise.race([Object.isNull(resuming) ? ready : Promise.all([resuming, ready]), over.promise])
+    return Promise.race([ready, over.promise])
       .then(() => {
         if (!isWaiting())
-          return null;
+          return undefined;
         cancel();
         this.firstLoads.delete(tab);
         return start();
@@ -1932,7 +1952,9 @@ export class Pages {
       tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, !answer.isUnreachable));
   }
 
-  private startFirstAsync(tab: PaneTab, place: PagePlace, url: string): Promise<WebViewNavigation> {
+  private startFirstAsync(tab: PaneTab, place: PagePlace, shown: string): Promise<WebViewNavigation> {
+    const url: string = this.logins.get(tab.id) ?? shown;
+    this.logins.delete(tab.id);
     this.startingFirst = tab;
     try {
       if (this.external.delete(tab.id) || place.isRestored && place.profileKey === Resources.linkProfile && URL.parse(url)?.protocol === Resources.fileProtocol)
@@ -2008,10 +2030,9 @@ export class Pages {
     }
   }
 
-  // A tab whose address on this computer still waits for the person has a copy that waits too.
   private static placeNow({ tab, place }: ShownPage): PagePlace {
-    const { url, title, isWaiting }: PaneStatus = tab.controller.status;
-    return new PagePlace(place.profileKey, url, place.image, title, isWaiting, null, tab.controller.isLed);
+    const { url, title }: PaneStatus = tab.controller.status;
+    return new PagePlace(place.profileKey, url, place.image, title, false, null, tab.controller.isLed);
   }
 
   private static placeOf(record: PageRecord | null, showing: PageShowing): PagePlace | null {
@@ -2124,7 +2145,7 @@ export class Pages {
       if (typing?.asksToGoOn === true)
         this.leaveTyping(tab, place, typing);
     });
-    const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, place, event));
+    const stopPresses: () => void = tab.controller.onRefusedPress(event => this.followPress(tab, event));
     showImage();
     const stopImage: () => void = tab.controller.onFavicon(next => {
       if (next === place.image || (Object.isNull(next) && tab.controller.status.state === PaneState.Failed))
@@ -2154,14 +2175,6 @@ export class Pages {
       stopStarts();
       clearWorking?.();
     };
-  }
-
-  // A page can lead its tab to an address on this computer or its network, so one that Noldova Desktop refused is never opened as the person's own.
-  private refuseLocal(tab: PaneTab, place: PagePlace, url: string): boolean {
-    if (!this.waitsForPerson(place.profileKey, url))
-      return false;
-    tab.controller.refuseAddress(AddressRefusal.LocalFromPage, new URL(url).origin);
-    return true;
   }
 
   // The page that is shown, for an address the person opens from its menu.
@@ -2203,7 +2216,7 @@ export class Pages {
       this.fileTabs.set(instance, opener.url);
     }
     this.leads.set(instance, lead);
-    this.openAt(new PagePlace(place.profileKey, url, null, "", false, null, this.waitsForPerson(place.profileKey, url)), instance, opener, isBehind);
+    this.openAt(new PagePlace(place.profileKey, url, null, "", false, null, this.isOwnLocal(place.profileKey, url)), instance, opener, isBehind);
   }
 
   // The person's own press on a link chose its address, so its site joins the workspace as a typed address's does, in the order
@@ -2217,10 +2230,12 @@ export class Pages {
       .then(() => this.openWindow(tab, place, url, lead, isBehind, true, opener));
   }
 
-  // The person's own click on a link goes there as their typed address does, whatever the workspace's sites.
-  private followPress(tab: PaneTab, place: PagePlace, event: ViewRefusalEvent): boolean {
-    if (this.refuseLocal(tab, place, event.address))
+  // The person's own click on a link goes there as their typed address does, whatever the workspace's sites. A port the app itself uses never opens.
+  private followPress(tab: PaneTab, event: ViewRefusalEvent): boolean {
+    if (event.isAppPort) {
+      tab.controller.refuseAddress(AddressRefusal.AppPort, event.origin);
       return true;
+    }
     this.goToAsync(tab, event.address, true).catch((error: unknown) => this.context.log(Resources.formatPressNotFollowed(error)));
     return true;
   }

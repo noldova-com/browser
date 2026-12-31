@@ -76,8 +76,6 @@ export class PaneStatus {
   // about:blank is no address, and its title no title, whichever comes first.
   public show(state: ViewStateEvent): PaneStatus {
     const isBlank: boolean = state.address === Resources.blankPage;
-    if (isBlank && this.isWaiting)
-      return this;
     const address: string = isBlank ? "" : state.address;
     const title: string = isBlank && state.title === state.address ? "" : state.title;
     if (state.isLoading && this.holdsRefusedLoad && address === this.url)
@@ -122,18 +120,9 @@ export class PaneStatus {
         null, holdsRefusedLoad, refusalCause);
   }
 
-  // A tab that came back with an address on this computer or its network, which opens only once the person asks for it.
-  public wait(url: string, title: string = ""): PaneStatus {
-    return new PaneStatus(PaneState.Refused, url, title, false, false, null, new URL(url).origin, null, null, null, null, null, false, RefusalCause.Waiting);
-  }
-
-  public get isWaiting(): boolean {
-    return this.state === PaneState.Refused && this.refusalCause === RefusalCause.Waiting;
-  }
-
   // The refused address shown in the page's place, while the address and title stay those of the page before.
   public get refusedName(): string | null {
-    return this.state === PaneState.Refused && !this.isWaiting && this.refusedOrigin !== Resources.opaqueOrigin ? this.refusedOrigin : null;
+    return this.state === PaneState.Refused && this.refusedOrigin !== Resources.opaqueOrigin ? this.refusedOrigin : null;
   }
 
   public navigate(): PaneStatus {
@@ -146,7 +135,7 @@ export class PaneStatus {
 
   // The notice about an address a page asked for names its origin, since no address field shows it.
   public refuseAddress(reason: AddressRefusal, origin: string | null = null): PaneStatus {
-    const target: string | null = reason === AddressRefusal.LocalFromPage ? origin : null;
+    const target: string | null = reason === AddressRefusal.AppPort ? origin : null;
     if (origin !== null && PaneStatus.NAMING_STATES.includes(this.state))
       return this.state === PaneState.Refused && this.refusedOrigin === origin && this.refusedAddress === reason
         ? this
@@ -206,7 +195,7 @@ export class PaneStatus {
   }
 
   private addressTarget(): string | null {
-    return this.refusedAddress === AddressRefusal.LocalFromPage ? this.refusedTarget : null;
+    return this.refusedAddress === AddressRefusal.AppPort ? this.refusedTarget : null;
   }
 
   private loadRequest(): RefusedRequest | null {
