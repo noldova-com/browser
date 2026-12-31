@@ -71,6 +71,8 @@ export class PaneController {
   private formQuestion: FormQuestion = FormQuestion.None;
   // Whether the end of a load that led to another address, where Pages goes on, is still to come. It may come only after the next load began to start.
   private isPassedEndDue: boolean = false;
+  // How many addresses the person asked for Noldova Desktop hasn't answered yet.
+  private unanswered: number = 0;
   // Whether that end came and the next load didn't begin yet.
   private readonly goingOn: WritableSignal<boolean> = signal(false);
   // The address of the page the pane showed as its navigation started, also one still loading, which stays through the addresses that one leads to.
@@ -247,12 +249,16 @@ export class PaneController {
       this.isBroughtBack = false;
     const isPassing: boolean = this.entered()?.isPassing === true;
     NavigationStarts.take(this);
+    // The answer comes late when a name has to be looked up, and by then the person may have asked for something else.
+    const isWanted: () => boolean = NavigationStarts.watchRequests(this);
     const view: IWebViewHandle = this.startNavigation();
     const entered: EnteredAddress | null = enteredAddress === null ? null : new EnteredAddress(enteredAddress, this.current, isPassing);
     this.entered.set(entered);
     const chosen: ChosenAddress | null = ChosenAddress.of(url, opensLocal, lead);
     this.choices.open(chosen);
     let isStarted: boolean = false;
+    const asked: number = isAsked ? 1 : 0;
+    this.unanswered += asked;
     try {
       const isOpening: boolean = url === this.kept;
       if (!isOpening)
@@ -260,17 +266,27 @@ export class PaneController {
       const given: WebViewNavigation = await view.navigateAsync(url, { countsAsPress: isAsked, keepsAsking: keepsAsking || isOpening && this.keepsAsking(),
         ...opensLocal ? { opensLocal } : {}, ...isOpening ? { isOpening } : {},
         ...lead === null ? {} : { pageOrigin: lead.origin }, ...lead === null || lead.form === null ? {} : { form: lead.form } });
-      if (given.kind === WebViewNavigationKind.Started)
+      if (given.kind === WebViewNavigationKind.Started && isWanted())
         this.kept = null;
-      const answer: WebViewNavigation = this.followOpening(given, url, opensLocal && keepsAsking);
+      const answer: WebViewNavigation = isWanted() ? this.followOpening(given, url, opensLocal && keepsAsking) : given;
       isStarted = answer.kind === WebViewNavigationKind.Started;
       return answer;
     }
     finally {
+      this.unanswered -= asked;
       this.choices.answer(chosen, isStarted);
       if (entered !== null && this.entered() === entered && (!isStarted || entered.isOver(this.current, true)))
         this.entered.set(null);
     }
+  }
+
+  // The person entered something else, so an address of theirs that waits for its answer loads no more, also when the newer one goes nowhere.
+  // Whether there was one.
+  public dropUnanswered(): boolean {
+    if (this.unanswered === 0)
+      return false;
+    this.stopAsync().catch(() => undefined);
+    return true;
   }
 
   // Before the first address the person goes to instead of the kept one, so that the tab's earlier pages are behind it. Noldova Desktop still
