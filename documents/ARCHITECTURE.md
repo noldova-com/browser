@@ -534,14 +534,16 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - In an app that is a browser and has no agents, `isBrowserApp`, an address on this computer or its network opens in a tab of the person's own, as [SECURITY-MODEL.md](SECURITY-MODEL.md#an-app-without-agents) says.
   A name that leads there opens as any site's does, however the tab gets there, since the window part can't tell it from another; what follows is about a loopback or private IP address, or a `localhost` name.
   A link-local or unspecified address is refused when the person opens it themself, and loads when a page leads there or its tab comes back.
-  When the person opens one themself, typed, a bookmark, a visit of the history or a site of the new tab page, the window part says so with `opensLocal`, in `browser.allowTypedAddress` and then in Noldova Desktop's navigation. The runtime part allows the address and keeps it nowhere.
+  When the person opens one themself, typed, a bookmark, a visit of the history or a site of the new tab page, the window part says so with `opensLocal`, in `browser.allowTypedAddress` and then in Noldova Desktop's navigation.
+  The runtime part allows the address and keeps it nowhere.
   A page may lead its own tab there, or open a new tab or a pop-up there, so a sign-in in the browser comes back to the tool that waits for it on this computer.
   The window part gives Noldova Desktop the page's origin with a new tab's first address, `pageOrigin`, and the form the page sent, `form`, never `opensLocal`, so the request goes as another site's page's.
   **A tab keeps who chose such an address, the person or a page**, however it comes back: after a crash, after a restart, from the closed tabs, in another window or as a copy. A tab at such an address never sleeps.
   It is the person's only while the tab stays on the origin they opened there themself, and an address there that a page chose stays the page's through Back, Forward and Stop, until the person opens that very address. An address from before a restart that Back or Forward leads to counts as a page's choice too. Once it went on to another site, the way back there counts as a page's choice, also by the person's Back.
   One way back still counts as the person's: an address they entered only redirected to another site, whose page leads back there before its own load ends ([#750](https://github.com/noldova-com/browser/issues/750)).
   The tab's record, the closed tabs and the last window's tab hold a page's choice as `isLed`, and Reload then gives Noldova Desktop a `pageOrigin`: after a crash with the page and the form that led there while it is still that address, otherwise with none.
-  The ports of the app's own endpoints stay closed to every page. When the person presses a link to such a port, the tab's notice names the address's origin alone; the person can close the notice, and it goes when another page loads.
+  The ports of the app's own endpoints stay closed to every page.
+  When the person presses a link to such a port, the tab's notice names the address's origin alone; the person can close the notice, and it goes when another page loads.
   A tab that comes back with such an address, after a restart or from the closed ones, loads nothing: it says where the address is and opens it on Reload, or on Enter in the address field.
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.
   Until its page arrives the address field shows the entered address, also while its site leads on to another one, and says nothing on its security: the lock and "Not secure" speak only of the page that shows.
