@@ -38,6 +38,7 @@ describe("SiteDetailsComponent", () => {
 
     expect(await showAsync("https://www.news.example/a", new PageBlocking("page", BlockingState.On, 1207, hosts, BlockingState.Off, false))).toEqual(["news.example", "1,207 requests blocked on this page", true]);
     expect([element.textContent?.includes("HTTPS address"), element.textContent?.includes("ads.example (1,200), b.example (4), c.example (2) and more")]).toEqual([true, true]);
+    expect([...element.querySelectorAll(".note")].at(-1)?.textContent).toBe("Changing these settings can reload this site's open pages. Unsaved text there is lost.");
   });
 
   it("says when blocking is off on the site, when there are no lists yet, and nothing blocked before the runtime part answers", async () => {

@@ -517,6 +517,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Another setting's reload is no such page, so each of two settings changed together loads the page again once it is saved.
   It never reaches another site, also when the page left its site while the reload waited.
   When the choice takes back a camera or a microphone the page has, Noldova Desktop ends it and loads the page again before it answers, and raises `DevicesEnded`, so Browser loads nothing itself.
+  It does the same in the workspace's other open pages of the site that have that camera or microphone; any other setting loads only the tab's own page again.
+  Site details ends by saying that a change there can reload the site's open pages, and that unsaved text in them is lost.
   Only for a device Noldova Desktop doesn't know the page to have, while the tab still shows its mark, Browser asks for the reload, which then wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
   For everything else the person's press wins.
   A new tab's first page, asked for before any address entered in it, takes no such address's place, and the address then takes the page's.
