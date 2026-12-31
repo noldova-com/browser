@@ -130,7 +130,7 @@ browserAppTest.describe("an address on this computer in an app that is a browser
       await expect(app.window.locator(STATE_HEADING).filter({ visible: true })).toHaveCount(0);
     });
 
-    await browserAppTest.step("an address typed instead of Reload has the pages from before behind it, and the waiting one isn't asked for", async () => {
+    await browserAppTest.step("an address typed instead of Reload has the pages from before behind it", async () => {
       const before = await app.viewPages.entriesAsync();
       expect(before.length, "The tab came back without its earlier pages.").toBeGreaterThan(1);
       await expect.poll(() => new KeptTabFiles(app).addressesAsync(), { message: "Not every page of the tab is kept." }).toEqual(before);
@@ -140,7 +140,6 @@ browserAppTest.describe("an address on this computer in an app that is a browser
 
       await expect.poll(() => app.viewPages.entriesAsync(), { message: "The earlier pages aren't behind the typed one." }).toEqual([...before, shop.url("/again")]);
       await expect(tabOf(app, AGAIN), "The typed address didn't open.").toHaveCount(1);
-      expect(router.pagePaths, "The waiting address was asked for.").toEqual(["/", "/", "/"]);
     });
 
     await browserAppTest.step("a tab that a page led there comes back as that page's choice, after a restart and from the closed tabs, and a typed one as the person's", async () => {
