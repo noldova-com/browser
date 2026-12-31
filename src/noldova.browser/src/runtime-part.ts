@@ -11,7 +11,7 @@ import { randomUUID } from "node:crypto";
 import { type Bookmark, type BookmarkEditRequest, type BookmarkFolderRequest, type BookmarkMoveRequest, type BookmarkPageRequest, type BookmarkRequest, BrowserEvents,
   BrowserMethods, type BrowsingDataLeft, BrowsingDataPart, BrowsingDataRequest, ClosedPage, type ClosedPageRequest, type KeepTabGroupRequest, HeldPages, ListedPages, LocalSites, type OpenPagesRequest, PageAgent, PageClaim, type PageClosingRequest, type PageOpeningRequest, type PageRecord, type PageShareRequest,
   PutAwayPages, SearchOpening, type SearchRequest,
-  type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
+  SiteList, type SiteListingRequest, type SiteRequest, SiteZooms, SuggestedPhrases, type TypedAddressAnswer, TypedAddressAnswerKind, TypedAddressLeft, TypedAddressRequest, type TypedRedirectRequest, TypedSites, type VisitRequest, type ZoomRequest } from "@noldova/browser.protocol";
 import { Failure, FailureCode, ShellClients, WebViewEventKind, type WebViewEvent, type WebViewInfo } from "@noldova/desktop.protocol";
 import { type EventChannel, type IModuleLog, type IRuntimePart, type IRuntimePartContext, MethodFailureException, type Migration, ModuleDeactivatedException,
   ProductInfo, type RequestContext, WebViewFailureException } from "@noldova/desktop.runtime";
@@ -650,6 +650,18 @@ export class RuntimePart implements IRuntimePart {
             history.rememberZoom(view.profileKey, host, zoom);
           return null;
         })
+      });
+      // Read and written in one go here, so that a change from another window, whose own copy of the list may be older, loses nothing.
+      context.registerMethod(BrowserMethods.listSite, {
+        handleAsync: async t => {
+          const { setting, host, isListed }: SiteListingRequest = PageRequests.readSiteListing(RuntimePart.fromWindow(t).payload);
+          const text: string = String(context.settings.read(setting));
+          const changed: string = isListed ? SiteList.append(text, host) : SiteList.remove(text, `https://${host}`);
+          if (changed !== text)
+            context.settings.write(setting, changed);
+          await context.settings.savedAsync();
+          return null;
+        }
       });
       context.registerMethod(BrowserMethods.readBookmarks, {
         handleAsync: t => RuntimePart.answer(() => {

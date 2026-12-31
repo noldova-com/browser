@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { SiteList } from "@noldova/browser.protocol";
+import { BrowserMethods, SiteList, SiteListingRequest } from "@noldova/browser.protocol";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
 import { Resources } from "../../resources.ts";
@@ -25,8 +25,10 @@ export class PopupSites {
     return this.setting.read().matches(url);
   }
 
-  public allowAsync(url: string): Promise<void> {
+  // The runtime part changes the list, since another window may change it at the same time.
+  public async allowAsync(url: string): Promise<void> {
     const site: string | null = SiteList.siteOf(url);
-    return site === null ? Promise.resolve() : this.context.writeSettingAsync(Resources.popupSitesSetting, SiteList.append(this.setting.readText(), site));
+    if (site !== null)
+      await this.context.requestAsync(BrowserMethods.listSite, new SiteListingRequest(Resources.popupSitesSetting, site, true).toJson());
   }
 }

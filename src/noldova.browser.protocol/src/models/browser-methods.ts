@@ -47,6 +47,7 @@ export class BrowserMethods {
   public static readonly settleRemovals: string = "browser.settleRemovals";
   public static readonly readSiteZooms: string = "browser.readSiteZooms";
   public static readonly rememberZoom: string = "browser.rememberZoom";
+  public static readonly listSite: string = "browser.listSite";
   public static readonly readBookmarks: string = "browser.readBookmarks";
   public static readonly addBookmark: string = "browser.addBookmark";
   public static readonly addBookmarkFolder: string = "browser.addBookmarkFolder";

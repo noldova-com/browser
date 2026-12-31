@@ -49,6 +49,10 @@ describe("BrowserMethods", () => {
     expect([BrowserMethods.readSiteZooms, BrowserMethods.rememberZoom]).toEqual(["browser.readSiteZooms", "browser.rememberZoom"]);
   });
 
+  it("names the request that changes a list of sites in the settings under the module's id", () => {
+    expect(BrowserMethods.listSite).toBe("browser.listSite");
+  });
+
   it("names the kept groups' requests under the module's id", () => {
     expect([BrowserMethods.readTabGroups, BrowserMethods.keepTabGroup, BrowserMethods.reopenTabGroup, BrowserMethods.finishTabGroup, BrowserMethods.deleteTabGroup, BrowserMethods.restoreTabGroup, BrowserMethods.openTabGroupPage])
       .toEqual(["browser.readTabGroups", "browser.keepTabGroup", "browser.reopenTabGroup", "browser.finishTabGroup", "browser.deleteTabGroup", "browser.restoreTabGroup", "browser.openTabGroupPage"]);

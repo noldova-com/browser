@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserMethods, SiteZooms, ZoomRequest } from "@noldova/browser.protocol";
+import { BrowserMethods, SiteList, SiteListingRequest, SiteZooms, ZoomRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { type CommandContribution, type DocumentContribution, type IDocumentMarker, type IDocumentUpdate, type IKeptTabGroup, type IWindowPartContext, type LinkPlace,
@@ -71,7 +71,7 @@ export class WindowContext extends FakeWindowPartContext {
     "browser.readTargetShares", "browser.sharePageWithTarget", "browser.stopTargetShare", "browser.readBlocking",
     "browser.readFilterLists", "browser.updateFilterLists", "browser.suggest", "browser.openSearch", "browser.readTypedSites",
     "browser.readHistory", "browser.suggestVisits", "browser.removeVisit", "browser.removeSiteVisits", "browser.clearHistory", "browser.settleRemovals",
-    "browser.readSiteZooms", "browser.rememberZoom",
+    "browser.readSiteZooms", "browser.rememberZoom", "browser.listSite",
     "browser.readBookmarks", "browser.addBookmark", "browser.addBookmarkFolder", "browser.editBookmark", "browser.moveBookmark", "browser.removeBookmark", "browser.readClosedPages", "browser.reopenClosedPage", "browser.keepLastPage", "browser.reopenLastPage",
     "browser.readTabGroups", "browser.keepTabGroup", "browser.reopenTabGroup", "browser.finishTabGroup", "browser.openTabGroupPage", "browser.deleteTabGroup", "browser.restoreTabGroup"
   ]);
@@ -316,6 +316,16 @@ export class WindowContext extends FakeWindowPartContext {
         this.siteZooms.delete(host);
       else
         this.siteZooms.set(host, zoom);
+      return Promise.resolve(null);
+    }
+    if (method === BrowserMethods.listSite) {
+      if (!Object.isNull(this.settingFailure))
+        return Promise.reject(this.settingFailure);
+      const { setting, host, isListed }: SiteListingRequest = SiteListingRequest.fromJson(parameters);
+      // Noldova Desktop gives the runtime part a setting's default in place of a value of another kind.
+      const stored: JsonValue | undefined = this.settings.get(setting);
+      const text: string = Object.isString(stored) ? stored : "";
+      this.settings.set(setting, isListed ? SiteList.append(text, host) : SiteList.remove(text, `https://${host}`));
       return Promise.resolve(null);
     }
     const answer: JsonValue | undefined = WindowContext.requestAnswers.get(method);

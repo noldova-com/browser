@@ -8,7 +8,7 @@
 
 import { BookmarkEditRequest, BookmarkFolderRequest, BookmarkMoveRequest, BookmarkPageRequest, BookmarkRequest, BrowsingDataPart, BrowsingDataRequest, ClosedPageRequest, KeepTabGroupRequest, HistoryRequest, OpenPagesRequest, PageClosingRequest,
   PageOpeningRequest, PageRecord, PageRequest, PageShareRequest, PageStopRequest, SearchRequest, SiteRequest, SuggestionRequest, type TypedAddressRequest, TypedRedirectRequest,
-  SiteZoomsRequest, VisitRequest, ZoomRequest } from "@noldova/browser.protocol";
+  SiteList, SiteListingRequest, SiteZoomsRequest, VisitRequest, ZoomRequest } from "@noldova/browser.protocol";
 
 import { PageInstanceInvalidException } from "../exceptions/page-instance-invalid.exception.ts";
 import { PageUrlInvalidException } from "../exceptions/page-url-invalid.exception.ts";
@@ -149,6 +149,15 @@ export class PageRequests {
     const { host, zoom }: ZoomRequest = request;
     if (host.length > Resources.longestHost || URL.parse(`https://${host}`)?.hostname !== host || !Object.isNull(zoom) && !(zoom >= Resources.leastZoom && zoom <= Resources.greatestZoom))
       throw new ZoomRequestInvalidException();
+    return request;
+  }
+
+  public static readSiteListing(params: JsonValue): SiteListingRequest {
+    const request: SiteListingRequest = WindowRequests.read(() => SiteListingRequest.fromJson(params));
+    if (!Resources.siteListSettings.includes(request.setting))
+      throw new WindowRequestUnreadException(Resources.settingPath);
+    if (request.host.length > Resources.longestHost || SiteList.siteOf(`https://${request.host}`) !== request.host)
+      throw new WindowRequestUnreadException(Resources.hostPath);
     return request;
   }
 

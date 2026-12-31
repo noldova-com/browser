@@ -31,6 +31,8 @@ export class Resources {
   public static readonly unblockedSitesSetting: string = "browser.unblockedSites";
   public static readonly stopTrackingSetting: string = "browser.stopTracking";
   public static readonly trackingSitesSetting: string = "browser.trackingSites";
+  // The lists of sites a window's own menus change, besides the person in Settings.
+  public static readonly siteListSettings: readonly string[] = ["browser.popupSites", Resources.unblockedSitesSetting, Resources.trackingSitesSetting];
   public static readonly filterSources: readonly FilterSource[] = [
     new FilterSource("EasyList", "https://easylist.to/easylist/easylist.txt", false),
     new FilterSource("EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", false),
@@ -270,6 +272,8 @@ export class Resources {
   public static readonly profileKeyBinding: string = "profileKey";
   public static readonly linkProfile: string = "links";
   public static readonly profileKeyPath: string = "$.profileKey";
+  public static readonly settingPath: string = "$.setting";
+  public static readonly hostPath: string = "$.host";
   public static readonly notClearedKind: string = "browser.siteDataNotDeleted";
   public static readonly notClearedTitles: Readonly<Record<BrowsingDataPart, string>> = {
     [BrowsingDataPart.History]: "Not cleared: History.",

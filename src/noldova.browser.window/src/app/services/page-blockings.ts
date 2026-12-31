@@ -7,7 +7,7 @@
  */
 
 import { type Signal, type WritableSignal, signal } from "@angular/core";
-import { BrowserEvents, BrowserMethods, type PageBlocking, PageRequest, SiteList, TrackingSites } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, type PageBlocking, PageRequest, SiteList, SiteListingRequest, TrackingSites } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import type { IWindowPartContext } from "@noldova/desktop.window";
 
@@ -48,12 +48,12 @@ export class PageBlockings {
     return hosts.length === 0 ? null : Resources.formatRefusedTrackingSites(hosts);
   }
 
+  // The runtime part changes the list, since another window may change it at the same time. An entry with www. covers the page too, so turning a
+  // protection on again names the page's whole host.
   public async turnAsync(setting: string, url: string, isOn: boolean): Promise<void> {
-    const site: string | null = PageBlockings.siteOf(url);
-    const stored: JsonValue | undefined = this.context.readSetting(setting);
-    const text: string = Object.isString(stored) ? stored : "";
+    const site: string | null = isOn ? SiteList.siteOf(url) : PageBlockings.siteOf(url);
     if (!Object.isNull(site))
-      await this.context.writeSettingAsync(setting, isOn ? SiteList.remove(text, url) : SiteList.append(text, site));
+      await this.context.requestAsync(BrowserMethods.listSite, new SiteListingRequest(setting, site, !isOn).toJson());
   }
 
   public forget(instance: string): void {
