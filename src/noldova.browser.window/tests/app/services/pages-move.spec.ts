@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { BrowserMethods, PageRequest } from "@noldova/browser.protocol";
+import { BrowserEvents, BrowserMethods, PageRequest } from "@noldova/browser.protocol";
 import type { JsonValue } from "@noldova/context.json";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -120,7 +120,7 @@ describe("Pages' tabs that move to another window", () => {
     expect([pages.isShown(tab), viewOf(tab).isClosed, pages.isWaiting(behind)]).toEqual([true, false, true]);
   });
 
-  it("takes in every tab of a group that moved here once one of them shows: the address field offers it, its icon comes and its agent counts", async () => {
+  it("takes in every tab of a group that moved here once one of them shows: the address field offers it, its icon comes and goes with the browsing data, and its agent counts", async () => {
     const image: string = "data:image/png;base64,iVBORw0KGgo=";
     const agentPages = (): string => context.statusBarItems.map(t => t.state().text).join();
     await pages.start.startAsync();
@@ -136,7 +136,10 @@ describe("Pages' tabs that move to another window", () => {
 
     await vi.waitFor(() => expect(offered(typing)).toContain("behind"));
     expect(requestsOf(BrowserMethods.holdPages).slice(reported)).toEqual([{ instances: ["behind"] }]);
-    expect(context.titles.filter(t => t.instance === "behind").map(t => t.update)).toContainEqual({ image });
+    const images = (): readonly unknown[] => context.titles.filter(t => t.instance === "behind" && !Object.isUndefined(t.update.image)).map(t => t.update.image);
+    const before: readonly unknown[] = images();
+    context.emit(BrowserEvents.iconsCleared, null);
+    expect([before, images()]).toEqual([[image], [image, null]]);
     expect(agentPages()).toContain("Helper");
     expect(pages.isShown(shown)).toBe(true);
   });
