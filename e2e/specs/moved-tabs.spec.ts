@@ -121,6 +121,8 @@ browserAppTest.describe("a page's tab that moves to another window", { tag: [Tes
       await expect.poll(() => titlesAsync(second), { message: "The new window has other tabs than the moved one." }).toEqual(["Garden"]);
       await expectPageAsync(second, `${address}garden`, "Garden", "in the new window");
 
+      // The new window is where the next drop goes, and a drop on it would move the group into it.
+      await app.application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().sort((a, b) => a.id - b.id)[1]?.hide());
       await tabOf(app.window, "Roses").click({ button: "right" });
       await app.window.getByRole("menuitem", { name: "Add to group" }).click();
       await app.window.getByRole("menuitem", { name: "New group" }).click();
