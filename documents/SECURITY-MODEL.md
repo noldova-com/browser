@@ -82,13 +82,14 @@ Its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WE
 - So of the [address checks](#address-checks), those on parsing and on local schemes stay, those on user names and passwords and on loopback, private, link-local and unspecified addresses don't, and [Connected addresses](#connected-addresses) refuses nothing.
   The [navigation check](#navigation-checks) of the scheme stays too.
 - The ports of the app's own endpoints stay closed to every page: on exactly those ports Noldova Desktop refuses every name and every loopback or unspecified address, before anything is sent.
-- Browser itself is stricter in two places.
-  The runtime part refuses an address the person types, or another program hands over, that has a user name or a password, or whose host is a link-local or unspecified address, as [Typed addresses](#typed-addresses) says; a page's own link to one opens.
-  A tab that comes back with a loopback or private address, or a `localhost` name, waits for the person's Reload; one with any other name loads at once, also when the name leads there.
+- Browser's runtime part is stricter in every app: it refuses an address with a user name or a password, or whose host is a link-local or unspecified address, when the person types it, opens it from the bookmarks, the history or the new tab page, or another program hands it over, as [Typed addresses](#typed-addresses) says.
+  A page's own link to one opens, and so does a tab that comes back with one.
+- In an app that is a browser, such as Noldova Browser, a tab that comes back with a loopback or private address, or a `localhost` name, waits for the person's Reload; one with any other address loads at once, also one with a name that leads there.
+- In another app without agents, a loopback or private address, or a `localhost` name, that the person types or opens from those lists still needs its entry in Sites on this computer or network, and a tab that comes back with one loads at once.
 
 **What this leaves open:** a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
 Other browsers may ask the person before a public site reaches a device on their network; here only macOS itself may ask, once for the whole app.
-The site can read the answer only where the device allows it.
+A site whose own name leads to the device can read the answer as its own page's, unless the device checks the name it is asked by; any other site can read it only where the device allows it.
 
 ### Saved web pages
 
@@ -240,7 +241,7 @@ An address the person types in a page's address field and enters is the person's
 - The runtime part judges the address itself before it adds anything, whatever the window part read: it refuses an address that isn't `http:` or `https:`, one with a user name or a password, one over the length limit, a host that holds `*`, written, full-width or percent-encoded, which would be kept as a wildcard entry, and a link-local or unspecified host; an origin with `*` or `%` that an earlier version kept is dropped by a migration when the module updates.
 - A loopback or private origin is never added by typing: it loads only when the app's settings, Sites on this computer or network (`browser.localSites`), already name it exactly when the address takes its workspace's turn to be kept, and otherwise the tab's notice names that setting; so typing never gives an entry the local mark, even when Settings drops the origin while the address waits.
   In an app that is a browser and has no agents, such an address the person opens themself loads too, and joins nothing. A page may lead its own tab there too, or open a new tab or a pop-up there: many sign-ins come back to a tool that waits on this computer.
-  The local server then gets the request as another site's, without its `SameSite=Strict` cookies, and no tab that comes back opens such an address by itself, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
+  The local server then gets the request as another site's, without its `SameSite=Strict` cookies, and a tab that comes back with such an address waits for the person, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says. When they go to another address there instead, the server may still get one request, as [What comes back with a tab](ARCHITECTURE.md#kept-tabs) says.
   A name that leads to such an address counts as any site's name there: it opens, also when its tab comes back.
   An address a page led to stays that page's choice when its tab comes back in any way, so neither a crash nor a restart nor opening a closed tab turns it into the person's own.
   What this leaves open: a site can lead the person to a page of their router and send a form there, and it can ask a device or a program on this computer for something by itself, as [An app without agents](#an-app-without-agents) says. Noldova Desktop decides whether the app is one, never the window part.
