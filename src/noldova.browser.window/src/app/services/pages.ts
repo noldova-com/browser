@@ -739,6 +739,7 @@ export class Pages {
     // A link on a page an agent has controlled is no address of the person's own.
     const typing: TypedLoad = new TypedLoad(entry, isPressed && this.listings.keepsAsking(tab.id, place.profileKey), isPressed ? null : reading.address);
     this.typing.set(tab, typing);
+    const isWanted: () => boolean = NavigationStarts.watchRequests(tab.controller);
     let navigation: WebViewNavigation | null = null;
     try {
       typing.start(reading.address, tab.controller.status);
@@ -749,8 +750,15 @@ export class Pages {
     }
     if (!isLatest())
       return EntryAnswer.Stayed;
+    if (navigation.kind === WebViewNavigationKind.Started)
+      return EntryAnswer.Gone;
+    // The person pressed a link meanwhile, so the pane doesn't show the refusal and the field follows the page again.
+    if (!isWanted()) {
+      this.leaveEntry(tab);
+      return EntryAnswer.Left;
+    }
     // A navigation Noldova Desktop doesn't start leaves the typed text in the field, marked by the refusal, for the person to correct.
-    return navigation.kind === WebViewNavigationKind.Started ? EntryAnswer.Gone : EntryAnswer.Refused;
+    return EntryAnswer.Refused;
   }
 
   // A link the person opens from the page's menu, behind the page, as their own press with Ctrl or Cmd does.
@@ -1917,8 +1925,9 @@ export class Pages {
       unsubscribe();
       tab.startAddress.set(null);
     });
+    const isWanted: () => boolean = NavigationStarts.watchRequests(tab.controller);
     const answer: WebViewNavigation = await NavigationStarts.goOn(tab.controller, () => this.startFirstAsync(tab, place, url));
-    if (isListed && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
+    if (isListed && isWanted() && answer.kind === WebViewNavigationKind.Refused && !Object.isNull(answer.origin))
       tab.controller.refuseNavigation(answer.origin, url, Resources.refusalCauseOf(url, !answer.isUnreachable));
   }
 

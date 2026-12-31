@@ -281,7 +281,7 @@ export class PaneController {
   }
 
   // The person entered something else, so an address of theirs that waits for its answer loads no more, also when the newer one goes nowhere.
-  // Whether there was one.
+  // Noldova Desktop's Stop ends it, and with it a page that still loads. Whether there was such an address.
   public dropUnanswered(): boolean {
     if (this.unanswered === 0)
       return false;
@@ -304,13 +304,14 @@ export class PaneController {
 
   // Loads the page of another tab's history that the view opened with a copy of, or the address when there is none to load.
   public async openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean, lead: PageLead | null = null): Promise<WebViewNavigation> {
+    const isWanted: () => boolean = NavigationStarts.watchRequests(this);
     const view: IWebViewHandle = this.startNavigation();
     this.choices.open(ChosenAddress.of(url, opensLocal, lead));
     const given: WebViewNavigation = await view.navigateAsync(url, { isOpening: true, keepsAsking, ...opensLocal ? { opensLocal } : {},
       ...lead === null ? {} : { pageOrigin: lead.origin } });
     if (given.kind === WebViewNavigationKind.Started)
       this.kept = null;
-    return this.followOpening(given, url, true);
+    return isWanted() ? this.followOpening(given, url, true) : given;
   }
 
   private followOpening(answer: WebViewNavigation, url: string, canBeFile: boolean): WebViewNavigation {
@@ -353,6 +354,7 @@ export class PaneController {
   public async reloadAsync(): Promise<WebViewNavigation> {
     this.isBroughtBack = false;
     const isLatest: () => boolean = NavigationStarts.take(this);
+    const isWanted: () => boolean = NavigationStarts.watchRequests(this);
     const opening: Promise<boolean> | null = this.current.isWaiting ? WaitingReloads.start(this) : null;
     // Something newer that the person asked for meanwhile took this Reload's place, so it starts nothing.
     if (opening !== null && (!await opening || !this.current.isWaiting)) {
@@ -368,7 +370,8 @@ export class PaneController {
     const isCrashed: boolean = this.current.state === PaneState.Crashed;
     const isPersons: boolean = isCrashed && !this.choices.isLed;
     const lead: PageLead | null = !isCrashed || isPersons ? null : this.choices.lead ?? (this.isLocal(address) ? new PageLead(null) : null);
-    const answer: WebViewNavigation = this.followAnswer(await this.startNavigation().reloadAsync(), address);
+    const given: WebViewNavigation = await this.startNavigation().reloadAsync();
+    const answer: WebViewNavigation = isWanted() ? this.followAnswer(given, address) : given;
     return answer.kind === WebViewNavigationKind.NoHistory && address !== "" && isLatest()
       ? NavigationStarts.goOn(this, () => this.navigateAsync(address, false, isPersons, this.keepsAsking(), null, lead)) : answer;
   }
@@ -378,9 +381,12 @@ export class PaneController {
     if (this.formQuestion !== FormQuestion.Due)
       return;
     this.formQuestion = FormQuestion.Asked;
+    const isWanted: () => boolean = NavigationStarts.watchRequests(this);
     let isStarted: boolean = false;
     try {
-      isStarted = this.followAnswer(await this.requireView().reloadAsync(), this.current.url).kind === WebViewNavigationKind.Started;
+      const { url }: PaneStatus = this.current;
+      const given: WebViewNavigation = await this.requireView().reloadAsync();
+      isStarted = (isWanted() ? this.followAnswer(given, url) : given).kind === WebViewNavigationKind.Started;
     }
     finally {
       if (!isStarted)
@@ -589,11 +595,13 @@ export class PaneController {
   }
 
   private async stepAsync(go: (view: IWebViewHandle) => Promise<WebViewNavigation>): Promise<WebViewNavigation> {
+    // Whether the person asked for nothing newer while the history's page waits for its answer.
+    const isWanted: () => boolean = NavigationStarts.watchRequests(this);
     const view: IWebViewHandle = this.startNavigation();
     this.choices.step();
     const answer: WebViewNavigation = await go(view);
     this.choices.answerStep(answer.kind === WebViewNavigationKind.Started);
-    return this.followHistory(answer);
+    return isWanted() ? this.followHistory(answer) : answer;
   }
 
   // The person asked for this navigation now, though it starts only after the wait, so it takes the place of what was asked for before it. False

@@ -249,6 +249,8 @@ Its look follows the app's design, whose rules this section writes out.
   A link `LinkPressed` tells of also ends an entered address's redirect that still waits for the runtime part's answer, so a late answer neither goes there nor shows a refusal.
   An address the page doesn't go to keeps its text in the field, marked invalid with the notice as its description; one that Noldova Desktop refuses is described by the refused page's heading instead, until the person edits the field or the pane leaves the refusal.
   Only the answer to what the person entered last changes the field and the page: as they enter something else, the window part stops an address of theirs that Noldova Desktop hasn't answered yet, also when the newer one is refused before it goes anywhere.
+  That is Noldova Desktop's Stop, so a page that still loads then stops too.
+  A refusal of an address, a Reload, a Back or Forward or a tab's first page that comes after the person asked for something newer isn't shown, and an address it refused after they pressed a link leaves the field to the page.
   The page's notice says why, such as "Type a web address, such as example.com.", until a load starts or the person presses Escape.
   A runtime request that failed goes to the error handler, and the notice says that the app's browser couldn't open the address and to try again; one that fails after the person left its entry is logged instead.
   A page opened without an address starts with the focus in the field, and one a search opened in a new tab starts with the focus in the page.

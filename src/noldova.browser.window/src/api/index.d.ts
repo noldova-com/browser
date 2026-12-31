@@ -2144,7 +2144,7 @@ export declare class PaneController {
 
   /**
    * Stops an address the person asked for that Noldova Desktop hasn't answered yet, as they enter something else, so its late answer loads nothing and
-   * changes nothing. Any other load goes on.
+   * changes nothing. It does so with Noldova Desktop's Stop, so a page that still loads then stops too; without such an address nothing stops.
    *
    * @returns Whether there was such an address.
    * @example
