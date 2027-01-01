@@ -65,18 +65,17 @@ export class SystemInput {
   // drag that didn't press sends none, since that would reach another program's window.
   public async dragAsync(from: ISystemPoint, to: ISystemPoint, processId: number): Promise<void> {
     const way = [0.1, 0.25, 0.5, 0.75, 1, 1].map(t => `move,${Math.round(from.x + (to.x - from.x) * t)},${Math.round(from.y + (to.y - from.y) * t)}`);
-    let mayHavePressed = true;
     try {
       await this.sendAsync(`move,${from.x},${from.y}`, `down,${processId},${from.x},${from.y}`, ...way);
     }
     catch (error: unknown) {
-      mayHavePressed = !(error instanceof InputFailure) || error.mayHavePressed;
+      if (!(error instanceof InputFailure) || error.mayHavePressed)
+        await this.sendAsync("up").catch((later: unknown) => {
+          throw new AggregateError([error, later], `${String(error)} The button didn't go up either.`);
+        });
       throw error;
     }
-    finally {
-      if (mayHavePressed)
-        await this.sendAsync("up");
-    }
+    await this.sendAsync("up");
   }
 
   public async newTabAsync(): Promise<void> {

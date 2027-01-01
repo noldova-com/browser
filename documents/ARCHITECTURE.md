@@ -161,7 +161,14 @@ Its look follows the app's design, whose rules this section writes out.
   Noldova Desktop also marks such a request `fromLink`, as the link's own activation, never a page handler's `window.open`, so the person chose the address: the window part first sends it with the asking page's profile key to `browser.allowTypedAddress`, so its origin joins the workspace as a typed address's does, then opens the page; it takes the clicks one at a time, so their tabs keep the clicks' order, and when allowing fails it logs the failure's kind and opens the page all the same, whose view may then refuse it.
   A handler's new window, even on the person's press, joins nothing.
   Its page opens behind the asking page, with `openDocument`'s `activate: false`, as a browser opens such a link, so the asking page keeps the focus and the person's next click.
-  The tab loads its page once the person shows it, since Noldova Desktop mounts a document's view only then ([desktop#274](https://github.com/noldova-com/desktop/issues/274)).
+  The tab loads its page there, as **Behind** says.
+- **Behind:** a tab that opens behind another, from a link, a row of a menu, a favorite, a bookmark, the history or the address field's list, loads its page before the person goes to it, so its title and icon stand in the tab row and going to it loads nothing.
+  `BehindTabs` has Noldova Desktop show the tab's document out of sight, with `prepareDocument`, for three tabs at a time in the order they opened.
+  The next one's turn comes once a page has loaded, can't load or was a file, once its tab closes, or after 10 seconds, when the page loads on without counting, so one that never ends holds up no other.
+  A waiting tab the person goes to loads at once, whatever loads or waits.
+  The page behind takes neither the focus nor the keyboard, makes no sound and opens no window by itself, as [SECURITY-MODEL.md](SECURITY-MODEL.md#pages-nobody-has-looked-at) says; what it asks for waits in its tab.
+  It counts as unused from the time it opened, so it [sleeps](#sleeping-tabs) as any other tab does.
+  The tabs from last time and those asleep load only once the person goes to them.
 - **Sign-in pop-ups:** the page's view also asks for `popUps`, so a window a page opens with a popup's features on the person's own press, as sites do for a provider's sign-in, is a small window Noldova Desktop opens over the app's, in the page's workspace and with its tab's allowed sites, which can answer the page that opened it.
   Its title is its page's site, it closes itself, when the person closes it, or with its tab, and a page has at most one at a time.
   Neither the window part nor the runtime part hears that it opened, though the window part hears when one is closed for a site the tab doesn't allow, as **Notices** says; it has no tab, toolbar, shield or record, and no agent acts in it or reads it; every other new window takes the path above, an agent's click on the same button included.
@@ -194,7 +201,7 @@ Its look follows the app's design, whose rules this section writes out.
   It loads the page itself, and the first tab stays as it is.
   Its view opens with the history of the first tab's view, as `historyOf`, so each view opens with `keepsFormText`; a tab that sleeps, or that the window hasn't shown since it started, has no view, so its copy opens the kept address without a history.
   From then on Noldova Desktop keeps the copy's pages for the next start as those of [any tab of the person's own](#kept-tabs), under the copy's own name, so closing one of the two leaves the other's.
-  The command is unavailable for an empty tab, also one from last time that hasn't shown yet, and for a new tab that opened behind until it has shown its page.
+  The command is unavailable for an empty tab, also one from last time that hasn't shown yet, and for a new tab that opened behind until its page has opened.
   A page that came from a sent form is loaded by its address alone, so the form isn't sent again.
   A copy of a tab an agent acts in, or acted in, counts as one an agent acted in, as [SECURITY-MODEL.md](SECURITY-MODEL.md#the-persons-own-tabs) says.
   With no arguments, as from the command list, the command copies the page that has the focus, or else the only page that shows.
@@ -481,7 +488,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   A page fits by its address, a part of its host, or a word of its title, in this order; the row of an open one brings it forward, one of the bookmarks or the history opens as its typed address would, and an address stands once, as its open page first and then as its bookmark; the row starts with the host, since a page chooses its own title.
   Pages of the history with the same host and title, as a search's have, stand once, as the latest, and none stands there for the address that the first row opens.
   An open tab or a bookmark hides a page of the history only when it has the same address, whatever place in the page it's at, since the person can't reach the other page from the list otherwise.
-  A page is open also in a tab nobody looked at since the app started, in one opened behind and in one asleep: the list knows it by the address and the title the tab keeps, and choosing it brings the tab forward, which then loads its page.
+  A page is open also in a tab nobody looked at since the app started, in one that waits to load behind another and in one asleep: the list knows it by the address and the title the tab keeps, and choosing it brings the tab forward, which then loads its page.
   The open list takes in a tab whose page the window reads only after the last edit, until the person chooses among the rows, and loses an icon as soon as it is cleared.
   `ISiteSource` is the shape of a source of sites, for others beside the open pages.
 - **What a row shows:** the site's icon in front, from what the window has already: the open tab's, the bookmark's or the history's.
@@ -1342,6 +1349,7 @@ All buffers live in the runtime part's memory and are dropped when the pane clos
 |---|---|
 | A URL a tool receives | At most 32,768 characters |
 | Text to type | At most 10,000 characters |
+| Pages that load behind | 3 at a time, each counted for at most 10 seconds |
 | A wait | At most 30 seconds |
 | Snapshot text | At most 128 KB, with the cut marked |
 | Console messages and page errors | A ring of the last 500 entries or 256 KB per pane, each entry's text, address and source cut to 2 KB with the cut marked, so any entry fits a read; read with a cursor, at most 32 KB a read, with each navigation marked; dropped when the pane closes |

@@ -156,44 +156,46 @@ test.describe("the tabs at the start and the pages' zoom", () => {
       "/roses": "<!doctype html><title>Roses</title>",
       "/tulips": "<!doctype html><title>Tulips</title>"
     });
-    const [roses, tulips] = [server.url("/roses"), server.url("/tulips")];
-    // A tab that never showed its page stands under its address, and one opened behind says where it came from too.
-    const unseen = (url: string): Locator => app.window.getByRole("tab", { name: url });
+    const roses = server.url("/roses");
     const visitsAsync = async (path: string): Promise<number> =>
       HistoryListing.fromJson(await app.requestAsync("browser.readHistory", { text: "", before: null })).visits.filter(t => t.url.endsWith(path)).length;
     await app.requestAsync("agent-double.shareTab", { url: server.url("/"), agentName: "Scout" });
     await expect(tabOf(app, "Garden"), "The tab never showed Garden.").toHaveCount(1);
-    const openBehindAsync = async (url: string, left: number): Promise<void> => {
+    const openBehindAsync = async (title: string, left: number): Promise<void> => {
       await expect.poll(() => app.viewPages.listAsync(), { message: "The tab's page didn't load." }).toContainEqual(new ViewPage(server.url("/"), "Garden"));
       await expect.poll(() => app.viewPages.runAtAsync(server.url("/"), "performance.getEntriesByName(\"first-contentful-paint\").length > 0"), { message: "The page never painted." }).toBe("true");
       await app.window.locator(".nol-browser-page-view").filter({ visible: true }).click({ button: "middle", position: { x: left, y: 20 } });
-      await expect(unseen(url), "The link opened no tab behind.").toHaveAttribute("aria-selected", "false");
+      await expect(tabOf(app, title), "The link opened no tab behind.").toHaveAttribute("aria-selected", "false");
     };
 
-    await openBehindAsync(roses, 50);
-    await unseen(roses).click({ button: "middle" });
-    await expect(unseen(roses), "The tab opened behind didn't close.").toHaveCount(0);
+    await openBehindAsync("Roses", 50);
+    await expect.poll(() => visitsAsync("/roses"), { message: "The page that loaded behind isn't in the history." }).toBe(1);
+    await tabOf(app, "Roses").click({ button: "middle" });
+    await expect(tabOf(app, "Roses"), "The tab opened behind didn't close.").toHaveCount(0);
     await app.window.locator(ADDRESS_FIELD).filter({ visible: true }).focus();
     await app.window.keyboard.press(NEW_TAB_KEY);
     await app.window.locator("nol-browser-new-page").getByRole("region", { name: "Recently closed" }).getByRole("button").click();
     await expect(tabOf(app, "Roses"), "The unseen tab didn't come back from the new tab's list.").toHaveAttribute("aria-selected", "true");
-    await expect.poll(() => visitsAsync("/roses"), { message: "The page first seen in the reopened tab isn't in the history." }).toBe(1);
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title), { message: "The reopened tab didn't load its page." }).toContain("Roses");
+    expect(await visitsAsync("/roses"), "The page that came back is in the history a second time.").toBe(1);
     await tabOf(app, "Roses").click({ button: "middle" });
     await expect(tabOf(app, "Garden")).toHaveAttribute("aria-selected", "true");
 
-    await openBehindAsync(tulips, 150);
+    await openBehindAsync("Tulips", 150);
+    await expect.poll(() => visitsAsync("/tulips"), { message: "The page that loaded behind isn't in the history." }).toBe(1);
     const before = server.pagePaths.length;
     await app.restartAsync();
-    await expect(unseen(tulips), "The unseen tab didn't come back after the restart.").toHaveAttribute("aria-selected", "false");
-    expect(server.pagePaths.slice(before), "The unseen tab loaded its page before anybody looked at it.").not.toContain("/tulips");
-    expect(await visitsAsync("/tulips"), "The history has a page nobody saw.").toBe(0);
-    await unseen(tulips).click();
+    await expect(tabOf(app, "Tulips"), "The unseen tab didn't come back after the restart.").toHaveAttribute("aria-selected", "false");
+    expect(server.pagePaths.slice(before), "A tab from last time loaded its page before anybody looked at it.").not.toContain("/tulips");
+    await tabOf(app, "Tulips").click();
     await expect(tabOf(app, "Tulips"), "The unseen tab didn't open its page.").toHaveAttribute("aria-selected", "true");
-    await expect.poll(() => visitsAsync("/tulips"), { message: "The page first seen after the restart isn't in the history." }).toBe(1);
+    await expect.poll(() => server.pagePaths.slice(before), { message: "The tab didn't load its page once shown." }).toContain("/tulips");
+    await expect.poll(async () => (await app.viewPages.listAsync()).map(t => t.title)).toContain("Tulips");
+    expect(await visitsAsync("/tulips"), "The page that came back is in the history a second time.").toBe(1);
     await tabOf(app, "Tulips").click({ button: "middle" });
     await expect(tabOf(app, "Garden")).toHaveAttribute("aria-selected", "true");
 
-    await openBehindAsync(roses, 50);
+    await openBehindAsync("Roses", 50);
     await app.setSettingAsync("browser.startTabs", "NewTab");
     await app.restartAsync();
     await expect(newTabs(app), "No new tab opened at the start.").toHaveAttribute("aria-selected", "true");

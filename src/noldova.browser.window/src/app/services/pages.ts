@@ -57,6 +57,7 @@ import type { ViewRefusalEvent } from "../models/view-refusal-event.ts";
 import { AddressLogins } from "./address-logins.ts";
 import { AddressReader } from "./address-reader.ts";
 import { AgentPages } from "./agent-pages.ts";
+import { BehindTabs } from "./behind-tabs.ts";
 import { Bookmarks } from "./bookmarks.ts";
 import { ClosedPages } from "./closed-pages.ts";
 import { KeptGroups } from "./kept-groups.ts";
@@ -131,6 +132,7 @@ export class Pages {
   private readonly suggesters: Map<PaneTab, EntrySuggester> = new Map<PaneTab, EntrySuggester>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
   private readonly renamers: Set<() => void> = new Set<() => void>();
+  private readonly behind: BehindTabs;
   private readonly agentPages: AgentPages;
   private readonly popupSites: PopupSites;
   private readonly sitePermissions: SitePermissions;
@@ -194,6 +196,7 @@ export class Pages {
       () => this.settleArrivalsAsync());
     this.start = new WindowStart(context, this);
     this.sleeping = new SleepingTabs(context, () => [...this.shown.keys()], t => this.isInUse(t), (tab, url) => this.putAway(tab, url));
+    this.behind = new BehindTabs(t => context.prepareDocument(Resources.pageDocument, t));
     Pages.registry.set(context, this);
     this.agentPages = new AgentPages(context);
     this.popupSites = new PopupSites(context);
@@ -494,6 +497,8 @@ export class Pages {
     this.agentPages.openTabs([instance]);
     if (!this.heldElsewhere().has(instance))
       this.lastOpened.set(new OpenedPage(instance));
+    if (isBehind)
+      this.behind.add(instance);
     return instance;
   }
 
@@ -522,11 +527,15 @@ export class Pages {
   public async showAsync(instance: string): Promise<PaneTab | null> {
     const showing: PageShowing = new PageShowing(instance);
     this.showing.add(showing);
+    this.behind.noteOpening(instance);
+    let tab: PaneTab | null = null;
     try {
-      return await this.showOnceAsync(instance, showing);
+      tab = await this.showOnceAsync(instance, showing);
+      return tab;
     }
     finally {
       this.showing.delete(showing);
+      this.behind.follow(instance, tab);
     }
   }
 
@@ -1317,6 +1326,12 @@ export class Pages {
     return this.pending.has(instance);
   }
 
+  public noteView(instance: string, isInView: boolean): void {
+    if (isInView)
+      this.behind.noteSeen(instance);
+    this.sleeping.noteView(instance, isInView);
+  }
+
   // Whether the tab still shows its page, rather than one that closed since.
   public isShown(tab: PaneTab): boolean {
     return this.shown.has(tab);
@@ -1346,6 +1361,7 @@ export class Pages {
     this.startTabs.close();
     this.start.close();
     this.sleeping.close();
+    this.behind.close();
     this.fileTabs.clear();
     this.stopDownloadChoice();
     this.stopZoom();
@@ -1531,6 +1547,7 @@ export class Pages {
     this.images.delete(instance);
     this.unshown.delete(instance);
     this.pending.delete(instance);
+    this.behind.forget(instance);
     this.dropFirst(instance);
     this.agentPages.leaveTab(instance);
     this.opening.get(instance)?.take();
@@ -1622,6 +1639,7 @@ export class Pages {
     this.agentPages.closeTab(instance);
     this.blockings.forget(instance);
     this.sleeping.forget(instance);
+    this.behind.forget(instance);
   }
 
   // What Browser itself knows of that keeps a tab awake. Noldova Desktop knows of the rest, such as a page that plays sound or holds typed text.
@@ -2207,7 +2225,8 @@ export class Pages {
     const stopWindows: () => void = tab.controller.onNewWindow((event: ViewNewWindowEvent) => {
       if (event.isFromLink)
         this.openLinkTab(tab, place, event.address, event.isBackgroundTab, new PageLead(event.origin));
-      else if (event.isFromPress || this.popupSites.allows(tab.controller.status.url))
+      // A page nobody has looked at opens no window by itself, also on a site that may.
+      else if (event.isFromPress || (!this.behind.isUnseen(tab.id) && this.popupSites.allows(tab.controller.status.url)))
         this.openWindow(tab, place, event.address, new PageLead(event.origin, event.form), event.isBackgroundTab);
       else
         tab.controller.offerPopup(event.address, event.origin, event.form);

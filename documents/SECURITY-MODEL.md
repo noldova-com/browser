@@ -372,6 +372,15 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
   The runtime part changes the list for `browser.listSite` from a window alone, one host at a time and only in the three lists the windows' own menus change.
 - The new page's view is the module's own, with the page's isolation and defaults; the opener keeps no reference to it, so neither page can script the other.
 
+### Pages nobody has looked at
+
+- A tab that opens [behind another](ARCHITECTURE.md#5-page-documents) loads its page before the person has looked at it, with the same isolation, address checks and sites as one in front.
+- Until its tab has been in view, the page opens no window by itself, also on a site in Allow pop-ups: the address bar's Pop-up blocked offers it once the person goes there.
+  A sign-in pop-up, full screen and sound need the person's press, and nobody can press in a page out of sight; a download it starts by itself waits for the person, as in any tab.
+- The row that asks for a permission or a security key stands in the page's own tab, and [takes no press](#camera-microphone-and-what-you-copied) until it has been in view for half a second.
+  A dialog of the page, such as `alert` or `confirm`, gets "no" at once, as Noldova Desktop's `WEB-VIEWS.md` says, since a dialog that waits stops every page in the same process, also the one in front.
+- It takes neither the focus nor the keyboard from the page in front or from the address field.
+
 ### Sign-in pop-ups
 
 - The page's view asks for `popUps`, so Noldova Desktop opens a `window.open` that asks for a popup as a small window over the app's, only on the person's own press, one per press and one per page at a time; input an agent relayed never opens one, as Noldova Desktop's `WEB-VIEWS.md` says under Pop-ups.
