@@ -50,7 +50,7 @@ A bookmark or tab you removed can stay in these copies as long as they are kept,
 
 Update checks and the requests for an update's files.
 They name the app's version, your system and your processor.
-The first check of each day says that it's the first, so Noldova can count about how many copies are in use.
+A check can also send the word `daily`, which helps us estimate how many copies are in use.
 They carry no cookie, account, install number or address of a page.
 Like every request on the internet, each one shows your internet address.
 Noldova's own update service doesn't store it.
