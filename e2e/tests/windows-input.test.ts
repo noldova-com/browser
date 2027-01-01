@@ -7,7 +7,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, rm, watch } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -33,6 +33,13 @@ const TIMEOUT = 60_000;
 
 let folder = "";
 
+// Ends once the file is in the folder. It watches from the call on.
+async function untilFileAsync(name: string): Promise<void> {
+  for await (const { filename } of watch(folder))
+    if (filename === name)
+      return;
+}
+
 // What the script did, and why it ended itself.
 function run(steps: string, { looks, front = APP, moves = "9", mouse = "" }: IScreen): readonly [readonly string[], string | undefined] {
   const { stdout, stderr, status } = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(folder, "windows.ps1"), steps],
@@ -51,6 +58,7 @@ describe.runIf(process.platform === "win32")("the script of Windows' input", { t
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
@@ -136,11 +144,66 @@ describe.runIf(process.platform === "win32")("the script of Windows' input", { t
   it("ends a PowerShell whose call runs out of time, and names the step", async () => {
     vi.stubEnv("LOOKS", NONE);
     vi.stubEnv("MOUSE", "stuck");
+    vi.stubEnv("STUCK", path.join(folder, "stuck"));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const session = new WindowsSession(path.join(folder, "windows.ps1"), TIMEOUT);
     try {
       await session.runAsync("ready", TIMEOUT);
-      await expect(session.runAsync("move,1,1", 1000)).rejects.toThrow("The system's input didn't end within 1 seconds. Last step: move,1,1.");
+      const stuck = untilFileAsync("stuck");
+      const failure = expect(session.runAsync("move,1,1", 1000)).rejects.toThrow("The system's input didn't end within 1 seconds. Last step: move,1,1.");
+      await stuck;
+      vi.advanceTimersByTime(1000);
+      await failure;
       expect(await session.runAsync("ready", TIMEOUT)).toBe("");
+    }
+    finally {
+      session.close();
+    }
+  });
+
+  it("gives each of two calls at once its own answer", async () => {
+    vi.stubEnv("LOOKS", APP);
+    vi.stubEnv("FRONT", APP);
+    vi.stubEnv("MOVES", "9");
+    const session = new WindowsSession(path.join(folder, "windows.ps1"), TIMEOUT);
+    try {
+      await session.runAsync("ready", TIMEOUT);
+      expect(await Promise.all([session.runAsync("front", TIMEOUT), session.runAsync("ready", TIMEOUT)])).toEqual(["App", ""]);
+    }
+    finally {
+      session.close();
+    }
+  });
+
+  it("gives a call the time to start another PowerShell when the call before it, still running, ends the first", async () => {
+    vi.stubEnv("LOOKS", TERMINAL);
+    vi.stubEnv("FRONT", APP);
+    vi.stubEnv("MOVES", "9");
+    const session = new WindowsSession(path.join(folder, "windows.ps1"), TIMEOUT);
+    try {
+      await session.runAsync("ready", TIMEOUT);
+      const [drag, front] = await Promise.allSettled([session.runAsync(DRAG, TIMEOUT), session.runAsync("front", 1)]);
+
+      expect(drag).toMatchObject({ status: "rejected", reason: { stop: "the mouse is over a window of Terminal, not the app's", mayHavePressed: false } });
+      expect(front).toEqual({ status: "fulfilled", value: "App" });
+    }
+    finally {
+      session.close();
+    }
+  });
+
+  it.each([
+    ["a move", "move,1,1", "Windows refuses the mouse"],
+    ["a picture", "shot", "GDI+"]
+  ])("fails with what Windows says when it refuses %s", async (_name, step, reason) => {
+    vi.stubEnv("LOOKS", APP);
+    vi.stubEnv("MOUSE", "refused");
+    const session = new WindowsSession(path.join(folder, "windows.ps1"), TIMEOUT);
+    try {
+      // A picture can't go to a folder that isn't there.
+      await expect(session.runAsync(step, TIMEOUT, path.join(folder, "missing", "picture"))).rejects.toMatchObject({
+        message: `The system's input failed. Last step: ${step}.`, cause: { message: expect.stringContaining(reason) }
+      });
     }
     finally {
       session.close();

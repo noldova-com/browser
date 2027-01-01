@@ -24,6 +24,9 @@ export class WindowsSession {
   private running: ChildProcessWithoutNullStreams | null = null;
   private lines: AsyncIterator<string> | null = null;
   private errors: string = "";
+  private ended: Promise<void> = Promise.resolve();
+  // The end of the call before, failed or not.
+  private last: Promise<unknown> = Promise.resolve();
 
   // The time limit of a call that also starts PowerShell.
   public constructor(script: string, startTimeout: number) {
@@ -31,8 +34,20 @@ export class WindowsSession {
     this.startTimeout = startTimeout;
   }
 
-  // One call at a time.
-  public async runAsync(steps: string, timeout: number, file: string = ""): Promise<string> {
+  // A call waits for the one before it, since an answer doesn't say whose it is. Its time starts only then.
+  public runAsync(steps: string, timeout: number, file: string = ""): Promise<string> {
+    const call = this.last.then(() => this.callAsync(steps, timeout, file));
+    this.last = call.catch(() => null);
+    return call;
+  }
+
+  public close(): void {
+    this.running?.stdin.end();
+    this.running = null;
+    this.lines = null;
+  }
+
+  private async callAsync(steps: string, timeout: number, file: string): Promise<string> {
     const limit = this.running === null ? Math.max(timeout, this.startTimeout) : timeout;
     const running = this.running ??= this.start();
     const lines = this.lines ??= createInterface({ input: running.stdout })[Symbol.asyncIterator]();
@@ -53,20 +68,18 @@ export class WindowsSession {
     finally {
       clearTimeout(timer);
     }
-    const { errors } = this;
+    // PowerShell's own words can come after the script's last line.
+    await this.ended;
     this.close();
-    throw InputFailure.read(output, isLate, limit, new Error(errors));
-  }
-
-  public close(): void {
-    this.running?.stdin.end();
-    this.running = null;
-    this.lines = null;
+    throw InputFailure.read(output, isLate, limit, new Error([...output, this.errors].join("\n").trim()));
   }
 
   private start(): ChildProcessWithoutNullStreams {
     const running = spawn("powershell.exe", [...WindowsSession.OPTIONS, this.script, WindowsSession.SERVE], { windowsHide: true });
     this.errors = "";
+    this.ended = new Promise(resolve => {
+      running.once("close", () => resolve());
+    });
     const note = (error: unknown): void => {
       this.errors += String(error);
     };
