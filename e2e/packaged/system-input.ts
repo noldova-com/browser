@@ -11,6 +11,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { InputFailure } from "./input-failure.ts";
+import { WindowsSession } from "./windows-session.ts";
 
 interface ISystemPoint {
   readonly x: number;
@@ -19,13 +20,18 @@ interface ISystemPoint {
 
 // The mouse and the keyboard of the system, and pictures of its screen. The app sees no difference to a person's own.
 export class SystemInput {
-  private static readonly TIMEOUT: number = 30_000;
+  // A call takes far less than a second. One that takes this long would use up a test's time in a few calls.
+  private static readonly TIMEOUT: number = 15_000;
+  // A call that waits for another program's window to go, or takes a picture.
+  private static readonly LONG_TIMEOUT: number = 30_000;
   // The first call on a fresh Windows machine also waits while PowerShell starts and compiles the script's system calls.
   private static readonly FIRST_TIMEOUT: number = 90_000;
   private static readonly FOLDER: string = path.join(import.meta.dirname, "input");
   // Cmd on a Mac and Ctrl elsewhere, as each system's script reads it.
   private static readonly MAIN: string = "m";
   private static readonly CLEAR: string = "clear";
+  // Shared, since each test makes its own SystemInput.
+  private static readonly WINDOWS: WindowsSession = new WindowsSession(path.join(SystemInput.FOLDER, "windows.ps1"), SystemInput.FIRST_TIMEOUT);
 
   // Whether a test may end or minimize what other programs show, or keep a picture of the whole screen: only on a machine of GitHub's, which nobody
   // else uses. A self-hosted runner can be a person's computer.
@@ -46,7 +52,7 @@ export class SystemInput {
   // Waits on Windows until the point is over a window of the process, for a few seconds, and ends with the reason when it never is. A hosted machine
   // also clears what covers it there. It sends nothing to the app.
   public async clearWayAsync({ x, y }: ISystemPoint, processId: number): Promise<void> {
-    await this.sendAsync(`on,${processId},${x},${y}${SystemInput.isHosted ? `,${SystemInput.CLEAR}` : ""}`);
+    await this.runAsync([`on,${processId},${x},${y}${SystemInput.isHosted ? `,${SystemInput.CLEAR}` : ""}`], SystemInput.LONG_TIMEOUT);
   }
 
   // Ends with the reason when, on Windows, a window of another process has the keyboard.
@@ -104,9 +110,9 @@ export class SystemInput {
 
   public async takePictureAsync(file: string): Promise<void> {
     if (process.platform === "darwin")
-      await promisify(execFile)("/usr/sbin/screencapture", ["-x", `${file}.png`], { timeout: SystemInput.TIMEOUT });
+      await promisify(execFile)("/usr/sbin/screencapture", ["-x", `${file}.png`], { timeout: SystemInput.LONG_TIMEOUT });
     else
-      await this.runAsync(["shot"], SystemInput.TIMEOUT, file);
+      await this.runAsync(["shot"], SystemInput.LONG_TIMEOUT, file);
   }
 
   private sendAsync(...steps: readonly string[]): Promise<string> {
@@ -115,13 +121,13 @@ export class SystemInput {
 
   private async runAsync(steps: readonly string[], timeout: number, ...files: readonly string[]): Promise<string> {
     const list = steps.join(" ");
+    if (process.platform === "win32")
+      return SystemInput.WINDOWS.runAsync(list, timeout, ...files);
     const run = promisify(execFile);
     const options = { timeout };
-    const running = process.platform === "win32"
-      ? run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(SystemInput.FOLDER, "windows.ps1"), list, ...files], options)
-      : process.platform === "darwin"
-        ? run("/usr/bin/osascript", ["-l", "JavaScript", path.join(SystemInput.FOLDER, "mac.js"), list], options)
-        : run("python3", [path.join(SystemInput.FOLDER, "linux.py"), list, ...files], options);
+    const running = process.platform === "darwin"
+      ? run("/usr/bin/osascript", ["-l", "JavaScript", path.join(SystemInput.FOLDER, "mac.js"), list], options)
+      : run("python3", [path.join(SystemInput.FOLDER, "linux.py"), list, ...files], options);
     const { stdout } = await running.catch((error: unknown) => {
       throw InputFailure.of(error, timeout);
     });

@@ -6,6 +6,9 @@
 
 # Sends the steps it gets to the system as a mouse and a keyboard do, and says which program is in front.
 param([string]$steps, [string]$file)
+# With "serve" it takes one call after another from its input, and its words go out in one order with the calls' ends.
+$serves = $steps -eq 'serve'
+if ($serves) { [Console]::SetError([Console]::Out) }
 # The step it takes next, for the message when the script fails or runs out of time.
 function Say([string]$step) { [Console]::Error.WriteLine("step $step") }
 # Ends the script at the step it takes, so a press that is refused is never sent.
@@ -49,36 +52,46 @@ function Find-Cover([uint32]$app, [int]$x, [int]$y) {
   if ($window -eq [IntPtr]::Zero) { 'Windows names no window where the mouse presses' }
   elseif ($u::Owner($window) -ne $app) { "the mouse is over a window of $(Read-Name $window), not the app's" }
 }
-foreach ($step in $steps.Split(' ')) {
-  Say $step
-  $kind, $a, $b, $c, $d = $step.Split(',')
-  if ($kind -eq 'move') { if (-not $u::SetCursorPos([int]$a, [int]$b)) { Stop-Input "the mouse didn't move" }; $u::mouse_event(1, 0, 0, 0, $none) }
-  if ($kind -eq 'clear') { Wait-Way { Find-StartPage } 6 40 $true }
-  if ($kind -eq 'on') { Wait-Way { Find-Cover $a $b $c } 2 $(if ($d) { 40 } else { 10 }) ($d -eq 'clear') }
-  if ($kind -eq 'focus') {
-    $window = $u::GetForegroundWindow()
-    if ($window -eq [IntPtr]::Zero) { Stop-Input 'no window has the keyboard' }
-    if ($u::Owner($window) -ne [uint32]$a) { Stop-Input "a window of $(Read-Name $window) has the keyboard, not the app's" }
-  }
-  if ($kind -eq 'down') {
-    # Right before the press, since a window can come between two steps.
-    if ($a) {
-      if (-not $u::IsMouseAt([int]$b, [int]$c)) { Stop-Input "the mouse isn't where it should press" }
-      $window, $reason = Find-Cover $a $b $c
-      if ($reason) { Stop-Input $reason }
+function Send-Steps([string]$steps, [string]$file) {
+  foreach ($step in $steps.Split(' ')) {
+    Say $step
+    $kind, $a, $b, $c, $d = $step.Split(',')
+    if ($kind -eq 'move') { if (-not $u::SetCursorPos([int]$a, [int]$b)) { Stop-Input "the mouse didn't move" }; $u::mouse_event(1, 0, 0, 0, $none) }
+    if ($kind -eq 'clear') { Wait-Way { Find-StartPage } 6 40 $true }
+    if ($kind -eq 'on') { Wait-Way { Find-Cover $a $b $c } 2 $(if ($d) { 40 } else { 10 }) ($d -eq 'clear') }
+    if ($kind -eq 'focus') {
+      $window = $u::GetForegroundWindow()
+      if ($window -eq [IntPtr]::Zero) { Stop-Input 'no window has the keyboard' }
+      if ($u::Owner($window) -ne [uint32]$a) { Stop-Input "a window of $(Read-Name $window) has the keyboard, not the app's" }
     }
-    $u::mouse_event(2, 0, 0, 0, $none)
+    if ($kind -eq 'down') {
+      # Right before the press, since a window can come between two steps.
+      if ($a) {
+        if (-not $u::IsMouseAt([int]$b, [int]$c)) { Stop-Input "the mouse isn't where it should press" }
+        $window, $reason = Find-Cover $a $b $c
+        if ($reason) { Stop-Input $reason }
+      }
+      $u::mouse_event(2, 0, 0, 0, $none)
+    }
+    if ($kind -eq 'up') { $u::mouse_event(4, 0, 0, 0, $none) }
+    if ($kind -eq 'text') { foreach ($letter in $a.ToCharArray()) { $k = $u::VkKeyScan($letter); $v = [byte]($k -band 0xFF); $s = ($k -band 0x100) -ne 0; if ($s) { $u::keybd_event(0x10, 0, 0, $none) }; $u::keybd_event($v, 0, 0, $none); $u::keybd_event($v, 0, 2, $none); if ($s) { $u::keybd_event(0x10, 0, 2, $none) }; Start-Sleep -Milliseconds 25 } }
+    if ($kind -eq 'key') {
+      if ($names.ContainsKey($a)) { $v = [byte]$names[$a] } else { $v = [byte][char]$a.ToUpper() }
+      $held = @(); if ($b -like '*m*') { $held += [byte]0x11 }; if ($b -like '*s*') { $held += [byte]0x10 }; if ($b -like '*a*') { $held += [byte]0x12 }
+      foreach ($h in $held) { $u::keybd_event($h, 0, 0, $none) }
+      $u::keybd_event($v, 0, 0, $none); Start-Sleep -Milliseconds 40; $u::keybd_event($v, 0, 2, $none)
+      foreach ($h in $held) { $u::keybd_event($h, 0, 2, $none) }
+    }
+    if ($kind -eq 'front') { Write-Output (Read-Name ($u::GetForegroundWindow())) }
+    if ($kind -eq 'shot') { Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $s = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size); $i.Save("$file.png") }
+    Start-Sleep -Milliseconds 50
   }
-  if ($kind -eq 'up') { $u::mouse_event(4, 0, 0, 0, $none) }
-  if ($kind -eq 'text') { foreach ($letter in $a.ToCharArray()) { $k = $u::VkKeyScan($letter); $v = [byte]($k -band 0xFF); $s = ($k -band 0x100) -ne 0; if ($s) { $u::keybd_event(0x10, 0, 0, $none) }; $u::keybd_event($v, 0, 0, $none); $u::keybd_event($v, 0, 2, $none); if ($s) { $u::keybd_event(0x10, 0, 2, $none) }; Start-Sleep -Milliseconds 25 } }
-  if ($kind -eq 'key') {
-    if ($names.ContainsKey($a)) { $v = [byte]$names[$a] } else { $v = [byte][char]$a.ToUpper() }
-    $held = @(); if ($b -like '*m*') { $held += [byte]0x11 }; if ($b -like '*s*') { $held += [byte]0x10 }; if ($b -like '*a*') { $held += [byte]0x12 }
-    foreach ($h in $held) { $u::keybd_event($h, 0, 0, $none) }
-    $u::keybd_event($v, 0, 0, $none); Start-Sleep -Milliseconds 40; $u::keybd_event($v, 0, 2, $none)
-    foreach ($h in $held) { $u::keybd_event($h, 0, 2, $none) }
-  }
-  if ($kind -eq 'front') { Write-Output (Read-Name ($u::GetForegroundWindow())) }
-  if ($kind -eq 'shot') { Add-Type -AssemblyName System.Windows.Forms, System.Drawing; $s = [System.Windows.Forms.SystemInformation]::VirtualScreen; $i = New-Object System.Drawing.Bitmap $s.Width, $s.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($s.Location, [System.Drawing.Point]::Empty, $s.Size); $i.Save("$file.png") }
-  Start-Sleep -Milliseconds 50
+}
+if (-not $serves) { Send-Steps $steps $file; return }
+# A line has the steps and, after a tab, the file of a picture.
+$calls = New-Object IO.StreamReader([Console]::OpenStandardInput(), [Text.Encoding]::UTF8)
+while ($null -ne ($call = $calls.ReadLine())) {
+  $list, $picture = $call.Split("`t")
+  $answer = Send-Steps $list $picture
+  [Console]::Out.WriteLine("done $answer")
 }
