@@ -8,10 +8,10 @@
 
 import { signal } from "@angular/core";
 import { BrowserMethods, SiteList, SiteListingRequest, SiteZooms, ZoomRequest } from "@noldova/browser.protocol";
-import type { JsonValue } from "@noldova/context.json";
+import type { JsonObject, JsonValue } from "@noldova/context.json";
 import { UnansweredCallException } from "@noldova/desktop.protocol/testing";
 import { type CommandContribution, type DocumentContribution, type IDocumentMarker, type IDocumentUpdate, type IKeptTabGroup, type IWindowPartContext, type LinkPlace,
-  StatusBarItem } from "@noldova/desktop.window";
+  MenuRowContribution, StatusBarItem } from "@noldova/desktop.window";
 import { FakeWindowPartContext, type FakeWindowWebViews } from "@noldova/desktop.window/testing";
 import { vi } from "vitest";
 
@@ -183,7 +183,7 @@ export class WindowContext extends FakeWindowPartContext {
   public settingFailure: Error | null = null;
   public answerRequest: (method: string, parameters: JsonValue) => Promise<JsonValue> = (method, parameters) => this.answerDeclared(method, parameters);
   public inAppBrowser: Parameters<IWindowPartContext["registerInAppBrowser"]>[0] | null = null;
-  public readonly menuGroups: Map<string, Parameters<IWindowPartContext["provideMenuGroup"]>[1]> = new Map<string, Parameters<IWindowPartContext["provideMenuGroup"]>[1]>();
+  public readonly menuGroups: Map<string, (context: JsonObject) => readonly MenuRowContribution[]> = new Map<string, (context: JsonObject) => readonly MenuRowContribution[]>();
   public readonly settingChecks: Map<string, (value: string) => string | null> = new Map<string, (value: string) => string | null>();
 
   private readonly away: Set<string> = new Set<string>();
@@ -258,7 +258,7 @@ export class WindowContext extends FakeWindowPartContext {
     vi.spyOn(context, "provideMenuGroup").mockImplementation((group, provider) => {
       if (!WindowContext.declaredMenuGroups.has(group))
         throw new UnansweredCallException(group);
-      this.menuGroups.set(group, provider);
+      this.menuGroups.set(group, context => provider(context).filter(t => t instanceof MenuRowContribution));
       return provideMenuGroup(group, provider);
     });
     this.beStrict();
