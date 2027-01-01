@@ -341,6 +341,8 @@ export class Resources {
   public static readonly backgroundTabDisposition: string = "background-tab";
   public static readonly redirectLimit: number = 10;
   public static readonly readyPageLimitMilliseconds: number = 5_000;
+  public static readonly behindLoadCount: number = 3;
+  public static readonly behindLoadLimitMilliseconds: number = 10_000;
   public static readonly notReadyInTime: string =
     `A page's view wasn't ready within ${Resources.readyPageLimitMilliseconds / 1_000} s, so it goes to its first address anyway.`;
   // Each page has one view, so the same name does for all of them.

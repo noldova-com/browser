@@ -267,8 +267,6 @@ test.describe("downloads in the person's own tab", () => {
     await expect(tabs).toHaveCount(1);
 
     await pressAsync(app, 50, "middle");
-    await expect(tabs, "The link opened no tab.").toHaveCount(2);
-    await tabs.last().click();
 
     await expect.poll(() => site.readAsync("attachment.txt"), { message: "The file wasn't saved." }).toBe("Attachment");
     await expect(tabs, "The file's tab stayed.").toHaveCount(1);

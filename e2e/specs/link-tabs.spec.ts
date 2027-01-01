@@ -142,7 +142,7 @@ async function titlesAsync(app: TestApp): Promise<readonly string[]> {
 }
 
 test.describe("tabs from the person's link clicks", () => {
-  test("two middle clicks on links in a row open two tabs behind the page at once, each loading when shown, and a script's new window right after is blocked", async ({ app, servers }) => {
+  test("two middle clicks on links in a row open two tabs behind the page at once, which load there without coming to the front, and a script's new window right after is blocked", async ({ app, servers }) => {
     const docs = await servers.startAsync("docs.localhost", PAGES);
     const box = await openAsync(app, docs);
     const tabs = app.window.locator(TAB_GROUP, { has: app.window.locator(NEW_PAGE) }).getByRole("tab");
@@ -152,8 +152,8 @@ test.describe("tabs from the person's link clicks", () => {
 
     await expect(tabs, "The two middle clicks didn't open two tabs.").toHaveCount(3);
     await expect(tabs.first(), "A middle click's tab came to the front.").toHaveAttribute("aria-selected", "true");
-    await expect(tabs.nth(1), "The first middle click's tab isn't right after the page.").toHaveAccessibleName(`${docs.url("/a")}, Opened from ${TITLE}`);
-    await expect(tabs.nth(2), "The second middle click's tab isn't right after the first.").toHaveAccessibleName(`${docs.url("/b")}, Opened from ${TITLE}`);
+    await expect(tabs.nth(1), "The first middle click's tab isn't right after the page.").toHaveAccessibleName(`A, Opened from ${TITLE}`);
+    await expect(tabs.nth(2), "The second middle click's tab isn't right after the first.").toHaveAccessibleName(`B, Opened from ${TITLE}`);
     const edges: readonly number[] = await tabEdgesAsync(app);
     expect(edges.every((t, i) => i === 0 || t > (edges[i - 1] ?? t)), `The tabs' left edges, ${edges.join(", ")} rem, aren't in the row's order.`).toBe(true);
     expect(await ViewBox.ofAsync(app.window.locator(VIEW).filter({ visible: true })), "The page's view moved or changed size.").toEqual(box);
@@ -163,7 +163,9 @@ test.describe("tabs from the person's link clicks", () => {
     await expect(tabs, "The script's new window opened a tab.").toHaveCount(3);
 
     await tabs.nth(1).click();
-    await expect.poll(() => titlesAsync(app), { message: "The first middle click's tab didn't load its link once shown." }).toEqual(["A", TITLE]);
+    await expect(tabs.nth(1), "The first middle click's tab didn't come to the front.").toHaveAttribute("aria-selected", "true");
+    expect(await titlesAsync(app), "The middle clicks' pages aren't both there.").toEqual(["A", "B", TITLE]);
+    expect([...docs.pagePaths].sort(), "A page loaded again as its tab was shown.").toEqual(["/", "/a", "/b"]);
   });
 
   for (const press of PRESSES) {
@@ -236,7 +238,7 @@ test.describe("tabs from the person's link clicks", () => {
       await expect(tabs, `The handler's window on the ${press.name} didn't open a tab.`).toHaveCount(2);
       await expect(tabs.nth(1), "The tab isn't the handler's window's.").toHaveAccessibleName(`${other.url("/")}, Opened from ${TITLE}`);
       await app.viewPages.runAtAsync(docs.url("/public-handlers"), `location.href = ${JSON.stringify(other.url("/"))};`);
-      await expect(app.window.locator(PAGE_STATE_HEADING), "The page's own navigation to the handler's site wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
+      await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The page's own navigation to the handler's site wasn't refused.").toHaveText(`This workspace doesn't allow ${other.origin}`);
       expect(other.requests, "The handler's site's server received a request.").toEqual([]);
     });
 
@@ -281,7 +283,7 @@ test.describe("the person's own clicks on a link to a site the workspace doesn't
   });
 
   for (const press of PRESSES)
-    test(`the person's ${press.name} on the link opens its tab behind the page, which loads the site once shown`, async ({ app, servers }) => {
+    test(`the person's ${press.name} on the link opens its tab behind the page, which loads the site there`, async ({ app, servers }) => {
       const { docs, other } = await PublicSite.startAsync(servers);
       const box = await openAsync(app, docs, "/public");
       const tabs = app.window.locator(TAB_GROUP, { has: app.window.locator(NEW_PAGE) }).getByRole("tab");
@@ -290,8 +292,8 @@ test.describe("the person's own clicks on a link to a site the workspace doesn't
 
       await expect(tabs, `The ${press.name} didn't open a tab.`).toHaveCount(2);
       await expect(tabs.first(), `The ${press.name}'s tab came to the front.`).toHaveAttribute("aria-selected", "true");
+      await expect.poll(() => titlesAsync(app), { message: `The ${press.name}'s tab didn't load the public site.` }).toEqual([TITLE, "Public"]);
       await tabs.nth(1).click();
-      await expect.poll(() => titlesAsync(app), { message: `The ${press.name}'s tab didn't load the public site once shown.` }).toEqual([TITLE, "Public"]);
       await expect(app.window.locator(PAGE_STATE_HEADING).filter({ visible: true }), "The tab showed a refusal.").toHaveCount(0);
       expect(other.requests.length, "The public site's server received no request.").toBeGreaterThan(0);
     });

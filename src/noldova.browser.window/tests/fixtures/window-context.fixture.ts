@@ -168,6 +168,7 @@ export class WindowContext extends FakeWindowPartContext {
   public readonly commands: CommandContribution[] = [];
   public readonly statusBarItems: StatusBarItem[] = [];
   public readonly opened: OpenedDocument[] = [];
+  public readonly prepared: string[] = [];
   public readonly closed: string[] = [];
   public readonly openedGroups: IKeptTabGroup[] = [];
   public readonly titles: TitleUpdate[] = [];
@@ -215,6 +216,7 @@ export class WindowContext extends FakeWindowPartContext {
     this.answer("openDocument", (name, instance, title, options) =>
       void this.opened.push(new OpenedDocument(name, instance, title, options?.after ?? null, options?.marker ?? null, options?.activate,
         options?.imageGlyph)));
+    this.answer("prepareDocument", (_name, instance) => void this.prepared.push(instance));
     this.answer("openTabGroup", (_name, group) => void this.openedGroups.push(group));
     this.answer("closeDocument", (_name, instance) => void this.closed.push(instance));
     this.answer("updateDocument", (_name, instance, update) => void this.titles.push(new TitleUpdate(instance, update)));

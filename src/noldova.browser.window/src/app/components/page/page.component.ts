@@ -594,11 +594,11 @@ export class PageComponent implements OnInit {
     const watch: EffectRef = effect(() => {
       const instance: string = this.instance();
       const isShown: boolean = this.isShown();
-      untracked(() => this.pages.sleeping.noteView(instance, isShown));
+      untracked(() => this.pages.noteView(instance, isShown));
     }, { injector: this.environment });
     this.destroyRef.onDestroy(() => {
       watch.destroy();
-      this.pages.sleeping.noteView(this.instance(), false);
+      this.pages.noteView(this.instance(), false);
     });
   }
 
