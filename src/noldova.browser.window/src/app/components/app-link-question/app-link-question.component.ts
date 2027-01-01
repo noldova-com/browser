@@ -57,12 +57,12 @@ export class AppLinkQuestionComponent {
     this.earlyPointer = this.findEarly(question);
   }
 
-  // A held key repeats, and would press a button that took the focus meanwhile.
+  // A held key repeats, and would press a button that took the focus meanwhile. Another key, such as Shift, leaves a press that is under way as it began.
   protected startKey(question: AppLinkQuestion, event: KeyboardEvent): void {
     if (event.repeat)
       event.preventDefault();
-    else
-      this.earlyKey = event.key === Resources.enterKey || event.key === Resources.spaceKey ? this.findEarly(question) : null;
+    else if (event.key === Resources.enterKey || event.key === Resources.spaceKey)
+      this.earlyKey = this.findEarly(question);
   }
 
   // A key let go of on another button presses nothing here.

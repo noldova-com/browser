@@ -12,6 +12,7 @@ import { WebViewEventKind } from "@noldova/desktop.protocol";
 import { WindowPartTokens } from "@noldova/desktop.window";
 import { type AnnouncementPoliteness, Announcer } from "@noldova/ui.components.angular";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 
 import { AppLinkQuestionComponent } from "../../../../src/app/components/app-link-question/app-link-question.component.ts";
 import { PageAppLinks } from "../../../../src/app/services/page-app-links.ts";
@@ -173,6 +174,20 @@ describe("AppLinkQuestionComponent", () => {
     button("Open").click();
 
     expect([early, view.appAnswers]).toEqual([[], ["2 opened", "3 opened"]]);
+  });
+
+  // The engine gets these keys as from a keyboard, and presses the button itself.
+  it.each(["Shift", "Control", "Alt"])("keeps the time a held Space went down through a press of %s", async key => {
+    await askAsync("1");
+    button("Open").focus();
+    await userEvent.keyboard("[Space>]");
+    now += 500;
+    await userEvent.keyboard(`{${key}>}{/${key}}[/Space]`);
+    const early: readonly string[] = [...view.appAnswers];
+    await userEvent.keyboard("[Space>]");
+    await userEvent.keyboard(`{${key}>}{/${key}}[/Space]`);
+
+    expect([early, view.appAnswers]).toEqual([[], ["1 opened"]]);
   });
 
   it("gives each question buttons of its own, and a press on the ones before answers nothing", async () => {
