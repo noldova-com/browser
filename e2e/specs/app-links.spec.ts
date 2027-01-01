@@ -43,6 +43,19 @@ test.describe("a link that opens another app", { tag: TestProjects.FOREGROUND_FO
     await site.expectPageAsync();
   });
 
+  test("says above the page that an app it asked about didn't start", async ({ app, servers }) => {
+    const site = await AppLinkSite.openAsync(app, servers);
+
+    await site.pressAsync(AppLinkSite.BROKEN);
+    await expect(site.question).toHaveAccessibleName(/Example Broken/u);
+    await expect(site.notice).toHaveCount(0);
+    await PersonAnswer.pressAsync(app, site.question, "Open");
+    await expect(site.notice).toBeVisible();
+    await expect(site.question).toHaveCount(0);
+    await site.expectPageAsync();
+    expect(await site.openedAsync()).toEqual([]);
+  });
+
   test("says above the page that no app opens it, until another link asks", async ({ app, servers }) => {
     const site = await AppLinkSite.openAsync(app, servers);
 

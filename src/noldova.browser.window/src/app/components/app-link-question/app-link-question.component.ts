@@ -26,8 +26,9 @@ export class AppLinkQuestionComponent {
   private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly announcer: Announcer = inject(Announcer);
   private readonly row: Signal<SettledPressDirective | undefined> = viewChild(SettledPressDirective);
-  // Whether the press on Open began before the row took presses.
-  private isEarly: boolean = false;
+  // The question whose Open a pointer or a key began to press before the row took presses.
+  private earlyPointer: AppLinkQuestion | null = null;
+  private earlyKey: AppLinkQuestion | null = null;
 
   protected readonly resources: typeof Resources = Resources;
   protected readonly secondary: ButtonVariant = ButtonVariant.Secondary;
@@ -52,22 +53,28 @@ export class AppLinkQuestionComponent {
     });
   }
 
-  protected startPress(): void {
-    this.isEarly = this.row()?.isSettled !== true;
+  protected startPress(question: AppLinkQuestion): void {
+    this.earlyPointer = this.findEarly(question);
   }
 
   // A held key repeats, and would press a button that took the focus meanwhile.
-  protected startKey(event: KeyboardEvent): void {
+  protected startKey(question: AppLinkQuestion, event: KeyboardEvent): void {
     if (event.repeat)
       event.preventDefault();
     else
-      this.startPress();
+      this.earlyKey = event.key === Resources.enterKey || event.key === Resources.spaceKey ? this.findEarly(question) : null;
   }
 
-  protected open(question: AppLinkQuestion): void {
-    const isEarly: boolean = this.isEarly;
-    this.isEarly = false;
-    if (!isEarly)
+  // A key let go of on another button presses nothing here.
+  protected leaveKey(): void {
+    this.earlyKey = null;
+  }
+
+  // A pointer's click counts its presses. A key's and a screen reader's don't, so a pointer's press that came to nothing doesn't count for them.
+  protected open(question: AppLinkQuestion, event: MouseEvent): void {
+    const early: AppLinkQuestion | null = event.detail > 0 ? this.earlyPointer : this.earlyKey;
+    this.earlyKey = null;
+    if (early !== question)
       this.answer(question, true);
   }
 
@@ -75,5 +82,9 @@ export class AppLinkQuestionComponent {
     if (this.row()?.isSettled !== true)
       return;
     this.links().answerAsync(question, isOpened).catch((error: unknown) => this.failed.emit(error));
+  }
+
+  private findEarly(question: AppLinkQuestion): AppLinkQuestion | null {
+    return this.row()?.isSettled === true ? null : question;
   }
 }

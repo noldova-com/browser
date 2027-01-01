@@ -19,13 +19,14 @@ export class AppLinkSite {
   private static readonly BOX: string = "position:absolute;top:0;width:95px;height:40px;left:";
   private static readonly PAGE: string = "<!doctype html><title>Meeting</title><body style=\"margin:0\">"
     + `<a href="example-meetings://room/42" style="${AppLinkSite.BOX}0">Join</a><a href="mailto:ada@example.com" style="${AppLinkSite.BOX}100px">Mail</a>`
-    + `<a href="example-nothing:42" style="${AppLinkSite.BOX}200px">Nothing</a>`;
+    + `<a href="example-nothing:42" style="${AppLinkSite.BOX}200px">Nothing</a><a href="example-broken:42" style="${AppLinkSite.BOX}300px">Broken</a>`;
   private readonly app: TestApp;
   private readonly url: string;
 
   public static readonly JOIN: number = 20;
   public static readonly MAIL: number = 120;
   public static readonly NOTHING: number = 220;
+  public static readonly BROKEN: number = 320;
   public readonly question: Locator;
   public readonly notice: Locator;
 
@@ -33,7 +34,7 @@ export class AppLinkSite {
     this.app = app;
     this.url = url;
     this.question = app.window.getByRole("group", { name: "meet.localhost" });
-    this.notice = app.window.locator("nol-browser-request-notice").filter({ hasText: "No app on this computer opens this link." });
+    this.notice = app.window.locator("nol-browser-request-notice").filter({ hasText: "No app opened this link." });
   }
 
   public static async openAsync(app: TestApp, servers: FixtureServers): Promise<AppLinkSite> {
@@ -41,11 +42,13 @@ export class AppLinkSite {
     await app.application.evaluate(({ app: system, shell }): void => {
       const opened: string[] = [];
       shell.openedLinks = opened;
-      const nameOf = (address: string): string => address.startsWith("example-meetings:") ? "Example Meetings" : address.startsWith("mailto:") ? "Example Mail" : "";
+      const nameOf = (address: string): string => address.startsWith("example-meetings:") ? "Example Meetings" : address.startsWith("mailto:") ? "Example Mail" : address.startsWith("example-broken:") ? "Example Broken" : "";
       system.getApplicationNameForProtocol = nameOf;
       system.getApplicationInfoForProtocol = (address: string) => nameOf(address).length > 0
         ? Promise.resolve({ name: nameOf(address), path: "/example/app" }) : Promise.reject(new Error("No app."));
       shell.openExternal = (address: string) => {
+        if (address.startsWith("example-broken:"))
+          return Promise.reject(new Error("The app didn't start."));
         opened.push(address);
         return Promise.resolve();
       };

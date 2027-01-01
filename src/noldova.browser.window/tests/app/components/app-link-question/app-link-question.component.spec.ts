@@ -50,6 +50,10 @@ describe("AppLinkQuestionComponent", () => {
     shown.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   }
 
+  function endMouse(shown: HTMLButtonElement): void {
+    shown.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  }
+
   // As the engine does: a key that the page doesn't keep to itself presses the button.
   function pressEnter(shown: HTMLButtonElement, isRepeated: boolean): void {
     if (shown.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: isRepeated, bubbles: true, cancelable: true })))
@@ -117,10 +121,10 @@ describe("AppLinkQuestionComponent", () => {
     button("Cancel").click();
     startMouse(button("Open"));
     now += 1;
-    button("Open").click();
+    endMouse(button("Open"));
     const early: readonly string[] = [...view.appAnswers];
     startMouse(button("Open"));
-    button("Open").click();
+    endMouse(button("Open"));
     await askAsync("2");
     now += 500;
     button("Cancel").click();
@@ -136,6 +140,41 @@ describe("AppLinkQuestionComponent", () => {
     expect(view.appAnswers).toEqual(["1 opened"]);
   });
 
+  it.each(["cancelled", "let go of elsewhere", "on a question another took the place of"])("opens with a screen reader's click after an early press that was %s", async way => {
+    await askAsync("1");
+    startMouse(button("Open"));
+    if (way === "cancelled")
+      button("Open").dispatchEvent(new PointerEvent("pointercancel", { bubbles: true }));
+    else if (way === "let go of elsewhere")
+      document.body.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    else
+      await askAsync("2");
+    now += 500;
+    button("Open").click();
+
+    expect(view.appAnswers).toEqual([way.startsWith("on") ? "2 opened" : "1 opened"]);
+  });
+
+  it("opens nothing for a key that went down early, and opens with the click after one that ended elsewhere or was another key", async () => {
+    await askAsync("1");
+    const down = (key: string): boolean => button("Open").dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    down(" ");
+    now += 500;
+    button("Open").click();
+    const early: readonly string[] = [...view.appAnswers];
+    await askAsync("2");
+    down(" ");
+    button("Open").dispatchEvent(new FocusEvent("blur"));
+    now += 500;
+    button("Open").click();
+    await askAsync("3");
+    down("Shift");
+    now += 500;
+    button("Open").click();
+
+    expect([early, view.appAnswers]).toEqual([[], ["2 opened", "3 opened"]]);
+  });
+
   it("gives each question buttons of its own, and a press on the ones before answers nothing", async () => {
     await askAsync("1");
     const before: HTMLButtonElement = button("Open");
@@ -143,7 +182,7 @@ describe("AppLinkQuestionComponent", () => {
     startMouse(before);
     await askAsync("2", "Example Chat");
     now += 500;
-    before.click();
+    endMouse(before);
     const isNew: boolean = button("Open") !== before;
 
     expect([isNew, before.isConnected, view.appAnswers]).toEqual([true, false, []]);
@@ -154,7 +193,7 @@ describe("AppLinkQuestionComponent", () => {
     now += 500;
     startMouse(button("Open"));
     view.emitOther(WebViewEventKind.AppLinkRequested, { id: "2", origin: "https://meet.example.com", scheme: "example-chat", app: "Example Chat" });
-    button("Open").click();
+    endMouse(button("Open"));
     await drawAsync();
 
     expect([view.appAnswers, shown()[0]]).toEqual([[], "meet.example.com wants to open the app Example Chat."]);

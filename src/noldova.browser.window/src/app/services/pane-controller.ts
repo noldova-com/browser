@@ -28,6 +28,7 @@ import type { ViewKeyEvent } from "../models/view-key-event.ts";
 import { ViewLoadFailureEvent } from "../models/view-load-failure-event.ts";
 import type { ViewNewWindowEvent } from "../models/view-new-window-event.ts";
 import { ViewRefusalEvent } from "../models/view-refusal-event.ts";
+import { ViewRequestRefusalEvent } from "../models/view-request-refusal-event.ts";
 import { ViewStateEvent } from "../models/view-state-event.ts";
 import { AddressChoices } from "./address-choices.ts";
 import { AddressLogins } from "./address-logins.ts";
@@ -108,12 +109,15 @@ export class PaneController {
       this.permissions.hear(t);
       this.securityKeys.hear(t);
       this.appLinks.hear(t);
-      // The line that no app opens a link was about the link before this one.
+      // The line that no app opened a link was about the link before this one.
       if (t.kind === WebViewEventKind.AppLinkRequested && this.current.refusedRequest === RefusedRequest.AppMissing)
         this.dismissRequest();
       if (t.kind === WebViewEventKind.LinkPressed)
         this.tellLinkPress();
-      this.follow(WebViewEventReader.read(t));
+      const event: ViewEvent | null = WebViewEventReader.read(t);
+      // An app that didn't start belongs to a link before the one that asks now.
+      if (Object.isNull(this.appLinks.question()) || !(event instanceof ViewRequestRefusalEvent) || event.request !== RefusedRequest.AppMissing)
+        this.follow(event);
       this.hearBox(t);
     });
   }

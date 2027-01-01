@@ -316,8 +316,9 @@ Its look follows the app's design, whose rules this section writes out.
   When Noldova Desktop closes a [sign-in pop-up](SECURITY-MODEL.md#sign-in-pop-ups) that moved on to a site its tab doesn't allow, the notice of the tab that opened it names that site, by its origin only.
   For a public site it offers Allow, which adds the site to the workspace as typing its address does and leaves the tab where it is, so the person's next press opens the pop-up again; for any other address it says why the browser doesn't open it, with no action.
   The person can close this notice, and it has the same height with Allow and without it.
-  When no app on the computer opens a link the person pressed, the notice says so, with no action. The person can close it, and it goes once another link [asks to open its app](SECURITY-MODEL.md#links-that-open-another-app).
-  A notice has no frame and is as high as a question above the page, so the page stays in its place when one takes the other's.
+  When no app opened a link the person pressed, since the computer has none for it or that app didn't start, the notice says so, with no action. The person can close it, and it goes once another link [asks to open its app](SECURITY-MODEL.md#links-that-open-another-app). While such a question shows, an earlier link that fails adds no notice.
+  A notice has no frame and, where the pane is wide enough for one line, is as high as a question above the page, so the page stays in its place when one takes the other's.
+  In a narrower pane their text wraps and their heights may differ, since the names of the site and the app are never cut.
   Each notice has buttons of its own, so a press that began on one never counts on the notice that takes its place.
   An action opens the address its notice stood for as the press began, so a page that changes its address without a load gets a new notice too.
   At the pane's 10rem, and at 200% zoom, its glyph stays beside the text, its action wraps under it, whole, and nothing scrolls sideways.

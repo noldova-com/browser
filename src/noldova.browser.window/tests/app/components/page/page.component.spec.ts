@@ -907,6 +907,35 @@ describe("PageComponent", () => {
     expect(measured).toEqual(new Array<unknown>(5).fill(measured[0]));
   });
 
+  it("wraps a long app name whole in a narrow pane, with the page right under the question and under the notice that takes its place", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const view: FakeWebView = await placeAsync();
+    const app: string = `Example ${"Meetings".repeat(6)}`;
+    const gapUnder = (bar: string): number => rem(find(".nol-browser-page-view").getBoundingClientRect().top - find(bar).getBoundingClientRect().bottom);
+    const askAsync = async (width: number, id: string): Promise<number> => {
+      fixture?.componentInstance.width.set(width);
+      view.emitOther(WebViewEventKind.AppLinkRequested, { id, origin: "https://one.example", scheme: "example-meetings", app });
+      await stableAsync();
+      return find(".nol-browser-app-link-row").getBoundingClientRect().height;
+    };
+    const wide: number = await askAsync(1200, "1");
+    const narrow: number = await askAsync(240, "2");
+    const row: HTMLElement = find(".nol-browser-app-link-row");
+    const message: HTMLElement = find(".nol-browser-app-link-message");
+    const text: Range = document.createRange();
+    text.selectNodeContents(message);
+    const drawn: DOMRect = text.getBoundingClientRect();
+    const box: DOMRect = row.getBoundingClientRect();
+    const isWhole: boolean = drawn.left >= box.left && drawn.right <= box.right && drawn.top >= box.top && drawn.bottom <= box.bottom;
+    const question: readonly unknown[] = [message.textContent?.includes(app), isWhole, row.scrollWidth <= row.clientWidth, getComputedStyle(message).textOverflow, gapUnder(".nol-browser-app-link-row")];
+    view.emitOther(WebViewEventKind.AppLinkSettled, { id: "2" });
+    view.emit(new ViewRequestRefusalEvent(RefusedRequest.AppMissing, "https://one.example"));
+    await stableAsync();
+
+    expect(narrow).toBeGreaterThan(wide);
+    expect([question, gapUnder(".nol-browser-request-notice-bar")]).toEqual([[true, true, true, "clip", 0.25], 0.25]);
+  });
+
   it("opens the page in the external browser from a refused request's notice, through the window part's link call in the system's place, whatever the Links settings say", async () => {
     const view: FakeWebView = await placeAsync();
     view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example"));

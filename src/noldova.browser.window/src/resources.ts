@@ -717,7 +717,7 @@ export class Resources {
     [RefusedRequest.TrackingSites]: () => "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed.",
     [RefusedRequest.SitePermissions]: () => "Your choice for this site wasn't saved, so nothing changed.",
     [RefusedRequest.SystemPermission]: () => "This computer's privacy settings don't let this app use the camera or microphone. You can change that there.",
-    [RefusedRequest.AppMissing]: () => "No app on this computer opens this link."
+    [RefusedRequest.AppMissing]: () => "No app opened this link."
   };
 
   public static formatSearchFor(words: string): string {
