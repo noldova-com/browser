@@ -34,7 +34,7 @@ export class TypedAddressPolicy {
     if (Resources.wildcardPattern.test(parsed.hostname))
       return new TypedAddressRefused(TypedAddressRefusal.NotAnAddress);
     const kind: AddressKind = AddressKinds.ofHost(parsed.hostname);
-    if (kind === AddressKind.LinkLocal || kind === AddressKind.Unspecified)
+    if (!opensLocal && (kind === AddressKind.LinkLocal || kind === AddressKind.Unspecified))
       return new TypedAddressRefused(TypedAddressRefusal.NeverAllowed);
     if (kind !== AddressKind.Public && !opensLocal && !settingsOrigins.includes(parsed.origin))
       return new TypedAddressRefused(TypedAddressRefusal.Local);

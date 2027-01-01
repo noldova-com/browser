@@ -130,7 +130,7 @@ describe("Pages' copies of tabs", () => {
     expect([viewOf(waiting).openings, viewOf(waiting).openedLocal, viewOf(copy).openings, viewOf(copy).asked]).toEqual([[ROUTER], [ROUTER], [URL_SHOWN], [URL_SHOWN]]);
   });
 
-  it("opens a copy of a tab a page led to an address on this computer or its network as a page's choice, waiting or not, and of one the person opened as theirs", async () => {
+  it("opens a copy of a tab a page led to an address on this computer or its network as a page's choice, shown or not, and of one the person opened as theirs", async () => {
     context.answer("isBrowserApp", true);
     const answers: unknown[] = [];
     for (const isLed of [false, true]) {
@@ -146,16 +146,15 @@ describe("Pages' copies of tabs", () => {
 
       context.answerRequest = (method, parameters) => method === BrowserMethods.readPage
         ? Promise.resolve({ instance: PageRequest.fromJson(parameters).instance, profileKey: "links", url: ROUTER, title: "Router", isLed }) : declared(method, parameters);
-      const waiting: PaneTab = await duplicateAsync(RESTORED);
-      viewOf(waiting).mount(document.createElement("div"));
-      const waits: boolean = waiting.controller.status.isWaiting;
-      await waiting.controller.reloadAsync();
+      const unshown: PaneTab = await duplicateAsync(RESTORED);
+      viewOf(unshown).mount(document.createElement("div"));
+      await vi.waitFor(() => expect(unshown.controller.status.url).toBe(ROUTER));
       context.answerRequest = declared;
-      answers.push([viewOf(copy).openedLocal, viewOf(copy).led, waits, viewOf(waiting).openedLocal, viewOf(waiting).led]);
+      answers.push([viewOf(copy).openedLocal, viewOf(copy).led, viewOf(unshown).openedLocal, viewOf(unshown).led]);
     }
 
     const led: unknown = [[ROUTER, null, null]];
-    expect(answers).toEqual([[[ROUTER], [], true, [ROUTER], []], [[], led, true, [], led]]);
+    expect(answers).toEqual([[[ROUTER], [], [ROUTER], []], [[], led, [], led]]);
   });
 
   it("tries the pages of a copy that was refused once more before the next address, so they are behind it", async () => {
@@ -203,7 +202,7 @@ describe("Pages' copies of tabs", () => {
       .toEqual([[RESTORED], [undefined], [{ instance: copy.id, opener: RESTORED }]]);
   });
 
-  it("opens an address on the network in the copy as in the tab: at once where the page shows, and only on Reload where it still waits", async () => {
+  it("opens an address on the network in the copy as in the tab, also where no window has shown it yet", async () => {
     context.answer("isBrowserApp", true);
     const tab: PaneTab = await openAsync(ROUTER);
     viewOf(tab).mount(document.createElement("div"));
@@ -211,11 +210,10 @@ describe("Pages' copies of tabs", () => {
     const copy: PaneTab = await duplicateAsync(tab.id);
     await vi.waitFor(() => expect(viewOf(copy).openings).toEqual([ROUTER]));
     answerRecord(ROUTER);
-    const waiting: PaneTab = await duplicateAsync(RESTORED);
-    const next: PaneTab = await duplicateAsync(waiting.id);
+    const unshown: PaneTab = await duplicateAsync(RESTORED);
+    viewOf(unshown).mount(document.createElement("div"));
 
-    expect([viewOf(copy).openedLocal, copy.controller.status.isWaiting]).toEqual([[ROUTER], false]);
-    expect([waiting, next].map(t => [t.controller.status.isWaiting, t.controller.status.title, viewOf(t).calls])).toEqual([[true, "Docs", []], [true, "Docs", []]]);
+    await vi.waitFor(() => expect([copy, unshown].map(t => viewOf(t).openedLocal)).toEqual([[ROUTER], [ROUTER]]));
   });
 
   it("opens nothing when the runtime part doesn't take where the copy comes from, nor once the part closed", async () => {

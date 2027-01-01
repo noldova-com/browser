@@ -141,7 +141,7 @@ describe("Pages and what a page may use", () => {
     expect([isOwnAsking, kept, pages.keepsAsking(other), viewOf(other).keptAsking]).toEqual([false, [], true, [PAGE]]);
   });
 
-  it("asks again in a restored tab an agent has controlled when the person's Reload opens its address on this computer, and not in a tab of their own", async () => {
+  it("asks again in a restored tab an agent has controlled as its address on this computer comes back, and not in a tab of their own", async () => {
     const kept: unknown[] = [];
     for (const instances of [[INSTANCE], new Array<string>()]) {
       asking = instances;
@@ -153,8 +153,7 @@ describe("Pages and what a page may use", () => {
       if (Object.isNull(tab))
         throw new MissingPartError("shown page");
       viewOf(tab).mount(document.createElement("div"));
-      await vi.waitFor(() => expect(pages.keepsAsking(tab)).toBe(instances.length > 0));
-      await tab.controller.reloadAsync();
+      await vi.waitFor(() => expect(viewOf(tab).openedLocal).toHaveLength(1));
       kept.push([viewOf(tab).openedLocal, viewOf(tab).keptAsking]);
     }
 

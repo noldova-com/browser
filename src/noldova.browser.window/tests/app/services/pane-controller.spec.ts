@@ -174,29 +174,19 @@ describe("PaneController", () => {
     expect(view.calls).toEqual(["navigate https://one.example/", "reload", "navigate https://one.example/"]);
   });
 
-  it("opens the address on this computer or its network a tab came back with on reload, as the person asks for it there, and loads nothing before", async () => {
-    const { view, controller } = open();
-
-    controller.waitForPerson("http://192.168.1.20/", "Router");
-    const before: readonly unknown[] = [controller.status.isWaiting, controller.status.title, [...view.calls]];
-    await controller.reloadAsync();
-
-    expect(before).toEqual([true, "Router", []]);
-    expect([view.calls, view.openedLocal, controller.status.state]).toEqual([["navigate http://192.168.1.20/"], ["http://192.168.1.20/"], PaneState.Loaded]);
-  });
-
   it("asks the person again for what the page may use when a reload loads the address anew, as long as its tab says so", async () => {
     const view: FakeWebView = new FakeWebViews().open("workspace-1");
     view.mount(document.createElement("div"));
     let keepsAsking: boolean = true;
     const controller: PaneController = new PaneController(view, () => false, () => null, () => keepsAsking);
-    controller.waitForPerson("http://192.168.1.20/");
-    await controller.reloadAsync();
-    keepsAsking = false;
-    controller.waitForPerson("http://192.168.1.21/");
-    await controller.reloadAsync();
+    for (const isAsking of [true, false]) {
+      keepsAsking = isAsking;
+      await controller.navigateAsync("http://192.168.1.20/", true, true);
+      view.crash();
+      await controller.reloadAsync();
+    }
 
-    expect([view.openedLocal, view.keptAsking]).toEqual([["http://192.168.1.20/", "http://192.168.1.21/"], ["http://192.168.1.20/"]]);
+    expect([view.openedLocal, view.keptAsking]).toEqual([new Array(4).fill("http://192.168.1.20/"), ["http://192.168.1.20/"]]);
   });
 
   it("shows the file notice when Desktop cannot restore the saved file", async () => {
@@ -230,18 +220,14 @@ describe("PaneController", () => {
     expect([view.calls.length, view.openings]).toEqual([3, ["https://one.example/", "https://one.example/"]]);
   });
 
-  it("brings back the pages of a tab that waited for the person as they reload it, and none once the view shows a page by itself", async () => {
-    const waiting = open();
-    waiting.controller.bringBack("http://192.168.1.20/");
-    waiting.controller.waitForPerson("http://192.168.1.20/");
-    await waiting.controller.reloadAsync();
+  it("brings back no pages once the view shows a page by itself", async () => {
     const shown = open();
     shown.controller.bringBack("https://one.example/");
     shown.view.emit(new ViewStateEvent("about:blank", "", false, false, false));
     shown.view.emit(new ViewStateEvent("https://two.example/", "Two", false, false, false));
     await shown.controller.navigateAsync("https://one.example/");
 
-    expect([waiting, shown].map(t => t.view.openings)).toEqual([["http://192.168.1.20/"], []]);
+    expect(shown.view.openings).toEqual([]);
   });
 
   it("goes to the address a tab came back with before another one the person types, not as their press, until its pages came back", async () => {
@@ -249,7 +235,6 @@ describe("PaneController", () => {
     surface.script("http://192.168.1.20/", { kind: "refuse" });
     surface.script("https://refused.example/", { kind: "refuse" });
     controller.bringBack("http://192.168.1.20/");
-    controller.waitForPerson("http://192.168.1.20/");
     await controller.navigateAsync("https://refused.example/", true);
     await controller.navigateAsync("https://two.example/", true);
     await controller.navigateAsync("https://three.example/", true);
@@ -285,27 +270,12 @@ describe("PaneController", () => {
     expect(asked).toEqual([[["https://one.example/"], ["https://one.example/"]], [["https://one.example/"], ["https://one.example/"]], [["https://one.example/"], []], [["https://one.example/"], []]]);
   });
 
-  it("opens the address a tab waits at on Reload as the person's, or as a page's choice where a page led the tab there, and says which", async () => {
-    const answers: unknown[] = [];
-    for (const isLed of [false, true]) {
-      const view: FakeWebView = new FakeWebViews().open("links");
-      const controller: PaneController = new PaneController(view, undefined, undefined, undefined, () => true);
-      controller.waitForPerson("http://192.168.1.20/", "Router", isLed);
-      const waiting: boolean = controller.isLed;
-      await controller.reloadAsync();
-      answers.push([waiting, controller.isLed, view.openedLocal, view.led]);
-    }
-
-    expect(answers).toEqual([[false, false, ["http://192.168.1.20/"], []], [true, true, [], [["http://192.168.1.20/", null, null]]]]);
-  });
-
-  it("keeps the person's address theirs after Reload in a tab that waited, whose new view tells its own start at about:blank first", async () => {
+  it("keeps the person's address theirs in a tab that comes back, whose new view tells its own start at about:blank first", async () => {
     const surface: FakeWebViews = new FakeWebViews();
     const view: FakeWebView = surface.open("links");
     const controller: PaneController = new PaneController(view, undefined, undefined, undefined, t => t === "http://192.168.1.20/");
     surface.script("http://192.168.1.20/", { kind: "unheard" });
-    controller.waitForPerson("http://192.168.1.20/", "Router");
-    await controller.reloadAsync();
+    await controller.navigateAsync("http://192.168.1.20/", false, true);
     for (const address of [Resources.blankPage, "http://192.168.1.20/"])
       view.emit(new ViewStateEvent(address, address, true, false, false));
     view.emit(new ViewStateEvent("http://192.168.1.20/", "Router", false, false, false));
@@ -323,17 +293,6 @@ describe("PaneController", () => {
     await controller.reloadAsync();
 
     expect([view.openings, view.openedLocal, view.led]).toEqual([["http://192.168.1.20/"], [], new Array(2).fill(["http://192.168.1.20/", null, null])]);
-  });
-
-  it("waits for no person without a view, or once it closed", () => {
-    const { controller } = open();
-    const without: PaneController = new PaneController(null);
-    controller.close();
-
-    controller.waitForPerson("http://192.168.1.20/");
-    without.waitForPerson("http://192.168.1.20/");
-
-    expect([controller.status.isWaiting, without.status]).toEqual([false, PaneStatus.unavailable]);
   });
 
   it("brings back a crashed page on this computer or its network only when the person opened it here themself", async () => {
@@ -401,9 +360,8 @@ describe("PaneController", () => {
         state(view, "https://two.example/");
         state(view, local);
       },
-      "opened by the person's Reload, then gone back to one from before the restart": async (t, view) => {
-        t.waitForPerson("http://127.0.0.1:1455/");
-        await t.reloadAsync();
+      "come back as the person's, then gone back to one from before the restart": async (t, view) => {
+        await t.navigateAsync("http://127.0.0.1:1455/", false, true);
         const going: Promise<unknown> = t.goBackAsync();
         state(view, local);
         await going;
@@ -490,7 +448,7 @@ describe("PaneController", () => {
       "led to, then moved within by its own page": pages,
       "opened by the person, then led to from another site": pages,
       "opened by the person, then led to that very address from another site": pages,
-      "opened by the person's Reload, then gone back to one from before the restart": pages,
+      "come back as the person's, then gone back to one from before the restart": pages,
       "opened by the person, then led to in the same tab": [true, [], [[local, "https://one.example", "form-1"]]],
       "led to by the tab's own page": pages,
       "typed, but stopped before it came, then led to": pages,
@@ -502,6 +460,26 @@ describe("PaneController", () => {
       "typed over a page's address, then gone back and forward to": persons,
       "led on to by a sign-in's address": pages
     });
+  });
+
+  it("gives a user name and a password to the view alone", async () => {
+    const { view, controller } = open();
+    const statuses: PaneStatus[] = [];
+    controller.onChange(t => statuses.push(t));
+
+    await controller.navigateAsync("http://admin:secret@192.168.1.20/", true, true, false, "http://192.168.1.20/");
+
+    expect(view.calls).toEqual(["navigate http://admin:secret@192.168.1.20/"]);
+    expect(JSON.stringify(statuses)).not.toContain("secret");
+  });
+
+  it("says that the app itself uses the port when the answer does", async () => {
+    const { surface, controller } = open();
+    surface.script("http://127.0.0.1:4100/", { kind: "refuse", isAppPort: true });
+
+    await controller.navigateAsync("http://127.0.0.1:4100/", true, true);
+
+    expect([controller.status.state, controller.status.refusalCause]).toEqual([PaneState.Refused, RefusalCause.AppPort]);
   });
 
   it("gives a refused address on this computer or its network no way in by a reload", async () => {

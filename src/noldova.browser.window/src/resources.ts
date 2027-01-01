@@ -655,6 +655,8 @@ export class Resources {
   // The addresses that mean every address of this computer, which local servers print as their own.
   public static readonly anyAddresses: readonly string[] = ["0.0.0.0", "[::]"];
   public static readonly refusedSchemeNames: readonly string[] = ["about", "blob", "data", "file", "javascript", "mailto", "view-source"];
+  // The schemes written with a name, a number or a host after the colon and an "@" in it, which would otherwise read as a user name and a password.
+  public static readonly accountSchemeNames: readonly string[] = ["acct", "callto", "facetime", "sip", "sips", "skype", "sms", "ssh", "tel", "xmpp"];
   public static readonly pathStart: string = "/";
   public static readonly webAddressPattern: RegExp = /^https?:/iu;
   public static readonly hostEndPattern: RegExp = /[:/]/u;
@@ -676,6 +678,7 @@ export class Resources {
     ["ERR_INTERNET_DISCONNECTED", "This computer isn't connected to the internet."],
     [Resources.unreachableFailure, "The server's address can't be reached from this network."]
   ]);
+  public static readonly startPageLogin: string = "The start page can't hold a user name or password.";
   public static readonly localStartPage: string = "The start page can be on this computer or its network only once Settings names its site, under Sites on this computer or network.";
   public static readonly externalLinkFailure: string = "Browser couldn’t open the link from another program.";
 
@@ -685,7 +688,7 @@ export class Resources {
     [AddressRefusal.TooLong]: () => "This address is too long to open.",
     [AddressRefusal.Credentials]: t => `${t} doesn't open addresses with a user name or password.`,
     [AddressRefusal.Local]: t => `${t} opens an address on this computer or its network only once Settings names its site, under Sites on this computer or network.`,
-    [AddressRefusal.LocalFromPage]: (browser, t) => `${browser} didn't open ${t}, which is on this computer or its network.`,
+    [AddressRefusal.AppPort]: (browser, t) => `${browser} can't open ${t}: it uses this port itself.`,
     [AddressRefusal.NeverAllowed]: t => `${t} never opens this address.`,
     [AddressRefusal.Failed]: t => `${t} couldn't open this address. Try again.`,
     [AddressRefusal.ExternalLinkFailed]: () => Resources.externalLinkFailure,
@@ -744,7 +747,7 @@ export class Resources {
   // An address on this computer or its network, as its host tells; a name that leads there is known only once it is looked up.
   public static isLocalAddress(address: string): boolean {
     const kind: AddressKind | null = Resources.kindOfWeb(address);
-    return kind === AddressKind.Loopback || kind === AddressKind.Private;
+    return !Object.isNull(kind) && kind !== AddressKind.Public;
   }
 
   // Noldova Desktop also refuses a page's address with a username or password, or past the address limit, in every tab.
@@ -780,8 +783,8 @@ export class Resources {
       case PaneState.Refused: {
         if (status.refusedAddress === TypedAddressRefusal.Credentials || status.refusedAddress === TypedAddressRefusal.TooLong)
           return new PageStateText("block", `${browser} doesn't open this address`, "Edit the address in the field to open its site.");
-        if (status.isWaiting)
-          return new PageStateText("lan", `${status.refusedOrigin} is on this computer or its network`, "Reload to open it again.");
+        if (status.refusalCause === RefusalCause.AppPort)
+          return new PageStateText("block", `${browser} can't open ${status.refusedOrigin}`, "The app uses this port itself.");
         const isPublic: boolean = Object.isNull(status.refusedAddress) && !Object.isNull(status.refusedOrigin) && Resources.isPublicWebOrigin(status.refusedOrigin);
         if (isPublic && status.refusalCause === RefusalCause.Sites && isBrowserApp)
           return new PageStateText("block", `${browser} didn't open ${status.refusedOrigin}`, "Type its address in the address field to open it.");
@@ -789,11 +792,6 @@ export class Resources {
           return new PageStateText("block", `This workspace doesn't allow ${status.refusedOrigin}`,
             Object.isNull(agentName) ? "This address isn't among the sites this workspace allows. Type it in the address field to open it."
               : `This tab is shared with ${Resources.formatSharedName(agentName)}, so it opens only the sites this workspace allows. Take over to open any site.`);
-        if (isBrowserApp && Resources.isLocalAddress(`${status.refusedOrigin}`))
-          return new PageStateText("block", `${browser} didn't open ${status.refusedOrigin}`, "It is on this computer or its network.");
-        if (isBrowserApp && isPublic && status.refusalCause === RefusalCause.Name)
-          return new PageStateText("block", `${browser} can't open ${status.refusedOrigin}`,
-            "The site's name wasn't found, or it leads to this computer or its network. To open a device on your network, type its number, such as 192.168.1.1.");
         return new PageStateText("block", status.refusedOrigin === Resources.opaqueOrigin ? `${browser} doesn't open this page` : `${browser} doesn't open ${status.refusedOrigin}`,
           isPublic && status.refusalCause === RefusalCause.Name ? "The site's name wasn't found, or it leads to this computer or its network."
             : `Its address isn't one ${Resources.formatBrowser(browserName)} opens.`);
@@ -924,15 +922,13 @@ export class Resources {
     return `The site wasn't added to the sites allowed to open pop-ups: ${Resources.kindOf(error)}.`;
   }
 
-  // Allow adds only a public site. An app that is a browser itself shows its person no workspace, and opens a local address once they type it.
+  // Allow adds only a public site. An app that is a browser itself shows its person no workspace.
   public static formatRefusedPopupSite(origin: string, browserName: string | null, isBrowserApp: boolean): string {
     if (origin === Resources.opaqueOrigin)
       return `A pop-up was closed because it went to a page ${Resources.formatBrowser(browserName)} doesn't open.`;
     const closed: string = `A pop-up was closed because it went to ${origin}.`;
     if (Resources.isPublicWebOrigin(origin))
       return `${closed} This ${isBrowserApp ? "tab" : "workspace"} doesn't allow that site yet. Allow it, then open the pop-up again.`;
-    if (isBrowserApp && Resources.isLocalAddress(origin))
-      return `${closed} It is on this computer or its network.`;
     return `${closed} ${isBrowserApp ? Resources.refusedAddresses[AddressRefusal.NeverAllowed](Resources.formatBrowserStart(browserName), origin)
       : `${Resources.formatBrowserStart(browserName)} doesn't open that address.`}`;
   }

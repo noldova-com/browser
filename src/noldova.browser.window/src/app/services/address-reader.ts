@@ -18,7 +18,9 @@ export class AddressReader {
       return new AddressReading(typed, TypedAddressRefusal.NotAnAddress);
     const colon: number = typed.indexOf(Resources.schemeEnd);
     const before: string = colon < 0 ? "" : typed.slice(0, colon);
-    const name: string | null = Resources.schemePattern.test(before) && !Resources.portPattern.test(typed.slice(colon + 1)) ? before.toLowerCase() : null;
+    // `name:password@host` has a colon too, but no scheme.
+    const namesUser: boolean = Resources.userPattern.test(typed) && ![...Resources.refusedSchemeNames, ...Resources.accountSchemeNames].includes(before.toLowerCase());
+    const name: string | null = !namesUser && Resources.schemePattern.test(before) && !Resources.portPattern.test(typed.slice(colon + 1)) ? before.toLowerCase() : null;
     if (!Object.isNull(name) && !Resources.webSchemeNames.includes(name))
       return new AddressReading(typed, TypedAddressRefusal.NotWeb);
     const url: URL | null = URL.parse(Object.isNull(name) ? Resources.formatDefaultSchemeAddress(typed) : typed);

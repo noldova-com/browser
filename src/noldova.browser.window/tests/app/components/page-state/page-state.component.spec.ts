@@ -306,30 +306,19 @@ describe("PageStateComponent", () => {
     expect(shown()).toEqual(["block", "Fixture Browser didn't open https://blocked.example", ["Type its address in the address field to open it."], []]);
   });
 
-  it("says in an app that is a browser what opens an address on this computer or its network, and a device whose name doesn't", async () => {
+  it("says that the app itself uses the port, and in an app that is a browser no more of a name than elsewhere", async () => {
     fixture.componentInstance.isBrowserApp.set(true);
     fixture.componentInstance.browserName.set("Fixture Browser");
 
-    await showAsync(state(false), new ViewRefusalEvent("http://192.168.1.20/admin", "http://192.168.1.20", false));
-    const local: unknown = shown();
+    await showAsync(state(false), new ViewRefusalEvent("http://127.0.0.1:4100/", "http://127.0.0.1:4100", false, false, false, true));
+    const port: unknown = shown();
     fixture.componentInstance.controller()?.refuseNavigation("https://nas.home", "https://nas.home/", RefusalCause.Name);
     await fixture.whenStable();
 
-    expect([local, shown()]).toEqual([
-      ["block", "Fixture Browser didn't open http://192.168.1.20", ["It is on this computer or its network."], []],
-      ["block", "Fixture Browser can't open https://nas.home",
-        ["The site's name wasn't found, or it leads to this computer or its network. To open a device on your network, type its number, such as 192.168.1.1."], []]
+    expect([port, shown()]).toEqual([
+      ["block", "Fixture Browser can't open http://127.0.0.1:4100", ["The app uses this port itself."], []],
+      ["block", "Fixture Browser doesn't open https://nas.home", ["The site's name wasn't found, or it leads to this computer or its network."], []]
     ]);
-  });
-
-  it("offers Reload for the address on this computer or its network a tab came back with", async () => {
-    fixture.componentInstance.controller()?.waitForPerson("http://192.168.1.20/status");
-    await fixture.whenStable();
-    const waiting: unknown = shown();
-    button().click();
-
-    await vi.waitFor(() => expect(view.openedLocal).toEqual(["http://192.168.1.20/status"]));
-    expect(waiting).toEqual(["lan", "http://192.168.1.20 is on this computer or its network", ["Reload to open it again."], ["Reload"]]);
   });
 
   it("names the app's browser in its refusal and in a page that can't open again, once the app has a name", async () => {

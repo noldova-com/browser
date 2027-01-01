@@ -52,6 +52,8 @@ describe("AddressReader", () => {
     new ReadCase("[::2]", "https://[::2]/"),
     new ReadCase("localhost.example.com", "https://localhost.example.com/"),
     new ReadCase("user@example.com", "https://user@example.com/"),
+    new ReadCase("admin:secret@example.com/a", "https://admin:secret@example.com/a"),
+    new ReadCase("admin:secret@192.168.1.1", "http://admin:secret@192.168.1.1/"),
     new ReadCase("//example.com/a", "https://example.com/a")
   ])("reads $text as the web address $url", (row: ReadCase) => {
     expect(AddressReader.read(row.text, [])).toStrictEqual(new AddressReading(row.url, null));
@@ -75,7 +77,9 @@ describe("AddressReader", () => {
     expect(AddressReader.read(text, [])).toStrictEqual(new AddressReading(text.trim(), TypedAddressRefusal.NotAnAddress));
   });
 
-  it.each(["file:///etc/hosts", "javascript:alert(1)", "data:text/html,hi", "about:blank", "mailto:a@example.com", "ftp://example.com", "localhost:admin"])(
+  it.each(["file:///etc/hosts", "javascript:alert(1)", "data:text/html,hi", "about:blank", "mailto:a@example.com", "ftp://example.com", "localhost:admin", "about:a@example.com",
+    "acct:alice@example.com", "callto:alice@example.com", "facetime:alice@example.com", "sip:alice@example.com", "SIPS:alice@example.com", "skype:alice@example.com", "sms:alice@example.com",
+    "ssh:alice@example.com", "tel:alice@example.com", "xmpp:alice@example.com"])(
     "reads %j as an address that isn't on the web",
     (text: string) => {
       expect(AddressReader.read(text, [])).toStrictEqual(new AddressReading(text.trim(), TypedAddressRefusal.NotWeb));

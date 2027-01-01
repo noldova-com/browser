@@ -33,7 +33,7 @@ export type NavigationScript =
   | { readonly kind: "awaited" }
   // The navigation is answered before the view tells of its load, which the test does.
   | { readonly kind: "unheard" }
-  | { readonly kind: "refuse"; readonly isUnreachable?: boolean }
+  | { readonly kind: "refuse"; readonly isUnreachable?: boolean; readonly isAppPort?: boolean }
   | { readonly kind: "fail"; readonly code: number; readonly description: string };
 
 type WebViewDetails = ConstructorParameters<typeof WebViewEvent>[3];
@@ -43,8 +43,8 @@ export class WebViewValues {
   public static readonly noHistory: WebViewNavigation = new WebViewNavigation(WebViewNavigationKind.NoHistory);
   public static readonly page: WebViewPane = WebViewValues.pane("browser.page");
 
-  public static refused(origin: string, isUnreachable: boolean = false): WebViewNavigation {
-    return new WebViewNavigation(WebViewNavigationKind.Refused, origin, isUnreachable);
+  public static refused(origin: string, isUnreachable: boolean = false, isAppPort: boolean = false): WebViewNavigation {
+    return new WebViewNavigation(WebViewNavigationKind.Refused, origin, isUnreachable, false, null, isAppPort);
   }
 
   public static pane(name: string, instance: string | null = null): WebViewPane {
@@ -251,7 +251,7 @@ export class FakeWebView implements IWebViewHandle {
     if (event instanceof ViewFilesEvent)
       return { origin: FakeWebView.GIVEN_ORIGIN };
     if (event instanceof ViewRefusalEvent)
-      return { address: event.address, origin: event.origin, isRedirect: event.isRedirect, fromPress: event.isFromPress, ...event.isUnreachable ? { isUnreachable: true } : {} };
+      return { address: event.address, origin: event.origin, isRedirect: event.isRedirect, fromPress: event.isFromPress, ...event.isUnreachable ? { isUnreachable: true } : {}, ...event.isAppPort ? { isAppPort: true } : {} };
     if (event instanceof ViewStateEvent)
       return { address: event.address, title: event.title, isLoading: event.isLoading, canGoBack: event.canGoBack, canGoForward: event.canGoForward,
         ...event.isPdfHidden ? { isPdfHidden: true } : {} };
@@ -363,7 +363,7 @@ export class FakeWebView implements IWebViewHandle {
     this.isCrashed &&= script.kind === "refuse";
     switch (script.kind) {
       case "refuse":
-        return WebViewValues.refused(new URL(url).origin, script.isUnreachable);
+        return WebViewValues.refused(new URL(url).origin, script.isUnreachable, script.isAppPort);
       case "fail":
         this.change({ address: url, isLoading: true });
         this.emit(new ViewLoadFailureEvent(url, script.code, script.description));
@@ -558,8 +558,13 @@ export class FakeWebView implements IWebViewHandle {
     return WebViewValues.started;
   }
 
+  // As Noldova Desktop's own view, it shows an address without its user name and password.
+  private static shown(url: string): string {
+    return url.replace(/^(https?:\/\/)[^/?#]*@/u, "$1");
+  }
+
   private push(url: string): void {
-    this.history.splice(this.index + 1, this.history.length, url);
+    this.history.splice(this.index + 1, this.history.length, FakeWebView.shown(url));
     this.index = this.history.length - 1;
   }
 
@@ -569,7 +574,7 @@ export class FakeWebView implements IWebViewHandle {
 
   private change(values: Partial<Omit<ViewStateEvent, "kind">>): void {
     const { address, title, isLoading, canGoBack, canGoForward } = this.current;
-    const next: ViewStateEvent = new ViewStateEvent(values.address ?? address, values.title ?? title, values.isLoading ?? isLoading, values.canGoBack ?? canGoBack,
+    const next: ViewStateEvent = new ViewStateEvent(FakeWebView.shown(values.address ?? address), values.title ?? title, values.isLoading ?? isLoading, values.canGoBack ?? canGoBack,
       values.canGoForward ?? canGoForward);
     if (next.address === address && next.title === title && next.isLoading === isLoading && next.canGoBack === canGoBack && next.canGoForward === canGoForward)
       return;

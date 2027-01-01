@@ -105,10 +105,10 @@ browserAppTest.describe("the windows of an app that is a browser", { tag: TestPr
 
   browserAppTest("a refused link from another program shows the address refusal in its own tab", async ({ app }) => {
     await expectNewTabAsync(app.window, "at startup");
-    await app.launchAgainAsync("--open-web-link", "--", "http://0.0.0.0/");
+    await app.launchAgainAsync("--open-web-link", "--", "http://*.open.test/");
     await expect(tabsOf(app.window)).toHaveCount(2);
     const notice = app.window.locator("nol-browser-request-notice");
-    await expect(notice.getByText("never opens this address.")).toBeVisible();
+    await expect(notice.getByText("Type a web address, such as example.com.")).toBeVisible();
   });
 
   browserAppTest("two launch links replace only the new tab and a later start restores both pages behind its link", async ({ app, servers }) => {
