@@ -4893,7 +4893,7 @@ export declare class BookmarkEditRequest {
   public readonly folder: number | null;
 
   /**
-   * Whether it is marked as a favorite from then on; false for a folder.
+   * The requested favorite status; false for a folder.
    */
   public readonly isFavorite: boolean;
 
@@ -4909,7 +4909,7 @@ export declare class BookmarkEditRequest {
    * @param name The name the person sees.
    * @param url The page's address, or null for a folder.
    * @param folder The folder it lies in from then on, or null for the top.
-   * @param isFavorite Whether it is marked as a favorite from then on; pass `false` for a folder.
+   * @param isFavorite The requested favorite status; pass `false` for a folder.
    * @param known The bookmark as the person saw it when they began; null by default.
    *
    * @example

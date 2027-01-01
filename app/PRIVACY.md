@@ -16,8 +16,8 @@ It sends Noldova nothing but its requests for updates.
 - **The pages behind each open tab:** up to 50 for its Back and Forward, with the text you typed there, until you close the tab.
   They are encrypted with your system's secret storage; without one, they aren't kept on the disk. Those of a sleeping tab stay in memory until the app ends. A page on which you filled in a password, a card's number or a code keeps no text, as far as the app can tell such a field.
   Removing a site or a page from the history removes it here too.
-  **Clear history** removes these pages too. So does **Clear browsing data**: with the history, those of the time you choose there, and with the cookies and sign-ins, all of them.
-  **What sites saved** in Settings removes all of them as well. These pages aren't the list of pages you visited, which stays when you clear only the cookies and sign-ins.
+  **Clear history** removes all these saved pages. So does **Clear browsing data**, if you choose the history for any time range or the cookies and sign-ins, and so does deleting **What sites saved** in Settings.
+  They aren't the list of pages you visited, which stays when you clear only the cookies and sign-ins.
   **Save history** doesn't change them.
 - **Closed tabs:** the last 25, and after a start with a single tab also the tabs that were open the last time.
   They are in memory only, so the list is gone once the app ends.
