@@ -350,6 +350,15 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 - As in a question, no press counts until the row has been in view for half a second, and that starts again once the accounts come.
 - Browser never sees the key's secret, and no agent answers: while an agent acts in a tab, its page gets no security key.
 
+### Links that open another app
+
+- The person's press on a link of another app, such as a meeting app's, can open that app. `webViews.json` says `"appLinks": true`, and Noldova Desktop holds the rules, as its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#links-that-open-an-app) says.
+- A mail or phone link opens the person's app for it at once, or asks first where Noldova Desktop asks.
+- A link of any other app asks each time in a row above the page, which names the page's site and the app, with Cancel and Open. No answer is kept.
+- A press on Open counts for one question only, from its start to its release. Each question has buttons of its own, and a question that ends takes its row away.
+  As in any question, no press counts until the row has been in view for half a second. On Open the press also has to begin after that, and the repeats of a held key open nothing.
+- A page that goes to another app's link by itself, without the person's press, opens nothing, asks nothing and stays as it is.
+
 ### Developer tools
 
 - Each page's view opens with `developerTools: true`, so the person can open the engine's developer tools on the page, with Inspect in the page's menu, Developer tools under More, or F12 and Ctrl+Shift+I, Cmd+Option+I on macOS.

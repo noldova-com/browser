@@ -21,7 +21,8 @@ export const RefusedRequest = {
   UnblockedSites: "UnblockedSites",
   TrackingSites: "TrackingSites",
   SitePermissions: "SitePermissions",
-  SystemPermission: "SystemPermission"
+  SystemPermission: "SystemPermission",
+  AppMissing: "AppMissing"
 } as const;
 
 export type RefusedRequest = (typeof RefusedRequest)[keyof typeof RefusedRequest];

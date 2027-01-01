@@ -15,7 +15,7 @@ import type { AddressRefusal } from "../enums/address-refusal.ts";
 import { FormQuestion } from "../enums/form-question.ts";
 import { PaneState } from "../enums/pane-state.ts";
 import { RefusalCause } from "../enums/refusal-cause.ts";
-import type { RefusedRequest } from "../enums/refused-request.ts";
+import { RefusedRequest } from "../enums/refused-request.ts";
 import { PaneUnavailableException } from "../exceptions/pane-unavailable.exception.ts";
 import { ChosenAddress } from "../models/chosen-address.ts";
 import { EnteredAddress } from "../models/entered-address.ts";
@@ -32,6 +32,7 @@ import { ViewStateEvent } from "../models/view-state-event.ts";
 import { AddressChoices } from "./address-choices.ts";
 import { AddressLogins } from "./address-logins.ts";
 import { NavigationStarts } from "./navigation-starts.ts";
+import { PageAppLinks } from "./page-app-links.ts";
 import { PagePermissions } from "./page-permissions.ts";
 import { PageSecurityKeys } from "./page-security-keys.ts";
 import { PaneHearing } from "./pane-hearing.ts";
@@ -61,6 +62,7 @@ export class PaneController {
   private readonly linkPressListeners: Set<() => void> = new Set<() => void>();
   private readonly permissions: PagePermissions;
   private readonly securityKeys: PageSecurityKeys;
+  private readonly appLinks: PageAppLinks;
   // The address the tab had before the app closed, until its view shows a page. The first navigation goes to it and brings back the tab's earlier pages with it.
   private kept: string | null = null;
   // Whether Back and Forward may still lead to pages from before the app closed, which are no step of the person's out of an agent's list.
@@ -81,6 +83,7 @@ export class PaneController {
     this.view = view;
     this.permissions = PagePermissions.of(this, view);
     this.securityKeys = PageSecurityKeys.of(this, view);
+    this.appLinks = PageAppLinks.of(this, view);
     this.keepsToList = keepsToList;
     this.resume = resume;
     this.keepsAsking = keepsAsking;
@@ -104,6 +107,10 @@ export class PaneController {
     this.unsubscribe = view === null ? () => undefined : view.subscribe(t => {
       this.permissions.hear(t);
       this.securityKeys.hear(t);
+      this.appLinks.hear(t);
+      // The line that no app opens a link was about the link before this one.
+      if (t.kind === WebViewEventKind.AppLinkRequested && this.current.refusedRequest === RefusedRequest.AppMissing)
+        this.dismissRequest();
       if (t.kind === WebViewEventKind.LinkPressed)
         this.tellLinkPress();
       this.follow(WebViewEventReader.read(t));

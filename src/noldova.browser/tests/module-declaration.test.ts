@@ -143,6 +143,10 @@ describe("webViews.json", () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ securityKeys: true });
   });
 
+  it("lets the person's press on a link open another app", async () => {
+    expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ appLinks: true });
+  });
+
   it("declares the pane's keys the window part takes from its views: reload on Ctrl+R and F5, and Cmd+R on macOS, a new page on Ctrl+T, the tab closed last on Ctrl+Shift+T, the address field on Ctrl+L, find on Ctrl+F, the zoom's reset on Ctrl+0, and the developer tools on F12 and Ctrl+Shift+I, and Cmd+Option+I on macOS", async () => {
     expect(await readDeclarationAsync("../webViews.json")).toMatchObject({ keys: [{ name: "reload", keys: ["Mod+R", "F5"], macKeys: ["Mod+R"] }, { name: "newPage", keys: ["Mod+T"] },
       { name: "reopen", keys: ["Mod+Shift+T"] },

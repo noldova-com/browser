@@ -193,6 +193,19 @@ describe("PageComponent in the design's look", () => {
       view.emitOther(WebViewEventKind.SecurityKeyRequested, { id: "key-1", origin: "https://shop.example.com", frameOrigin: null,
         accounts: [{ id: "account-1", name: "ada@example.com" }, { id: "account-2", name: "orders@example.com" }, { id: "account-3", name: "" }] });
     }, Shot.Frame],
+    ["app-link", view => {
+      loaded(view, "https://meet.example.com/room/42", true);
+      view.emitOther(WebViewEventKind.AppLinkRequested, { id: "1", origin: "https://meet.example.com", scheme: "example-meetings", app: "Example Meetings" });
+    }, Shot.Frame],
+    ["app-link-narrow", view => {
+      frame().style.width = "10rem";
+      loaded(view, "https://meet.example.com/room/42", true);
+      view.emitOther(WebViewEventKind.AppLinkRequested, { id: "1", origin: "https://meet.example.com", scheme: "example-meetings", app: "Example Meetings" });
+    }, Shot.Frame],
+    ["app-missing", view => {
+      loaded(view, "https://meet.example.com/room/42", true);
+      view.emit(new ViewRequestRefusalEvent(RefusedRequest.AppMissing, "https://meet.example.com"));
+    }, Shot.Frame],
     ["popup", view => {
       loaded(view, "https://docs.example.com/pricing", true);
       view.emit(new ViewNewWindowEvent("https://ads.example.com/", false, "https://docs.example.com"));

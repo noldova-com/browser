@@ -1628,7 +1628,7 @@ export class Pages {
   private isInUse(tab: PaneTab): boolean {
     const { state }: PaneStatus = tab.controller.status;
     return !this.isOwn(tab) || state !== PaneState.Loaded || this.isAgents(tab.id) || tab.hasDraft()
-      || tab.permissions.used().length > 0 || !Object.isNull(tab.permissions.question()) || !Object.isNull(tab.securityKeys.request())
+      || tab.permissions.used().length > 0 || !Object.isNull(tab.permissions.question()) || !Object.isNull(tab.securityKeys.request()) || !Object.isNull(tab.appLinks.question())
       || this.downloads.rows().some(t => !t.isEnded && t.download.view === tab.view?.id);
   }
 

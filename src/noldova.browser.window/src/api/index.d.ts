@@ -1250,6 +1250,11 @@ export declare const RefusedRequest: {
    * `"SystemPermission"`.
    */
   readonly SystemPermission: "SystemPermission";
+
+  /**
+   * A link the person pressed that no app on this computer opens, named `appMissing`; value `"AppMissing"`.
+   */
+  readonly AppMissing: "AppMissing";
 };
 
 /**

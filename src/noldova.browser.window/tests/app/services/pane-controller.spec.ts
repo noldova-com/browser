@@ -42,6 +42,19 @@ describe("PaneController", () => {
     return { surface, view, controller: new PaneController(view) };
   }
 
+  it("takes the line that no app opens a link away once another link asks, and leaves any other line", () => {
+    const { view, controller } = open();
+    const lines: unknown[] = [];
+    for (const request of [RefusedRequest.AppMissing, RefusedRequest.Download]) {
+      view.emit(new ViewRequestRefusalEvent(request, "https://one.example"));
+      const before: unknown = controller.status.refusedRequest;
+      view.emitOther(WebViewEventKind.AppLinkRequested, { id: "1", origin: "https://one.example", scheme: "example-meetings", app: "Example Meetings" });
+      lines.push([before, controller.status.refusedRequest]);
+    }
+
+    expect(lines).toEqual([[RefusedRequest.AppMissing, null], [RefusedRequest.Download, RefusedRequest.Download]]);
+  });
+
   it("starts empty", () => {
     expect(open().controller.status.state).toBe(PaneState.Empty);
   });

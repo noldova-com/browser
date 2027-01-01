@@ -143,7 +143,8 @@ describe("RequestNoticeComponent", () => {
       ["shield", "Settings didn't save whether ads are blocked on this site, so nothing changed."],
       ["shield", "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed."],
       ["shield", "Your choice for this site wasn't saved, so nothing changed."],
-      ["videocam_off", "This computer's privacy settings don't let this app use the camera or microphone. You can change that there."]
+      ["videocam_off", "This computer's privacy settings don't let this app use the camera or microphone. You can change that there."],
+      ["open_in_new_off", "No app on this computer opens this link."]
     ]);
     await refuseAsync(RefusedRequest.Download);
     find("button").click();

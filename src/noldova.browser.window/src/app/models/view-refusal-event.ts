@@ -36,6 +36,9 @@ export class ViewRefusalEvent extends ViewEvent {
   }
 
   public applyTo(status: PaneStatus, keepsToList: boolean = true): PaneStatus {
+    // A page that goes to another app's link by itself stays as it is.
+    if (!this.isRedirect && !this.isFromPress && Resources.isAppLink(this.address))
+      return status;
     const isBeforeItsLoad: boolean = status.state !== PaneState.Loading;
     return status.refuse(this.origin, isBeforeItsLoad, this.address, this.isAppPort ? RefusalCause.AppPort
       : Resources.refusalCauseOf(this.address, keepsToList && !this.isUnreachable));
