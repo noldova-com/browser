@@ -12,6 +12,8 @@ import { expect } from "../fixtures/app-test.ts";
 import { browserAppTest } from "../fixtures/browser-app-test.ts";
 import { EntryKey } from "../fixtures/entry-key.ts";
 import type { FixtureServers } from "../fixtures/fixture-servers.ts";
+import { MouseEvidence } from "../fixtures/mouse-evidence.ts";
+import { MouseStop } from "../fixtures/mouse-stop.ts";
 import type { TestApp } from "../fixtures/test-app.ts";
 import { TestProjects } from "../fixtures/test-projects.ts";
 import { WindowFront } from "../fixtures/window-front.ts";
@@ -29,6 +31,8 @@ const PANEL_STRIP_VIEW = "nol-dock[data-side=Left] .nol-dock-strip-view";
 const TITLES = ["Garden", "Roses", "Tulips"];
 // Opened once the group is made, so that a tab stays in the window the group leaves.
 const LATER = "Lilies";
+const PICTURE_LIMIT = 10_000;
+const FRONT_LIMIT = 30_000;
 const OFFERED = ".nol-browser-toolbar-suggestions [role=option]";
 
 interface IPoint {
@@ -140,7 +144,8 @@ function onScreenAsync(app: TestApp, point: IPoint, index: number = 0): Promise<
 
 // Drags what the locator finds in the first window to a point of the screen with the system's own mouse.
 async function dragAsync(app: TestApp, dragged: Locator, to: IPoint): Promise<void> {
-  await new WindowFront(app.application, app.window).bringAsync();
+  const front = new WindowFront(app.application, app.window);
+  await front.askAsync();
   // A row with too little room scrolls, such as beside the title bar's "Administrator" on Windows, and then the tab lies under the menu bar.
   await dragged.scrollIntoViewIfNeeded();
   const grabAsync = (): Promise<IPoint | null> => dragged.evaluate(t => {
@@ -152,7 +157,25 @@ async function dragAsync(app: TestApp, dragged: Locator, to: IPoint): Promise<vo
   const from = await grabAsync();
   if (Object.isNull(from))
     throw new Error("What the mouse should drag left the view.");
-  await new SystemInput().dragAsync(await onScreenAsync(app, from), to);
+  const input = new SystemInput();
+  const point = await onScreenAsync(app, from);
+  const id = await app.application.evaluate(() => process.pid);
+  await mouseStop().watchAsync(async () => {
+    // Before the wait for the front, which a window that stays over the app can keep from it.
+    await input.clearWayAsync(point, id);
+    try {
+      await front.bringAsync(FRONT_LIMIT);
+    }
+    catch (error: unknown) {
+      await input.expectFocusAsync(id);
+      throw error;
+    }
+    await input.dragAsync(point, to, id);
+  });
+}
+
+function mouseStop(): MouseStop {
+  return new MouseStop(browserAppTest.info().project.outputDir);
 }
 
 async function dragOutAsync(app: TestApp, dragged: Locator): Promise<void> {
@@ -169,7 +192,18 @@ async function expectPageAsync(window: Page, url: string, title: string, how: st
 }
 
 browserAppTest.describe("a page's tab that moves to another window", { tag: [TestProjects.BROWSER_APP_TAG, TestProjects.FOREGROUND_FOCUS_TAG] }, () => {
-  browserAppTest.beforeAll(() => new SystemInput().prepareAsync());
+  browserAppTest.beforeAll(async () => {
+    const stop = mouseStop();
+    const reason = await stop.readAsync();
+    browserAppTest.skip(reason !== null, `An earlier drag of this run already failed for this: ${reason ?? ""}.`);
+    await stop.watchAsync(() => new SystemInput().prepareAsync());
+  });
+
+  browserAppTest.afterEach(async ({ app }) => {
+    const info = browserAppTest.info();
+    if (info.status !== info.expectedStatus)
+      await MouseEvidence.attachAsync(info, new SystemInput(), t => app.window.screenshot({ path: t, timeout: PICTURE_LIMIT }));
+  });
 
   for (const side of ["Top", "Panel"])
     browserAppTest(`opens a window of its own where the system's mouse drops it outside the app, alone and with its group, from the tabs at ${side}`, async ({ app, servers }) => {
@@ -257,7 +291,10 @@ browserAppTest.describe("a page's tab that moves to another window", { tag: [Tes
       for (const title of ["Roses", "Tulips"])
         await expectPageAsync(second, `${address}${title.toLowerCase()}`, title, "in the other window");
     });
+});
 
+// Apart from the drags, so that nothing that stops the system's mouse keeps it from running.
+browserAppTest.describe("a page's tab that moves to another window by its menu", { tag: [TestProjects.BROWSER_APP_TAG, TestProjects.FOREGROUND_FOCUS_TAG] }, () => {
   browserAppTest("moves to a new window and back by its menu, with its address, and closes the window it leaves empty", async ({ app, servers }) => {
     const address = await openPagesAsync(app, servers);
     const chooseAsync = async (window: Page, title: string): Promise<Locator> => {

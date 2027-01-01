@@ -8,6 +8,7 @@
 
 import { type ElectronApplication, type Page, expect, test } from "playwright/test";
 
+import { HangLimits } from "./hang-limits.ts";
 import { TestProjects } from "./test-projects.ts";
 
 interface IFrontWindow {
@@ -29,7 +30,16 @@ export class WindowFront {
   }
 
   // Brings the app's first window to the front, as a person's press on it does.
-  public async bringAsync(): Promise<void> {
+  public async bringAsync(timeout: number = HangLimits.CI_TEST_COVERS_A_COLD_APP_START_AND_QUIT_MS): Promise<void> {
+    await this.askAsync();
+    await expect.poll(() => this.application.evaluate(({ BrowserWindow }): boolean => {
+      const windows: IFrontWindow[] = BrowserWindow.getAllWindows();
+      return windows.sort((a, b) => a.id - b.id)[0]?.isFocused() === true;
+    }), { message: "The app's window never came to the front.", timeout }).toBe(true);
+  }
+
+  // Asks the system for the front without waiting for it.
+  public async askAsync(): Promise<void> {
     if (!TestProjects.ALONE.includes(test.info().project.name))
       throw new Error(`A test that brings its window to the front needs the tag ${TestProjects.FOREGROUND_FOCUS_TAG}.`);
     await this.application.evaluate(({ app, BrowserWindow }): void => {
@@ -37,10 +47,6 @@ export class WindowFront {
       app.focus({ steal: true });
       windows.sort((a, b) => a.id - b.id)[0]?.focus();
     });
-    await expect.poll(() => this.application.evaluate(({ BrowserWindow }): boolean => {
-      const windows: IFrontWindow[] = BrowserWindow.getAllWindows();
-      return windows.sort((a, b) => a.id - b.id)[0]?.isFocused() === true;
-    }), { message: "The app's window never came to the front." }).toBe(true);
   }
 
   // Puts another window before the app's for as long as the call runs, and ends once the app's page has heard that it is in front again.

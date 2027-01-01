@@ -84,6 +84,14 @@ export class PretendApp {
     await this.loadAsync("first");
   }
 
+  public clearWayAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  public expectFocusAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+
   public dragAsync(): Promise<void> {
     return Promise.resolve();
   }

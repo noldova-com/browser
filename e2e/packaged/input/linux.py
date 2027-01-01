@@ -38,5 +38,5 @@ for step in sys.argv[1].split(' '):
         for c in a: key(c, ['Shift_L'] if c == ':' else [])
     if kind == 'key': key(a, [n for t, n in (('m', 'Control_L'), ('s', 'Shift_L'), ('a', 'Alt_L')) if t in b])
     if kind == 'front': print(prop('-id', re.search(r'0x[0-9a-f]+', prop('-root', '_NET_ACTIVE_WINDOW')).group(), 'WM_CLASS'))
-    if kind == 'shot': shot(a)
+    if kind == 'shot': shot(sys.argv[2])
     X.XSync(d, 0); time.sleep(0.05)
