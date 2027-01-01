@@ -23,3 +23,11 @@ public static bool IsMouseAt(int x, int y) { Place p; return GetCursorPos(out p)
 public static uint Owner(System.IntPtr w) { uint pid; GetWindowThreadProcessId(w, out pid); return pid; }'
 $u = Add-Type -Namespace Noldova -Name Input -MemberDefinition $members -PassThru | Where-Object Name -eq 'Input'
 [void]$u::SetProcessDPIAware()
+# GitHub's own agent on a Windows arm64 machine looks for Windows' Linux every minute or two, and since it isn't installed there, each look opens a
+# window that offers to install it, over whatever is there. From now on such a look ends at once as a failed one, until the machine is gone.
+function Stop-LinuxOffers {
+  $key = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\wsl.exe'
+  [void](New-Item $key -Force -ErrorAction Stop)
+  Set-ItemProperty $key Debugger "$env:SystemRoot\System32\where.exe /q" -ErrorAction Stop
+  Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}

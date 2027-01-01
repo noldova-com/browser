@@ -57,7 +57,7 @@ function Send-Steps([string]$steps, [string]$file) {
     Say $step
     $kind, $a, $b, $c, $d = $step.Split(',')
     if ($kind -eq 'move') { if (-not $u::SetCursorPos([int]$a, [int]$b)) { Stop-Input "the mouse didn't move" }; $u::mouse_event(1, 0, 0, 0, $none) }
-    if ($kind -eq 'clear') { Wait-Way { Find-StartPage } 6 40 $true }
+    if ($kind -eq 'clear') { Stop-LinuxOffers; Wait-Way { Find-StartPage } 6 40 $true }
     if ($kind -eq 'on') { Wait-Way { Find-Cover $a $b $c } 2 $(if ($d) { 40 } else { 10 }) ($d -eq 'clear') }
     if ($kind -eq 'focus') {
       $window = $u::GetForegroundWindow()

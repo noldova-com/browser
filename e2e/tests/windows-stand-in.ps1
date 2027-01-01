@@ -34,3 +34,4 @@ $u = [StandIn]
 function Get-Process($Id) { @{ Name = @{ 7 = 'App'; 11 = 'WWAHost'; 12 = 'SearchHost'; 13 = 'Terminal' }[[int]$Id] } }
 function Stop-Process($Id, [switch]$Force) { [Console]::Out.WriteLine("end $Id") }
 function Start-Sleep($Milliseconds) { }
+function Stop-LinuxOffers { [Console]::Out.WriteLine('no Linux offers') }

@@ -95,9 +95,9 @@ describe.runIf(process.platform === "win32")("the script of Windows' input", { t
   });
 
   it("clears the first start's page before any window of the app is there, and leaves other programs", () => {
-    expect(run("clear", { looks: NONE, front: TERMINAL })).toEqual([[], undefined]);
+    expect(run("clear", { looks: NONE, front: TERMINAL })).toEqual([["no Linux offers"], undefined]);
     const [acts, reason] = run("clear", { looks: NONE, front: PRIVACY_PAGE });
-    expect([new Set(acts), reason]).toEqual([new Set(["end 11"]), "WWAHost stays in front"]);
+    expect([new Set(acts), reason]).toEqual([new Set(["no Linux offers", "end 11"]), "WWAHost stays in front"]);
   });
 
   it("takes call after call in one PowerShell, and starts another after a call that ends it", async () => {
