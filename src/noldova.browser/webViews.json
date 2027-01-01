@@ -90,6 +90,7 @@
   ],
   "history": true,
   "securityKeys": true,
+  "appLinks": true,
   "videoButton": true,
   "fileUploads": true,
   "filter": { "requests": true, "inject": true },

@@ -1,0 +1,46 @@
+/**
+ * @license
+ * Copyright (c) Noldova.
+ *
+ * This source code is licensed under the license found in the
+ * LICENSE file in the root directory of this source tree.
+ */
+
+:host {
+  --nol-browser-app-link-message-basis: 5rem;
+
+  display: block;
+  flex: none;
+}
+
+.nol-browser-app-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nol-space-2);
+  box-sizing: border-box;
+  margin: 0 var(--nol-space-1) var(--nol-space-1);
+  padding: var(--nol-field-padding) var(--nol-space-2) var(--nol-field-padding) var(--nol-space-3);
+  border-radius: var(--nol-radius-small);
+  background: var(--nol-raised);
+}
+
+.nol-browser-app-link-glyph {
+  flex: none;
+  color: var(--nol-icon-color);
+}
+
+.nol-browser-app-link-message {
+  flex: 1 1 var(--nol-browser-app-link-message-basis);
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The system's own colors drop the surface, so an edge that takes no room shows where the bar is. */
+@media (forced-colors: active) {
+  .nol-browser-app-link-row {
+    outline: var(--nol-border-width) solid;
+    outline-offset: calc(-1 * var(--nol-border-width));
+  }
+}

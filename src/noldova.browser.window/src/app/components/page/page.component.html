@@ -30,6 +30,7 @@ LICENSE file in the root directory of this source tree.
   @if (tab(); as tab) {
     <nol-browser-permission-question [permissions]="tab.permissions" (focusLeaving)="focusToolbar()" (failed)="report($event)" />
     <nol-browser-security-key-notice [keys]="tab.securityKeys" (focusLeaving)="focusToolbar()" (failed)="report($event)" />
+    <nol-browser-app-link-question [links]="tab.appLinks" (focusLeaving)="focusToolbar()" (failed)="report($event)" />
     <nol-browser-request-notice [controller]="tab.controller" [messageId]="noticeId" [browserName]="browserName()" [isBrowserApp]="isBrowserApp" [isHeld]="isHeld()"
       [isAgents]="activity() !== null" (focusLeaving)="focusToolbar()" (externalOpened)="openExternal($event)" (pdfAsked)="reloadPage()"
       (siteAllowed)="allowSite(tab, $event)" />

@@ -42,6 +42,35 @@ describe("PaneController", () => {
     return { surface, view, controller: new PaneController(view) };
   }
 
+  it("takes the line that no app opened a link away once another link asks, and leaves any other line", () => {
+    const { view, controller } = open();
+    const lines: unknown[] = [];
+    for (const request of [RefusedRequest.AppMissing, RefusedRequest.Download]) {
+      view.emit(new ViewRequestRefusalEvent(request, "https://one.example"));
+      const before: unknown = controller.status.refusedRequest;
+      view.emitOther(WebViewEventKind.AppLinkRequested, { id: "1", origin: "https://one.example", scheme: "example-meetings", app: "Example Meetings" });
+      lines.push([before, controller.status.refusedRequest]);
+    }
+
+    expect(lines).toEqual([[RefusedRequest.AppMissing, null], [RefusedRequest.Download, RefusedRequest.Download]]);
+  });
+
+  it("adds no line for a link before the one that asks, and shows that one's own once it failed", () => {
+    const { view, controller } = open();
+    const missing = (): void => view.emit(new ViewRequestRefusalEvent(RefusedRequest.AppMissing, "https://one.example"));
+    view.emitOther(WebViewEventKind.AppLinkRequested, { id: "2", origin: "https://one.example", scheme: "example-chat", app: "Example Chat" });
+    missing();
+    const lines: unknown[] = [controller.status.refusedRequest];
+    view.emit(new ViewRequestRefusalEvent(RefusedRequest.Download, "https://one.example"));
+    lines.push(controller.status.refusedRequest);
+    controller.dismissRequest();
+    view.emitOther(WebViewEventKind.AppLinkSettled, { id: "2" });
+    missing();
+    lines.push(controller.status.refusedRequest);
+
+    expect(lines).toEqual([null, RefusedRequest.Download, RefusedRequest.AppMissing]);
+  });
+
   it("starts empty", () => {
     expect(open().controller.status.state).toBe(PaneState.Empty);
   });

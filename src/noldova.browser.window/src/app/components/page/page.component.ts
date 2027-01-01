@@ -35,6 +35,7 @@ import { PageKeys } from "../../services/page-keys.ts";
 import { Pages } from "../../services/pages.ts";
 import { PlaceholderTracker } from "../../services/placeholder-tracker.ts";
 import { AgentBarComponent } from "../agent-bar/agent-bar.component.ts";
+import { AppLinkQuestionComponent } from "../app-link-question/app-link-question.component.ts";
 import { BrowsingDataDialogComponent } from "../browsing-data-dialog/browsing-data-dialog.component.ts";
 import { FindBarComponent } from "../find-bar/find-bar.component.ts";
 import { LinkLabelComponent } from "../link-label/link-label.component.ts";
@@ -48,8 +49,8 @@ import { ZoomPanelComponent } from "../zoom-panel/zoom-panel.component.ts";
 
 @Component({
   selector: "nol-browser-page",
-  imports: [AgentBarComponent, FindBarComponent, LinkLabelComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent, RequestNoticeComponent,
-    SecurityKeyNoticeComponent, ZoomPanelComponent],
+  imports: [AgentBarComponent, AppLinkQuestionComponent, FindBarComponent, LinkLabelComponent, NewPageComponent, PageStateComponent, PaneToolbarComponent, PermissionQuestionComponent,
+    RequestNoticeComponent, SecurityKeyNoticeComponent, ZoomPanelComponent],
   templateUrl: "./page.component.html",
   styleUrl: "./page.component.css",
   host: {

@@ -186,6 +186,16 @@ describe("PaneStatus", () => {
     expect(refusedSrcdoc.refuse("null", true, "about:srcdoc")).toBe(refusedSrcdoc);
   });
 
+  it("keeps the page as it is when it goes to another app's link by itself, and says so for the person's press, a redirect and any other address", () => {
+    const addresses: string[] = ["example-meetings://room/42", "mailto:ada@example.com", "tel:+15550100"];
+    const own: PaneStatus[] = addresses.map(t => loaded.apply(new ViewRefusalEvent(t, "null", false)));
+    const shown: PaneStatus[] = [new ViewRefusalEvent("example-meetings:1", "null", false, true), new ViewRefusalEvent("example-meetings:1", "null", true),
+      new ViewRefusalEvent("data:text/html,x", "null", false), new ViewRefusalEvent("no address", "null", false)].map(t => loaded.apply(t));
+
+    expect(own.every(t => t === loaded)).toBe(true);
+    expect(shown.map(t => [t.state, t.refusedOrigin])).toEqual(["example-meetings:1", "example-meetings:1", "data:text/html,x", "no address"].map(t => [PaneState.Refused, t]));
+  });
+
   it("keeps a page's own refused navigation shown through its load and stop when the refusal comes first", () => {
     const refused: PaneStatus = loaded.apply(new ViewRefusalEvent("https://refused.example/a", "https://refused.example", false));
     const loading: PaneStatus = refused.apply(state("https://one.example/", "One", true, true, false));

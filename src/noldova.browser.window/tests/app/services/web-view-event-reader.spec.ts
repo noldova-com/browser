@@ -88,6 +88,11 @@ describe("WebViewEventReader", () => {
       .toStrictEqual(Object.values(RefusedRequest).filter(t => t !== RefusedRequest.PopupSite && !Resources.settingRequests.includes(t)).map(t => new ViewRequestRefusalEvent(t, "https://one.example")));
   });
 
+  it("reads a link that no app opens", () => {
+    expect(WebViewEventReader.read(event(WebViewEventKind.RequestRefused, { request: "appMissing", origin: "https://one.example" })))
+      .toStrictEqual(new ViewRequestRefusalEvent(RefusedRequest.AppMissing, "https://one.example"));
+  });
+
   it("reads the site a pop-up was closed for, and nothing without it", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.PopUpRefused, { origin: "https://sso.example" }))).toStrictEqual(new ViewRequestRefusalEvent(RefusedRequest.PopupSite, "https://sso.example"));
     expect(WebViewEventReader.read(malformed(WebViewEventKind.PopUpRefused, { origin: 1 }))).toBeNull();

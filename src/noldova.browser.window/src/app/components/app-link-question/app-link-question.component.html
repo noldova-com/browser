@@ -1,0 +1,17 @@
+<!--
+@license
+Copyright (c) Noldova.
+
+This source code is licensed under the license found in the
+LICENSE file in the root directory of this source tree.
+-->
+
+@for (question of questions(); track question.id) {
+  @let message = resources.formatAppLinkQuestion(question.origin, question.app);
+  <div [nolBrowserSettledPress]="question" class="nol-browser-app-link-row" role="group" [attr.aria-label]="message">
+    <span class="nol-browser-app-link-glyph material-symbols-rounded" aria-hidden="true">{{ resources.appLinkGlyph }}</span>
+    <p class="nol-browser-app-link-message">{{ message }}</p>
+    <button nol-button type="button" [variant]="secondary" (click)="answer(question, false)">{{ resources.cancel }}</button>
+    <button nol-button type="button" (pointerdown)="startPress(question)" (keydown)="startKey(question, $event)" (blur)="leaveKey()" (click)="open(question, $event)">{{ resources.openApp }}</button>
+  </div>
+}

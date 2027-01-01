@@ -82,6 +82,7 @@ export class Resources {
   public static readonly historyTitle: string = "History";
   public static readonly historyGlyph: IconName = "history";
   public static readonly securityKeyGlyph: IconName = "security_key";
+  public static readonly appLinkGlyph: IconName = "open_in_new";
   public static readonly historyNote: string = "History";
   public static readonly historyListing: string = "The runtime part's history entries aren't in the expected form.";
   public static readonly showHistoryCommand: string = "browser.showHistory";
@@ -439,6 +440,7 @@ export class Resources {
   public static readonly keptWhenClearingWorkspace: string = "Your history, bookmarks and downloaded files stay.";
   public static readonly clearData: string = "Clear";
   public static readonly cancel: string = "Cancel";
+  public static readonly openApp: string = "Open";
   public static readonly clearDataInitialFocus: string = ".nol-browser-clear-data-cancel";
   public static readonly copyAddress: string = "Copy address";
   public static readonly editAddress: string = "Edit address";
@@ -578,7 +580,8 @@ export class Resources {
     [RefusedRequest.Authentication]: "authentication",
     [RefusedRequest.Certificate]: "certificate",
     [RefusedRequest.NestedView]: "nestedView",
-    [RefusedRequest.SystemPermission]: "systemPermission"
+    [RefusedRequest.SystemPermission]: "systemPermission",
+    [RefusedRequest.AppMissing]: "appMissing"
   };
   public static readonly refusedRequestGlyphs: Readonly<Record<RefusedRequest, string>> = {
     [RefusedRequest.Download]: "download",
@@ -595,12 +598,13 @@ export class Resources {
     [RefusedRequest.UnblockedSites]: "shield",
     [RefusedRequest.TrackingSites]: "shield",
     [RefusedRequest.SitePermissions]: "shield",
-    [RefusedRequest.SystemPermission]: "videocam_off"
+    [RefusedRequest.SystemPermission]: "videocam_off",
+    [RefusedRequest.AppMissing]: "open_in_new_off"
   };
   public static readonly settingRequests: readonly RefusedRequest[] = [RefusedRequest.PopupSites, RefusedRequest.UnblockedSites, RefusedRequest.TrackingSites, RefusedRequest.SitePermissions,
-    RefusedRequest.SystemPermission];
+    RefusedRequest.SystemPermission, RefusedRequest.AppMissing];
   public static readonly fileRequests: readonly RefusedRequest[] = [RefusedRequest.FileChooser, RefusedRequest.DroppedFolder, RefusedRequest.FolderWithoutSite];
-  public static readonly closableRequests: readonly RefusedRequest[] = [...Resources.fileRequests, RefusedRequest.PopupSite];
+  public static readonly closableRequests: readonly RefusedRequest[] = [...Resources.fileRequests, RefusedRequest.PopupSite, RefusedRequest.AppMissing];
   public static readonly refusedAddressGlyph: IconName = "error";
   public static readonly pdfGlyph: IconName = "picture_as_pdf";
   public static readonly pdfWaiting: string = "This page is a PDF. You can see it once the agent stops using this tab.";
@@ -655,6 +659,9 @@ export class Resources {
   // The addresses that mean every address of this computer, which local servers print as their own.
   public static readonly anyAddresses: readonly string[] = ["0.0.0.0", "[::]"];
   public static readonly refusedSchemeNames: readonly string[] = ["about", "blob", "data", "file", "javascript", "mailto", "view-source"];
+  // What a page or the engine itself loads. A link of any other scheme is another app's.
+  public static readonly pageSchemeNames: readonly string[] = ["about", "blob", "chrome", "chrome-error", "data", "devtools", "file", "filesystem", "ftp", "http", "https", "javascript",
+    "view-source", "ws", "wss"];
   // The schemes written with a name, a number or a host after the colon and an "@" in it, which would otherwise read as a user name and a password.
   public static readonly accountSchemeNames: readonly string[] = ["acct", "callto", "facetime", "sip", "sips", "skype", "sms", "ssh", "tel", "xmpp"];
   public static readonly pathStart: string = "/";
@@ -709,7 +716,8 @@ export class Resources {
     [RefusedRequest.UnblockedSites]: () => "Settings didn't save whether ads are blocked on this site, so nothing changed.",
     [RefusedRequest.TrackingSites]: () => "Settings didn't save whether cross-site tracking is stopped on this site, so nothing changed.",
     [RefusedRequest.SitePermissions]: () => "Your choice for this site wasn't saved, so nothing changed.",
-    [RefusedRequest.SystemPermission]: () => "This computer's privacy settings don't let this app use the camera or microphone. You can change that there."
+    [RefusedRequest.SystemPermission]: () => "This computer's privacy settings don't let this app use the camera or microphone. You can change that there.",
+    [RefusedRequest.AppMissing]: () => "No app opened this link."
   };
 
   public static formatSearchFor(words: string): string {
@@ -1327,6 +1335,15 @@ export class Resources {
   public static formatPermissionQuestion(origin: string, permissions: readonly WebViewPermission[]): string {
     const host: string = new URL(origin).host;
     return permissions.includes(WebViewPermission.ClipboardRead) ? `${host} wants to read what you copied.` : `${host} wants to use your ${Resources.formatDevices(permissions)}.`;
+  }
+
+  public static formatAppLinkQuestion(origin: string, app: string): string {
+    return `${new URL(origin).host} wants to open the app ${app}.`;
+  }
+
+  public static isAppLink(address: string): boolean {
+    const scheme: string | undefined = URL.parse(address)?.protocol.slice(0, -1);
+    return !Object.isUndefined(scheme) && !Resources.pageSchemeNames.includes(scheme);
   }
 
   // Names the page's site, and the one that asks when it is another one, never more than their hosts.

@@ -430,11 +430,11 @@ describe("PageComponent", () => {
     expect(errors.slice(checkedErrors)).toEqual([]);
   });
 
-  it("puts the toolbar above the page area, and the page's question, its wait for a security key and the notice above the view's place in it", async () => {
+  it("puts the toolbar above the page area, and the page's question, its wait for a security key, a link's question and the notice above the view's place in it", async () => {
     await openAsync();
     const tags = (parent: Element): string[] => [...parent.children].map(t => t.tagName.toLowerCase());
 
-    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-security-key-notice", "nol-browser-request-notice", "div", "nol-browser-zoom-panel", "nol-browser-link-label"]]);
+    expect([tags(find("nol-browser-page")), tags(find(".nol-browser-page-area"))]).toEqual([["nol-browser-toolbar", "div"], ["nol-browser-permission-question", "nol-browser-security-key-notice", "nol-browser-app-link-question", "nol-browser-request-notice", "div", "nol-browser-zoom-panel", "nol-browser-link-label"]]);
   });
 
   it("keeps what the person chooses in Site details, and reports a choice that failed", async () => {
@@ -877,6 +877,64 @@ describe("PageComponent", () => {
       expect([view.isShown, errors]).toEqual([true, []]);
     });
   }
+
+  it("keeps the page in its place when a notice, with a button or without, takes the place of a question", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const view: FakeWebView = await placeAsync();
+    fixture?.componentInstance.width.set(1200);
+    await stableAsync();
+    const measured: unknown[] = [];
+    const measure = (bar: string, part: string): void => {
+      const area = find(".nol-browser-page-area").getBoundingClientRect();
+      const box = find(bar).getBoundingClientRect();
+      const starts = [`${part}-glyph`, `${part}-message`].map(t => rem(find(t).getBoundingClientRect().left - area.left));
+      measured.push([rem(box.left - area.left), rem(area.right - box.right), rem(box.height), rem(find(".nol-browser-page-view").getBoundingClientRect().top - area.top), ...starts]);
+    };
+    view.emitOther(WebViewEventKind.PermissionRequested, { id: "1", origin: "https://one.example", permissions: ["Camera"], fromPress: true, canRemember: true });
+    await stableAsync();
+    measure(".nol-browser-permission-question-row", ".nol-browser-permission-question");
+    view.emitOther(WebViewEventKind.PermissionSettled, { id: "1" });
+    view.emitOther(WebViewEventKind.AppLinkRequested, { id: "1", origin: "https://one.example", scheme: "example-meetings", app: "Example Meetings" });
+    await stableAsync();
+    measure(".nol-browser-app-link-row", ".nol-browser-app-link");
+    view.emitOther(WebViewEventKind.AppLinkSettled, { id: "1" });
+    for (const request of [RefusedRequest.FileChooser, RefusedRequest.Permission, RefusedRequest.AppMissing]) {
+      view.emit(new ViewRequestRefusalEvent(request, "https://one.example"));
+      await stableAsync();
+      measure(".nol-browser-request-notice-bar", ".nol-browser-request-notice");
+    }
+
+    expect(measured).toEqual(new Array<unknown>(5).fill(measured[0]));
+  });
+
+  it("wraps a long app name whole in a narrow pane, with the page right under the question and under the notice that takes its place", async () => {
+    AppearanceFixture.apply(DefaultTheme.theme, ThemeMode.Light);
+    const view: FakeWebView = await placeAsync();
+    const app: string = `Example ${"Meetings".repeat(6)}`;
+    const gapUnder = (bar: string): number => rem(find(".nol-browser-page-view").getBoundingClientRect().top - find(bar).getBoundingClientRect().bottom);
+    const askAsync = async (width: number, id: string): Promise<number> => {
+      fixture?.componentInstance.width.set(width);
+      view.emitOther(WebViewEventKind.AppLinkRequested, { id, origin: "https://one.example", scheme: "example-meetings", app });
+      await stableAsync();
+      return find(".nol-browser-app-link-row").getBoundingClientRect().height;
+    };
+    const wide: number = await askAsync(1200, "1");
+    const narrow: number = await askAsync(240, "2");
+    const row: HTMLElement = find(".nol-browser-app-link-row");
+    const message: HTMLElement = find(".nol-browser-app-link-message");
+    const text: Range = document.createRange();
+    text.selectNodeContents(message);
+    const drawn: DOMRect = text.getBoundingClientRect();
+    const box: DOMRect = row.getBoundingClientRect();
+    const isWhole: boolean = drawn.left >= box.left && drawn.right <= box.right && drawn.top >= box.top && drawn.bottom <= box.bottom;
+    const question: readonly unknown[] = [message.textContent?.includes(app), isWhole, row.scrollWidth <= row.clientWidth, getComputedStyle(message).textOverflow, gapUnder(".nol-browser-app-link-row")];
+    view.emitOther(WebViewEventKind.AppLinkSettled, { id: "2" });
+    view.emit(new ViewRequestRefusalEvent(RefusedRequest.AppMissing, "https://one.example"));
+    await stableAsync();
+
+    expect(narrow).toBeGreaterThan(wide);
+    expect([question, gapUnder(".nol-browser-request-notice-bar")]).toEqual([[true, true, true, "clip", 0.25], 0.25]);
+  });
 
   it("opens the page in the external browser from a refused request's notice, through the window part's link call in the system's place, whatever the Links settings say", async () => {
     const view: FakeWebView = await placeAsync();
@@ -2953,7 +3011,7 @@ describe("PageComponent colors", () => {
     await loadingPageAsync();
     const bar = getComputedStyle(find(".nol-browser-request-notice-bar"));
     const cues: unknown[] = [
-      ["notice", bar.borderTopStyle, bar.borderTopColor],
+      ["notice", bar.outlineStyle, bar.outlineColor],
       ["address field", getComputedStyle(find(".nol-browser-toolbar-address")).borderTopStyle, getComputedStyle(find(".nol-browser-toolbar-address")).borderTopColor]
     ];
     for (const row of [

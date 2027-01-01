@@ -19,9 +19,10 @@
   align-items: center;
   gap: var(--nol-space-2);
   box-sizing: border-box;
+  /* As high without a button as the question that can take its place. */
+  min-height: calc(var(--nol-button-height) + 2 * var(--nol-field-padding));
   margin: 0 var(--nol-space-1) var(--nol-space-1);
-  padding: var(--nol-field-padding) var(--nol-space-3);
-  border: var(--nol-border-width) solid var(--nol-card-border);
+  padding: var(--nol-field-padding) var(--nol-space-2) var(--nol-field-padding) var(--nol-space-3);
   border-radius: var(--nol-radius-small);
   background: var(--nol-raised);
 }
@@ -41,4 +42,12 @@
 .nol-browser-request-notice-action {
   flex: none;
   margin-inline-start: auto;
+}
+
+/* The system's own colors drop the surface, so an edge that takes no room shows where the bar is. */
+@media (forced-colors: active) {
+  .nol-browser-request-notice-bar {
+    outline: var(--nol-border-width) solid;
+    outline-offset: calc(-1 * var(--nol-border-width));
+  }
 }

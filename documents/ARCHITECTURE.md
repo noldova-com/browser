@@ -303,6 +303,7 @@ Its look follows the app's design, whose rules this section writes out.
   In a tab the person shares, once the teammate has acted in it, the text says instead that the tab is shared with the teammate, so it opens only the allowed sites, and that Take over opens any site.
   When the workspace allows the site, but its name wasn't found or leads to this computer or its network, which Noldova Desktop says with the refusal, the text says that instead, also for a redirect whose response came from a private address and for a page's link that opens a new tab ([#537](https://github.com/noldova-com/browser/issues/537)).
   In a tab of the person's own that opens any public site, a refused public address says that the site's name wasn't found, or that it leads to this computer or its network, since no list applies there.
+  A page that goes to another app's link by itself, such as a meeting app's, stays as it is, as [SECURITY-MODEL.md](SECURITY-MODEL.md#links-that-open-another-app) says.
   In an app without agents no name is refused for where it leads, so there a name that wasn't found shows "Can't reach".
   A refusal of a port the app itself uses says that in every tab.
   Any other refusal says the address isn't one the app's browser opens: an address on this computer or its network, one never allowed, or with an opaque origin, and, in a tab that keeps to the allowed sites, a refusal in the answer to navigate, back, forward or reload, when the answer doesn't say that the site's name was the reason.
@@ -315,6 +316,9 @@ Its look follows the app's design, whose rules this section writes out.
   When Noldova Desktop closes a [sign-in pop-up](SECURITY-MODEL.md#sign-in-pop-ups) that moved on to a site its tab doesn't allow, the notice of the tab that opened it names that site, by its origin only.
   For a public site it offers Allow, which adds the site to the workspace as typing its address does and leaves the tab where it is, so the person's next press opens the pop-up again; for any other address it says why the browser doesn't open it, with no action.
   The person can close this notice, and it has the same height with Allow and without it.
+  When no app opened a link the person pressed, since the computer has none for it or that app didn't start, the notice says so, with no action. The person can close it, and it goes once another link [asks to open its app](SECURITY-MODEL.md#links-that-open-another-app). While such a question shows, an earlier link that fails adds no notice.
+  A notice has no frame and, where the pane is wide enough for one line, is as high as a question above the page, so the page stays in its place when one takes the other's.
+  In a narrower pane their text wraps and their heights may differ, since the names of the site and the app are never cut.
   Each notice has buttons of its own, so a press that began on one never counts on the notice that takes its place.
   An action opens the address its notice stood for as the press began, so a page that changes its address without a load gets a new notice too.
   At the pane's 10rem, and at 200% zoom, its glyph stays beside the text, its action wraps under it, whole, and nothing scrolls sideways.

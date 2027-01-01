@@ -111,6 +111,8 @@ export class FakeWebView implements IWebViewHandle {
   public answersPermission: () => Promise<boolean> = () => Promise.resolve(true);
   public readonly keyAnswers: string[] = [];
   public answersSecurityKey: () => Promise<boolean> = () => Promise.resolve(true);
+  public readonly appAnswers: string[] = [];
+  public answersAppLink: () => Promise<boolean> = () => Promise.resolve(true);
   public readonly downloadChoices: WebViewDownloads[] = [];
   public downloadChoiceFailure: Error | null = null;
   public readonly element: HTMLElement = FakeWebView.createElement();
@@ -334,6 +336,11 @@ export class FakeWebView implements IWebViewHandle {
   public answerSecurityKeyAsync(request: string, account: string | null): Promise<boolean> {
     this.keyAnswers.push(`${request} ${account ?? "cancelled"}`);
     return this.answersSecurityKey();
+  }
+
+  public answerAppLinkAsync(question: string, isOpened: boolean): Promise<boolean> {
+    this.appAnswers.push(`${question} ${isOpened ? "opened" : "cancelled"}`);
+    return this.answersAppLink();
   }
 
   public async setDownloadsAsync(choice: WebViewDownloads): Promise<void> {
