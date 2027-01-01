@@ -26,9 +26,10 @@ export class SystemInput {
   // Cmd on a Mac and Ctrl elsewhere, as each system's script reads it.
   private static readonly MAIN: string = "m";
 
-  // Runs the system's script once without any input, so that no press or drag waits for its first start.
+  // Runs the system's script once without a press or a drag, so that none waits for its first start, and on a hosted Windows machine clears what its
+  // first sign-in leaves over every window.
   public async prepareAsync(): Promise<void> {
-    await this.runAsync(["ready"], SystemInput.FIRST_TIMEOUT);
+    await this.runAsync(["clear"], SystemInput.FIRST_TIMEOUT);
   }
 
   public async pressAsync({ x, y }: ISystemPoint): Promise<void> {
@@ -36,11 +37,11 @@ export class SystemInput {
   }
 
   // Holds the button down from the one point to the other, on the way there too, as the system's own drags need. A call of its own lets the button
-  // go, so it never stays down when the way there fails.
-  public async dragAsync(from: ISystemPoint, to: ISystemPoint): Promise<void> {
+  // go, so it never stays down when the way there fails. On Windows it presses only over a window of the process it is given.
+  public async dragAsync(from: ISystemPoint, to: ISystemPoint, processId: number): Promise<void> {
     const way = [0.1, 0.25, 0.5, 0.75, 1, 1].map(t => `move,${Math.round(from.x + (to.x - from.x) * t)},${Math.round(from.y + (to.y - from.y) * t)}`);
     try {
-      await this.sendAsync(`move,${from.x},${from.y}`, "down", ...way);
+      await this.sendAsync(`move,${from.x},${from.y}`, `on,${processId}`, "down", ...way);
     }
     finally {
       await this.sendAsync("up");

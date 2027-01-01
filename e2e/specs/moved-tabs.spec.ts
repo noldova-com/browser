@@ -152,7 +152,7 @@ async function dragAsync(app: TestApp, dragged: Locator, to: IPoint): Promise<vo
   const from = await grabAsync();
   if (Object.isNull(from))
     throw new Error("What the mouse should drag left the view.");
-  await new SystemInput().dragAsync(await onScreenAsync(app, from), to);
+  await new SystemInput().dragAsync(await onScreenAsync(app, from), to, await app.application.evaluate(() => process.pid));
 }
 
 async function dragOutAsync(app: TestApp, dragged: Locator): Promise<void> {
@@ -170,6 +170,18 @@ async function expectPageAsync(window: Page, url: string, title: string, how: st
 
 browserAppTest.describe("a page's tab that moves to another window", { tag: [TestProjects.BROWSER_APP_TAG, TestProjects.FOREGROUND_FOCUS_TAG] }, () => {
   browserAppTest.beforeAll(() => new SystemInput().prepareAsync());
+
+  // Says what the mouse met, while the app is still open.
+  browserAppTest.afterEach(async () => {
+    const info = browserAppTest.info();
+    if (info.status === info.expectedStatus)
+      return;
+    const input = new SystemInput();
+    const picture = info.outputPath("screen");
+    await input.takePictureAsync(picture);
+    await info.attach("screen.png", { path: `${picture}.png`, contentType: "image/png" });
+    await info.attach("in-front.txt", { body: await input.readFrontAsync(), contentType: "text/plain" });
+  });
 
   for (const side of ["Top", "Panel"])
     browserAppTest(`opens a window of its own where the system's mouse drops it outside the app, alone and with its group, from the tabs at ${side}`, async ({ app, servers }) => {
