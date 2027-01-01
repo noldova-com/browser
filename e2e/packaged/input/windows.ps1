@@ -6,6 +6,9 @@
 
 # Sends the steps it gets to the system as a mouse and a keyboard do, and says which program is in front.
 param([string]$steps)
+# The step it takes next, for the message when the script fails or runs out of time.
+function Say([string]$step) { [Console]::Error.WriteLine("step $step") }
+Say 'compile'
 $members = '
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -20,6 +23,7 @@ $u = Add-Type -Namespace Noldova -Name Input -MemberDefinition $members -PassThr
 $none = [UIntPtr]::Zero
 $names = @{ enter = 0x0D; left = 0x25 }
 foreach ($step in $steps.Split(' ')) {
+  Say $step
   $kind, $a, $b = $step.Split(',')
   if ($kind -eq 'move') { [void]$u::SetCursorPos([int]$a, [int]$b); $u::mouse_event(1, 0, 0, 0, $none) }
   if ($kind -eq 'down') { $u::mouse_event(2, 0, 0, 0, $none) }

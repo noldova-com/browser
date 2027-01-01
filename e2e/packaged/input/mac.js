@@ -15,6 +15,7 @@ function run([steps]) {
   let isHeld = false;
   globalThis.at = $.CGEventGetLocation($.CGEventCreate($()));
   for (const step of steps.split(" ")) {
+    console.log(`step ${step}`);
     const [kind, a, b] = step.split(",");
     if (kind === "move" || kind === "down" || kind === "up") {
       if (kind === "move") globalThis.at = $.CGPointMake(Number(a), Number(b));

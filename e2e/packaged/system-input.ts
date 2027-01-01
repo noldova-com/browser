@@ -10,6 +10,8 @@ import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
 
+import { InputFailure } from "./input-failure.ts";
+
 interface ISystemPoint {
   readonly x: number;
   readonly y: number;
@@ -89,11 +91,14 @@ export class SystemInput {
     const list = steps.join(" ");
     const run = promisify(execFile);
     const options = { timeout };
-    const { stdout } = process.platform === "win32"
-      ? await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(SystemInput.FOLDER, "windows.ps1"), list], options)
+    const running = process.platform === "win32"
+      ? run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(SystemInput.FOLDER, "windows.ps1"), list], options)
       : process.platform === "darwin"
-        ? await run("/usr/bin/osascript", ["-l", "JavaScript", path.join(SystemInput.FOLDER, "mac.js"), list], options)
-        : await run("python3", [path.join(SystemInput.FOLDER, "linux.py"), list], options);
+        ? run("/usr/bin/osascript", ["-l", "JavaScript", path.join(SystemInput.FOLDER, "mac.js"), list], options)
+        : run("python3", [path.join(SystemInput.FOLDER, "linux.py"), list], options);
+    const { stdout } = await running.catch((error: unknown) => {
+      throw InputFailure.of(error, timeout);
+    });
     return stdout.trim();
   }
 }

@@ -30,6 +30,7 @@ def shot(name):
     w = len(raw[0:W * 4][0::8])
     open(name + '.png', 'wb').write(b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>IIBBBBB', w, (H + 1) // 2, 8, 2, 0, 0, 0)) + part(b'IDAT', zlib.compress(bytes(rows))) + part(b'IEND', b''))
 for step in sys.argv[1].split(' '):
+    print('step', step, file=sys.stderr, flush=True)
     kind, a, b = (step.split(',') + ['', ''])[:3]
     if kind == 'move': T.XTestFakeMotionEvent(d, -1, int(a), int(b), c_ulong(0))
     if kind in ('down', 'up'): T.XTestFakeButtonEvent(d, 1, int(kind == 'down'), c_ulong(0))
