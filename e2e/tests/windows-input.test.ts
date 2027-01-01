@@ -192,13 +192,17 @@ describe.runIf(process.platform === "win32")("the script of Windows' input", { t
     }
   });
 
-  it("keeps what Windows says when it refuses a step", async () => {
+  it.each([
+    ["a move", "move,1,1", "Windows refuses the mouse"],
+    ["a picture", "shot", "GDI+"]
+  ])("fails with what Windows says when it refuses %s", async (_name, step, reason) => {
     vi.stubEnv("LOOKS", APP);
     vi.stubEnv("MOUSE", "refused");
     const session = new WindowsSession(path.join(folder, "windows.ps1"), TIMEOUT);
     try {
-      await expect(session.runAsync("move,1,1", TIMEOUT)).rejects.toMatchObject({
-        message: "The system's input failed. Last step: move,1,1.", cause: { message: expect.stringContaining("Windows refuses the mouse") }
+      // A picture can't go to a folder that isn't there.
+      await expect(session.runAsync(step, TIMEOUT, path.join(folder, "missing", "picture"))).rejects.toMatchObject({
+        message: `The system's input failed. Last step: ${step}.`, cause: { message: expect.stringContaining(reason) }
       });
     }
     finally {

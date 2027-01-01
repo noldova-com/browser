@@ -13,6 +13,9 @@ if ($serves) { [Console]::SetError([Console]::Out) }
 function Say([string]$step) { [Console]::Error.WriteLine("step $step") }
 # Ends the script at the step it takes, so a press that is refused is never sent.
 function Stop-Input([string]$reason) { [Console]::Error.WriteLine("stop $reason"); exit 1 }
+# The exception of a .NET method would end only its statement, and the call would then succeed without what it is for. A command's own error, such as
+# that of a process that can't be stopped, still goes on.
+trap { [Console]::Error.WriteLine($_); exit 1 }
 Say 'compile'
 . "$PSScriptRoot/windows-system.ps1"
 $none = [UIntPtr]::Zero
