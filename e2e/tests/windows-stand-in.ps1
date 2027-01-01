@@ -6,7 +6,8 @@
 
 # Stands in for windows-system.ps1 in windows-input.test.ts: a window's handle is its process id, and every act goes to the output instead of Windows.
 # The looks come from the variables LOOKS, the windows under the mouse one after another with the last one staying, FRONT, the one with the keyboard,
-# MOVES, how many moves of the mouse Windows takes, and MOUSE, whether the mouse is lost after a move or a move is stuck.
+# MOVES, how many moves of the mouse Windows takes, and MOUSE, whether the mouse is lost after a move, or a move is
+# refused by Windows with an error, or stuck, which the file that STUCK names then shows.
 class StandIn {
   static [System.Collections.Queue]$looks = [System.Collections.Queue]::new($env:LOOKS.Split(' '))
   static [int]$moves = [int]$env:MOVES
@@ -14,7 +15,8 @@ class StandIn {
   static [int]$y
   static [void] Tell([string]$act) { [Console]::Out.WriteLine($act) }
   static [bool] SetCursorPos([int]$x, [int]$y) {
-    if ($env:MOUSE -eq 'stuck') { [System.Threading.Thread]::Sleep(60000) }
+    if ($env:MOUSE -eq 'refused') { throw 'Windows refuses the mouse' }
+    if ($env:MOUSE -eq 'stuck') { [System.IO.File]::WriteAllText($env:STUCK, ''); [System.Threading.Thread]::Sleep(60000) }
     if ([StandIn]::moves -eq 0) { return $false }
     [StandIn]::moves--; [StandIn]::x = $x; [StandIn]::y = $y
     return $true
