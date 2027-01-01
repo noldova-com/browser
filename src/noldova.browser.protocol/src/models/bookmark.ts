@@ -19,7 +19,7 @@ export class Bookmark {
   public readonly folder: number | null;
   public readonly name: string;
   public readonly url: string | null;
-  // Whether the new tab page shows it; never for a folder.
+  // Whether it is marked as a favorite; false for a folder.
   public readonly isFavorite: boolean;
 
   public constructor(id: number, folder: number | null, name: string, url: string | null, isFavorite: boolean) {

@@ -229,7 +229,7 @@
     {
       "name": "browser.saveHistory",
       "title": "Save history",
-      "description": "Keeps the pages you visit in your own tabs on this computer for up to 90 days. When it's off, no new pages are saved.",
+      "description": "Keeps the pages you visit in your own tabs on this computer for up to 90 days. When it's off, no new visits are added to the history.",
       "type": {
         "kind": "Boolean"
       },
@@ -270,7 +270,7 @@
     {
       "name": "browser.startTabs",
       "title": "When the app starts",
-      "description": "Choose which tabs open in the browser. With the last three choices, your tabs from last time are under Recently closed on a new tab, and {key:Mod+Shift+T} opens them again one by one.",
+      "description": "Choose which tabs open in the browser. With the last three choices, your tabs from last time are under Recently closed, and {key:Mod+Shift+T} opens them again one by one.",
       "type": {
         "kind": "Choice",
         "options": [
@@ -324,7 +324,7 @@
     {
       "name": "browser.tabSleep",
       "title": "Let unused tabs sleep",
-      "description": "Tabs you haven't looked at for a while sleep to save memory. When you select one, its page loads again, at the same place if it can.",
+      "description": "Unused tabs can sleep to save memory. When you select a sleeping tab, its page loads again, at the same place if it can.",
       "type": {
         "kind": "Boolean"
       },
