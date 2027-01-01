@@ -71,6 +71,12 @@ describe("WebViewEventReader", () => {
     ]);
   });
 
+  it("reads that the app itself uses the port of a refused navigation", () => {
+    const details = { address: "http://127.0.0.1:4100/", origin: "http://127.0.0.1:4100", isRedirect: false, fromPress: true, isAppPort: true };
+
+    expect(WebViewEventReader.read(event(WebViewEventKind.NavigationRefused, details))).toStrictEqual(new ViewRefusalEvent(details.address, details.origin, false, true, false, true));
+  });
+
   it("reads a cleared profile with its key", () => {
     expect(WebViewEventReader.read(event(WebViewEventKind.ProfileCleared, { profileKey: "workspace-1" }))).toStrictEqual(new ViewProfileClearedEvent("workspace-1"));
   });

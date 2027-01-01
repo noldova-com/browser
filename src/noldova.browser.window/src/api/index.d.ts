@@ -42,14 +42,14 @@ export declare const AddressRefusal: {
   readonly Local: "Local";
 
   /**
-   * Browser never opens the address, value `"NeverAllowed"`.
+   * The address is a link-local or unspecified one, which Browser opens only for the person's own tabs in an app that is a browser and has no agents, value `"NeverAllowed"`.
    */
   readonly NeverAllowed: "NeverAllowed";
 
   /**
-   * A page, not the person, asked for an address on this computer or its network, in an app that is a browser, value `"LocalFromPage"`.
+   * The person pressed a link to a port the app itself uses, which no page opens, value `"AppPort"`.
    */
-  readonly LocalFromPage: "LocalFromPage";
+  readonly AppPort: "AppPort";
 
   /**
    * The runtime part's request to allow the address failed, such as when the module's storage failed, value `"Failed"`.
@@ -142,9 +142,9 @@ export declare const RefusalCause: {
   readonly Name: "Name";
 
   /**
-   * The tab came back with an address on this computer or its network, which opens once the person asks for it, value `"Waiting"`.
+   * The app itself uses the address's port, value `"AppPort"`.
    */
-  readonly Waiting: "Waiting";
+  readonly AppPort: "AppPort";
 };
 
 /**
@@ -954,6 +954,11 @@ export declare class ViewRefusalEvent extends ViewEvent {
   public readonly isUnreachable: boolean;
 
   /**
+   * Whether the app itself uses the address's port, Noldova Desktop's `isAppPort`; false for an event without it.
+   */
+  public readonly isAppPort: boolean;
+
+  /**
    * Makes the event.
    *
    * @param address The address the check refused.
@@ -961,6 +966,7 @@ export declare class ViewRefusalEvent extends ViewEvent {
    * @param isRedirect Whether a redirect led to the address.
    * @param isFromPress Whether the person's own click on a link started the navigation; false when left out.
    * @param isUnreachable Whether the tab may open the site and only its name was the reason; false when left out.
+   * @param isAppPort Whether the app itself uses the address's port; false when left out.
    * @example
    * ```ts
    * import { ViewRefusalEvent } from "@noldova/browser.window";
@@ -968,7 +974,7 @@ export declare class ViewRefusalEvent extends ViewEvent {
    * const refused: ViewRefusalEvent = new ViewRefusalEvent("https://www.example.com/", "https://www.example.com", false);
    * ```
    */
-  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress?: boolean, isUnreachable?: boolean);
+  public constructor(address: string, origin: string, isRedirect: boolean, isFromPress?: boolean, isUnreachable?: boolean, isAppPort?: boolean);
 
   /**
    * Gives the status with this origin refused, as {@link PaneStatus.refuse} does; when the pane isn't loading, the refusal holds the page's load.
@@ -1598,27 +1604,7 @@ export declare class PaneStatus {
   public refuseAddress(reason: AddressRefusal, origin?: string | null): PaneStatus;
 
   /**
-   * Gives the status of a tab that came back with an address on this computer or its network, which opens once the person asks for it.
-   *
-   * @param url The address the tab came back with.
-   * @param title The title the tab had there; empty by default.
-   * @returns The status, `Refused` with the cause `Waiting`.
-   * @example
-   * ```ts
-   * import { PaneStatus } from "@noldova/browser.window";
-   *
-   * const waiting: PaneStatus = PaneStatus.empty.wait("http://192.168.1.20/");
-   * ```
-   */
-  public wait(url: string, title?: string): PaneStatus;
-
-  /**
-   * Whether the tab came back with an address on this computer or its network and waits for the person to ask for it.
-   */
-  public get isWaiting(): boolean;
-
-  /**
-   * The refused address the pane shows in the page's place, or null while it shows none, waits for the person, or knows no address to name.
+   * The refused address the pane shows in the page's place, or null while it shows none or knows no address to name.
    * {@link PaneStatus.url} and {@link PaneStatus.title} stay those of the page before.
    */
   public get refusedName(): string | null;
@@ -1792,7 +1778,7 @@ export declare class PaneController {
   public get status(): PaneStatus;
 
   /**
-   * Whether the tab shows, or waits at, an address on this computer or its network that a page led it to, not the person.
+   * Whether the tab shows an address on this computer or its network that a page led it to, not the person.
    */
   public get isLed(): boolean;
 
@@ -2177,23 +2163,6 @@ export declare class PaneController {
    * ```
    */
   public openCopyAsync(url: string, opensLocal: boolean, keepsAsking: boolean, lead?: PageLead | null): Promise<WebViewNavigation>;
-
-  /**
-   * Shows that the tab came back with an address on this computer or its network, which its Reload then opens; nothing loads until then.
-   *
-   * @param url The address the tab came back with.
-   * @param title The title the tab had there; empty by default.
-   * @param isLed Whether a page led the tab there, so its Reload opens the address as a page's choice again; false by default.
-   * @example
-   * ```ts
-   * import type { PaneController } from "@noldova/browser.window";
-   *
-   * function restore(controller: PaneController): void {
-   *   controller.waitForPerson("http://192.168.1.20/");
-   * }
-   * ```
-   */
-  public waitForPerson(url: string, title?: string, isLed?: boolean): void;
 
   /**
    * Tells that the view may come back with the pages the tab had before the app closed, the one at the address on show. The first navigation then brings them back, behind its page when it goes to another address.

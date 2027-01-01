@@ -174,10 +174,6 @@ describe("SleepingTabs", () => {
     ["its site stays awake", () => context.settings.set("browser.awakeSites", "https://, example.com")],
     ["it is in view in a window or a group", tab => pages.sleeping.noteView(tab.id, true)],
     ["the address field holds typed text", tab => { tab.hasDraft = () => true; }],
-    ["it is on a site on this computer", tab => {
-      context.answer("isBrowserApp", true);
-      viewOf(tab).emit(new ViewStateEvent("http://localhost:3000/", "Local", false, false, false));
-    }],
     ["its page didn't load", tab => viewOf(tab).emit(new ViewLoadFailureEvent(DOCS, -105, "ERR_NAME_NOT_RESOLVED"))],
     ["its page loads", tab => viewOf(tab).emit(new ViewStateEvent(DOCS, "Docs", true, false, false))],
     ["its site may use the camera", tab => viewOf(tab).emitOther(WebViewEventKind.PermissionUsed, { origin: "https://docs.example.com", permissions: ["Camera"] })],

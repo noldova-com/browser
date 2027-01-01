@@ -406,26 +406,23 @@ describe("PaneStatus", () => {
     expect(shown(crashed.refuseAddress(TypedAddressRefusal.Local, "http://192.168.1.1"))).toEqual({ ...shown(crashed), refusedAddress: TypedAddressRefusal.Local });
   });
 
-  it("names the origin of an address a page asked for on this computer or its network, until its notice goes or another address or request is refused", () => {
-    const refused: PaneStatus = loaded.refuseAddress(AddressRefusal.LocalFromPage, "http://192.168.1.20");
+  it("names the origin of a link to a port the app itself uses, until its notice goes or another address or request is refused", () => {
+    const refused: PaneStatus = loaded.refuseAddress(AddressRefusal.AppPort, "http://192.168.1.20");
     const loading: PaneStatus = refused.apply(state("https://two.example/", "", true));
     const popup: PopupOffer = new PopupOffer("https://ads.example/", null);
 
-    expect([refused.state, refused.refusedAddress, refused.refusedTarget]).toEqual([PaneState.Loaded, AddressRefusal.LocalFromPage, "http://192.168.1.20"]);
-    expect(refused.refuseAddress(AddressRefusal.LocalFromPage, "http://192.168.1.20")).toBe(refused);
-    expect(refused.refuseAddress(AddressRefusal.LocalFromPage, "http://10.0.0.1").refusedTarget).toBe("http://10.0.0.1");
+    expect([refused.state, refused.refusedAddress, refused.refusedTarget]).toEqual([PaneState.Loaded, AddressRefusal.AppPort, "http://192.168.1.20"]);
+    expect(refused.refuseAddress(AddressRefusal.AppPort, "http://192.168.1.20")).toBe(refused);
+    expect(refused.refuseAddress(AddressRefusal.AppPort, "http://10.0.0.1").refusedTarget).toBe("http://10.0.0.1");
     expect(shown(refused.dismissAddress())).toEqual(shown(loaded));
     expect([refused.refuseAddress(TypedAddressRefusal.NotWeb).refusedTarget, refused.refuseRequest(RefusedRequest.Download).refusedTarget]).toEqual([null, null]);
     expect([refused.offerPopup(popup).refusedTarget, refused.refuse("https://refused.example", true).navigate().refusedAddress, loading.navigate().refusedTarget]).toEqual(["http://192.168.1.20", null, null]);
   });
 
-  it("waits with the address and title a tab came back with, through the view's own start, until the tab goes somewhere", () => {
-    const waiting: PaneStatus = PaneStatus.empty.wait("http://192.168.1.20/status", "Router");
+  it("says that the app itself uses the port, whatever the tab may open", () => {
+    const event: ViewRefusalEvent = new ViewRefusalEvent("http://127.0.0.1:4100/a", "http://127.0.0.1:4100", false, false, false, true);
 
-    expect([waiting.isWaiting, waiting.state, waiting.url, waiting.title, waiting.refusedOrigin]).toEqual([true, PaneState.Refused, "http://192.168.1.20/status", "Router", "http://192.168.1.20"]);
-    expect([PaneStatus.empty.wait("http://192.168.1.20/").title, loaded.isWaiting, loaded.refuse("http://192.168.1.20").isWaiting]).toEqual(["", false, false]);
-    expect([waiting.apply(state("about:blank", "about:blank", true)), waiting.apply(state("about:blank", "about:blank", false))]).toEqual([waiting, waiting]);
-    expect(waiting.apply(state("http://192.168.1.20/status", "", true)).isWaiting).toBe(false);
+    expect([true, false].map(t => loaded.apply(event, t)).map(t => [t.state, t.refusalCause, t.refusedName])).toEqual(new Array(2).fill([PaneState.Refused, RefusalCause.AppPort, "http://127.0.0.1:4100"]));
   });
 
   it("puts back the state a refused address replaced when its notice is dismissed, the first one through more refusals, with no notice of its own", () => {

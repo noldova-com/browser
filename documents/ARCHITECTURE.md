@@ -134,7 +134,7 @@ Its look follows the app's design, whose rules this section writes out.
   A page with no record, or whose record can't be read, opens no view and says "This page can't open again", with Close, which closes its document; opening a page under its instance again, which brings the same document forward, shows that page there.
 - <a id="kept-tabs"></a>**What comes back with a tab of the person's own:** its Back and Forward, up to 50 pages, each with its scroll and the text typed there, which Noldova Desktop keeps on the disk, encrypted with the system's secret storage, until the tab closes.
   The window part asks for it with a `sessionKey` as it opens the view, only for a tab on the workspace `links`; a page of an app's workspace comes back at its address alone.
-  Its first navigation to the kept address says `isOpening`, with which Noldova Desktop brings the pages back in place of a plain load; so do a Reload or Enter in a tab that waited or was refused first, until its view shows a page.
+  Its first navigation to the kept address says `isOpening`, with which Noldova Desktop brings the pages back in place of a plain load; so do a Reload or Enter in a tab that was refused first, until its view shows a page.
   When the person goes to another address first, the window part goes to the kept one with `isOpening` just before, so the kept pages are behind the new one; in an app with agents a kept address on this computer or its network is refused then, and its pages still come back.
   In an app without agents nothing refuses it: the address the person goes to takes its place right after, so the kept one's server usually gets no request, but it may get one.
   In a tab an agent acted in, an earlier answer to what a site may use doesn't count in the pages that come back, whichever of these brought them.
@@ -196,7 +196,6 @@ Its look follows the app's design, whose rules this section writes out.
   From then on Noldova Desktop keeps the copy's pages for the next start as those of [any tab of the person's own](#kept-tabs), under the copy's own name, so closing one of the two leaves the other's.
   The command is unavailable for an empty tab, also one from last time that hasn't shown yet, and for a new tab that opened behind until it has shown its page.
   A page that came from a sent form is loaded by its address alone, so the form isn't sent again.
-  A copy of a tab whose address on this computer or its network still waits for the person's Reload waits too.
   A copy of a tab an agent acts in, or acted in, counts as one an agent acted in, as [SECURITY-MODEL.md](SECURITY-MODEL.md#the-persons-own-tabs) says.
   With no arguments, as from the command list, the command copies the page that has the focus, or else the only page that shows.
   The command is disabled for a tab without a page, and for one whose page shows in another window.
@@ -275,7 +274,7 @@ Its look follows the app's design, whose rules this section writes out.
   2. **What the person saved:** Bookmarks, which opens the [Bookmarks page](#bookmarks), and History, which opens the [History page](#history).
   3. **The browser:** Clear browsing data…, and Settings, which opens Settings on the Browser page.
   Settings is there because an app can leave it out of its title bar, as the [browser app](../app/README.md) does.
-  Developer tools, or their key, opens the page's developer tools in a window of their own, or closes them, as [the security model](SECURITY-MODEL.md#developer-tools) says.
+  Developer tools, or their key, opens the page's developer tools, below the page the first time, or closes them, as [the security model](SECURITY-MODEL.md#developer-tools) says.
   Copy address and Developer tools are unavailable while there is no page, Find on page unless a page loads or shows, Open in external browser also for another scheme, and Clear browsing data… while the page has no view; the menu lies over the live page.
   Find on page, or the find key, opens the find bar, or moves the focus to its field once the menu has closed, so the menu doesn't take the focus back to More.
   Clear browsing data… opens the window [Clear browsing data](#clearing-browsing-data) over the live page.
@@ -303,9 +302,9 @@ Its look follows the app's design, whose rules this section writes out.
   The page's own refused navigation to a public site over http or https, which Noldova Desktop reports as an event, to an address with no username or password and within `AddressLimits.maximumUrlLength`, says the workspace doesn't allow it, that its address isn't among the workspace's sites, and that typing it in the address field opens it, since typing it adds its site.
   In a tab the person shares, once the teammate has acted in it, the text says instead that the tab is shared with the teammate, so it opens only the allowed sites, and that Take over opens any site.
   When the workspace allows the site, but its name wasn't found or leads to this computer or its network, which Noldova Desktop says with the refusal, the text says that instead, also for a redirect whose response came from a private address and for a page's link that opens a new tab ([#537](https://github.com/noldova-com/browser/issues/537)).
-  In a tab of the person's own that opens any public site, a refused public address says that the site's name wasn't found, or that it leads to this computer or its network, since no list applies there; an app that is a browser itself adds that a device on the network opens by its number, such as `192.168.1.1`.
+  In a tab of the person's own that opens any public site, a refused public address says that the site's name wasn't found, or that it leads to this computer or its network, since no list applies there.
   In an app without agents no name is refused for where it leads, so there a name that wasn't found shows "Can't reach".
-  Only a port the app itself uses is refused there, and in a browser app the page still gives the older reasons for it: for a name, that it wasn't found or leads to this computer or its network, and for an address of this computer, that it is on this computer or its network.
+  A refusal of a port the app itself uses says that in every tab.
   Any other refusal says the address isn't one the app's browser opens: an address on this computer or its network, one never allowed, or with an opaque origin, and, in a tab that keeps to the allowed sites, a refusal in the answer to navigate, back, forward or reload, when the answer doesn't say that the site's name was the reason.
   A refused navigation's state stays through the load the view may still report for it at the page's address, before or after the refusal, and that load's stop; any other state of the view ends that hold, and a later load, a load at another address, or a navigation the person or a teammate starts takes the state away.
   The host cancels a refused navigation's request, so the load failure the view then reports at the refused origin is the refusal's own, and the page keeps the refused state.
@@ -457,7 +456,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 
   | The person types | Enter | Offered to search for |
   |---|---|---|
-  | A scheme other than `http:` or `https:`, or a user name or password | The notice | No |
+  | A scheme other than `http:` or `https:` | The notice | No |
+  | A user name or password, such as `name:password@router.example` | Opens it in an app that is a browser and has no agents, or the notice | No |
   | A host on this computer or its network, such as `localhost:3000`, also with spaces after its port or path | Opens it, by the rules of [Typed addresses](#typed-addresses), or the notice when it holds spaces | No |
   | Text with spaces that starts with `http:` or `https:` | The notice | No |
   | Other text with spaces, a single word without a dot, or a number of up to three parts, such as `3.14` | Searches | First |
@@ -515,21 +515,23 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 ### Typed addresses
 
 - A pane's workspace is its profile key: each workspace's allowed origins are the app's settings' origins and those the person allowed there, and the runtime part gives them to every view of that workspace, and to a view that opens before anything loads in it.
-  A view gets them on Noldova Desktop's `Opened` event, which reaches the runtime part in its own time, so before a new view goes to its first address, as a page another page opened or a restored page does, or a tab that waits for the person's Reload once they press it, the window part asks `browser.readyPage` and waits for its answer; without it, the view would refuse that address.
+  A view gets them on Noldova Desktop's `Opened` event, which reaches the runtime part in its own time, so before a new view goes to its first address, as a page another page opened or a restored page does, the window part asks `browser.readyPage` and waits for its answer; without it, the view would refuse that address.
   The answer comes once the view has them and its frame tree is read or refused.
   A read tree names the view's main frame, so the module follows that first load as [While a navigation is pending](#while-a-navigation-is-pending) says; with a refused or malformed one, it follows the view only once a commit or a later read names that frame.
   Noldova Desktop sends a view's `Opened` event before it answers the window's open, on the same connection, so the runtime part knows the view by then, and logs a page it finds no view for.
   The window part waits at most 5 seconds: with no answer by then, or a failed one, it logs that and sends the view to its address anyway, which the view may refuse, rather than leave the tab blank.
-  Back, Forward and Reload in a tab an agent acted in, which wait for the runtime part's answer, and a waiting tab's Reload give way to an address the person enters or a link they press after them, even an address that was refused, the first three to Stop too, and take the place of one entered before them at once.
+  Back, Forward and Reload in a tab an agent acted in, which wait for the runtime part's answer, give way to an address the person enters or a link they press after them, even an address that was refused, and to Stop, and take the place of one entered before them at once.
   The reload that brings a site's changed setting into its page starts nothing once the person asked for another page since the change, by a step, a Reload, a link or an address: that page gets the setting at its next load.
   Another setting's reload is no such page, so each of two settings changed together loads the page again once it is saved.
   It never reaches another site, also when the page left its site while the reload waited.
   When the choice takes back a camera or a microphone the page has, Noldova Desktop ends it and loads the page again before it answers, and raises `DevicesEnded`, so Browser loads nothing itself.
+  It does the same in the workspace's other open pages of the site that have that camera or microphone; any other setting loads only the tab's own page again.
+  Site details ends by saying that a change there can reload the site's open pages, and that unsaved text in them is lost.
   Only for a device Noldova Desktop doesn't know the page to have, while the tab still shows its mark, Browser asks for the reload, which then wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
   For everything else the person's press wins.
   A new tab's first page, asked for before any address entered in it, takes no such address's place, and the address then takes the page's.
-  A site's setting that changes in such a tab loads nothing there, since only the person starts it.
-  In any other tab it loads the page again once it is saved, unless another site shows by then or the person asked for another page since the change. Another page of the same site loads again too, since it may have loaded without the setting.
+  A site's setting that changes loads the page again once it is saved, unless another site shows by then or the person asked for another page since the change.
+  Another page of the same site loads again too, since it may have loaded without the setting.
 - A tab of the person's own browsing, `links`, opens any public site, allowed or not, until an agent acts in it, as [SECURITY-MODEL.md](SECURITY-MODEL.md#the-persons-own-tabs) says: `WorkspaceOrigins` gives each view its origins together with whether it is open to any site.
   The tool kit closes a shared tab with `holdAsync` before an agent's call that can move it, and opens it with `releaseAsync` when `PageStops` frees it: at Take over, Stop teammate, Stop sharing or a share with another recipient. A share that ends without the person leaves the tab closed until `resumeAsync` hears their own next step there.
   `browser.listedPages` takes the tab off only once its view is open, so the bar shows Take over until then, and the person's own step in that moment waits for it.
@@ -539,20 +541,19 @@ The page's components take their sizes from the UI kit's tokens, and define on t
 - The app's settings' origins are those of the setting Sites on this computer or network, `browser.localSites`, on the Browser page's Sites group: exact `http:` or `https:` origins separated by commas, such as `http://127.0.0.1:4173`, whose host is `localhost`, a name that ends in `.localhost`, or a loopback or private IP address. The protocol package's `LocalSites` reads them: the runtime part leaves out any other entry and logs its place, and Settings refuses it by name, with the same rule. They are the only way a loopback or private origin loads, whether the person types it or an agent navigates to it, except in an app that is a browser, as the next item says. Every page of a workspace may open and use a site named there.
   Blanks, spaces, a trailing slash, case and a default port don't count. An entry with a path, query, fragment, user or password, another scheme, or a host that holds a `*` or an empty label is left out as well: the runtime part's log gives its place in the list, never its text, and the window part's check of the setting gives Settings a message that names it.
   A change reaches every open view at once. An origin the setting names isn't kept in the workspace, so taking it out of the setting takes it from every view, and an agent's navigation to it is low risk, as to any allowed origin.
-- In an app that is a browser and has no agents, `isBrowserApp`, an address on this computer or its network opens in a tab of the person's own, as [SECURITY-MODEL.md](SECURITY-MODEL.md#an-app-without-agents) says.
-  A name that leads there opens as any site's does, however the tab gets there, since the window part can't tell it from another; what follows is about a loopback or private IP address, or a `localhost` name.
-  A link-local or unspecified address is refused when the person opens it themself, and loads when a page leads there or its tab comes back.
-  When the person opens one themself, typed, a bookmark, a visit of the history or a site of the new tab page, the window part says so with `opensLocal`, in `browser.allowTypedAddress` and then in Noldova Desktop's navigation.
+- In an app that is a browser and has no agents, `isBrowserApp`, every address opens in a tab of the person's own, whatever its name leads to, as [SECURITY-MODEL.md](SECURITY-MODEL.md#an-app-without-agents) says: Noldova Desktop limits none there but the ports of the app's own endpoints.
+  For a number or a `localhost` name on this computer or its network that the person opened themself, typed, a bookmark, a visit of the history, a site of the new tab page or the start page, the window part says so with `opensLocal`, in `browser.allowTypedAddress` and then in Noldova Desktop's navigation.
   The runtime part allows the address and keeps it nowhere.
   A page may lead its own tab there, or open a new tab or a pop-up there, so a sign-in in the browser comes back to the tool that waits for it on this computer.
   The window part gives Noldova Desktop the page's origin with a new tab's first address, `pageOrigin`, and the form the page sent, `form`, never `opensLocal`, so the request goes as another site's page's.
-  **A tab keeps who chose such an address, the person or a page**, however it comes back: after a crash, after a restart, from the closed tabs, in another window or as a copy. A tab at such an address never sleeps.
+  **A tab keeps who chose such an address, the person or a page**, however it comes back: after a crash, after a restart, from the closed tabs, in another window or as a copy.
   It is the person's only while the tab stays on the origin they opened there themself, and an address there that a page chose stays the page's through Back, Forward and Stop, until the person opens that very address. An address from before a restart that Back or Forward leads to counts as a page's choice too. Once it went on to another site, the way back there counts as a page's choice, also by the person's Back.
   One way back still counts as the person's: an address they entered only redirected to another site, whose page leads back there before its own load ends ([#750](https://github.com/noldova-com/browser/issues/750)).
   The tab's record, the closed tabs and the last window's tab hold a page's choice as `isLed`, and Reload then gives Noldova Desktop a `pageOrigin`: after a crash with the page and the form that led there while it is still that address, otherwise with none.
   The ports of the app's own endpoints stay closed to every page.
-  When the person presses a link to such a port, the tab's notice names the address's origin alone; the person can close the notice, and it goes when another page loads.
-  A tab that comes back with such an address, after a restart or from the closed ones, loads nothing: it says where the address is and opens it on Reload, or on Enter in the address field.
+  When the person presses a link to a port the app itself uses, the tab's notice names the address's origin and says so; the person can close the notice, and it goes when another page loads.
+  Any other way there shows that in the page's place.
+  `AddressLogins` takes a user name and a password out of an address before the window part sends, shows or keeps it, and only Noldova Desktop's navigation gets them; a new tab's wait in memory until its first load, or until another address takes that load's place.
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.
   Until its page arrives the address field shows the entered address, also while its site leads on to another one, and says nothing on its security: the lock and "Not secure" speak only of the page that shows.
   When the load ends without a page, as after Stop or for a download, the field goes back to the page's own address; an address a page leads to doesn't show there before it arrives.
@@ -569,7 +570,7 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   The runtime part gives that view alone the redirect's origin, without keeping it; once the load ends, the window part sends the landed page's address to `browser.allowTypedAddress`, so only that origin joins the workspace, and then `browser.endTypedRedirects`, which gives the view its workspace's origins alone again, as an agent's call on the page and the view's closing do too.
   It follows none once the load ends or a teammate's call starts on the page during it, even after the call ended, and then joins nothing; after an agent's call, the runtime part refuses the view's redirects until the window ends the load.
   The tab never shows the cancelled request's failure, `ERR_BLOCKED_BY_CLIENT`, over a refusal.
-- The runtime part refuses an address longer than 32,768 characters, one that isn't `http:` or `https:`, one with a user name or a password, and a link-local or unspecified one; it refuses a loopback or private address unless the app's settings name its origin exactly or the request has `opensLocal` for a tab of the person's own, so a typed address never gives the local mark.
+- The runtime part refuses an address longer than 32,768 characters, one that isn't `http:` or `https:`, and one with a user name or a password; it refuses a link-local or unspecified address, and a loopback or private one whose origin the app's settings don't name exactly, unless the request has `opensLocal` for a tab of the person's own, so a typed address never gives the local mark.
   A refused address allows nothing, loads nothing, and the tab's notice says why.
   The field keeps the typed text, marked refused, and the page's place keeps what it showed, unless that is a failed load's or a refused navigation's state, whose heading names an address.
   Then an address the runtime part refuses, which always has an origin, puts the refused state in its place, so the page and its field name one address; text the window part refuses, which names no origin, keeps the state.
@@ -804,7 +805,7 @@ A tab of the person's own that nobody has looked at for a while gives back its p
   The time starts when a tab was last in view, in any group or split, or when its page opened; `PageComponent` tells of it from Noldova Desktop's `WindowPartTokens.shown`.
   It starts again when the page is heard at one of these looks, so the silence between two songs ends nothing, when a video of it is in the small picture in picture window, and when the page refuses to close, so a page isn't asked that again each minute.
 - **What keeps a tab awake,** checked right before it would sleep, and once more by Noldova Desktop as it ends the page:
-  - Browser knows of: a tab in view, a page of an app's workspace, a page that loads, failed or was refused, a page on this computer or its network, a site on the person's list, text in the address field that wasn't entered, a tab shared with an agent or one an agent acts or acted in, a permission the site was given or asks for, and a download from it that hasn't ended.
+  - Browser knows of: a tab in view, a page of an app's workspace, a page that loads, failed or was refused, a site on the person's list, text in the address field that wasn't entered, a tab shared with an agent or one an agent acts or acted in, a permission the site was given or asks for, and a download from it that hasn't ended.
   - Noldova Desktop knows of the rest, with `sleepAsync`: sound, a video in the small picture in picture window, an upload, a sign-in pop-up, a question that waits, developer tools, a PDF with changes, typed text, and a page that asks before it closes, which is asked without a word to the person.
     What isn't clear counts as a reason to stay awake.
 - **While it sleeps** the tab has no view.

@@ -2016,7 +2016,7 @@ export declare const TypedAddressRefusal: {
   readonly Local: "Local";
 
   /**
-   * The address is one Browser never opens, such as a link-local or unspecified address, wire value `"NeverAllowed"`.
+   * The address is a link-local or unspecified one, which Browser opens only for the person's own tabs in an app that is a browser and has no agents, wire value `"NeverAllowed"`.
    */
   readonly NeverAllowed: "NeverAllowed";
 };
@@ -2930,12 +2930,12 @@ export declare const AddressKind: {
   readonly Private: "Private";
 
   /**
-   * A link-local address, such as `169.254.169.254` or `[fe80::1]`, which Browser never opens, wire value `"LinkLocal"`.
+   * A link-local address, such as `169.254.169.254` or `[fe80::1]`, which Browser opens only for the person's own tabs in an app that is a browser and has no agents, wire value `"LinkLocal"`.
    */
   readonly LinkLocal: "LinkLocal";
 
   /**
-   * An address of no host, such as `0.0.0.0` or `[::]`, which Browser never opens, wire value `"Unspecified"`.
+   * An address of no host, such as `0.0.0.0` or `[::]`, which Browser opens only for the person's own tabs in an app that is a browser and has no agents, wire value `"Unspecified"`.
    */
   readonly Unspecified: "Unspecified";
 };

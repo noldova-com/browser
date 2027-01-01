@@ -44,9 +44,9 @@ export class WebViewEventReader {
         return Object.isString(address) && Object.isNumber(code) && Object.isString(description) ? new ViewLoadFailureEvent(address, code, description) : null;
       }
       case WebViewEventKind.NavigationRefused: {
-        const { address, origin, isRedirect, fromPress, isUnreachable } = event.details;
+        const { address, origin, isRedirect, fromPress, isUnreachable, isAppPort } = event.details;
         return Object.isString(address) && Object.isString(origin) && Object.isBoolean(isRedirect) && (Object.isBoolean(fromPress) || Object.isUndefined(fromPress))
-          ? new ViewRefusalEvent(address, origin, isRedirect, fromPress === true, isUnreachable === true)
+          ? new ViewRefusalEvent(address, origin, isRedirect, fromPress === true, isUnreachable === true, isAppPort === true)
           : null;
       }
       case WebViewEventKind.ProfileCleared: {

@@ -56,8 +56,6 @@ export class PageStateComponent {
           return [PageStateAction.ChooseFile];
         return [PageStateAction.TryAgain, PageStateAction.CopyAddress];
       case PaneState.Refused:
-        if (status.isWaiting)
-          return [PageStateAction.Reload];
         return status.canGoBack ? [PageStateAction.Back] : [];
       case PaneState.Crashed:
         return [PageStateAction.Reload];

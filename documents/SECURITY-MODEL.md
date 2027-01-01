@@ -82,10 +82,10 @@ Its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WE
 - So of the [address checks](#address-checks), those on parsing and on local schemes stay, those on user names and passwords and on loopback, private, link-local and unspecified addresses don't, and [Connected addresses](#connected-addresses) refuses nothing.
   The [navigation check](#navigation-checks) of the scheme stays too.
 - The ports of the app's own endpoints stay closed to every page: on exactly those ports Noldova Desktop refuses every name and every loopback or unspecified address, before anything is sent.
-- Browser's runtime part is stricter in every app: it refuses an address with a user name or a password, or whose host is a link-local or unspecified address, when the person types it, opens it from the bookmarks, the history or the new tab page, or another program hands it over, as [Typed addresses](#typed-addresses) says.
-  A page's own link to one opens, and so does a tab that comes back with one.
-- In an app that is a browser, such as Noldova Browser, a tab that comes back with a loopback or private address, or a `localhost` name, waits for the person's Reload; one with any other address loads at once, also one with a name that leads there.
-- In another app without agents, a loopback or private address, or a `localhost` name, that the person types or opens from those lists still needs its entry in Sites on this computer or network, and a tab that comes back with one loads at once.
+- In an app that is a browser, such as Noldova Browser, Browser's runtime part refuses no web address for where it leads either, and a tab that comes back with one loads it at once.
+- In another app without agents, the runtime part is stricter: it refuses an address with a user name or a password, or whose host is a link-local or unspecified address, when the person types it or opens it from the bookmarks, the history or the new tab page, as [Typed addresses](#typed-addresses) says.
+  A loopback or private address, or a `localhost` name, that they open so still needs its entry in Sites on this computer or network.
+  A page's own link to any of them opens, and a tab that comes back with one loads it at once.
 
 **What this leaves open:** a site can ask a device on the person's network, or a program on this computer, for something, and no question comes first.
 Other browsers may ask the person before a public site reaches a device on their network; here only macOS itself may ask, once for the whole app.
@@ -238,16 +238,17 @@ An address the person types in a page's address field and enters is the person's
 
 - The field is in the window's own page, which the page in the view can't reach, and an agent's input goes to the view, never to the field; so only the person's keys enter an address there.
 - The runtime part takes the requests `browser.allowTypedAddress`, `browser.passTypedRedirect`, `browser.endTypedRedirects`, `browser.readyPage` and `browser.openFromPage` only from the app's main process, for one of its windows, and refuses each as `Unauthorized` from any other client, such as the command line or a module's own entry, or without a window, which Noldova Desktop also routes methods from.
-- The runtime part judges the address itself before it adds anything, whatever the window part read: it refuses an address that isn't `http:` or `https:`, one with a user name or a password, one over the length limit, a host that holds `*`, written, full-width or percent-encoded, which would be kept as a wildcard entry, and a link-local or unspecified host; an origin with `*` or `%` that an earlier version kept is dropped by a migration when the module updates.
+- The runtime part judges the address itself before it adds anything, whatever the window part read: it refuses an address that isn't `http:` or `https:`, one with a user name or a password, one over the length limit, a host that holds `*`, written, full-width or percent-encoded, which would be kept as a wildcard entry, and, in any app but a browser without agents, a link-local or unspecified host; an origin with `*` or `%` that an earlier version kept is dropped by a migration when the module updates.
 - A loopback or private origin is never added by typing: it loads only when the app's settings, Sites on this computer or network (`browser.localSites`), already name it exactly when the address takes its workspace's turn to be kept, and otherwise the tab's notice names that setting; so typing never gives an entry the local mark, even when Settings drops the origin while the address waits.
-  In an app that is a browser and has no agents, such an address the person opens themself loads too, and joins nothing.
+  In an app that is a browser and has no agents, such an address opens however the tab gets there, and joins nothing.
   A page may lead its own tab there too, or open a new tab or a pop-up there: many sign-ins come back to a tool that waits on this computer.
-  The local server then gets the request as another site's, without its `SameSite=Strict` cookies, and a tab that comes back with such an address waits for the person, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
-  When they go to another address there instead, the server may still get one request, as [What comes back with a tab](ARCHITECTURE.md#kept-tabs) says.
-  A name that leads to such an address counts as any site's name there: it opens, also when its tab comes back.
+  Where a page led there, the local server gets the request as another site's, without its `SameSite=Strict` cookies, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
   An address a page led to stays that page's choice when its tab comes back in any way, so neither a crash nor a restart nor opening a closed tab turns it into the person's own.
   What this leaves open: a site can lead the person to a page of their router and send a form there, and it can ask a device or a program on this computer for something by itself, as [An app without agents](#an-app-without-agents) says.
   Noldova Desktop decides whether the app is one, never the window part.
+- In an app that is a browser and has no agents, a user name and a password in an address the person types, or that another program hands over, go to Noldova Desktop alone, which signs in with them.
+  The window part takes them out before anything else gets the address: the runtime part, the address field once the address is entered, the tab's record, the history, the bookmarks and the log.
+  The start page's setting takes none, since it would keep them.
 - An origin is allowed only once the module's database has kept it: until its write succeeds, no view gets it and it stays new to the workspace, and a failed write allows nothing, as [ARCHITECTURE.md](ARCHITECTURE.md#typed-addresses) says.
 - The navigation that follows goes through the bridge and passes every check of [Where the checks run](#where-the-checks-run), so the base refuses a redirect out of the allowed origins, as in any navigation.
   While the typed address loads, the window part takes such a redirect as the person's own, as any browser follows it: it sends the redirect's address to `browser.passTypedRedirect`, which judges it by every check of this list, and the tab goes there, or shows the not-allowed page naming the origin the runtime part refuses.
@@ -352,7 +353,7 @@ A web link the person opens elsewhere in the app, which Noldova Desktop's open-l
 ### Developer tools
 
 - Each page's view opens with `developerTools: true`, so the person can open the engine's developer tools on the page, with Inspect in the page's menu, Developer tools under More, or F12 and Ctrl+Shift+I, Cmd+Option+I on macOS.
-  They open in a window of their own, stay while the page reloads and close with their tab; Noldova Desktop holds the rules, as its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#developer-tools) says.
+  They open below the page the first time and later where the person had them last, at a side or in a window of their own, stay while the page reloads and close with their tab; Noldova Desktop holds the rules, as its [WEB-VIEWS.md](https://github.com/noldova-com/desktop/blob/main/documents/WEB-VIEWS.md#developer-tools) says.
 - No agent opens them: no tool calls for them, and an agent's press of their key reaches the page as sent.
 - In them the person sees and changes everything in the page, past the rules for an agent's calls.
   An agent on the tab goes on reading and clicking while they are open, and its input fails as `browser.pagePaused` while the person has paused the page.

@@ -140,6 +140,6 @@ export class RequestNoticeComponent {
   }
 
   private isPageAddress(): boolean {
-    return this.current().refusedAddress === AddressRefusal.LocalFromPage;
+    return this.current().refusedAddress === AddressRefusal.AppPort;
   }
 }
