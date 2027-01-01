@@ -25,26 +25,51 @@ export class SystemInput {
   private static readonly FOLDER: string = path.join(import.meta.dirname, "input");
   // Cmd on a Mac and Ctrl elsewhere, as each system's script reads it.
   private static readonly MAIN: string = "m";
+  private static readonly CLEAR: string = "clear";
+
+  // Whether a test may end or minimize what other programs show, or keep a picture of the whole screen: only on a machine of GitHub's, which nobody
+  // else uses. A self-hosted runner can be a person's computer.
+  public static get isHosted(): boolean {
+    return process.env["RUNNER_ENVIRONMENT"] === "github-hosted";
+  }
 
   // Runs the system's script once without a press or a drag, so that none waits for its first start, and on a hosted Windows machine clears what its
   // first sign-in leaves over every window.
   public async prepareAsync(): Promise<void> {
-    await this.runAsync(["clear"], SystemInput.FIRST_TIMEOUT);
+    await this.runAsync([SystemInput.isHosted ? SystemInput.CLEAR : "ready"], SystemInput.FIRST_TIMEOUT);
   }
 
   public async pressAsync({ x, y }: ISystemPoint): Promise<void> {
     await this.sendAsync(`move,${x - 3},${y}`, `move,${x},${y}`, "down", "up");
   }
 
-  // Holds the button down from the one point to the other, on the way there too, as the system's own drags need. A call of its own lets the button
-  // go, so it never stays down when the way there fails. On Windows it presses only over a window of the process it is given.
+  // Waits on Windows until the point is over a window of the process, for a few seconds, and ends with the reason when it never is. A hosted machine
+  // also clears what covers it there. It sends nothing to the app.
+  public async clearWayAsync({ x, y }: ISystemPoint, processId: number): Promise<void> {
+    await this.sendAsync(`on,${processId},${x},${y}${SystemInput.isHosted ? `,${SystemInput.CLEAR}` : ""}`);
+  }
+
+  // Ends with the reason when, on Windows, a window of another process has the keyboard.
+  public async expectFocusAsync(processId: number): Promise<void> {
+    await this.sendAsync(`focus,${processId}`);
+  }
+
+  // Holds the button down from the one point to the other, on the way there too, as the system's own drags need. On Windows it presses only when the
+  // mouse is at the point and over a window of the process. A call of its own lets the button go, so it never stays down when the way there fails; a
+  // drag that didn't press sends none, since that would reach another program's window.
   public async dragAsync(from: ISystemPoint, to: ISystemPoint, processId: number): Promise<void> {
     const way = [0.1, 0.25, 0.5, 0.75, 1, 1].map(t => `move,${Math.round(from.x + (to.x - from.x) * t)},${Math.round(from.y + (to.y - from.y) * t)}`);
+    let mayHavePressed = true;
     try {
-      await this.sendAsync(`move,${from.x},${from.y}`, `on,${processId}`, "down", ...way);
+      await this.sendAsync(`move,${from.x},${from.y}`, `down,${processId},${from.x},${from.y}`, ...way);
+    }
+    catch (error: unknown) {
+      mayHavePressed = !(error instanceof InputFailure) || error.mayHavePressed;
+      throw error;
     }
     finally {
-      await this.sendAsync("up");
+      if (mayHavePressed)
+        await this.sendAsync("up");
     }
   }
 
@@ -72,7 +97,7 @@ export class SystemInput {
     await this.sendAsync(process.platform === "darwin" ? `key,bracket,${SystemInput.MAIN}` : "key,left,a");
   }
 
-  // The program or window in front, as the system names it.
+  // The name of the program or window in front, without the folder it is in.
   public readFrontAsync(): Promise<string> {
     return this.sendAsync("front");
   }
@@ -81,22 +106,22 @@ export class SystemInput {
     if (process.platform === "darwin")
       await promisify(execFile)("/usr/sbin/screencapture", ["-x", `${file}.png`], { timeout: SystemInput.TIMEOUT });
     else
-      await this.sendAsync(`shot,${file}`);
+      await this.runAsync(["shot"], SystemInput.TIMEOUT, file);
   }
 
   private sendAsync(...steps: readonly string[]): Promise<string> {
     return this.runAsync(steps, SystemInput.TIMEOUT);
   }
 
-  private async runAsync(steps: readonly string[], timeout: number): Promise<string> {
+  private async runAsync(steps: readonly string[], timeout: number, ...files: readonly string[]): Promise<string> {
     const list = steps.join(" ");
     const run = promisify(execFile);
     const options = { timeout };
     const running = process.platform === "win32"
-      ? run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(SystemInput.FOLDER, "windows.ps1"), list], options)
+      ? run("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(SystemInput.FOLDER, "windows.ps1"), list, ...files], options)
       : process.platform === "darwin"
         ? run("/usr/bin/osascript", ["-l", "JavaScript", path.join(SystemInput.FOLDER, "mac.js"), list], options)
-        : run("python3", [path.join(SystemInput.FOLDER, "linux.py"), list], options);
+        : run("python3", [path.join(SystemInput.FOLDER, "linux.py"), list, ...files], options);
     const { stdout } = await running.catch((error: unknown) => {
       throw InputFailure.of(error, timeout);
     });

@@ -6,7 +6,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SystemInput } from "../packaged/system-input.ts";
 
@@ -20,7 +20,7 @@ const calls: (readonly [string, number])[] = [];
 
 function answerWith(failureOf: (steps: string) => Error | null): void {
   execFile.mockImplementation((_file: string, parameters: readonly string[], { timeout }: { readonly timeout: number }, answer: Answer) => {
-    const steps = parameters.at(-1) ?? "";
+    const steps = parameters[parameters.findIndex(t => /\.(?:ps1|js|py)$/u.test(t)) + 1] ?? "";
     calls.push([steps, timeout]);
     answer(failureOf(steps), { stdout: "", stderr: "" });
   });
@@ -31,29 +31,62 @@ describe("the system's input", () => {
     calls.length = 0;
   });
 
-  it("clears the screen once before any press, with more time than a press or a drag has", async () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it.each([["github-hosted", "clear", "on,7,0,0,clear"], ["self-hosted", "ready", "on,7,0,0"], ["another", "ready", "on,7,0,0"], [undefined, "ready", "on,7,0,0"]])(
+    "clears other windows only on a hosted machine, whatever else the runner says: %s",
+    async (environment, first, way) => {
+      vi.stubEnv("GITHUB_ACTIONS", "true");
+      vi.stubEnv("RUNNER_ENVIRONMENT", environment);
+      answerWith(() => null);
+
+      await new SystemInput().prepareAsync();
+      await new SystemInput().clearWayAsync({ x: 0, y: 0 }, 7);
+
+      expect(calls).toEqual([[first, 90_000], [way, 30_000]]);
+    });
+
+  it("presses only over a window of the process, and lets the button go in a call of its own", async () => {
     answerWith(() => null);
 
-    await new SystemInput().prepareAsync();
+    await new SystemInput().expectFocusAsync(7);
     await new SystemInput().dragAsync({ x: 0, y: 0 }, { x: 100, y: 200 }, 7);
 
-    expect(calls).toEqual([["clear", 90_000], ["move,0,0 on,7 down move,10,20 move,25,50 move,50,100 move,75,150 move,100,200 move,100,200", 30_000], ["up", 30_000]]);
+    expect(calls.map(([steps]) => steps)).toEqual(["focus,7", "move,0,0 down,7,0,0 move,10,20 move,25,50 move,50,100 move,75,150 move,100,200 move,100,200", "up"]);
   });
 
   it("lets the button go when a drag runs out of time, and names the limit and the step it had reached", async () => {
-    answerWith(t => t.includes("down") ? Object.assign(new Error("Command failed"), { killed: true, stderr: "step compile\r\nstep move,0,0\r\nstep down\r\n" }) : null);
+    answerWith(t => t.includes("down") ? Object.assign(new Error("Command failed"), { killed: true, stderr: "step compile\r\nstep move,0,0\r\nstep down,7,0,0\r\n" }) : null);
 
-    await expect(new SystemInput().dragAsync({ x: 0, y: 0 }, { x: 1, y: 1 }, 7)).rejects.toThrow("The system's input didn't end within 30 seconds. Last step: down.");
+    await expect(new SystemInput().dragAsync({ x: 0, y: 0 }, { x: 1, y: 1 }, 7)).rejects.toThrow("The system's input didn't end within 30 seconds. Last step: down,7,0,0.");
 
     expect(calls.at(-1)).toEqual(["up", 30_000]);
   });
 
-  it("says why its script ended itself, and lets the button go", async () => {
-    answerWith(t => t.includes("down") ? Object.assign(new Error("Command failed"), { killed: false, stderr: "step on,7\r\nstop the mouse is over a window of WWAHost, not the app's\r\n" }) : null);
+  it("says why its script refused the press, and lets no button go", async () => {
+    answerWith(() => Object.assign(new Error("Command failed"), { killed: false, stderr: "step move,0,0\r\nstep down,7,0,0\r\nstop the mouse is over a window of Terminal, not the app's\r\n" }));
 
-    await expect(new SystemInput().dragAsync({ x: 0, y: 0 }, { x: 1, y: 1 }, 7)).rejects.toThrow("The system's input stopped: the mouse is over a window of WWAHost, not the app's.");
+    await expect(new SystemInput().dragAsync({ x: 0, y: 0 }, { x: 1, y: 1 }, 7)).rejects.toThrow("The system's input stopped: the mouse is over a window of Terminal, not the app's.");
+
+    expect(calls).toHaveLength(1);
+  });
+
+  it("lets the button go when its script ends itself after the press", async () => {
+    answerWith(t => t.includes("down") ? Object.assign(new Error("Command failed"), { killed: false, stderr: "step down,7,0,0\r\nstep move,1,1\r\nstop the mouse didn't move\r\n" }) : null);
+
+    await expect(new SystemInput().dragAsync({ x: 0, y: 0 }, { x: 1, y: 1 }, 7)).rejects.toThrow("The system's input stopped: the mouse didn't move.");
 
     expect(calls.at(-1)).toEqual(["up", 30_000]);
+  });
+
+  it.skipIf(process.platform === "darwin")("gives its script a picture's path whole, beside the steps", async () => {
+    answerWith(() => null);
+
+    await new SystemInput().takePictureAsync("/a folder, with both/seen");
+
+    expect(execFile.mock.lastCall?.[1]).toEqual(expect.arrayContaining(["shot", "/a folder, with both/seen"]));
   });
 
   it("says that the script never started when it named no step", async () => {
