@@ -1927,6 +1927,30 @@ describe("Pages", () => {
     expect([sessionKeys(), viewOf(tab).openings, requestsOf(BrowserMethods.settleRemovals)]).toEqual([[undefined], [], []]);
   });
 
+  it.each([
+    ["whose pages can come back, and asks for the kept address only to bring those pages back", "links", ["https://docs.example.com/"]],
+    ["of a chat's workspace, and asks for the kept address never", "workspace-1", []]
+  ])("goes to the address entered before the first load of a restored tab %s", async (_title, profileKey, openings) => {
+    const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+    answerRestored(profileKey, () => Promise.resolve(true));
+    const restoring: WindowContext["answerRequest"] = context.answerRequest;
+    context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? ready.promise
+      : method === BrowserMethods.allowTypedAddress ? Promise.resolve({ kind: "Allowed", origin: "https://example.com" }) : restoring(method, parameters);
+    const tab: PaneTab = shownOf(await pages.showAsync(RESTORED));
+    place(tab);
+    await vi.waitFor(() => expect(requestsOf(BrowserMethods.readyPage)).toEqual([{ instance: RESTORED }]));
+    const before: readonly string[] = viewOf(tab).calls.filter(t => t.startsWith("navigate "));
+
+    const entered: EntryAnswer = await pages.goToAsync(tab, "https://example.com/docs");
+    ready.resolve(null);
+    await ready.promise;
+    await vi.waitFor(() => expect(tab.controller.status.url).toBe("https://example.com/docs"));
+
+    const { calls, asked, openings: opened }: FakeWebView = viewOf(tab);
+    expect([before, entered, calls.filter(t => t.startsWith("navigate "))]).toEqual([[], EntryAnswer.Gone, [...openings, "https://example.com/docs"].map(t => `navigate ${t}`)]);
+    expect([asked, opened, tab.startAddress()]).toEqual([["https://example.com/docs"], openings, null]);
+  });
+
   it("opens a restored tab only once the runtime part says whether what the person removed is gone, and at its address alone when it isn't", async () => {
     const settled: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
     answerRestored("links", () => settled.promise);
@@ -4022,6 +4046,37 @@ describe("Pages", () => {
 
       await vi.waitFor(() => expect(requestsOf(BrowserMethods.rememberPage).at(-1)).toEqual({ instance: opened.id, profileKey: "links", url: ROUTER }));
       expect([led, opened.controller.isLed]).toEqual([true, false]);
+    });
+
+    it.each([
+      ["a page's choice", "the person's", true, [[ROUTER], []]],
+      ["the person's", "a page's choice", false, [[], [[ROUTER, null, null]]]]
+    ])("opens as its record says in a tab another window took before its first load, as %s, and this one shows again, as %s", async (_before, _after, isLed, opened) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
+      const allow: WindowContext["answerRequest"] = context.answerRequest;
+      const answer = (isPageLed: boolean, isReady: boolean): WindowContext["answerRequest"] => (method, parameters) => method === BrowserMethods.claimPage
+        ? Promise.resolve({ agentName: null, isClaimed: true, isHere: false, record: new PageRecord(RESTORED, "links", ROUTER, undefined, undefined, isPageLed).toJson() })
+        : method === BrowserMethods.readyPage && !isReady ? ready.promise
+          : method === BrowserMethods.holdPages ? Promise.resolve({ agents: [], refused: [RESTORED] }) : allow(method, parameters);
+      context.answerRequest = answer(isLed, false);
+      const taken: PaneTab = shownOf(await pages.showAsync(RESTORED));
+      place(taken);
+      const first = vi.spyOn(taken.controller, "navigateAsync");
+      await vi.waitFor(() => expect(requestsOf(BrowserMethods.readyPage)).toEqual([{ instance: RESTORED }]));
+      context.openDocuments = [RESTORED];
+      await pages.reportOpenAsync();
+      const elsewhere: readonly string[] = [...pages.elsewhere()];
+
+      context.answerRequest = answer(!isLed, true);
+      const back: PaneTab = shownOf(await pages.showAsync(RESTORED));
+      place(back);
+      await vi.waitFor(() => expect(viewOf(back).calls).toContain(`navigate ${ROUTER}`));
+      ready.resolve(null);
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect([elsewhere, first.mock.calls, context.logs]).toEqual([[RESTORED], [], []]);
+      expect([viewOf(back).openedLocal, viewOf(back).led]).toEqual(opened);
     });
 
     it("opens at once in a tab that comes back, restored or reopened", async () => {
