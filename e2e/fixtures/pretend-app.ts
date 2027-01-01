@@ -88,6 +88,10 @@ export class PretendApp {
     return Promise.resolve();
   }
 
+  public prepareAsync(): Promise<void> {
+    return Promise.resolve();
+  }
+
   public async pressAsync(_place: PageReport): Promise<void> {
     if (this.popUp === "stuck")
       return;

@@ -169,6 +169,8 @@ async function expectPageAsync(window: Page, url: string, title: string, how: st
 }
 
 browserAppTest.describe("a page's tab that moves to another window", { tag: [TestProjects.BROWSER_APP_TAG, TestProjects.FOREGROUND_FOCUS_TAG] }, () => {
+  browserAppTest.beforeAll(() => new SystemInput().prepareAsync());
+
   for (const side of ["Top", "Panel"])
     browserAppTest(`opens a window of its own where the system's mouse drops it outside the app, alone and with its group, from the tabs at ${side}`, async ({ app, servers }) => {
       await app.setSettingAsync("desktop.tabsSide", side);

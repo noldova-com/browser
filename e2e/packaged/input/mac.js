@@ -13,6 +13,7 @@ function key(code, flags) { for (const down of [true, false]) { const e = $.CGEv
 function run([steps]) {
   const out = [];
   let isHeld = false;
+  globalThis.at = $.CGEventGetLocation($.CGEventCreate($()));
   for (const step of steps.split(" ")) {
     const [kind, a, b] = step.split(",");
     if (kind === "move" || kind === "down" || kind === "up") {
