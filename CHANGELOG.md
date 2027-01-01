@@ -4,6 +4,49 @@
 
 Each version's section is written by the pull request that changes the version, from the pull requests merged since the previous version; other pull requests don't edit this file.
 
+## 0.0.34
+
+Noldova Browser 0.0.9 has this version.
+
+**Tabs**
+
+- The keyboard follows a switch to another tab (noldova-com/desktop#2002).
+- Move a tab, or a whole group of tabs, to another window (#830).
+  Drag it out of its window or onto another window's tabs, or use Move to window in the tab's menu.
+  The page loads again there, with its history, its place on the page and the text in its forms.
+- The card that names a new group stays open while you type, also when the row of tabs is full (noldova-com/desktop#1938).
+
+**Addresses**
+
+- Every web address opens, also one that leads to this computer or your own network, whether you type it or press a link to it (#496).
+- A tab with such an address loads by itself when you start Browser again.
+- An address can hold a user name and a password, such as a router's (#496).
+  Browser signs in with them and keeps them in no history, bookmark or tab.
+
+**Sites**
+
+- Site details says that changing a setting can reload the site's open pages, and that unsaved text there is lost (#856).
+
+**Settings**
+
+- A text that can't be used, such as a wrong address for the page to start with, keeps its message when you enter it again (noldova-com/desktop#1986).
+- Shortcuts that you change in two windows at the same time are both kept (noldova-com/desktop#1965).
+
+**For an app that uses the module**
+
+- Browser needs Desktop in the range `>=0.0.101 <0.1.0` (#878).
+- These names are gone from `@noldova/browser.window` (#496):
+
+  | Gone | Instead |
+  |---|---|
+  | `PaneController.waitForPerson` | Nothing: a tab that comes back loads by itself. |
+  | `PaneStatus.wait`, `PaneStatus.isWaiting` | Nothing: no tab waits any more. |
+  | `RefusalCause.Waiting` | Nothing: no refusal has this cause any more. |
+  | `AddressRefusal.LocalFromPage` | `AddressRefusal.AppPort`, for the one address a press on a link still can't open. |
+
+- `RefusalCause.AppPort` and `ViewRefusalEvent.isAppPort` say that the app itself uses the address's port (#496).
+- `BrowserMethods.leavePage` and `HeldPages.hasArrived` in `@noldova/browser.protocol` move a page's tab to another window (#830).
+
 ## 0.0.33
 
 Noldova Browser 0.0.8 has this version.
