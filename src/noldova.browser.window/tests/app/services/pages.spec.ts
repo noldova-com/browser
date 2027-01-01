@@ -4052,6 +4052,7 @@ describe("Pages", () => {
       ["a page's choice", "the person's", true, [[ROUTER], []]],
       ["the person's", "a page's choice", false, [[], [[ROUTER, null, null]]]]
     ])("opens as its record says in a tab another window took before its first load, as %s, and this one shows again, as %s", async (_before, _after, isLed, opened) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
       const ready: PromiseWithResolvers<JsonValue> = Promise.withResolvers<JsonValue>();
       const allow: WindowContext["answerRequest"] = context.answerRequest;
       const answer = (isPageLed: boolean, isReady: boolean): WindowContext["answerRequest"] => (method, parameters) => method === BrowserMethods.claimPage
@@ -4061,7 +4062,7 @@ describe("Pages", () => {
       context.answerRequest = answer(isLed, false);
       const taken: PaneTab = shownOf(await pages.showAsync(RESTORED));
       place(taken);
-      const first: FakeWebView = viewOf(taken);
+      const first = vi.spyOn(taken.controller, "navigateAsync");
       await vi.waitFor(() => expect(requestsOf(BrowserMethods.readyPage)).toEqual([{ instance: RESTORED }]));
       context.openDocuments = [RESTORED];
       await pages.reportOpenAsync();
@@ -4072,9 +4073,9 @@ describe("Pages", () => {
       place(back);
       await vi.waitFor(() => expect(viewOf(back).calls).toContain(`navigate ${ROUTER}`));
       ready.resolve(null);
-      await ready.promise;
+      await vi.advanceTimersByTimeAsync(5_000);
 
-      expect([elsewhere, first.calls.filter(t => t.startsWith("navigate "))]).toEqual([[RESTORED], []]);
+      expect([elsewhere, first.mock.calls, context.logs]).toEqual([[RESTORED], [], []]);
       expect([viewOf(back).openedLocal, viewOf(back).led]).toEqual(opened);
     });
 
