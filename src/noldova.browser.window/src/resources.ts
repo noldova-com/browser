@@ -132,7 +132,7 @@ export class Resources {
   public static readonly searchHistory: string = "Search history";
   public static readonly clearHistory: string = "Clear history…";
   public static readonly clearHistoryTitle: string = "Clear history?";
-  public static readonly clearHistoryDetail: string = "This removes all pages from the history on this computer. The address field stops suggesting their sites. You stay signed in.";
+  public static readonly clearHistoryDetail: string = "This removes all pages from the history on this computer, and your closed tabs and groups. You stay signed in.";
   public static readonly historyOff: string = "Saving is off, so pages you visit now aren't added.";
   public static readonly historyNotRead: string = "The history couldn't be read. Start the app again, or clear the history.";
   public static readonly noHistory: string = "Pages you visit in tabs of your own appear here. Pages a teammate opens don't.";
@@ -424,9 +424,9 @@ export class Resources {
     [ClearingChoice.History]: "History", [ClearingChoice.SiteData]: "Cookies and sign-ins", [ClearingChoice.SavedFiles]: "Saved pictures and files",
     [ClearingChoice.Answers]: "Your answers to sites"
   };
-  public static readonly clearingSites: string = "Sites";
-  public static readonly clearingOwnSites: string = "The sites in your own tabs";
-  public static readonly clearingWorkspaceSites: string = "The sites opened in this workspace";
+  public static readonly clearingSites: string = "sites";
+  public static readonly clearingOwnSites: string = "the sites in your own tabs";
+  public static readonly clearingWorkspaceSites: string = "the sites opened in this workspace";
   public static readonly usualClearing: readonly ClearingChoice[] = [ClearingChoice.History, ClearingChoice.SiteData];
   public static readonly historyRange: string = "Time";
   public static readonly historyRanges: readonly SelectOption[] = [
@@ -1479,11 +1479,11 @@ export class Resources {
       case ClearingChoice.History:
         return "The pages you visited and the tabs you closed.";
       case ClearingChoice.SiteData:
-        return `${sites} forget you, and you sign in again. Their saved pictures and files go too.`;
+        return `Signs you out of ${sites} on this computer. Their saved pictures and files go too.`;
       case ClearingChoice.SavedFiles:
-        return `${sites} open a little slower the next time.`;
+        return `${sites.slice(0, 1).toUpperCase()}${sites.slice(1)} may open a little slower the next time.`;
       case ClearingChoice.Answers:
-        return `${sites} ask again for the camera, the microphone and copied text.`;
+        return `Your answers about the camera, the microphone and copied text are removed, so ${sites} ask again.`;
     }
   }
 
