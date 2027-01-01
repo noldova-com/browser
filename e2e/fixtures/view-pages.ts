@@ -719,7 +719,8 @@ export class ViewPages {
   }
 
   // Runs a script that moves the only view's page to another one, such as history.back() or a new location, and waits until it ran. Where
-  // the view went is for the test to check. A move that must be refused runs through runAsync, since its page has to stay.
+  // the view went is for the test to check. A move that must be refused runs through runAsync, since its page has to stay, except for an
+  // address the engine refuses with an error page in the page's place, such as about:srcdoc, whose script runs here (#872).
   public async moveAsync(script: string): Promise<void> {
     await PageMove.untilRunAsync(this.runAsync(script));
   }

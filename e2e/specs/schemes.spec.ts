@@ -94,7 +94,7 @@ test.describe("schemes", () => {
     for (const start of STARTS) {
       const requests = allowed.pagePaths.length;
 
-      await app.viewPages.runAsync(start.script(JSON.stringify(SRCDOC)));
+      await app.viewPages.moveAsync(start.script(JSON.stringify(SRCDOC)));
 
       await expect(app.window.locator(PAGE_STATE_HEADING), `The pane never showed ${SRCDOC} from ${start.name} as refused.`).toHaveText(AppBrowser.saying(`doesn't open ${SRCDOC}`));
       await expect.poll(async () => (await app.viewPages.listAsync()).map(t => [t.url, t.isLoading]), { message: `The view didn't end ${SRCDOC} from ${start.name}.` })
