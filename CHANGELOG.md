@@ -13,12 +13,13 @@ Noldova Browser 0.0.9 has this version.
 - The keyboard follows a switch to another tab (noldova-com/desktop#2002).
 - Move a tab, or a whole group of tabs, to another window (#830).
   Drag it out of its window or onto another window's tabs, or use Move to window in the tab's menu.
-  The page loads again there, with its history, its place on the page and the text in its forms.
+  The page loads again there with its history.
+  Browser tries to bring back your place on the page and the text in its forms.
 - The card that names a new group stays open while you type, also when the row of tabs is full (noldova-com/desktop#1938).
 
 **Addresses**
 
-- Every web address opens, also one that leads to this computer or your own network, whether you type it or press a link to it (#496).
+- Addresses on this computer and in your own network open too, whether you type one or press a link to it (#496).
 - A tab with such an address loads by itself when you start Browser again.
 - An address can hold a user name and a password, such as a router's (#496).
   Browser signs in with them and keeps them in no history, bookmark or tab.
