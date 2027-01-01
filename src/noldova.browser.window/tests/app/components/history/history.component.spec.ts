@@ -250,7 +250,7 @@ describe("HistoryComponent", () => {
 
     expect([before, requestsOf(BrowserMethods.clearHistory)]).toEqual([0, [null]]);
     expect(text).toContain("Clear history?");
-    expect(text).toContain("The address field stops suggesting their sites");
+    expect(text).toContain("and your closed tabs and groups");
   });
 
   it.each([

@@ -6,7 +6,6 @@
 
 `app/package.json` names the app under `desktop`, as Noldova Desktop's [BUILD.md](https://github.com/noldova-com/desktop/blob/main/documents/BUILD.md#an-apps-inputs) says, and lists the module `browser`.
 `src/noldova.browser.window.app/` is its window: `src/main.ts` starts Noldova Desktop's window with what the build writes in `_build/generated/`.
-Everything a person sees comes from the module and from Noldova Desktop, so the app has no code of its own.
 
 In Settings, open Browser and look under Links to see whether this is your default browser.
 Choose Make default to ask the system to change it.
@@ -19,8 +18,7 @@ That's why `package.json` and `package-lock.json` leave Browser's packages out: 
 Every other package is pinned exactly, at the versions the module's own tests use.
 A pull request that gives the module a new outside dependency, or moves one, therefore changes `app/package.json` and its lock file too, as it does for the test app; a version pull request of the module changes nothing here.
 
-Its official build runs in another repository, which signs it, from a commit on `main` that passed "Build and test".
-It looks for updates only at the address that `updateFeed` names, since `noldova-com/downloads`, where it releases, also holds other apps' releases.
+The app looks for updates only at the address that `updateFeed` names, since `noldova-com/downloads`, where it releases, also holds other apps' releases.
 `desktop.supportedTargets` is left out until a target's build has been tried on that system, so a build makes every target and names none as supported.
 
 The window has no status bar, no button for a left dock, and no Back, Forward and Settings in its title bar, which `statusBar`, `titleBarLeftDock` and `titleBarNavigation` leave out: each tab has its own Back and Forward.

@@ -100,11 +100,11 @@ describe("DataClearing", () => {
     expect(requests()).toEqual(["SiteData", "Answers"].map(t => [BrowserMethods.clearBrowsingData, { profileKey: "workspace-1", part: t, since: null }]));
   });
 
-  it.each([["links", true, "Sites"], ["links", false, "The sites in your own tabs"], ["workspace-1", false, "The sites opened in this workspace"]])("says whose data goes, for %s in an app that is a browser itself: %s", (profileKey, isBrowserApp, sites) => {
+  it.each([["links", true, "sites", "Sites"], ["links", false, "the sites in your own tabs", "The sites in your own tabs"], ["workspace-1", false, "the sites opened in this workspace", "The sites opened in this workspace"]])("says whose data goes, for %s in an app that is a browser itself: %s", (profileKey, isBrowserApp, sites, start) => {
     context.answer("isBrowserApp", isBrowserApp);
     const clearing: DataClearing = new DataClearing(context, profileKey);
 
-    expect(EVERYTHING.map(t => clearing.detailOf(t))).toEqual(["The pages you visited and the tabs you closed.", `${sites} forget you, and you sign in again. Their saved pictures and files go too.`,
-      `${sites} open a little slower the next time.`, `${sites} ask again for the camera, the microphone and copied text.`]);
+    expect(EVERYTHING.map(t => clearing.detailOf(t))).toEqual(["The pages you visited and the tabs you closed.", `Signs you out of ${sites} on this computer. Their saved pictures and files go too.`,
+      `${start} may open a little slower the next time.`, `Your answers about the camera, the microphone and copied text are removed, so ${sites} ask again.`]);
   });
 });

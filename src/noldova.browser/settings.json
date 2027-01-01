@@ -104,7 +104,7 @@
     {
       "name": "browser.searchSuggestions",
       "title": "Suggestions from the search engine",
-      "description": "Sends what you type in the address field to your search engine while you type. The beginning of an address or a password can be sent before it's recognized. While it's off, nothing is sent before you press Enter.",
+      "description": "Sends what you type in the address field to your search engine while you type. The beginning of an address or a password can be sent before it's recognized.",
       "type": {
         "kind": "Boolean"
       },
@@ -132,7 +132,7 @@
     {
       "name": "browser.popupSites",
       "title": "Allow pop-ups",
-      "description": "Sites whose pages may open pop-ups and new windows without your click: hosts separated by commas, such as example.com, each with its subdomains. A pop-up from any other site is blocked, and the address bar offers to open it.",
+      "description": "Sites whose pages may open pop-ups and new windows without your click: hosts separated by commas, such as example.com, each with its subdomains. On other sites, the address bar offers to open a pop-up that came without your click.",
       "type": {
         "kind": "Text",
         "maxLength": 4000,
@@ -160,7 +160,7 @@
     {
       "name": "browser.blockAds",
       "title": "Block ads and trackers",
-      "description": "Blocks requests for ads and trackers and hides the space they leave, with filter lists this app downloads and updates daily.",
+      "description": "Blocks requests for ads and trackers and hides the space they leave, with filter lists this app tries to update daily.",
       "type": {
         "kind": "Boolean"
       },
@@ -229,7 +229,7 @@
     {
       "name": "browser.saveHistory",
       "title": "Save history",
-      "description": "Keeps the pages you visit in your own tabs on this computer for 90 days. When it's off, the pages saved before stay, and each open tab still keeps its last 50 pages and what you typed there until you close it.",
+      "description": "Keeps the pages you visit in your own tabs on this computer for up to 90 days. When it's off, no new pages are saved.",
       "type": {
         "kind": "Boolean"
       },
@@ -242,7 +242,7 @@
     {
       "name": "browser.siteData",
       "title": "What sites saved",
-      "description": "Cookies, sign-ins and other data the sites in your own tabs keep on this computer. Deleting it signs you out of the sites. Your history, bookmarks and open tabs stay.",
+      "description": "Cookies, sign-ins and other data the sites in your own tabs keep on this computer. Deleting it signs you out of these sites on this computer. Your history, bookmarks and open tabs stay.",
       "type": {
         "kind": "Action",
         "command": "browser.deleteSiteData",
@@ -270,7 +270,7 @@
     {
       "name": "browser.startTabs",
       "title": "When the app starts",
-      "description": "Choose which tabs open in the browser. With the last three choices, your tabs from last time are under Recently closed on a new tab, and {key:Mod+Shift+T} opens them again one by one. That list is kept until you quit the app.",
+      "description": "Choose which tabs open in the browser. With the last three choices, your tabs from last time are under Recently closed on a new tab, and {key:Mod+Shift+T} opens them again one by one.",
       "type": {
         "kind": "Choice",
         "options": [
@@ -324,7 +324,7 @@
     {
       "name": "browser.tabSleep",
       "title": "Let unused tabs sleep",
-      "description": "Your tabs that you haven't looked at for a while give back their memory. When you select one, its page loads again at the same place.",
+      "description": "Tabs you haven't looked at for a while sleep to save memory. When you select one, its page loads again, at the same place if it can.",
       "type": {
         "kind": "Boolean"
       },

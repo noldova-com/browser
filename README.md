@@ -1,6 +1,6 @@
 # Browser
 
-Browser shows web pages as documents in the window of a Noldova desktop app, and lets the app's agents drive them with the person's approval.
+Browser shows web pages as documents in the window of a Noldova desktop app, and lets the app's agents drive them, with a permission request for each action above low risk.
 It is a module for apps built on [Noldova Desktop](https://github.com/noldova-com/desktop), shipped as the npm package `@noldova/browser` with its window part and protocol packages.
 Noldova Browser, the app in [app](app/README.md), has it as its only module.
 The module is product-neutral: an app configures it through its published API, and the module holds no app's names, text or behavior.

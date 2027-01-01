@@ -172,7 +172,7 @@ export declare class BrowserEvents {
 
   /**
    * The event that tells every window what the ad blocker did on a page document, sent as it blocks more and when blocking turns on or off there.
-   * It carries a {@link PageBlocking} in its wire form.
+   * It carries a {@link PageBlocking} in its wire form, with the 50 most blocked hosts at most, the most blocked first.
    *
    * @example
    * ```ts
@@ -1088,7 +1088,7 @@ export declare class PageRecord {
   public readonly image?: string;
 
   /**
-   * The title the tab last showed, absent without one and for a page of a chat's workspace.
+   * The title the tab last showed, absent without one.
    */
   public readonly title?: string;
 
@@ -3203,12 +3203,12 @@ export declare class PageBlocking {
   public readonly count: number;
 
   /**
-   * The hosts of the blocked requests, the most blocked first, at most 50.
+   * The hosts of the blocked requests, each with its count.
    */
   public readonly hosts: readonly BlockedHost[];
 
   /**
-   * Whether the person has cross-site tracking stopped for the page: `On`, `SiteOff` or `Off`, never `NoLists`, since it needs none.
+   * Whether the person has cross-site tracking stopped for the page.
    */
   public readonly tracking: BlockingState;
 
@@ -4195,7 +4195,7 @@ export declare class Bookmark {
   public readonly url: string | null;
 
   /**
-   * Whether the new tab page shows it; never for a folder.
+   * Whether the new tab page shows it; false for a folder.
    */
   public readonly isFavorite: boolean;
 
@@ -4206,7 +4206,7 @@ export declare class Bookmark {
    * @param folder The number of the folder it's in, or null at the top.
    * @param name The name the person sees.
    * @param url The page's address, or null for a folder.
-   * @param isFavorite Whether the new tab page shows it; never for a folder.
+   * @param isFavorite Whether the new tab page shows it; false for a folder.
    *
    * @example
    * ```ts
@@ -4893,7 +4893,7 @@ export declare class BookmarkEditRequest {
   public readonly folder: number | null;
 
   /**
-   * Whether the new tab page shows it from then on; never for a folder.
+   * Whether the new tab page shows it from then on; false for a folder.
    */
   public readonly isFavorite: boolean;
 
@@ -4909,7 +4909,7 @@ export declare class BookmarkEditRequest {
    * @param name The name the person sees.
    * @param url The page's address, or null for a folder.
    * @param folder The folder it lies in from then on, or null for the top.
-   * @param isFavorite Whether the new tab page shows it from then on; never for a folder.
+   * @param isFavorite Whether the new tab page shows it from then on; false for a folder.
    * @param known The bookmark as the person saw it when they began; null by default.
    *
    * @example
@@ -5374,7 +5374,7 @@ export declare class SiteIcon {
  */
 export declare class HistoryRequest {
   /**
-   * The words an entry has in its title or address, or an empty text for every entry.
+   * The words an entry has in its title or address, of which the first eight count, or an empty text for every entry.
    */
   public readonly text: string;
 
@@ -5386,7 +5386,7 @@ export declare class HistoryRequest {
   /**
    * Creates the message.
    *
-   * @param text The words an entry has in its title or address, or an empty text for every entry.
+   * @param text The words an entry has in its title or address, of which the first eight count, or an empty text for every entry.
    * @param before The last entry the window has, so the answer goes on after it, or null for the latest.
    *
    * @example
