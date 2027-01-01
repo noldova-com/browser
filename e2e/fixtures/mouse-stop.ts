@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { InputFailure } from "../packaged/input-failure.ts";
 
-// What stopped the system's mouse in this run, such as another program's window that stays in the way, so that the drags after it don't each wait
+// What stopped the system's mouse in this run, such as another program's window that stays in the way or a machine too slow for its calls, so that the drags after it don't each wait
 // for the same. Playwright starts a new worker after a failed test, so a file keeps it, in the folder Playwright empties as a run starts.
 export class MouseStop {
   private static readonly FILE: string = "mouse-stop.txt";
@@ -30,15 +30,16 @@ export class MouseStop {
     });
   }
 
-  // Keeps why the mouse stopped itself during the call. Any other failure is the test's own and stops no other test.
+  // Keeps why the mouse stopped itself during the call, or that it ran out of time. Any other failure is the test's own and stops no other test.
   public async watchAsync(callAsync: () => Promise<void>): Promise<void> {
     try {
       await callAsync();
     }
     catch (error: unknown) {
-      if (error instanceof InputFailure && error.stop !== null) {
+      const reason = error instanceof InputFailure ? error.stop ?? (error.isLate ? "a call of the system's mouse ran out of time" : null) : null;
+      if (reason !== null) {
         await mkdir(this.folder, { recursive: true });
-        await writeFile(path.join(this.folder, MouseStop.FILE), error.stop);
+        await writeFile(path.join(this.folder, MouseStop.FILE), reason);
       }
       throw error;
     }

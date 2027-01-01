@@ -11,7 +11,9 @@ import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+import { WindowsSession } from "../packaged/windows-session.ts";
 
 interface IScreen {
   readonly looks: string;
@@ -46,6 +48,10 @@ describe.runIf(process.platform === "win32")("the script of Windows' input", { t
     folder = await mkdtemp(path.join(tmpdir(), "windows-input-"));
     await cp(path.join(import.meta.dirname, "../packaged/input/windows.ps1"), path.join(folder, "windows.ps1"));
     await cp(path.join(import.meta.dirname, "windows-stand-in.ps1"), path.join(folder, "windows-system.ps1"));
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   afterAll(async () => {
@@ -89,9 +95,56 @@ describe.runIf(process.platform === "win32")("the script of Windows' input", { t
   });
 
   it("clears the first start's page before any window of the app is there, and leaves other programs", () => {
-    expect(run("clear", { looks: NONE, front: TERMINAL })).toEqual([[], undefined]);
+    expect(run("clear", { looks: NONE, front: TERMINAL })).toEqual([["no Linux offers"], undefined]);
     const [acts, reason] = run("clear", { looks: NONE, front: PRIVACY_PAGE });
-    expect([new Set(acts), reason]).toEqual([new Set(["end 11"]), "WWAHost stays in front"]);
+    expect([new Set(acts), reason]).toEqual([new Set(["no Linux offers", "end 11"]), "WWAHost stays in front"]);
+  });
+
+  it.each([
+    ["GitHub's own machine", "github-hosted", ["new wsl.exe", "set wsl.exe Debugger", "end wsl"]],
+    ["a self-hosted runner", "self-hosted", []],
+    ["a person's computer", "", []]
+  ])("keeps Windows from offering its Linux on GitHub's own machines alone: %s", (_name, environment, acts) => {
+    // The acts stand in for Windows' own before the real function can run, so it changes nothing here either.
+    const standIn = "function New-Item { [Console]::WriteLine('new ' + (Split-Path $args[0] -Leaf)) }; function Set-ItemProperty { [Console]::WriteLine('set ' + (Split-Path $args[0] -Leaf) + ' ' + $args[1]) }; "
+      + "function Get-Process { $args[0] }; function Stop-Process { [Console]::WriteLine('end ' + $input) }";
+    const script = path.join(import.meta.dirname, "../packaged/input/windows-system.ps1").replaceAll("'", "''");
+    const { stdout, stderr } = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", `${standIn}; . '${script}'; Stop-LinuxOffers`],
+      { encoding: "utf8", env: { ...process.env, RUNNER_ENVIRONMENT: environment }, timeout: TIMEOUT });
+    expect([stdout.split(/\r?\n/u).filter(t => t !== ""), stderr]).toEqual([acts, ""]);
+  });
+
+  it("takes call after call in one PowerShell, and starts another after a call that ends it", async () => {
+    vi.stubEnv("LOOKS", `${APP} ${TERMINAL} ${APP}`);
+    vi.stubEnv("FRONT", APP);
+    vi.stubEnv("MOVES", "4");
+    const session = new WindowsSession(path.join(folder, "windows.ps1"), TIMEOUT);
+    try {
+      expect(await session.runAsync("front", 1)).toBe("App");
+      // The stand-in's second look is the one that refuses, and only a PowerShell that had the first look comes to it.
+      await session.runAsync(DRAG, TIMEOUT);
+      expect(await session.runAsync("front", TIMEOUT)).toBe("App");
+      await expect(session.runAsync(DRAG, TIMEOUT)).rejects.toMatchObject({ message: "The system's input stopped: the mouse is over a window of Terminal, not the app's.", mayHavePressed: false });
+      expect(await session.runAsync("front", TIMEOUT)).toBe("App");
+      await session.runAsync(DRAG, TIMEOUT);
+    }
+    finally {
+      session.close();
+    }
+  });
+
+  it("ends a PowerShell whose call runs out of time, and names the step", async () => {
+    vi.stubEnv("LOOKS", NONE);
+    vi.stubEnv("MOUSE", "stuck");
+    const session = new WindowsSession(path.join(folder, "windows.ps1"), TIMEOUT);
+    try {
+      await session.runAsync("ready", TIMEOUT);
+      await expect(session.runAsync("move,1,1", 1000)).rejects.toThrow("The system's input didn't end within 1 seconds. Last step: move,1,1.");
+      expect(await session.runAsync("ready", TIMEOUT)).toBe("");
+    }
+    finally {
+      session.close();
+    }
   });
 
   it("names the program that has the keyboard instead of the app", () => {
