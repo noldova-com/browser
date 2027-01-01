@@ -532,6 +532,22 @@ export declare class BrowserMethods {
   public static readonly letGoPage: string;
 
   /**
+   * The request a window makes for a page document whose tab is about to move to another window. From then on another window may claim the
+   * page, and it stays the asking window's until one does, since the tab may stay after all. It carries a {@link PageRecord} and is answered
+   * with null; the module keeps that record only for a page it has none of, such as a tab whose page hasn't opened yet, so the tab opens in the other window. A page
+   * another window has stays as it is.
+   *
+   * @example
+   * ```ts
+   * import { BrowserMethods, PageRecord } from "@noldova/browser.protocol";
+   *
+   * const request: PageRecord = new PageRecord("0f8fad5b-d9cb-469f-a165-70867728950e", "links", "");
+   * const method: string = BrowserMethods.leavePage;
+   * ```
+   */
+  public static readonly leavePage: string;
+
+  /**
    * The request that shares one of the person's own tabs, a page document of the `links` workspace open in a window, with an agent session,
    * ending any earlier share of the tab and giving the tab back to a session the person took it from. It carries a {@link PageShareRequest}
    * and is answered with null.
@@ -1338,10 +1354,16 @@ export declare class HeldPages {
   public readonly agents: readonly PageAgent[];
 
   /**
+   * Whether the window began with a tab that moved to it from another window, so it opens no tab of its own beside it.
+   */
+  public readonly hasArrived: boolean;
+
+  /**
    * Creates the answer.
    *
    * @param refused The instances another window has; the answer keeps the array it is given.
    * @param agents The agent last on each held page the module records one for; the answer keeps the array it is given.
+   * @param hasArrived Whether the window began with a tab that moved to it; `false` by default.
    *
    * @example
    * ```ts
@@ -1351,16 +1373,16 @@ export declare class HeldPages {
    * const none: HeldPages = new HeldPages([], []);
    * ```
    */
-  public constructor(refused: readonly string[], agents: readonly PageAgent[]);
+  public constructor(refused: readonly string[], agents: readonly PageAgent[], hasArrived?: boolean);
 
   /**
-   * Reads the answer from its wire form, `{ refused, agents }`, where `agents` is an array of {@link PageAgent}'s wire forms.
+   * Reads the answer from its wire form, `{ refused, agents, hasArrived? }`, where `agents` is an array of {@link PageAgent}'s wire forms.
    *
    * @param value The parsed JSON value.
    * @param path The JSON path a rejection reports; `$` by default.
    * @returns The answer.
    * @throws JsonException synchronously when the value isn't an object, `refused` is missing or isn't an array of strings, `agents` is
-   * missing or isn't an array of agents, or it holds another field, with the path of the field or the item, such as `$.agents.0.agentName`.
+   * missing or isn't an array of agents, `hasArrived` isn't a boolean, or it holds another field, with the path of the field or the item, such as `$.agents.0.agentName`.
    *
    * @example
    * ```ts
@@ -1374,7 +1396,7 @@ export declare class HeldPages {
   /**
    * Writes the answer in its wire form.
    *
-   * @returns A new JSON object with `refused` and `agents`, each agent in its wire form.
+   * @returns A new JSON object with `refused`, `agents`, each agent in its wire form, and `hasArrived` when it is true.
    *
    * @example
    * ```ts

@@ -103,6 +103,14 @@ Its look follows the app's design, whose rules this section writes out.
   A shown page that another window takes while the focus is inside it, such as in its address field, hands the focus to that Close.
   Such a tab holds nothing here, so a later run that opens its `instance` claims it again, and once this window has the page the tab opens its view, at the address the record keeps.
   The module opens no page by itself.
+- **Moving to another window:** the person drags a page's tab, or a whole group of tabs, out of its window or onto another one, or picks Move to window in the tab's menu, as Noldova Desktop's MODULES.md says under "Moving a document to another window"; the window part lets every page go, with `onDocumentLeaving`.
+  Before a tab goes, its window sends `browser.leavePage` with the page's record, which the runtime part keeps only for a page it has none of, such as one whose address hasn't opened yet; a request that fails keeps the tab in its window.
+  From then on another window may claim the page, and until one does it stays its window's, since the tab may stay after all.
+  The other window opens the page as a restored tab, from its record, and Noldova Desktop brings its history, its scroll position and its form texts as after a restart, so the page loads again: its address, title, icon, workspace and the agent last on it come along, the site's zoom is every window's, and the group's name and color are Noldova Desktop's to move.
+  Of a group that moves to an open window, only one tab shows there, so that window then reports each of its tabs it doesn't know yet with `browser.holdPages`, and knows their pages as those of restored tabs.
+  An agent's share of the tab ends with the move, as when its page closes.
+  The first window drops what it knew of the tab once the tab is gone, and neither forgets its record nor lists it among the closed tabs.
+  A window that opened for a moved tab begins with that tab alone: the runtime part knows it by the page it reports first, and answers `browser.holdPages` with `hasArrived`, so the setting for the start's tabs doesn't apply to it.
 - **Closing by the app:** the app closes a page with the window part's command `browser.closePage`, whose arguments are `{ profileKey, instance }`, both required, since Noldova Desktop lets a module close only its own documents.
   It does what the person's close of the tab does, forgetting the page's record, and `browser.openPage` with the same `instance` opens the page again as a new one, also right after the close, while the old view still opens or its tab isn't gone yet.
   An `instance` this window doesn't have open changes nothing, and one on another workspace than `profileKey` fails the run and stays open; `links` is refused by name, so no app closes a page of the person's own browsing this way.

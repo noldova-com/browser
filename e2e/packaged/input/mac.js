@@ -12,12 +12,16 @@ const CODES = { a:0,s:1,d:2,f:3,h:4,g:5,z:6,x:7,c:8,v:9,b:11,q:12,w:13,e:14,r:15
 function key(code, flags) { for (const down of [true, false]) { const e = $.CGEventCreateKeyboardEvent($(), code, down); $.CGEventSetFlags(e, down ? flags : 0); $.CGEventPost(0, e); delay(0.02); } }
 function run([steps]) {
   const out = [];
+  let isHeld = false;
+  globalThis.at = $.CGEventGetLocation($.CGEventCreate($()));
   for (const step of steps.split(" ")) {
+    console.log(`step ${step}`);
     const [kind, a, b] = step.split(",");
     if (kind === "move" || kind === "down" || kind === "up") {
       if (kind === "move") globalThis.at = $.CGPointMake(Number(a), Number(b));
-      const e = $.CGEventCreateMouseEvent($(), kind === "down" ? 1 : kind === "up" ? 2 : 5, globalThis.at, 0);
-      $.CGEventSetFlags(e, 0); $.CGEventSetIntegerValueField(e, 1, kind === "move" ? 0 : 1); $.CGEventPost(0, e);
+      const e = $.CGEventCreateMouseEvent($(), kind === "down" ? 1 : kind === "up" ? 2 : isHeld ? 6 : 5, globalThis.at, 0);
+      $.CGEventSetFlags(e, 0); $.CGEventSetIntegerValueField(e, 1, kind === "move" && !isHeld ? 0 : 1); $.CGEventPost(0, e);
+      if (kind !== "move") isHeld = kind === "down";
     }
     if (kind === "text") for (const c of a) key(CODES[c], c === ":" ? 0x20000 : 0);
     if (kind === "key") key(CODES[a], (b.includes("m") ? 0x100000 : 0) | (b.includes("s") ? 0x20000 : 0) | (b.includes("a") ? 0x80000 : 0));

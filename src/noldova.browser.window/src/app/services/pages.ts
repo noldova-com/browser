@@ -125,6 +125,8 @@ export class Pages {
   private readonly copies: Map<string, PageCopy> = new Map<string, PageCopy>();
   // The tabs that show nothing now and have a page to come back to: restored ones, and those whose view closed while the tab stayed.
   private readonly unshown: Map<string, PagePlace> = new Map<string, PagePlace>();
+  // The pages whose tab was about to move to another window. Noldova Desktop doesn't say whether it did.
+  private readonly left: Set<string> = new Set<string>();
   // The address field's list of each tab with a view.
   private readonly suggesters: Map<PaneTab, EntrySuggester> = new Map<PaneTab, EntrySuggester>();
   private readonly firstLoads: Map<PaneTab, () => void> = new Map<PaneTab, () => void>();
@@ -139,8 +141,10 @@ export class Pages {
   private readonly stopDownloadChoice: () => void;
   private readonly stopZoom: () => void;
   private readonly stopClosing: () => void;
+  private readonly stopLeaving: () => void;
   private readonly stopListClosings: readonly (() => void)[];
   private isClosed: boolean = false;
+  private hasTabFromElsewhere: boolean = false;
   // The page whose tab closed last in the window, or null when that was the history or the bookmarks.
   private lastClosed: string | null = null;
   private arriving: PageActivity[] | null = null;
@@ -222,6 +226,7 @@ export class Pages {
       this.lastClosed = t;
       this.forget(t, true);
     });
+    this.stopLeaving = context.onDocumentLeaving(Resources.pageDocument, t => this.leaveAsync(t));
     this.stopListClosings = [Resources.historyDocument, Resources.bookmarksDocument].map(t => context.onDocumentClosed(t, () => {
       this.lastClosed = null;
     }));
@@ -303,11 +308,18 @@ export class Pages {
     }
     if (Object.isNull(open))
       return true;
-    for (const instance of open) {
+    for (const instance of open)
       if (open.length === 1 && !this.start.isOver() && this.context.readSetting(Resources.startTabsSetting) === StartChoice.LastTabs)
         this.startupTab = instance;
+    const held: HeldPages | null = await this.holdTabsAsync(open);
+    this.hasTabFromElsewhere = held?.hasArrived === true;
+    return !Object.isNull(held);
+  }
+
+  // Tells the runtime part that this window has the tabs, and takes in what it keeps of each. Null when it isn't known or the part closed.
+  private async holdTabsAsync(open: readonly string[]): Promise<HeldPages | null> {
+    for (const instance of open)
       this.context.updateDocument(Resources.pageDocument, instance, { imageGlyph: Resources.pageImageGlyph });
-    }
     let held: HeldPages;
     try {
       // Also without a page, so the runtime part knows that this window has started.
@@ -315,10 +327,10 @@ export class Pages {
     }
     catch (error) {
       this.context.log(Resources.formatOpenPagesNotHeld(error));
-      return false;
+      return null;
     }
     if (this.isClosed)
-      return false;
+      return null;
     for (const instance of held.refused)
       this.yieldPage(instance);
     const accepted: readonly string[] = open.filter(t => !held.refused.includes(t));
@@ -326,7 +338,25 @@ export class Pages {
     for (const agent of held.agents)
       this.agentPages.noteAgent(agent.instance, agent.agentName);
     await Promise.all(accepted.filter(t => !this.holds(t)).map(t => this.restoreImageAsync(t)));
-    return true;
+    return held;
+  }
+
+  // Noldova Desktop shows one tab of a group that moved here, and the window hears nothing of the others.
+  private async holdArrivedAsync(): Promise<void> {
+    try {
+      const open: readonly string[] = await this.context.listOpenDocumentsAsync(Resources.pageDocument) ?? [];
+      const unknown: readonly string[] = open.filter(t => !this.agentPages.has(t) && !this.heldElsewhere().has(t));
+      if (unknown.length > 0 && !this.isClosed)
+        await this.holdTabsAsync(unknown);
+    }
+    catch (error) {
+      this.context.log(Resources.formatOpenPagesNotRead(error));
+    }
+  }
+
+  // Whether this window began with a tab that moved to it from another window, which is known once the open tabs are reported.
+  public get beganWithMovedTab(): boolean {
+    return this.hasTabFromElsewhere;
   }
 
   // The person chose the address when it is one of their bookmarks, visits or sites, or the start page, rather than a link of another app's.
@@ -506,8 +536,12 @@ export class Pages {
     const wasAsleep: boolean = this.sleeping.wake(instance);
     if (wasAsleep)
       this.context.updateDocument(Resources.pageDocument, instance, { dimmed: null });
+    // The tab moved and came back, or stayed after all, and the runtime part has what its page needs either way.
+    const hasLeft: boolean = this.left.has(instance);
+    if (hasLeft)
+      this.drop(instance);
     // A tab that slept asks for its page as after a restart, so the runtime part knows that its page comes back and is no new visit.
-    if (!Object.isUndefined(opened) && !wasAsleep)
+    if (!Object.isUndefined(opened) && !wasAsleep && !hasLeft)
       return await this.openViewAsync(instance, opened, showing);
     await this.start.arranged;
     if (showing.isClosedMeanwhile)
@@ -516,10 +550,13 @@ export class Pages {
     if (showing.isClosedMeanwhile)
       return null;
     if (claim.isClaimed) {
+      const isNew: boolean = !this.agentPages.has(instance);
       this.agentPages.openTabs([instance]);
+      if (isNew && this.start.isOver())
+        void this.holdArrivedAsync();
       if (!Object.isNull(claim.agentName))
         this.agentPages.noteAgent(instance, claim.agentName);
-      return await this.openViewAsync(instance, opened ?? Pages.placeOf(claim.record, showing), showing);
+      return await this.openViewAsync(instance, (hasLeft ? undefined : opened) ?? Pages.placeOf(claim.record, showing), showing);
     }
     // A run here may claim the page while its record is read, and then this window holds it.
     if (!Object.isNull(await this.readAsync(instance)) && !showing.isClosedMeanwhile && !this.holds(instance))
@@ -1272,6 +1309,7 @@ export class Pages {
   public releaseAsleep(instance: string): void {
     if (this.sleeping.wake(instance))
       this.pending.delete(instance);
+    this.dropMoved();
   }
 
   // Whether the page an app opened here still waits for its tab to show it.
@@ -1312,6 +1350,7 @@ export class Pages {
     this.stopDownloadChoice();
     this.stopZoom();
     this.stopClosing();
+    this.stopLeaving();
     for (const stop of this.stopListClosings)
       stop();
     this.current.set(new Map<string, PageActivity>());
@@ -1530,10 +1569,38 @@ export class Pages {
   }
 
   private forget(instance: string, isPersons: boolean = false): void {
-    this.noteGone(instance);
-    this.clearStartupTab(instance);
     const title: string = [...this.shown.keys()].find(t => t.id === instance)?.controller.status.title
       ?? this.asleepPlace(instance)?.title ?? "";
+    this.drop(instance);
+    for (const showing of this.showing)
+      if (showing.instance === instance)
+        showing.close();
+    this.request(BrowserMethods.forgetPage, new PageClosingRequest(instance, isPersons ? title : undefined).toJson(), Resources.formatNotKept);
+    void this.startTabs.keepAsync();
+  }
+
+  // The other window opens the page from what the runtime part keeps of it, and of a tab that hasn't gone anywhere yet it keeps nothing before this.
+  private async leaveAsync(instance: string): Promise<void> {
+    const place: PagePlace = this.knownPlace(instance) ?? new PagePlace(Resources.linkProfile, "");
+    await this.context.requestAsync(BrowserMethods.leavePage, Pages.recordOf(instance, place, place.url).toJson());
+    this.left.add(instance);
+  }
+
+  // What this window knows of the tabs that moved away goes, as with a close, and the runtime part keeps the rest for the window that has them now.
+  private dropMoved(): void {
+    for (const instance of this.left)
+      if (this.hasMoved(instance))
+        this.drop(instance);
+  }
+
+  private hasMoved(instance: string): boolean {
+    return Object.isNull(this.context.documentGroupOf(Resources.pageDocument, instance)());
+  }
+
+  private drop(instance: string): void {
+    this.left.delete(instance);
+    this.noteGone(instance);
+    this.clearStartupTab(instance);
     this.markElsewhere(instance, false);
     this.pending.delete(instance);
     this.images.delete(instance);
@@ -1543,9 +1610,6 @@ export class Pages {
       if (tab.id === instance)
         this.letGo(tab);
     this.unshown.delete(instance);
-    for (const showing of this.showing)
-      if (showing.instance === instance)
-        showing.close();
     this.dismissRefusal(instance);
     this.listed.delete(instance);
     this.focusing.delete(instance);
@@ -1558,8 +1622,6 @@ export class Pages {
     this.agentPages.closeTab(instance);
     this.blockings.forget(instance);
     this.sleeping.forget(instance);
-    this.request(BrowserMethods.forgetPage, new PageClosingRequest(instance, isPersons ? title : undefined).toJson(), Resources.formatNotKept);
-    void this.startTabs.keepAsync();
   }
 
   // What Browser itself knows of that keeps a tab awake. Noldova Desktop knows of the rest, such as a page that plays sound or holds typed text.
@@ -1586,6 +1648,9 @@ export class Pages {
     const places: Map<string, PagePlace> = new Map<string, PagePlace>([...this.unshown, ...this.pending]);
     for (const tab of this.shown.keys())
       places.delete(tab.id);
+    for (const instance of this.left)
+      if (this.hasMoved(instance))
+        places.delete(instance);
     return places;
   }
 
@@ -2046,8 +2111,12 @@ export class Pages {
     return Object.isNull(record) ? null : new PagePlace(record.profileKey, record.url, showing.clearedProfiles.has(record.profileKey) ? null : record.image, record.title, true, null, record.isLed === true);
   }
 
-  private remember(instance: string, { profileKey, image, title, isLed }: PagePlace, url: string): void {
-    this.request(BrowserMethods.rememberPage, new PageRecord(instance, profileKey, url, image ?? undefined, title, isLed).toJson(), Resources.formatNotKept);
+  private static recordOf(instance: string, { profileKey, image, title, isLed }: PagePlace, url: string): PageRecord {
+    return new PageRecord(instance, profileKey, url, image ?? undefined, title, isLed);
+  }
+
+  private remember(instance: string, place: PagePlace, url: string): void {
+    this.request(BrowserMethods.rememberPage, Pages.recordOf(instance, place, url).toJson(), Resources.formatNotKept);
   }
 
   private follow(tab: PaneTab, place: PagePlace): () => void {

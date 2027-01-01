@@ -65,7 +65,13 @@ export class WindowStart {
       await this.pages.reportOpenAsync();
       return;
     }
-    await Promise.all([this.pages.reportOpenAsync(), this.pages.startTabs.startAsync()]);
+    if (choice !== StartChoice.LastTabsAndNewTab) {
+      await Promise.all([this.pages.reportOpenAsync(), this.pages.startTabs.startAsync()]);
+      return;
+    }
+    await this.pages.reportOpenAsync();
+    // A window that opened for a tab that moved to it begins with that tab alone.
+    await (this.pages.beganWithMovedTab ? this.pages.startTabs.keepAsync() : this.pages.startTabs.startAsync());
   }
 
   // The history or the bookmarks the person closes meanwhile may open again under the same name, and then they aren't from last time any more.

@@ -27,6 +27,14 @@ describe("HeldPages", () => {
     ]);
   });
 
+  it("says that the window began with a tab that moved to it, and writes that only then", () => {
+    const wires: readonly unknown[] = [{ refused: [], agents: [], hasArrived: true }, { refused: [], agents: [], hasArrived: false }, { refused: [], agents: [] }];
+
+    expect(wires.map(t => HeldPages.fromJson(t)).map(t => [t.hasArrived, t.toJson()])).toEqual([
+      [true, { refused: [], agents: [], hasArrived: true }], [false, { refused: [], agents: [] }], [false, { refused: [], agents: [] }]
+    ]);
+  });
+
   it.each([
     ["$.refused", { agents: [] }],
     ["$.agents", { refused: [] }],
@@ -35,6 +43,7 @@ describe("HeldPages", () => {
     ["$.agents", { refused: [], agents: {} }],
     ["$.agents.0", { refused: [], agents: ["Scout"] }],
     ["$.agents.0.agentName", { refused: [], agents: [{ instance: INSTANCE }] }],
+    ["$.hasArrived", { refused: [], agents: [], hasArrived: "yes" }],
     ["$.held", { refused: [], agents: [], held: [] }]
   ])("refuses a wire form with a missing, wrong or unknown field, at %s", (path, value) => {
     expect(() => HeldPages.fromJson(value)).toThrow(JsonException);

@@ -39,6 +39,17 @@ describe("PageHolders", () => {
     expect(holders.claim("page-1", from(1, 2)).isClaimed).toBe(true);
   });
 
+  it("lets another window claim a page whose tab is about to move, and keeps it its window's until one does", () => {
+    const holders: PageHolders = new PageHolders();
+    holders.claim("page-1", from(1, 1));
+
+    holders.leave("page-1");
+    const waiting: readonly boolean[] = [holders.isHeldBy("page-1", from(1, 1)), holders.isHeldElsewhere("page-1", from(1, 2))];
+    const claims: readonly PageClaim[] = [holders.claim("page-1", from(1, 1)), holders.claim("page-1", from(1, 2)), holders.claim("page-1", from(1, 1))];
+
+    expect([waiting, claims]).toEqual([[true, false], [new PageClaim(true, true), new PageClaim(true, false), new PageClaim(false, false)]]);
+  });
+
   it("frees the pages of a window that closes for good, and of every window of a connection that goes", () => {
     const holders: PageHolders = new PageHolders();
     holders.claim("page-1", from(1, 1));

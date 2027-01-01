@@ -222,6 +222,16 @@ describe("RuntimePart's closed tabs", () => {
     expect(await askAsync(BrowserMethods.putAwayPages, [], "window-2")).toEqual({ instances: [], isStart: false });
   });
 
+  it("starts no window that opened for a tab that moved to it, and says so with its pages", async () => {
+    await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a")]);
+    const askAsync = (method: string, payload: JsonValue, key: string): Promise<JsonValue> => requestAsync(method, payload, ShellClients.mainProcess, key);
+    const before: JsonValue = await askAsync(BrowserMethods.holdPages, { instances: [FIRST] }, "main");
+    await askAsync(BrowserMethods.leavePage, { instance: FIRST, profileKey: "links", url: "" }, "main");
+
+    expect([before, await askAsync(BrowserMethods.putAwayPages, { instances: [FIRST] }, "window-2"), await askAsync(BrowserMethods.holdPages, { instances: [FIRST] }, "window-2")])
+      .toEqual([{ agents: [], refused: [] }, { instances: [], isStart: false }, { agents: [], refused: [], hasArrived: true }]);
+  });
+
   it("keeps the tabs a window took up, as when it loads again, and drops one that closed", async () => {
     await startAgainAsync([new PageRecord(FIRST, "links", "https://example.com/a"), new PageRecord(SECOND, "links", "https://example.com/b"), new PageRecord(HELD, "links", "https://example.com/c")]);
     await requestAsync(BrowserMethods.claimPage, { instance: FIRST });

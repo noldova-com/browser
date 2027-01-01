@@ -55,6 +55,7 @@ export class Resources {
   public static readonly activityField: string = "activity";
   public static readonly agentNameField: string = "agentName";
   public static readonly agentsField: string = "agents";
+  public static readonly hasArrivedField: string = "hasArrived";
   public static readonly beforeField: string = "before";
   public static readonly bookmarksField: string = "bookmarks";
   public static readonly maximumBookmarks: number = 5_000;

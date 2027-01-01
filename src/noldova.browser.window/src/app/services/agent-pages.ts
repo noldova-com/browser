@@ -19,6 +19,10 @@ export class AgentPages {
     this.item = context.registerStatusBarItem(new StatusBarItemContribution(Resources.agentPagesItem, StatusBarSide.Right, AgentPages.stateOf("")));
   }
 
+  public has(instance: string): boolean {
+    return this.tabs.has(instance);
+  }
+
   public openTabs(instances: readonly string[]): void {
     for (const instance of instances)
       this.tabs.add(instance);

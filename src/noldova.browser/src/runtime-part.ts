@@ -364,7 +364,7 @@ export class RuntimePart implements IRuntimePart {
       context.registerMethod(BrowserMethods.putAwayPages, {
         handleAsync: t => RuntimePart.answer(() => {
           const { instances }: OpenPagesRequest = PageRequests.readOpenPages(RuntimePart.fromWindow(t).payload);
-          const isStart: boolean = lastPages.begin(t);
+          const isStart: boolean = lastPages.begin(instances, t);
           const records: readonly PageRecord[] = instances.filter(u => lastPages.isWaiting(u)).map(u => pages.read(u)).filter(u => !Object.isNull(u));
           const away: readonly string[] = records.map(u => u.instance);
           closedTabs.putAway(records.filter(u => RuntimePart.isListable(u)).map(u => closedTabOf(u, "")));
@@ -397,7 +397,7 @@ export class RuntimePart implements IRuntimePart {
             const agentName: string | null = pages.readAgent(u);
             return Object.isNull(agentName) ? [] : [new PageAgent(u, agentName)];
           });
-          return new HeldPages(instances.filter(u => !held.includes(u)), agents).toJson();
+          return new HeldPages(instances.filter(u => !held.includes(u)), agents, lastPages.hasArrived(t)).toJson();
         })
       });
       context.registerMethod(BrowserMethods.letGoPage, {
@@ -407,6 +407,19 @@ export class RuntimePart implements IRuntimePart {
             holders.letGo(instance);
             targets.release(instance);
           }
+          return null;
+        })
+      });
+      // The tab may stay after all, so its window keeps the page until another one claims it.
+      context.registerMethod(BrowserMethods.leavePage, {
+        handleAsync: t => RuntimePart.answer(() => {
+          const record: PageRecord = PageRequests.readRecord(RuntimePart.fromWindow(t).payload);
+          if (holders.isHeldElsewhere(record.instance, t))
+            return null;
+          if (Object.isNull(pages.read(record.instance)))
+            pages.write(record);
+          holders.leave(record.instance);
+          lastPages.leave(record.instance);
           return null;
         })
       });

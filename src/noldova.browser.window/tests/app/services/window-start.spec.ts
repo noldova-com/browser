@@ -117,6 +117,15 @@ describe("WindowStart", () => {
     expect([context.closed, requestsOf(BrowserMethods.putAwayPages), requestsOf(BrowserMethods.holdPages).length, context.opened.length]).toEqual([[], [], 1, choice === "LastTabs" ? 0 : 1]);
   });
 
+  it("opens no new tab beside a tab that moved to the window it opened for, and keeps its own beside the rest", async () => {
+    context.settings.set("browser.startTabs", "LastTabsAndNewTab");
+    context.openDocuments = ["moved"];
+    context.answerRequest = (method, parameters) => method === BrowserMethods.holdPages ? Promise.resolve({ agents: [], refused: [], hasArrived: true }) : declared(method, parameters);
+    await pages.start.startAsync();
+
+    expect([context.opened, pages.beganWithMovedTab, pages.start.isOver()]).toEqual([[], true, true]);
+  });
+
   it("opens a new tab, then closes the tabs the runtime part put away with the history and the bookmarks, and tells it the rest", async () => {
     context.settings.set("browser.startTabs", "NewTab");
     context.openDocuments = ["own", "chat"];
