@@ -42,7 +42,7 @@ export declare const AddressRefusal: {
   readonly Local: "Local";
 
   /**
-   * Browser never opens the address, value `"NeverAllowed"`.
+   * The address is a link-local or unspecified one, which Browser opens only for the person's own tabs in an app that is a browser and has no agents, value `"NeverAllowed"`.
    */
   readonly NeverAllowed: "NeverAllowed";
 
@@ -1778,7 +1778,7 @@ export declare class PaneController {
   public get status(): PaneStatus;
 
   /**
-   * Whether the tab shows, or waits at, an address on this computer or its network that a page led it to, not the person.
+   * Whether the tab shows an address on this computer or its network that a page led it to, not the person.
    */
   public get isLed(): boolean;
 

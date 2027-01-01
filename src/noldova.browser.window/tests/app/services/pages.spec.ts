@@ -4039,6 +4039,51 @@ describe("Pages", () => {
       await vi.waitFor(() => expect([restored, reopened].map(t => [viewOf(t).calls, viewOf(t).openedLocal])).toEqual(new Array(2).fill([[`navigate ${ROUTER}`], [ROUTER]])));
     });
 
+    describe("a tab whose first load gave way to another address before it started, once it slept and shows again", () => {
+      const NEXT: string = "http://192.168.1.30/";
+      const openers: Readonly<Record<string, () => Promise<unknown>>> = {
+        "chosen": () => pages.openLinkAsync(ROUTER, false, true),
+        "chosen, with a user name and a password": () => pages.openLinkAsync(SIGNED, false, true),
+        "another part's link": () => pages.openLinkAsync(ROUTER),
+        "another app's link": () => pages.openBrowserLinkAsync(SIGNED),
+        "another app's link that was refused": () => {
+          const answer: WindowContext["answerRequest"] = context.answerRequest;
+          context.answerRequest = (method, parameters) => method === BrowserMethods.prepareBrowserLink
+            ? Promise.resolve({ kind: "Refused", reason: "Local" }) : answer(method, parameters);
+          return pages.openBrowserLinkAsync(SIGNED);
+        },
+        "a link the person pressed": async () => {
+          const opener: PaneTab = await openAsync(null, "links");
+          const before: number = context.opened.length;
+          viewOf(opener).emit(new ViewNewWindowEvent(ROUTER, true, "https://one.example", true, true, true));
+          await vi.waitFor(() => expect(context.opened).toHaveLength(before + 1));
+        }
+      };
+
+      it.each(Object.keys(openers).flatMap(name => [[name, "typed"], [name, "led"]] as const))(
+        "opens the page it slept with, as what that one was, and keeps nothing of the first address: %s, then %s", async (name, way) => {
+          const answer: WindowContext["answerRequest"] = context.answerRequest;
+          context.answerRequest = (method, parameters) => method === BrowserMethods.readyPage ? new Promise<JsonValue>(() => undefined) : answer(method, parameters);
+          await openers[name]?.();
+          const tab: PaneTab = shownOf(await pages.showAsync(lastOpened()));
+          place(tab);
+          await pages.goToAsync(tab, way === "typed" ? NEXT : "https://example.com/");
+          viewOf(tab).emit(new ViewStateEvent(NEXT, "Next", false, false, false));
+          context.answerRequest = answer;
+          const first: FakeWebView = viewOf(tab);
+          await pages.sleeping.sleepAsync(tab.id);
+          const asleep: boolean = pages.sleeping.instances().has(tab.id);
+
+          const woken: PaneTab = shownOf(await pages.showAsync(tab.id));
+          place(woken);
+          await vi.waitFor(() => expect(viewOf(woken).calls.some(t => t.startsWith("navigate "))).toBe(true));
+
+          const { calls, openedLocal, led, asked, keptAsking }: FakeWebView = viewOf(woken);
+          expect([asleep, first === viewOf(woken), first.calls.filter(t => t.includes("192.168.1.20"))]).toEqual([true, false, []]);
+          expect([calls, openedLocal, led, asked, keptAsking]).toEqual([[`navigate ${NEXT}`], ...way === "typed" ? [[NEXT], []] : [[], [[NEXT, null, null]]], [], []]);
+        });
+    });
+
     describe("a site's setting that is saved after a newer address was entered", () => {
       const TYPED: string = "https://example.com/docs";
       const NEWS: string = "https://news.example.com/";

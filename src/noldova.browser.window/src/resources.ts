@@ -655,6 +655,8 @@ export class Resources {
   // The addresses that mean every address of this computer, which local servers print as their own.
   public static readonly anyAddresses: readonly string[] = ["0.0.0.0", "[::]"];
   public static readonly refusedSchemeNames: readonly string[] = ["about", "blob", "data", "file", "javascript", "mailto", "view-source"];
+  // The schemes written with a name, a number or a host after the colon and an "@" in it, which would otherwise read as a user name and a password.
+  public static readonly accountSchemeNames: readonly string[] = ["acct", "callto", "facetime", "sip", "sips", "skype", "sms", "ssh", "tel", "xmpp"];
   public static readonly pathStart: string = "/";
   public static readonly webAddressPattern: RegExp = /^https?:/iu;
   public static readonly hostEndPattern: RegExp = /[:/]/u;

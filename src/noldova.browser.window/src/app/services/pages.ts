@@ -329,7 +329,7 @@ export class Pages {
     return true;
   }
 
-  // The person chose the address when it is one of their bookmarks, visits or sites, rather than a link of another app's or the start page.
+  // The person chose the address when it is one of their bookmarks, visits or sites, or the start page, rather than a link of another app's.
   public openLinkAsync(url: string, isBehind: boolean = false, isChosen: boolean = false): Promise<void> {
     return this.arriveAsync(this.openCheckedLinkAsync(url, isBehind, isChosen));
   }
@@ -370,7 +370,8 @@ export class Pages {
     if (this.isClosed)
       return;
     this.external.set(instance, refusal);
-    this.keepLogin(instance, address);
+    if (Object.isNull(refusal))
+      this.keepLogin(instance, address);
     const beside = !Object.isUndefined(notice) && this.shown.has(notice.tab) && notice.tab.controller.status === notice.status;
     if (beside && Object.isNull(refusal) && !notice.status.canGoBack && !notice.status.canGoForward)
       this.replacements.set(instance, notice);
@@ -1491,6 +1492,7 @@ export class Pages {
     this.images.delete(instance);
     this.unshown.delete(instance);
     this.pending.delete(instance);
+    this.dropFirst(instance);
     this.agentPages.leaveTab(instance);
     this.opening.get(instance)?.take();
     for (const [tab, held] of this.shown) {
@@ -1548,12 +1550,7 @@ export class Pages {
     this.listed.delete(instance);
     this.focusing.delete(instance);
     this.blank.delete(instance);
-    this.asked.delete(instance);
-    this.leads.delete(instance);
-    this.chosen.delete(instance);
-    this.logins.delete(instance);
-    this.copies.delete(instance);
-    this.external.delete(instance);
+    this.dropFirst(instance);
     this.replacements.delete(instance);
     this.fileTabs.delete(instance);
     if (this.current().has(instance))
@@ -1606,7 +1603,7 @@ export class Pages {
     const place: PagePlace | undefined = this.shown.get(tab)?.place;
     if (Object.isUndefined(place))
       return false;
-    const asleep: PagePlace = new PagePlace(place.profileKey, url, place.image, place.title, true, tab.controller.ownZoom);
+    const asleep: PagePlace = new PagePlace(place.profileKey, url, place.image, place.title, true, tab.controller.ownZoom, place.isLed);
     this.release(tab);
     // The view ended before the tab let go of it, so the tab no longer says that it has a page.
     this.noteUnshown(tab.id, asleep);
@@ -1972,6 +1969,16 @@ export class Pages {
     }
   }
 
+  // What is kept for the tab's first load belongs to its address alone, so none of it is left for a later one, such as the load of a tab that slept.
+  private dropFirst(instance: string): void {
+    this.asked.delete(instance);
+    this.leads.delete(instance);
+    this.chosen.delete(instance);
+    this.logins.delete(instance);
+    this.copies.delete(instance);
+    this.external.delete(instance);
+  }
+
   private stopFirstLoad(tab: PaneTab): void {
     this.firstLoads.get(tab)?.();
     this.firstLoads.delete(tab);
@@ -2160,6 +2167,7 @@ export class Pages {
       if (this.startingFirst === tab)
         return;
       this.stopFirstLoad(tab);
+      this.dropFirst(tab.id);
       if (this.starting !== tab)
         this.leaveEntry(tab);
     });

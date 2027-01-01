@@ -520,7 +520,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Only for a device Noldova Desktop doesn't know the page to have, while the tab still shows its mark, Browser asks for the reload, which then wins, also over a link pressed at that moment: taking a device back must hold, and a lost press is only pressed again.
   For everything else the person's press wins.
   A new tab's first page, asked for before any address entered in it, takes no such address's place, and the address then takes the page's.
-  A site's setting that changes loads the page again once it is saved, unless another site shows by then or the person asked for another page since the change. Another page of the same site loads again too, since it may have loaded without the setting.
+  A site's setting that changes loads the page again once it is saved, unless another site shows by then or the person asked for another page since the change.
+  Another page of the same site loads again too, since it may have loaded without the setting.
 - A tab of the person's own browsing, `links`, opens any public site, allowed or not, until an agent acts in it, as [SECURITY-MODEL.md](SECURITY-MODEL.md#the-persons-own-tabs) says: `WorkspaceOrigins` gives each view its origins together with whether it is open to any site.
   The tool kit closes a shared tab with `holdAsync` before an agent's call that can move it, and opens it with `releaseAsync` when `PageStops` frees it: at Take over, Stop teammate, Stop sharing or a share with another recipient. A share that ends without the person leaves the tab closed until `resumeAsync` hears their own next step there.
   `browser.listedPages` takes the tab off only once its view is open, so the bar shows Take over until then, and the person's own step in that moment waits for it.
@@ -531,7 +532,8 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   Blanks, spaces, a trailing slash, case and a default port don't count. An entry with a path, query, fragment, user or password, another scheme, or a host that holds a `*` or an empty label is left out as well: the runtime part's log gives its place in the list, never its text, and the window part's check of the setting gives Settings a message that names it.
   A change reaches every open view at once. An origin the setting names isn't kept in the workspace, so taking it out of the setting takes it from every view, and an agent's navigation to it is low risk, as to any allowed origin.
 - In an app that is a browser and has no agents, `isBrowserApp`, every address opens in a tab of the person's own, whatever its name leads to, as [SECURITY-MODEL.md](SECURITY-MODEL.md#an-app-without-agents) says: Noldova Desktop limits none there but the ports of the app's own endpoints.
-  For a number or a `localhost` name on this computer or its network that the person opened themself, typed, a bookmark, a visit of the history, a site of the new tab page or the start page, the window part says so with `opensLocal`, in `browser.allowTypedAddress` and then in Noldova Desktop's navigation. The runtime part allows the address and keeps it nowhere.
+  For a number or a `localhost` name on this computer or its network that the person opened themself, typed, a bookmark, a visit of the history, a site of the new tab page or the start page, the window part says so with `opensLocal`, in `browser.allowTypedAddress` and then in Noldova Desktop's navigation.
+  The runtime part allows the address and keeps it nowhere.
   A page may lead its own tab there, or open a new tab or a pop-up there, so a sign-in in the browser comes back to the tool that waits for it on this computer.
   The window part gives Noldova Desktop the page's origin with a new tab's first address, `pageOrigin`, and the form the page sent, `form`, never `opensLocal`, so the request goes as another site's page's.
   **A tab keeps who chose such an address, the person or a page**, however it comes back: after a crash, after a restart, from the closed tabs, in another window or as a copy.
@@ -539,8 +541,9 @@ The page's components take their sizes from the UI kit's tokens, and define on t
   One way back still counts as the person's: an address they entered only redirected to another site, whose page leads back there before its own load ends ([#750](https://github.com/noldova-com/browser/issues/750)).
   The tab's record, the closed tabs and the last window's tab hold a page's choice as `isLed`, and Reload then gives Noldova Desktop a `pageOrigin`: after a crash with the page and the form that led there while it is still that address, otherwise with none.
   The ports of the app's own endpoints stay closed to every page.
-  When the person presses a link to a port the app itself uses, the tab's notice names the address's origin and says so; the person can close the notice, and it goes when another page loads. Any other way there shows that in the page's place.
-  `AddressLogins` takes a user name and a password out of an address before the window part sends, shows or keeps it, and only Noldova Desktop's navigation gets them; a new tab's wait in memory until its first load.
+  When the person presses a link to a port the app itself uses, the tab's notice names the address's origin and says so; the person can close the notice, and it goes when another page loads.
+  Any other way there shows that in the page's place.
+  `AddressLogins` takes a user name and a password out of an address before the window part sends, shows or keeps it, and only Noldova Desktop's navigation gets them; a new tab's wait in memory until its first load, or until another address takes that load's place.
 - An address the person types and enters is their own action: it raises no permission request, and its origin joins the workspace's allowed origins before the pane goes there.
   Until its page arrives the address field shows the entered address, also while its site leads on to another one, and says nothing on its security: the lock and "Not secure" speak only of the page that shows.
   When the load ends without a page, as after Stop or for a download, the field goes back to the page's own address; an address a page leads to doesn't show there before it arrives.

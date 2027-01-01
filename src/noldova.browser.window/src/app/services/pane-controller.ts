@@ -54,7 +54,6 @@ export class PaneController {
   private readonly zoomsGiven: WritableSignal<number> = signal(0);
   private isZoomed: boolean = false;
   private readonly choices: AddressChoices;
-  // Whether a page led the tab to the address it waits at for the person.
   // The zooms this controller itself is setting: the view tells of them as it does of the person's keys and wheel, and before it answers.
   private readonly ownZooms: number[] = [];
   private readonly siteZoomListeners: Set<(host: string, zoom: number | null) => void> = new Set<(host: string, zoom: number | null) => void>();
