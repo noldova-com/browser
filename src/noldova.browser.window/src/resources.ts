@@ -382,7 +382,8 @@ export class Resources {
   public static readonly sitePermissionNames: Readonly<Record<WebViewPermission, string>> = {
     [WebViewPermission.Camera]: "Camera",
     [WebViewPermission.Microphone]: "Microphone",
-    [WebViewPermission.ClipboardRead]: "Read what you copied"
+    [WebViewPermission.ClipboardRead]: "Read what you copied",
+    [WebViewPermission.Autoplay]: "Start sound by itself"
   };
   public static readonly permissionSettings: readonly SelectOption[] = [
     new SelectOption(WebViewPermissionSetting.Ask, "Ask"), new SelectOption(WebViewPermissionSetting.Allow, "Allow"), new SelectOption(WebViewPermissionSetting.Block, "Block")
